@@ -1,7 +1,10 @@
 /**
  * Procedural HiDPI Canvas 2D Ink-Wash Cartography Engine for Cửu Châu & Bát Hoang.
- * Zero external dependencies, zero static raster image dependency, crisp at any zoom/DPR.
+ * Powered by @kzxl/zerojs math, rng, and geom primitives; crisp at any zoom/DPR.
  */
+import { clamp } from '@kzxl/zerojs/math';
+import { createMulberry32 } from '@kzxl/zerojs/rng';
+import { createCamera2D, lerp, sampleCatmullRom } from '@kzxl/zerojs/geom';
 
 const DEFAULT_W = 2800;
 const DEFAULT_H = 1880;
@@ -34,52 +37,8 @@ const REGION_LABELS = [
 ];
 
 function mulberry32(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function clamp(v, min, max) {
-  return v < min ? min : v > max ? max : v;
-}
-
-function lerp(a, b, t) {
-  return a + (b - a) * t;
-}
-
-function sampleCatmullRom(points, segments = 12) {
-  if (!points || points.length < 2) return points || [];
-  const out = [];
-  for (let i = 0; i < points.length - 1; i += 1) {
-    const p0 = points[Math.max(0, i - 1)];
-    const p1 = points[i];
-    const p2 = points[i + 1];
-    const p3 = points[Math.min(points.length - 1, i + 2)];
-    for (let s = 0; s < segments; s += 1) {
-      const t = s / segments;
-      const t2 = t * t;
-      const t3 = t2 * t;
-      const x = 0.5 * (
-        (2 * p1[0]) +
-        (-p0[0] + p2[0]) * t +
-        (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 +
-        (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3
-      );
-      const y = 0.5 * (
-        (2 * p1[1]) +
-        (-p0[1] + p2[1]) * t +
-        (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 +
-        (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3
-      );
-      out.push([x, y]);
-    }
-  }
-  out.push(points[points.length - 1]);
-  return out;
+  const rng = createMulberry32(seed);
+  return () => rng.next();
 }
 
 function tracePolyline(ctx, pts, close = false) {
@@ -391,14 +350,18 @@ export class MapEngine {
     this.viewW = 1;
     this.viewH = 1;
 
-    this.cam = {
-      x: this.mapW / 2,
-      y: this.mapH / 2,
+    this.camera = createCamera2D({
+      mapWidth: this.mapW,
+      mapHeight: this.mapH,
+      viewWidth: this.viewW,
+      viewHeight: this.viewH,
+      minZoom: MIN_ZOOM,
+      maxZoom: MAX_ZOOM,
+      padRatio: 0.28,
       zoom: 0.6,
-      targetX: this.mapW / 2,
-      targetY: this.mapH / 2,
-      targetZoom: 0.6,
-    };
+      easeRate: 12,
+    });
+    this.cam = this.camera.state;
 
     this.scene = null;
     this.geo = buildGeography(this.mapW, this.mapH);
@@ -584,6 +547,7 @@ export class MapEngine {
     const rect = this.viewport.getBoundingClientRect();
     this.viewW = Math.max(1, Math.round(rect.width));
     this.viewH = Math.max(1, Math.round(rect.height));
+    this.camera.setViewport(this.viewW, this.viewH);
     this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     this.canvas.width = Math.round(this.viewW * this.dpr);
     this.canvas.height = Math.round(this.viewH * this.dpr);
@@ -727,18 +691,12 @@ export class MapEngine {
 
   worldToScreen(wx, wy) {
     const { shiftX, shiftY } = this.getCenterShift();
-    return {
-      sx: this.viewW / 2 + shiftX + (wx - this.cam.x) * this.cam.zoom,
-      sy: this.viewH / 2 + shiftY + (wy - this.cam.y) * this.cam.zoom,
-    };
+    return this.camera.worldToScreen(wx, wy, shiftX, shiftY);
   }
 
   screenToWorld(sx, sy) {
     const { shiftX, shiftY } = this.getCenterShift();
-    return {
-      wx: this.cam.x + (sx - (this.viewW / 2 + shiftX)) / this.cam.zoom,
-      wy: this.cam.y + (sy - (this.viewH / 2 + shiftY)) / this.cam.zoom,
-    };
+    return this.camera.screenToWorld(sx, sy, shiftX, shiftY);
   }
 
   cityWorldPos(city) {
@@ -746,27 +704,12 @@ export class MapEngine {
   }
 
   clampCamera() {
-    const padX = this.mapW * 0.28;
-    const padY = this.mapH * 0.28;
-    this.cam.targetX = clamp(this.cam.targetX, -padX, this.mapW + padX);
-    this.cam.targetY = clamp(this.cam.targetY, -padY, this.mapH + padY);
-    this.cam.x = clamp(this.cam.x, -padX, this.mapW + padX);
-    this.cam.y = clamp(this.cam.y, -padY, this.mapH + padY);
+    this.camera.clamp();
   }
 
   zoomAt(sx, sy, factor, instant = false) {
-    const before = this.screenToWorld(sx, sy);
-    const nextZoom = clamp(this.cam.targetZoom * factor, MIN_ZOOM, MAX_ZOOM);
     const { shiftX, shiftY } = this.getCenterShift();
-    this.cam.targetZoom = nextZoom;
-    this.cam.targetX = before.wx - (sx - (this.viewW / 2 + shiftX)) / nextZoom;
-    this.cam.targetY = before.wy - (sy - (this.viewH / 2 + shiftY)) / nextZoom;
-    if (instant || this.reducedMotion) {
-      this.cam.zoom = this.cam.targetZoom;
-      this.cam.x = this.cam.targetX;
-      this.cam.y = this.cam.targetY;
-    }
-    this.clampCamera();
+    this.camera.zoomAt(sx, sy, factor, { instant: instant || this.reducedMotion, shiftX, shiftY });
     this.requestRender();
   }
 
@@ -784,29 +727,12 @@ export class MapEngine {
 
   fitView(instant = false) {
     const { availW, availH } = this.getCenterShift();
-    const scaleX = availW / this.mapW;
-    const scaleY = availH / this.mapH;
-    this.cam.targetZoom = clamp(Math.min(scaleX, scaleY) * 0.96, MIN_ZOOM, 1.5);
-    this.cam.targetX = this.mapW / 2;
-    this.cam.targetY = this.mapH / 2;
-    if (instant || this.reducedMotion) {
-      this.cam.zoom = this.cam.targetZoom;
-      this.cam.x = this.cam.targetX;
-      this.cam.y = this.cam.targetY;
-    }
+    this.camera.fitView({ availW, availH, margin: 0.96, maxFitZoom: 1.5, instant: instant || this.reducedMotion });
     this.requestRender();
   }
 
   focusWorld(wx, wy, zoom) {
-    this.cam.targetX = wx;
-    this.cam.targetY = wy;
-    if (zoom != null) this.cam.targetZoom = clamp(zoom, MIN_ZOOM, MAX_ZOOM);
-    if (this.reducedMotion) {
-      this.cam.x = this.cam.targetX;
-      this.cam.y = this.cam.targetY;
-      this.cam.zoom = this.cam.targetZoom;
-    }
-    this.clampCamera();
+    this.camera.focusWorld(wx, wy, zoom ?? null, { instant: this.reducedMotion });
     this.requestRender();
   }
 
@@ -826,6 +752,7 @@ export class MapEngine {
     if (scene?.mystic) {
       this.mapW = scene.mystic.canvasWidth || DEFAULT_W;
       this.mapH = scene.mystic.canvasHeight || DEFAULT_H;
+      this.camera.setMapSize(this.mapW, this.mapH);
       this.offsetX = scene.mystic.originOffsetX ?? DEFAULT_OX;
       this.offsetY = scene.mystic.originOffsetY ?? DEFAULT_OY;
     }
@@ -890,21 +817,8 @@ export class MapEngine {
     const dt = this.lastTime ? Math.min(0.05, (ts - this.lastTime) / 1000) : 0.016;
     this.lastTime = ts;
 
-    const ease = this.reducedMotion ? 1 : 1 - Math.exp(-12 * dt);
-    const dx = this.cam.targetX - this.cam.x;
-    const dy = this.cam.targetY - this.cam.y;
-    const dz = this.cam.targetZoom - this.cam.zoom;
-    const animating = Math.abs(dx) > 0.25 || Math.abs(dy) > 0.25 || Math.abs(dz) > 0.001;
-    if (animating) {
-      this.cam.x += dx * ease;
-      this.cam.y += dy * ease;
-      this.cam.zoom += dz * ease;
-      this.dirty = true;
-    } else {
-      this.cam.x = this.cam.targetX;
-      this.cam.y = this.cam.targetY;
-      this.cam.zoom = this.cam.targetZoom;
-    }
+    const animating = this.camera.step(dt, this.reducedMotion);
+    if (animating) this.dirty = true;
 
     const animateQi = !this.reducedMotion && this.showLeyLines && this.sampledLeyLines.length > 0 && Boolean(this.scene);
     if (animateQi) {

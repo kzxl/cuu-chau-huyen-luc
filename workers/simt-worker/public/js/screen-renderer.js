@@ -1,3 +1,6 @@
+import { stripDiacritics } from '@kzxl/zerojs/text';
+import { el, leaderRow } from './dom-utils.js';
+
 const CODEX_VIEW_MODES = new Set([
   'BazaarTradingDeck',
   'ItemCodexShowcase',
@@ -6,27 +9,10 @@ const CODEX_VIEW_MODES = new Set([
   'TacticalWarCamp'
 ]);
 
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined && text !== null) node.textContent = String(text);
-  return node;
-}
-
 function cmdClass(kind) {
   if (kind === 'Primary') return 'btn btn-sm btn-seal';
   if (kind === 'Danger') return 'btn btn-sm btn-danger';
   return 'btn btn-sm';
-}
-
-function leaderRow(label, value) {
-  const row = el('div', 'leader-row');
-  row.append(
-    el('span', 'leader-label', label),
-    el('span', 'leader-dots'),
-    el('span', 'leader-value', value)
-  );
-  return row;
 }
 
 export class ScreenRenderer {
@@ -82,7 +68,7 @@ export class ScreenRenderer {
   }
 
   setQuery(query) {
-    this.query = (query || '').trim().toLowerCase();
+    this.query = stripDiacritics(query || '').trim().toLowerCase();
     if (this.screen) this.render(this.screen, { keepSelection: true });
   }
 
@@ -290,11 +276,11 @@ export class ScreenRenderer {
         out.push({ row, origIdx });
         return;
       }
-      const haystack = [
+      const haystack = stripDiacritics([
         row.title || '',
         ...(row.cells || []),
         ...(row.details || []).map((d) => `${d.label} ${d.value}`)
-      ].join(' ').toLowerCase();
+      ].join(' ')).toLowerCase();
       if (haystack.includes(this.query)) {
         out.push({ row, origIdx });
       }

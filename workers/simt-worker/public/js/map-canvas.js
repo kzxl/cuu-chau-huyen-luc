@@ -1,4 +1,6 @@
+import { formatInt } from '@kzxl/zerojs/text';
 import { MapEngine } from './map-engine.js';
+import { el, leaderRow } from './dom-utils.js';
 
 const DEFAULT_MAP_W = 2800;
 const DEFAULT_MAP_H = 1880;
@@ -21,23 +23,6 @@ const ELEMENT_LABELS = {
   violet: 'Tinh · Tử Khí',
   crimson: 'Hỏa · Chu Tước',
 };
-
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined && text !== null) node.textContent = String(text);
-  return node;
-}
-
-function leaderRow(label, value) {
-  const row = el('div', 'leader-row');
-  row.append(
-    el('span', 'leader-label', label),
-    el('span', 'leader-dots'),
-    el('span', 'leader-value', value)
-  );
-  return row;
-}
 
 function elementVar(element) {
   switch (element) {
@@ -841,7 +826,7 @@ export class MapCanvas {
       const top = el('div', 'travel-btn-top');
       top.append(
         el('span', '', `${q.nameVi} · ${q.actualDays} ngày`),
-        el('span', 'tabular', q.fee > 0 ? `${q.fee.toLocaleString('vi-VN')} quan` : 'Miễn phí')
+        el('span', 'tabular', q.fee > 0 ? `${formatInt(Math.round(Number(q.fee) || 0))} quan` : 'Miễn phí')
       );
       const meta = el(
         'div',
@@ -867,7 +852,7 @@ export class MapCanvas {
       const top = el('div', 'travel-btn-top');
       top.append(
         el('span', '', 'Độn Pháp Linh Mạch · 1 ngày'),
-        el('span', 'tabular', tp.feeCost > 0 ? `${tp.feeCost.toLocaleString('vi-VN')} quan` : 'Miễn phí')
+        el('span', 'tabular', tp.feeCost > 0 ? `${formatInt(Math.round(Number(tp.feeCost) || 0))} quan` : 'Miễn phí')
       );
       const meta = el(
         'div',
