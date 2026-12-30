@@ -6,7 +6,7 @@ import { clamp } from '@kzxl/zerojs/math';
 import { createCamera2D, lerp, sampleCatmullRom } from '@kzxl/zerojs/geom';
 import { isCompactLayout } from './dom-utils.js';
 import { POINTER_RADIUS, collectMapEvents, layoutPointers } from './map-events.js';
-import { CONTINENT_LABELS, HOME_SHIFT, LANDMARKS, REGION_LABELS, buildGeography, isInside, makePatchNoise, mulberry32 } from './map-geography.js';
+import { CONTINENT_LABELS, HOME_SHIFT, LANDMARKS, REGION_LABELS, boundsOf, buildGeography, clipRing, isInside, makePatchNoise, mulberry32 } from './map-geography.js';
 
 export const DEFAULT_W = 7200;
 export const DEFAULT_H = 4200;
@@ -14,8 +14,14 @@ export const DEFAULT_OX = 960 + HOME_SHIFT.x;
 export const DEFAULT_OY = 580 + HOME_SHIFT.y;
 const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 3.8;
-const TILE_WORLD = 800;
+// Tiles hold the same number of pixels at every scale, so each costs the GPU about the same to paint.
+const TILE_PX = 400;
 const TILE_SCALES = [0.5, 1, 2];
+// Farther than the widest coast stroke reaches, so the cut edges of a clipped coast never show inside a tile.
+const COAST_PAD = 60;
+// The view counts as moving above this many screen pixels per frame, and for a moment after.
+const MOVING_PX = 1.5;
+const SETTLE_MS = 90;
 // Below this zoom the map names whole continents, above it regions and seas.
 const CONTINENT_LABEL_ZOOM = 0.3;
 const TOUCH_HIT_RADIUS = 26;
@@ -36,6 +42,18 @@ const TRAVELLER_GLYPHS = {
   nemesis: '仇',
 };
 
+// Light screen-space washes for the day's celestial phenomenon. Painted after the cached map, never into tiles.
+const CELESTIAL_WASHES = {
+  blood_moon: { mode: 'fill', color: 'rgba(176, 48, 52, 0.11)' },
+  heavenly_thunder: { mode: 'fill', color: 'rgba(24, 40, 68, 0.18)' },
+  qi_tide: { mode: 'fill', color: 'rgba(92, 156, 128, 0.11)' },
+  purple_qi: { mode: 'fill', color: 'rgba(118, 78, 164, 0.12)' },
+  azure_dragon: { mode: 'sea', color: 'rgba(46, 118, 188, 0.16)' },
+  nine_stars: { mode: 'fill', color: 'rgba(196, 208, 236, 0.10)' },
+};
+// Đông Hải, the sea side of the home continent.
+const EAST_SEA_POINT = { x: 2040 + HOME_SHIFT.x, y: 1120 + HOME_SHIFT.y };
+
 function tracePolyline(ctx, pts, close = false) {
   if (!pts || pts.length < 2) return;
   ctx.beginPath();
@@ -47,11 +65,20 @@ function tracePolyline(ctx, pts, close = false) {
 function outlinePath(rings) {
   const path = new Path2D();
   for (const pts of rings) {
+    if (pts.length < 2) continue;
     path.moveTo(pts[0][0], pts[0][1]);
     for (let i = 1; i < pts.length; i += 1) path.lineTo(pts[i][0], pts[i][1]);
     path.closePath();
   }
   return path;
+}
+
+function tileKey(scale, col, row) {
+  return `${scale}:${col}:${row}`;
+}
+
+function overlapsBox(a, b) {
+  return a.x0 <= b.x1 && a.x1 >= b.x0 && a.y0 <= b.y1 && a.y1 >= b.y0;
 }
 
 function parseRgb(colorStr) {
@@ -182,6 +209,10 @@ export class MapEngine {
     this.geo = buildGeography();
     this.geoTiles = new Map();
     this.geoTilePx = 0;
+    this.tilesPending = false;
+    this.isMoving = false;
+    this.movedAt = -Infinity;
+    this.lastView = { x: 0, y: 0, zoom: 1 };
     this.palette = null;
     this.grain = null;
     this.selectedCityId = null;
@@ -380,6 +411,7 @@ export class MapEngine {
     this.viewW = Math.max(1, Math.round(rect.width));
     this.viewH = Math.max(1, Math.round(rect.height));
     this.camera.setViewport(this.viewW, this.viewH);
+    this.enforceMapFrame();
     this.budget = renderBudget();
     this.dpr = Math.min(window.devicePixelRatio || 1, this.budget.maxDpr);
     this.canvas.width = Math.round(this.viewW * this.dpr);
@@ -427,7 +459,7 @@ export class MapEngine {
           this.cam.targetY -= dy / this.cam.zoom;
           this.cam.x = this.cam.targetX;
           this.cam.y = this.cam.targetY;
-          this.clampCamera();
+          this.enforceMapFrame();
           this.requestRender();
           this.onHover?.(null, e.clientX, e.clientY);
           return;
@@ -441,6 +473,7 @@ export class MapEngine {
           if (this.lastPinchDist > 8 && dist > 8) {
             this.zoomAt(mid.x - rect.left, mid.y - rect.top, dist / this.lastPinchDist, true);
           }
+          this.enforceMapFrame();
           this.lastPinchDist = dist;
           this.dragMoved = 999;
           return;
@@ -547,11 +580,36 @@ export class MapEngine {
 
   clampCamera() {
     this.camera.clamp();
+    this.enforceMapFrame();
+  }
+
+  coverZoom() {
+    return Math.max(MIN_ZOOM, this.viewW / this.mapW, this.viewH / this.mapH);
+  }
+
+  clampAxisToMap(center, zoom, viewSize, mapSize, shift) {
+    const scale = Math.max(0.0001, zoom);
+    const before = (viewSize / 2 + shift) / scale;
+    const after = (viewSize / 2 - shift) / scale;
+    if (before + after >= mapSize) return mapSize / 2 + shift / scale;
+    return Math.min(mapSize - after, Math.max(before, center));
+  }
+
+  enforceMapFrame() {
+    const floor = this.coverZoom();
+    if (this.cam.targetZoom < floor) this.cam.targetZoom = floor;
+    if (this.cam.zoom < floor) this.cam.zoom = floor;
+    const { shiftX, shiftY } = this.getCenterShift();
+    this.cam.x = this.clampAxisToMap(this.cam.x, this.cam.zoom, this.viewW, this.mapW, shiftX);
+    this.cam.y = this.clampAxisToMap(this.cam.y, this.cam.zoom, this.viewH, this.mapH, shiftY);
+    this.cam.targetX = this.clampAxisToMap(this.cam.targetX, this.cam.targetZoom, this.viewW, this.mapW, shiftX);
+    this.cam.targetY = this.clampAxisToMap(this.cam.targetY, this.cam.targetZoom, this.viewH, this.mapH, shiftY);
   }
 
   zoomAt(sx, sy, factor, instant = false) {
     const { shiftX, shiftY } = this.getCenterShift();
     this.camera.zoomAt(sx, sy, factor, { instant: instant || this.reducedMotion, shiftX, shiftY });
+    this.enforceMapFrame();
     this.requestRender();
   }
 
@@ -568,8 +626,9 @@ export class MapEngine {
   }
 
   fitView(instant = false) {
-    const { availW, availH } = this.getCenterShift();
-    this.camera.fitView({ availW, availH, margin: 0.96, maxFitZoom: 1.5, instant: instant || this.reducedMotion });
+    const zoom = this.coverZoom();
+    this.camera.focusWorld(this.mapW / 2, this.mapH / 2, zoom, { instant: instant || this.reducedMotion });
+    this.enforceMapFrame();
     this.requestRender();
   }
 
@@ -620,7 +679,12 @@ export class MapEngine {
     this.sampledLeyLines = (scene?.mystic?.leyLines || [])
       .map((line) => {
         const pts = (line.points || []).map((pt) => [pt.x, pt.y]);
-        return pts.length >= 2 ? { element: line.element, sampled: sampleCatmullRom(pts, 12) } : null;
+        if (pts.length < 2) return null;
+        const sampled = sampleCatmullRom(pts, 12);
+        const path = new Path2D();
+        path.moveTo(sampled[0][0], sampled[0][1]);
+        for (let i = 1; i < sampled.length; i += 1) path.lineTo(sampled[i][0], sampled[i][1]);
+        return { element: line.element, sampled, path, box: boundsOf(sampled) };
       })
       .filter(Boolean);
     if (scene?.mystic) {
@@ -708,7 +772,10 @@ export class MapEngine {
     this.lastTime = ts;
 
     const animating = this.camera.step(dt, this.reducedMotion);
+    this.enforceMapFrame();
     if (animating) this.dirty = true;
+    this.trackMotion(ts);
+    if (this.tilesPending && !this.isMoving) this.dirty = true;
 
     const animateQi = !this.reducedMotion && this.showLeyLines && this.sampledLeyLines.length > 0 && Boolean(this.scene);
     if (animateQi) {
@@ -726,7 +793,16 @@ export class MapEngine {
       if (animateQi) this.lastQiRenderTs = ts;
     }
 
-    if (animating || animateQi) this.scheduleFrame();
+    if (animating || animateQi || this.tilesPending) this.scheduleFrame();
+  }
+
+  trackMotion(ts) {
+    const { x, y, zoom } = this.cam;
+    const last = this.lastView;
+    const movedPx = Math.max(Math.abs(x - last.x) * zoom, Math.abs(y - last.y) * zoom, Math.abs(zoom / last.zoom - 1) * this.viewW / 2);
+    if (movedPx > MOVING_PX) this.movedAt = ts;
+    this.isMoving = ts - this.movedAt < SETTLE_MS;
+    this.lastView = { x, y, zoom };
   }
 
   draw() {
@@ -759,7 +835,8 @@ export class MapEngine {
       }
       ctx.restore();
 
-      // 2. Screen-space crisp markers, labels, travellers & HUD flourishes
+      // 2. Screen-space celestial wash, then crisp markers, labels, travellers & HUD flourishes
+      this.drawCelestialWashScreen(ctx);
       this.hitCities = [];
       this.hitRealms = [];
       this.hitGates = [];
@@ -782,9 +859,40 @@ export class MapEngine {
     }
   }
 
+  /** Screen-space tint for the active phenomenon. Drawn after the map so labels stay readable. */
+  drawCelestialWashScreen(ctx) {
+    const wash = CELESTIAL_WASHES[this.scene?.mystic?.celestial?.code];
+    if (!wash) return;
+    ctx.save();
+    if (wash.mode === 'sea') {
+      const sea = this.worldToScreen(EAST_SEA_POINT.x, EAST_SEA_POINT.y);
+      const dirX = sea.sx - this.viewW / 2;
+      const dirY = sea.sy - this.viewH / 2;
+      const len = Math.hypot(dirX, dirY) || 1;
+      const reach = Math.max(this.viewW, this.viewH);
+      const gradient = ctx.createLinearGradient(
+        this.viewW / 2 - (dirX / len) * reach,
+        this.viewH / 2 - (dirY / len) * reach,
+        this.viewW / 2 + (dirX / len) * reach,
+        this.viewH / 2 + (dirY / len) * reach,
+      );
+      gradient.addColorStop(0, withAlpha(wash.color, 0));
+      gradient.addColorStop(0.45, withAlpha(wash.color, 0.02));
+      gradient.addColorStop(1, wash.color);
+      ctx.fillStyle = gradient;
+    } else {
+      ctx.fillStyle = wash.color;
+    }
+    ctx.fillRect(0, 0, this.viewW, this.viewH);
+    ctx.restore();
+  }
+
   /**
    * The world is far too large for one full-size bitmap. A small overview of everything is always
-   * underneath; sharp tiles are painted over it for the part in view, at most a couple per frame.
+   * underneath; sharp tiles are painted over it for the part in view.
+   *
+   * Drawing calls only record work that the GPU does later, so timing them here says nothing about the real
+   * cost of a tile (most of a frame). Hence one tile per frame, and none while the view is moving.
    */
   drawGeographyCached(ctx, p) {
     if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
@@ -805,56 +913,103 @@ export class MapEngine {
     ctx.drawImage(this.geoOverview.canvas, 0, 0, W, H);
 
     const pixelsPerUnit = this.cam.zoom * this.dpr;
+    this.tilesPending = false;
     if (pixelsPerUnit <= this.geoOverview.scale * 1.15) return;
     const a = this.screenToWorld(0, 0);
     const b = this.screenToWorld(this.viewW, this.viewH);
-    const col0 = clamp(Math.floor(a.wx / TILE_WORLD), 0, Math.ceil(W / TILE_WORLD) - 1);
-    const col1 = clamp(Math.floor(b.wx / TILE_WORLD), 0, Math.ceil(W / TILE_WORLD) - 1);
-    const row0 = clamp(Math.floor(a.wy / TILE_WORLD), 0, Math.ceil(H / TILE_WORLD) - 1);
-    const row1 = clamp(Math.floor(b.wy / TILE_WORLD), 0, Math.ceil(H / TILE_WORLD) - 1);
-    const visible = (col1 - col0 + 1) * (row1 - row0 + 1);
+    const cellsInView = (scale) => {
+      const size = TILE_PX / scale;
+      const lastCol = Math.ceil(W / size) - 1;
+      const lastRow = Math.ceil(H / size) - 1;
+      const col0 = clamp(Math.floor(a.wx / size), 0, lastCol);
+      const col1 = clamp(Math.floor(b.wx / size), 0, lastCol);
+      const row0 = clamp(Math.floor(a.wy / size), 0, lastRow);
+      const row1 = clamp(Math.floor(b.wy / size), 0, lastRow);
+      return { col0, col1, row0, row1, lastCol, lastRow };
+    };
+    const pixelsOf = (cells) => (cells.col1 - cells.col0 + 1) * (cells.row1 - cells.row0 + 1) * TILE_PX ** 2;
 
     let scale = 0;
+    let cells = null;
     for (const candidate of TILE_SCALES) {
-      if (visible * (TILE_WORLD * candidate) ** 2 > this.budget.tilePx) break;
+      const inView = cellsInView(candidate);
+      if (pixelsOf(inView) > this.budget.tilePx) break;
       scale = candidate;
+      cells = inView;
       if (candidate >= pixelsPerUnit * 0.8) break;
     }
     if (scale <= this.geoOverview.scale) return;
 
-    const started = performance.now();
-    let missing = false;
-    for (let row = row0; row <= row1; row += 1) {
-      for (let col = col0; col <= col1; col += 1) {
-        const key = `${scale}:${col}:${row}`;
-        const rect = {
-          x: col * TILE_WORLD,
-          y: row * TILE_WORLD,
-          w: Math.min(TILE_WORLD, W - col * TILE_WORLD),
-          h: Math.min(TILE_WORLD, H - row * TILE_WORLD),
-        };
-        let tile = this.geoTiles.get(key);
-        if (tile) {
-          this.geoTiles.delete(key);
-        } else if (performance.now() - started < 10) {
-          tile = this.paintGeography(p, rect, scale);
-          if (tile) this.geoTilePx += tile.width * tile.height;
+    const visible = [];
+    for (let row = cells.row0; row <= cells.row1; row += 1) {
+      for (let col = cells.col0; col <= cells.col1; col += 1) visible.push([col, row]);
+    }
+    let canPaint = !this.isMoving;
+    const missing = visible.filter(([col, row]) => !this.reuseTile(scale, col, row));
+    if (missing.length && canPaint) {
+      this.addTile(p, scale, ...missing.shift());
+      canPaint = false;
+    }
+    if (missing.length) {
+      this.tilesPending = true;
+      // Tiles of another sharpness stand in for the missing ones, coarse ones first.
+      const others = [...this.geoTiles.values()].filter((t) => t.scale !== scale
+        && t.rect.x < b.wx && t.rect.x + t.rect.w > a.wx && t.rect.y < b.wy && t.rect.y + t.rect.h > a.wy);
+      for (const t of others.sort((t1, t2) => t1.scale - t2.scale)) this.drawTile(ctx, t);
+    }
+    for (const [col, row] of visible) {
+      const tile = this.geoTiles.get(tileKey(scale, col, row));
+      if (tile) this.drawTile(ctx, tile);
+    }
+
+    // With the view complete, get the tiles just outside it ready so that a drag starts out sharp.
+    const ring = {
+      col0: Math.max(0, cells.col0 - 1),
+      col1: Math.min(cells.lastCol, cells.col1 + 1),
+      row0: Math.max(0, cells.row0 - 1),
+      row1: Math.min(cells.lastRow, cells.row1 + 1),
+    };
+    if (!this.tilesPending && pixelsOf(ring) <= this.budget.tilePx) {
+      for (let row = ring.row0; row <= ring.row1; row += 1) {
+        for (let col = ring.col0; col <= ring.col1; col += 1) {
+          if (this.reuseTile(scale, col, row)) continue;
+          if (canPaint) this.addTile(p, scale, col, row);
+          else this.tilesPending = true;
+          canPaint = false;
         }
-        if (!tile) {
-          missing = true;
-          continue;
-        }
-        this.geoTiles.set(key, tile);
-        ctx.drawImage(tile, rect.x, rect.y, rect.w, rect.h);
       }
     }
     // Map keeps insertion order and tiles in use were just re-inserted, so the first ones are the oldest.
     for (const [key, tile] of this.geoTiles) {
       if (this.geoTilePx <= this.budget.tilePx) break;
       this.geoTiles.delete(key);
-      this.geoTilePx -= tile.width * tile.height;
+      this.geoTilePx -= tile.canvas.width * tile.canvas.height;
     }
-    if (missing) this.requestRender();
+  }
+
+  drawTile(ctx, { canvas, rect }) {
+    ctx.drawImage(canvas, rect.x, rect.y, rect.w, rect.h);
+  }
+
+  /** Whether the tile is cached; marks it as the most recently used. */
+  reuseTile(scale, col, row) {
+    const key = tileKey(scale, col, row);
+    const tile = this.geoTiles.get(key);
+    if (!tile) return false;
+    this.geoTiles.delete(key);
+    this.geoTiles.set(key, tile);
+    return true;
+  }
+
+  addTile(p, scale, col, row) {
+    const size = TILE_PX / scale;
+    const x = col * size;
+    const y = row * size;
+    const rect = { x, y, w: Math.min(size, this.mapW - x), h: Math.min(size, this.mapH - y) };
+    const canvas = this.paintGeography(p, rect, scale);
+    if (!canvas) return;
+    this.geoTiles.set(tileKey(scale, col, row), { canvas, rect, scale });
+    this.geoTilePx += canvas.width * canvas.height;
   }
 
   paintGeography(p, rect, scale) {
@@ -869,12 +1024,15 @@ export class MapEngine {
     return canvas;
   }
 
-  landPath() {
-    return (this.landPathCache ??= outlinePath([...this.geo.landmasses, ...this.geo.islands.map((isl) => isl.pts)]));
+  /** Coasts near `rect`: stroking all 22 000 points of them for every tile is what the GPU chokes on. */
+  landPath(rect) {
+    this.coasts ??= [...this.geo.landmasses, ...this.geo.islands.map((isl) => isl.pts)].map((pts) => ({ pts, box: boundsOf(pts) }));
+    const view = { x0: rect.x - COAST_PAD, y0: rect.y - COAST_PAD, x1: rect.x + rect.w + COAST_PAD, y1: rect.y + rect.h + COAST_PAD };
+    return outlinePath(this.coasts.filter(({ box }) => overlapsBox(box, view)).map(({ pts }) => clipRing(pts, view)));
   }
 
-  rockPath() {
-    return (this.rockPathCache ??= outlinePath(this.geo.rocks));
+  rockPath(near) {
+    return outlinePath(this.geo.rocks.filter((pts) => near(pts[0][0], pts[0][1], 50)));
   }
 
   drawGeographyWorld(ctx, p, rect = { x: 0, y: 0, w: this.mapW, h: this.mapH }, scale = 1) {
@@ -884,7 +1042,10 @@ export class MapEngine {
     const sx = (v) => v + HOME_SHIFT.x;
     const sy = (v) => v + HOME_SHIFT.y;
     const near = (x, y, pad) => x > rect.x - pad && x < rect.x + rect.w + pad && y > rect.y - pad && y < rect.y + rect.h + pad;
-    const land = this.landPath();
+    const nearBox = (shape, pad) => overlapsBox((shape.box ??= boundsOf(shape.pts)), {
+      x0: rect.x - pad, y0: rect.y - pad, x1: rect.x + rect.w + pad, y1: rect.y + rect.h + pad,
+    });
+    const land = this.landPath(rect);
 
     // Open sea, then shallow-water lines around every coast, then the land on top of them
     ctx.fillStyle = p.scrollSea;
@@ -951,7 +1112,7 @@ export class MapEngine {
     ctx.lineWidth = Math.max(1.6, 1.4 / scale);
     ctx.stroke(land);
     ctx.fillStyle = withAlpha(p.inkMuted, 0.42);
-    ctx.fill(this.rockPath());
+    ctx.fill(this.rockPath(near));
 
     // Classical sea wave brush strokes (Thủy Ba Văn)
     ctx.strokeStyle = withAlpha(p.scrollWave, 0.72);
@@ -992,6 +1153,7 @@ export class MapEngine {
 
     // Great Lakes & Spirit Marshes
     for (const lake of g.lakes) {
+      if (!nearBox(lake, 4)) continue;
       tracePolyline(ctx, lake.pts, true);
       ctx.fillStyle = p.scrollSea;
       ctx.fill();
@@ -1004,6 +1166,7 @@ export class MapEngine {
 
     // Major rivers (soft outer bed + crisp inner ink current + gleaming center sheen + calligraphy name)
     for (const river of g.rivers) {
+      if (!nearBox(river, 120)) continue;
       for (const [col, alpha, width] of [
         [p.azure, 0.12, river.width * 2.6],
         [p.azure, 0.4, river.width],
@@ -1392,19 +1555,17 @@ export class MapEngine {
       const col = this.elementColor(line.element);
 
       // Delicate mystical silk aura
-      tracePolyline(ctx, sampled);
       ctx.strokeStyle = withAlpha(col, 0.08);
       ctx.lineWidth = 6.5;
       ctx.lineCap = 'round';
-      ctx.stroke();
+      ctx.stroke(line.path);
 
       // Core dashed vein
       ctx.save();
       ctx.setLineDash([10, 9]);
-      tracePolyline(ctx, sampled);
       ctx.strokeStyle = withAlpha(col, 0.38);
       ctx.lineWidth = 1.5;
-      ctx.stroke();
+      ctx.stroke(line.path);
       ctx.restore();
 
       // Traveling qi-motes
@@ -2061,7 +2222,7 @@ export class MapEngine {
         }
 
         // Rich LOD details when zoomed in
-        if (this.cam.zoom >= 1.05) {
+        if (this.cam.zoom >= 0.58) {
           const badges = [];
           if (city.presentHeroes?.length > 0) badges.push(`仙×${city.presentHeroes.length}`);
           if (city.spyLevel > 0) badges.push(`探${city.spyLevel}`);

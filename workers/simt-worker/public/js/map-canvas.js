@@ -42,22 +42,22 @@ function elementSoftVar(element) {
   }
 }
 
-const OVERLAY_PANELS = '#top-hud, #starter-hint-card, #world-feed-ticker, .top-utility-bar, .bottom-dock, #mystic-banner, #map-inspector, #map-controls, #city-quickbar';
+const OVERLAY_PANELS = '#top-hud, #starter-hint-card, #world-feed-ticker, .bottom-dock, #mystic-banner, #map-inspector, #map-controls, #city-quickbar';
 
 // Regions of the home continent, in world coordinates; continents carry their own view in the world data.
 const JUMP_TARGETS = {
   center: { x: 3756, y: 1625, zoom: 0.88 },
   west: { x: 2748, y: 1437, zoom: 0.92 },
   west_outer: { x: 2720, y: 1700, zoom: 0.85 },
-  shura: { x: 2524, y: 1362, zoom: 0.92 },
+  asura: { x: 2524, y: 1362, zoom: 0.92 },
   east: { x: 4596, y: 1399, zoom: 0.92 },
   east_sea: { x: 4652, y: 1963, zoom: 0.84 },
   far_east: { x: 4876, y: 1813, zoom: 0.9 },
   north: { x: 3756, y: 1061, zoom: 0.88 },
   thunder: { x: 4540, y: 986, zoom: 0.92 },
   south: { x: 3532, y: 2302, zoom: 0.86 },
-  jiuyou: { x: 3644, y: 2490, zoom: 0.92 },
-  shushan: { x: 2972, y: 1963, zoom: 0.92 },
+  nine_nether: { x: 3644, y: 2490, zoom: 0.92 },
+  jade_sword: { x: 2972, y: 1963, zoom: 0.92 },
 };
 
 export class MapCanvas {
@@ -172,7 +172,11 @@ export class MapCanvas {
    */
   getCompactBounds(rect) {
     const isLandscape = rect.width > rect.height;
-    const topH = !isLandscape && this.topHudEl?.offsetParent ? this.topHudEl.getBoundingClientRect().bottom - rect.top + 8 : 16;
+    const heroBottom = this.topHudEl?.offsetParent ? this.topHudEl.getBoundingClientRect().bottom : rect.top;
+    const bannerBottom = this.banner && !this.banner.classList.contains('hidden') && this.banner.offsetParent
+      ? this.banner.getBoundingClientRect().bottom
+      : heroBottom;
+    const topH = !isLandscape ? Math.max(heroBottom, bannerBottom) - rect.top + 8 : 16;
     const bottomH = this.quickbarEl?.offsetParent ? rect.bottom - this.quickbarEl.getBoundingClientRect().top + 8 : 16;
     return {
       rect,
@@ -225,7 +229,7 @@ export class MapCanvas {
   }
 
   /** Opening view: the current city, close enough to read on phones and with its surroundings on desktop. */
-  showHome() {
+  showHome(zoom = isCompactLayout() ? 0.85 : 0.62) {
     const city = this.engine.cityById.get(this.scene?.currentCityId);
     if (!city) {
       this.fitView();
@@ -234,7 +238,16 @@ export class MapCanvas {
     this.inspectorDismissed = true;
     this.inspector?.classList.add('hidden');
     this.invalidateLayout();
-    this.focusVisible(city.x + this.offsetX, city.y + this.offsetY, isCompactLayout() ? 0.85 : 0.62);
+    this.focusVisible(city.x + this.offsetX, city.y + this.offsetY, zoom);
+  }
+
+  /** Brings the player's city back into view, close enough to read its name; never zooms out. */
+  focusPlayer() {
+    this.selectedCityId = this.scene?.currentCityId ?? this.selectedCityId;
+    this.selectedRealmCode = null;
+    this.selectedGateId = null;
+    this.engine.setSelection(this.selectedCityId, null);
+    this.showHome(Math.max(1, this.scale));
   }
 
   invalidateLayout() {
@@ -364,13 +377,21 @@ export class MapCanvas {
   }
 
   toggleTravellers() {
-    this.engine.showTravellers = !this.engine.showTravellers;
+    return this.setTravellers(!this.engine.showTravellers);
+  }
+
+  setTravellers(on) {
+    this.engine.showTravellers = Boolean(on);
     this.engine.requestRender();
     return this.engine.showTravellers;
   }
 
   toggleRoutes() {
-    this.engine.showAllRoutes = !this.engine.showAllRoutes;
+    return this.setRoutes(!this.engine.showAllRoutes);
+  }
+
+  setRoutes(on) {
+    this.engine.showAllRoutes = Boolean(on);
     this.engine.requestRender();
     return this.engine.showAllRoutes;
   }
@@ -461,7 +482,7 @@ export class MapCanvas {
         nemesis: 'Tử Địch',
         army: 'Quân đội',
         rival: 'Thương thủ',
-        caravan: 'Thương đoàn',
+        caravan: 'Linh chu',
         npc: 'Danh sĩ',
       };
       tip.append(
@@ -489,6 +510,10 @@ export class MapCanvas {
 
     const cult = mystic.cultivation;
     const cel = mystic.celestial;
+    if (!cult) {
+      box.classList.add('hidden');
+      return;
+    }
     const expPct = cult.realmTier >= 5 ? 100 : Math.min(100, Math.round((cult.cultivationExp / Math.max(1, cult.nextTierExp)) * 100));
     const qiPct = Math.min(100, Math.round((cult.spiritQi / Math.max(1, cult.maxSpiritQi)) * 100));
 
@@ -513,19 +538,19 @@ export class MapCanvas {
     const expFill = el('div', `mystic-bar-fill${cult.canBreakthrough ? ' is-ready' : ''}`);
     expFill.style.transform = `scaleX(${Math.max(0, Math.min(1, expPct / 100))})`;
     expTrack.appendChild(expFill);
-    expRow.append(el('span', 'vital-label', 'Tu'), expTrack);
+    expRow.append(el('span', 'vital-label', 'Tu vi'), expTrack);
 
     const qiRow = el('div', 'mystic-bar-row');
     const qiTrack = el('div', 'mystic-bar-track');
     const qiFill = el('div', 'mystic-bar-fill is-qi');
     qiFill.style.transform = `scaleX(${Math.max(0, Math.min(1, qiPct / 100))})`;
     qiTrack.appendChild(qiFill);
-    qiRow.append(el('span', 'vital-label', 'Khí'), qiTrack);
+    qiRow.append(el('span', 'vital-label', 'Linh khí'), qiTrack);
     microBars.append(expRow, qiRow);
 
     cultText.append(
       el('div', 'mystic-cult-title', `${cult.realmNameVi}${subStageLabel} · Huyền cảnh ${cult.discoveredCount}/${cult.totalRealms}`),
-      el('div', 'mystic-mini-meters', `Tu Vi ${cult.cultivationExp}/${cult.nextTierExp} (${expPct}%) · Khí ${cult.spiritQi}/${cult.maxSpiritQi} (${qiPct}%)${foundLabel}${demonLabel}`),
+      el('div', 'mystic-mini-meters', `Tu vi ${cult.cultivationExp}/${cult.nextTierExp} (${expPct}%) · Linh khí ${cult.spiritQi}/${cult.maxSpiritQi} (${qiPct}%)${foundLabel}${demonLabel}`),
       microBars
     );
     cultText.addEventListener('click', () => this.onOpenScreen?.('self.cultivation'));
@@ -538,20 +563,23 @@ export class MapCanvas {
       cultBlock.appendChild(btBtn);
     }
 
-    const celBlock = el('button', 'mystic-cel-block mystic-banner-link');
-    celBlock.type = 'button';
-    celBlock.title = 'Mở danh mục Huyền Cảnh';
-    const celBadge = el('span', 'mystic-cel-badge', cel.nameVi);
-    celBadge.style.color = elementVar(cel.element);
-    celBadge.style.background = elementSoftVar(cel.element);
-    celBadge.style.borderColor = elementVar(cel.element);
-    celBlock.append(
-      celBadge,
-      el('span', 'mystic-cel-bonus', `${cel.bonusSummaryVi} (còn ${cel.daysRemaining} ngày)`)
-    );
-    celBlock.addEventListener('click', () => this.onOpenScreen?.('world.realms'));
-
-    inner.append(cultBlock, celBlock);
+    inner.append(cultBlock);
+    if (cel?.nameVi) {
+      const celBlock = el('button', 'mystic-cel-block mystic-banner-link');
+      celBlock.type = 'button';
+      celBlock.title = cel.daysRemaining != null ? `${cel.nameVi} · còn ${cel.daysRemaining} ngày` : 'Mở danh mục Huyền Cảnh';
+      celBlock.dataset.celestial = cel.code || '';
+      const celBadge = el('span', 'mystic-cel-badge', cel.nameVi);
+      celBadge.style.color = elementVar(cel.element);
+      celBadge.style.background = elementSoftVar(cel.element);
+      celBadge.style.borderColor = elementVar(cel.element);
+      celBlock.append(
+        celBadge,
+        el('span', 'mystic-cel-bonus', `${cel.bonusSummaryVi || ''} (còn ${cel.daysRemaining ?? 0} ngày)`)
+      );
+      celBlock.addEventListener('click', () => this.onOpenScreen?.('world.realms'));
+      inner.append(celBlock);
+    }
 
     const sigs = this.scene?.signals || {};
     const cityNameById = (id) => (this.scene?.cities || []).find((c) => c.id === Number(id))?.nameVi || '';
@@ -861,13 +889,13 @@ export class MapCanvas {
 
     if (city.presentHeroes && city.presentHeroes.length > 0) {
       const wrap = el('div', 'city-present-heroes');
-      wrap.appendChild(el('div', 'vital-label', `Danh sĩ có mặt (${city.presentHeroes.length}):`));
+      wrap.appendChild(el('div', 'vital-label', `Người có mặt (${city.presentHeroes.length}):`));
       const list = el('div', 'hero-pill-list');
       for (const h of city.presentHeroes) {
         const tag = h.isNemesis ? ' [Tử Địch]' : h.escortPending ? ' [Hộ Pháp]' : '';
         const pill = el('button', 'hero-pill', `${h.nameVi}${tag}`);
         pill.type = 'button';
-        pill.title = `${h.titleVi || ''} · ${h.goalLabelVi ? `${h.goalLabelVi} · ` : ''}Hảo cảm ${h.affinity}/100`;
+        pill.title = `${h.nameVi} · Hảo cảm ${h.affinity ?? 0}/100`;
         pill.addEventListener('click', () => this.onOpenScreen?.('social.heroes', { filterChip: 'here' }));
         list.appendChild(pill);
       }
@@ -914,7 +942,7 @@ export class MapCanvas {
       const actionsGrid = el('div', 'city-hub-actions');
       const items = [
         { label: 'Phường Thị', cls: 'btn btn-sm btn-seal', run: () => this.onOpenScreen?.('trade.bazaar') },
-        { label: 'Sản Nghiệp', cls: 'btn btn-sm', run: () => this.onOpenScreen?.('trade.estate') },
+        { label: 'Động Phủ', cls: 'btn btn-sm', run: () => this.onOpenScreen?.('trade.estate') },
         { label: 'Du ngoạn', cls: 'btn btn-sm', run: () => this.onQuickAction?.('stroll') },
         { label: 'Tĩnh tọa', cls: 'btn btn-sm btn-ghost', run: () => this.onQuickAction?.('rest') },
       ];

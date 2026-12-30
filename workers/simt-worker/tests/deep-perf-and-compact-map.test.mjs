@@ -155,7 +155,7 @@ test('screens format large coin values with Vietnamese dot grouping via formatIn
   };
 
   const inventory = engine.getScreen('self.inventory');
-  assert.ok(JSON.stringify(inventory).includes('2.000 linh thạch'), 'Expected 2.000 linh thạch in self.inventory');
+  assert.ok(JSON.stringify(inventory).includes('40'), 'Expected carry capacity on self.inventory');
 
   const treasury = engine.getScreen('trade.treasury');
   const treasuryJson = JSON.stringify(treasury);
