@@ -1,0 +1,635 @@
+import { addDays, formatDateLong, formatDateShort, getEraTitle, getSeason, getSolarTerm, toDayIndex } from '../core/clock.js';
+import { buildFinancialReport } from '../core/ledger.js';
+import { SimError, createCampaignState, ensureWorldSimState, getEffectiveLifespan } from '../core/state.js';
+import { CULTIVATION_TIERS, SCENARIOS, findCity, getCelestialPhenomenon } from '../core/world-data.js';
+import { SEEDS } from './economy-data.js';
+import {
+  executeEconomyCommand,
+  previewEconomyCommand,
+  renderBankScreen,
+  renderCaravanScreen,
+  renderFarmScreen,
+  renderItemHubScreen,
+  renderMarketScreen,
+  renderProfessionsScreen,
+  renderWarehouseScreen,
+  tickEconomyDays,
+} from './economy.js';
+import {
+  executeCharacterPowerCommand,
+  previewCharacterPowerCommand,
+  renderArenaScreen,
+  renderChronicleScreen,
+  renderCityHubScreen,
+  renderCourtScreen,
+  renderDestinyScreen,
+  renderLedgerScreen,
+  renderNpcDirectoryScreen,
+  renderRankingsScreen,
+  renderReputationScreen,
+  renderSocialNetworkScreen,
+  tickWorldEvents,
+} from './character-power.js';
+import { buildMapScene, executeWorldCommand, resolveStrollChoice, triggerStroll } from './world-mystic.js';
+import { executeEspionageCommand, previewEspionageCommand, renderEspionageScreen, tickLivingWorld } from './world-sim.js';
+import { executeExpansionCommand, previewExpansionCommand, renderLineageScreen, renderPlayerBankScreen, renderPlayerStallScreen, tickExpansionDays } from './expansion-screens.js';
+import { tickGuildDays } from './guilds.js';
+import { executeAdventureCommand, previewAdventureCommand, tickLifespanDays } from './adventures.js';
+import { executeAuctionCommand, tickAuctionDays } from './auction-nemesis.js';
+import { executeAbodeEventCommand, tickAbodeAndEventsDays } from './abode-events.js';
+import { ensureInitialGates, executeGateCommand, tickGateDays } from './gates.js';
+import {
+  checkProactiveCityEncounter,
+  ensureInitialProposal,
+  executeNpcInteractionCommand,
+  previewNpcInteractionCommand,
+  tickNpcInteractions,
+} from './npc-interactions.js';
+import { finalizeSessionSnapshot } from './event-beats.js';
+import { HUB_SCREEN_IDS, executeHubCommand, previewHubCommand, renderHubScreen } from './hub-screens.js';
+import { getReputationTitle } from './character-data.js';
+
+const ECONOMY_SCREENS = new Set([
+  'market.stall',
+  'market.warehouse',
+  'market.bank',
+  'caravan.routes',
+  'cultivation.farm',
+  'professions.trades',
+  'content.item_hub',
+]);
+
+const CHARACTER_RENDERERS = {
+  'city.hub': renderCityHubScreen,
+  'player.destiny': renderDestinyScreen,
+  'player.reputation': renderReputationScreen,
+  'core.ledger': renderLedgerScreen,
+  'npc.directory': renderNpcDirectoryScreen,
+  'social.network': renderSocialNetworkScreen,
+  'society.rankings': renderRankingsScreen,
+  'society.chronicle': renderChronicleScreen,
+  'politics.court': renderCourtScreen,
+  'military.arena': renderArenaScreen,
+};
+
+const NAV_GROUPS = [
+  {
+    id: 'group.self',
+    title: 'Đạo Thân',
+    subtitle: 'Tu luyện, hành trang & nhật trình',
+    defaultScreenId: 'self.cultivation',
+    screens: [
+      navScreen('self.cultivation', 'Tu Luyện', 'Cảnh giới, mệnh cách & đan dược'),
+      navScreen('self.inventory', 'Hành Trang', 'Túi đồ hiện tại & vạn vật phổ'),
+      navScreen('self.journal', 'Nhật Trình', 'Sinh hoạt thành thị & nghiệp lực'),
+    ],
+  },
+  {
+    id: 'group.trade',
+    title: 'Thương Nghiệp',
+    subtitle: 'Phường thị, sản nghiệp & ngân khố',
+    defaultScreenId: 'trade.bazaar',
+    screens: [
+      navScreen('trade.bazaar', 'Phường Thị', 'Chợ thành, sạp tư gia & kho bãi'),
+      navScreen('trade.estate', 'Sản Nghiệp', 'Công hội, thu thập, linh điền & luyện đan'),
+      navScreen('trade.treasury', 'Ngân Khố', 'Sổ cái, tiền trang & linh ngân'),
+    ],
+  },
+  {
+    id: 'group.social',
+    title: 'Nhân Duyên',
+    subtitle: 'Anh hùng, thư tín & gia tộc',
+    defaultScreenId: 'social.heroes',
+    screens: [
+      navScreen('social.heroes', 'Anh Hùng', 'Gặp gỡ, đàm đạo & chiêu mộ'),
+      navScreen('social.letters', 'Thư Tín', 'Hộp thư cố nhân, môn đồ & tuyệt kỹ'),
+      navScreen('lineage.family', 'Gia Tộc', 'Đạo lữ & truyền nhân'),
+    ],
+  },
+  {
+    id: 'group.adventure',
+    title: 'Lịch Luyện',
+    subtitle: 'Huyền cảnh & lôi đài trừ yêu',
+    defaultScreenId: 'world.realms',
+    screens: [
+      navScreen('world.realms', 'Huyền Cảnh', 'Danh mục 24 bí cảnh & tọa thiền'),
+      navScreen('military.arena', 'Trừ Yêu', 'Khiêu chiến yêu vương & nhận thưởng'),
+    ],
+  },
+  {
+    id: 'group.world',
+    title: 'Thiên Hạ',
+    subtitle: 'Chiến sự, tông môn & phong vân',
+    defaultScreenId: 'society.espionage',
+    screens: [
+      navScreen('society.espionage', 'Chiến Sự', 'Mặt trận, tin đồn & mật thám'),
+      navScreen('politics.court', 'Tông Môn', 'Phẩm trật & bổng lộc tông phái'),
+      navScreen('world.chronicle', 'Phong Vân', 'Bảng xếp hạng & biên niên thiên hạ'),
+    ],
+  },
+];
+
+function computeBadges(state) {
+  const sim = ensureWorldSimState(state);
+  const tierIdx = state.cultivation?.realmTier ?? 0;
+  const tier = CULTIVATION_TIERS.find((item) => item.tier === tierIdx) ?? CULTIVATION_TIERS[0];
+  const canBreakthrough = tier.tier < 5 && (state.cultivation?.cultivationExp ?? 0) >= tier.expMax;
+  const unclaimedLetters = (sim.letters || []).filter((l) => !l.claimed).length;
+  const activeWars = (sim.wars || []).length;
+  const cityId = state.player?.currentCityId ?? 1;
+  const dayIndex = state.clock?.dayIndex ?? 0;
+  const readyFarms = (state.farms || []).filter((p) => {
+    if (p.cityId !== cityId || !p.seedId || p.plantedDayIndex == null) return false;
+    const grown = Math.max(0, dayIndex - p.plantedDayIndex);
+    const seed = SEEDS.find((s) => s.id === p.seedId);
+    const baseGrow = seed?.growDays ?? 6;
+    const need = Math.max(2, baseGrow - Math.min(3, p.waterCount || 0));
+    return grown >= need;
+  }).length;
+  const abodeReady = state.abode?.founded && ((state.abode.storedExp || 0) > 0 || (state.abode.storedHerbs || 0) > 0) ? 1 : 0;
+  const dayNow = state.clock?.dayIndex ?? 0;
+  const urgentGates = (sim.gates || []).filter((g) => g.isRedGate || ((g.expiresDay ?? dayNow) - dayNow) <= 3).length;
+  const activeProposals = (sim.npcProposals || []).filter((p) => (p.expiresDay ?? dayNow) >= dayNow).length;
+  return {
+    'self.cultivation': canBreakthrough ? 1 : 0,
+    'social.letters': unclaimedLetters + activeProposals,
+    'society.espionage': activeWars + (sim.grandCalamity && !sim.grandCalamity.resolved ? 1 : 0),
+    'trade.bazaar': sim.auction?.active ? 1 : 0,
+    'trade.estate': readyFarms + abodeReady,
+    'world.realms': urgentGates,
+    'world.chronicle': state.tournament?.active && !state.tournament?.participated ? 1 : 0,
+  };
+}
+
+function navScreen(id, title, subtitle) {
+  return { id, title, subtitle, isUnlocked: true, lockCondition: '', advice: '', badgeCount: 0 };
+}
+
+function isDomainError(error) {
+  return error instanceof SimError || (error != null && typeof error.code === 'string');
+}
+
+function clampAdvance(days) {
+  const requested = Math.trunc(Number(days));
+  if (!Number.isFinite(requested)) return 1;
+  return Math.min(30, Math.max(1, requested));
+}
+
+function shiftClock(state, days) {
+  const next = addDays(state.clock, days);
+  state.clock.year = next.year;
+  state.clock.month = next.month;
+  state.clock.day = next.day;
+  state.clock.dayIndex = toDayIndex(next);
+}
+
+function syncTurn(state) {
+  if (state.clock.startDayIndex == null) return;
+  state.clock.turn = state.clock.dayIndex - state.clock.startDayIndex + 1;
+}
+
+function refreshVitals(state, days) {
+  const player = state.player;
+  player.stamina = Math.min(player.maxStamina ?? player.stamina ?? 0, (player.stamina ?? 0) + 3 * days);
+  player.fatigue = Math.max(0, (player.fatigue ?? 0) - days);
+}
+
+function renderWorldMapScreen(state) {
+  const city = findCity(state.player.currentCityId);
+  const urgentGate = (sim.gates || []).find((g) => g.isRedGate || ((g.expiresDay ?? (state.clock?.dayIndex ?? 0)) - (state.clock?.dayIndex ?? 0)) <= 3);
+  if (urgentGate) {
+    const left = Math.max(0, (urgentGate.expiresDay ?? 0) - (state.clock?.dayIndex ?? 0));
+    alerts.push({ message: `Liệt Phùng khẩn: ${urgentGate.titleVi} (cấp ${urgentGate.rank}, còn ${left} ngày)!`, level: 'Warning', screenId: 'world.realms' });
+  }
+  const sky = getCelestialPhenomenon(state.clock.dayIndex ?? 0);
+  const season = getSeason(state.clock.month);
+  return {
+    screenId: 'world.map',
+    title: 'Bản Đồ',
+    statusLine: `${city?.nameVi ?? 'Vô danh thành'} · ${sky.nameVi}`,
+    recommendation: 'Chọn thành trên bản đồ để lên đường, hoặc bước vào bí cảnh khi cảnh giới đã đủ.',
+    isUnlocked: true,
+    lockCondition: '',
+    lockAdvice: '',
+    metrics: [
+      { label: 'Thành', value: city?.nameVi ?? '', hint: city?.regionVi ?? '', tone: 'Neutral' },
+      { label: 'Mùa', value: season.label, hint: getSolarTerm(state.clock), tone: 'Neutral' },
+      { label: 'Thiên tượng', value: sky.nameVi, hint: `${sky.daysRemaining} ngày nữa đổi`, tone: 'Positive' },
+      { label: 'Mệt', value: String(state.player.fatigue ?? 0), hint: 'Đường xa ngốn khí huyết', tone: (state.player.fatigue ?? 0) >= 70 ? 'Warning' : 'Neutral' },
+    ],
+    alerts: [{ message: sky.summaryVi ?? sky.nameVi, level: 'Info', screenId: 'world.map' }],
+    commands: [],
+    sections: [],
+  };
+}
+
+function hudAlerts(state) {
+  const alerts = [];
+  const sim = ensureWorldSimState(state);
+  const tierIdx = state.cultivation?.realmTier ?? 0;
+  const tier = CULTIVATION_TIERS.find((item) => item.tier === tierIdx) ?? CULTIVATION_TIERS[0];
+  if (tier.tier < 5 && (state.cultivation?.cultivationExp ?? 0) >= tier.expMax) {
+    alerts.push({ message: 'Tu Vi đã viên mãn, có thể đột phá cảnh giới.', level: 'Info', screenId: 'self.cultivation' });
+  }
+  if ((state.player.fatigue ?? 0) >= 70) {
+    alerts.push({ message: 'Mệt mỏi đè kinh mạch. Hãy nghỉ trước khi trừ yêu.', level: 'Warning', screenId: 'self.journal' });
+  }
+  if ((state.player.stamina ?? 0) <= 35) {
+    alerts.push({ message: 'Thể lực sắp cạn.', level: 'Warning', screenId: 'self.journal' });
+  }
+  if (state.activeSession) {
+    alerts.push({ message: `Đang có sự kiện dở dang: ${state.activeSession.titleVi}.`, level: 'Warning', screenId: 'self.cultivation' });
+  }
+  const life = getEffectiveLifespan(state);
+  if (life.remainingYears <= 15) {
+    alerts.push({ message: `Thọ nguyên còn ${life.remainingYears} năm! Hãy đột phá hoặc truyền thừa tại Gia Tộc.`, level: 'Warning', screenId: 'lineage.family' });
+  }
+  if (sim.auction?.active) {
+    alerts.push({ message: `Hội Đấu Giá Cửu Châu đang mở tại ${findCity(sim.auction.cityId)?.nameVi ?? ''}!`, level: 'Info', screenId: 'trade.bazaar' });
+  }
+  if (state.tournament?.active && !state.tournament?.participated) {
+    alerts.push({ message: `${state.tournament.kind === 'alchemy' ? 'Đại Hội Đấu Đan' : 'Cửu Châu Luận Kiếm'} đang khai mạc tại ${findCity(state.tournament.cityId)?.nameVi ?? ''}!`, level: 'Info', screenId: 'world.chronicle' });
+  }
+  if (sim.grandCalamity && !sim.grandCalamity.resolved) {
+    alerts.push({ message: `Đại Kiếp: ${sim.grandCalamity.titleVi} (${sim.grandCalamity.playerContribution || 0}/100)!`, level: 'Warning', screenId: 'society.espionage' });
+  }
+  const dayNow = state.clock?.dayIndex ?? 0;
+  const escortPending = Object.entries(sim.npcStates || {}).find(([, st]) => Number(st?.escortExpiresDay || 0) >= dayNow);
+  if (escortPending) {
+    alerts.push({ message: 'Có danh sĩ gửi thư mời bạn hộ pháp độ kiếp (+35 Ân Tình)!', level: 'Info', screenId: 'social.heroes' });
+  }
+  if (sim.wars?.length > 0) {
+    const w = sim.wars[0];
+    const cityName = findCity(w.targetCityId)?.nameVi ?? `#${w.targetCityId}`;
+    alerts.push({ message: `Chiến sự đang nổ ra quanh ${cityName} (${sim.wars.length} mặt trận).`, level: 'Warning', screenId: 'society.espionage' });
+  }
+  const unreadLetters = (sim.letters || []).filter((l) => !l.claimed).length;
+  if (unreadLetters > 0) {
+    alerts.push({ message: `Có ${unreadLetters} bức thư & quà cố nhân chưa nhận.`, level: 'Info', screenId: 'social.letters' });
+  }
+  const urgentProp = (sim.npcProposals || []).find((p) => (p.kind === 'rescue_sos' || p.kind === 'gate_coop') && (p.expiresDay ?? dayNow) >= dayNow);
+  if (urgentProp) {
+    alerts.push({ message: `Lời mời khẩn: ${urgentProp.titleVi}!`, level: urgentProp.kind === 'rescue_sos' ? 'Warning' : 'Info', screenId: 'social.letters' });
+  }
+  if (state.pendingStroll) {
+    alerts.push({ message: 'Một duyên dạo phố còn treo, chưa chọn xong.', level: 'Info', screenId: 'self.journal' });
+  }
+  const urgentGate = (sim.gates || []).find((g) => g.isRedGate || ((g.expiresDay ?? (state.clock?.dayIndex ?? 0)) - (state.clock?.dayIndex ?? 0)) <= 3);
+  if (urgentGate) {
+    const left = Math.max(0, (urgentGate.expiresDay ?? 0) - (state.clock?.dayIndex ?? 0));
+    alerts.push({ message: `Liệt Phùng khẩn: ${urgentGate.titleVi} (cấp ${urgentGate.rank}, còn ${left} ngày)!`, level: 'Warning', screenId: 'world.realms' });
+  }
+  const sky = getCelestialPhenomenon(state.clock.dayIndex ?? 0);
+  alerts.push({ message: `${sky.nameVi}: ${sky.bonusSummaryVi ?? sky.summaryVi ?? ''}`.trim(), level: 'Info', screenId: 'world.realms' });
+  return alerts.slice(0, 8);
+}
+
+export function getScenariosDto() {
+  return SCENARIOS.map((scenario) => ({
+    code: scenario.code,
+    name: scenario.name,
+    description: scenario.description,
+    startDate: scenario.startDate ? { ...scenario.startDate } : null,
+    year: scenario.year,
+    suggestedCityCode: scenario.suggestedCityCode,
+    suggestedCityName: scenario.suggestedCityName,
+    factions: (scenario.factions ?? []).map((faction) => ({
+      id: faction.id,
+      name: faction.name,
+      color: faction.color,
+    })),
+  }));
+}
+
+export class SimEngine {
+  constructor(state) {
+    if (!state || typeof state !== 'object') throw new SimError('state.invalid', 'Chiến dịch không hợp lệ.');
+    this.state = state;
+  }
+
+  static createNew({ campaignId, name, scenarioCode, seed, gender = 'male', startCityId = null } = {}) {
+    const state = createCampaignState({ campaignId, name, scenarioCode, seed, gender, startCityId });
+    ensureInitialGates(state);
+    ensureInitialProposal(state);
+    return new SimEngine(state);
+  }
+
+  static fromSnapshot(snapshot) {
+    if (!snapshot || typeof snapshot !== 'object') throw new SimError('state.invalid', 'Ảnh chiến dịch không hợp lệ.');
+    return new SimEngine(JSON.parse(JSON.stringify(snapshot)));
+  }
+
+  serialize() {
+    return JSON.parse(JSON.stringify(this.state));
+  }
+
+  getHudState() {
+    const state = this.state;
+    const city = findCity(state.player.currentCityId);
+    const season = getSeason(state.clock.month);
+    const reputation = getReputationTitle(state.player.fame ?? 0);
+    state.player.reputationTier = reputation.tier;
+    return {
+      hasActiveSave: true,
+      campaignId: state.meta?.campaignId ?? null,
+      campaignName: state.meta?.name ?? '',
+      playerName: state.player?.name ?? '',
+      gender: state.player?.gender ?? 'male',
+      honorificVi: state.player?.honorificVi ?? ((state.player?.gender === 'female') ? 'Tiên Tử' : 'Đạo Hữu'),
+      currentCityId: state.player.currentCityId,
+      currentCityName: city?.nameVi ?? 'Vô danh thành',
+      regionName: city?.regionVi ?? '',
+      dateShort: formatDateShort(state.clock),
+      dateLong: formatDateLong(state.clock),
+      seasonKey: season.key,
+      seasonLabel: season.label,
+      eraTitle: getEraTitle(state.clock.year),
+      year: state.clock.year,
+      month: state.clock.month,
+      day: state.clock.day,
+      turn: state.clock.turn ?? 1,
+      liquidCash: state.ledger?.liquid ?? 0,
+      totalBalance: (state.ledger?.liquid ?? 0) + (state.ledger?.safe ?? 0),
+      safeCash: state.ledger?.safe ?? 0,
+      stamina: state.player.stamina ?? 0,
+      maxStamina: state.player.maxStamina ?? 0,
+      fatigue: state.player.fatigue ?? 0,
+      fame: state.player.fame ?? 0,
+      reputationTier: reputation.tier,
+      reputationTitle: reputation.titleVi,
+      lifespan: getEffectiveLifespan(state),
+      session: state.activeSession || null,
+      worldFeed: Array.isArray(state.worldSim?.worldFeed) ? [...state.worldSim.worldFeed].slice(-5).reverse() : [],
+      activeProposalsCount: Array.isArray(state.worldSim?.npcProposals)
+        ? state.worldSim.npcProposals.filter((p) => (p.expiresDay ?? (state.clock?.dayIndex ?? 0)) >= (state.clock?.dayIndex ?? 0)).length
+        : 0,
+      alerts: hudAlerts(state),
+      navGroups: (() => {
+        const badges = computeBadges(state);
+        return NAV_GROUPS.map((group) => {
+          const screens = group.screens.map((screen) => ({
+            ...screen,
+            badgeCount: badges[screen.id] ?? 0,
+          }));
+          return {
+            ...group,
+            badgeCount: screens.reduce((sum, s) => sum + s.badgeCount, 0),
+            screens,
+          };
+        });
+      })(),
+    };
+  }
+
+  getMapScene(recommendation = null) {
+    return buildMapScene(this.state, recommendation);
+  }
+
+  getScreen(screenId) {
+    const id = String(screenId ?? '').trim();
+    if (id === 'world.map') return renderWorldMapScreen(this.state);
+    if (HUB_SCREEN_IDS.has(id)) return renderHubScreen(this.state, id);
+    if (CHARACTER_RENDERERS[id]) return CHARACTER_RENDERERS[id](this.state);
+    if (id === 'society.espionage') return renderEspionageScreen(this.state);
+    if (id === 'market.player_stall') return renderPlayerStallScreen(this.state);
+    if (id === 'market.player_bank') return renderPlayerBankScreen(this.state);
+    if (id === 'lineage.family') return renderLineageScreen(this.state);
+    if (id === 'market.stall') return renderMarketScreen(this.state);
+    if (id === 'market.warehouse') return renderWarehouseScreen(this.state);
+    if (id === 'market.bank') return renderBankScreen(this.state);
+    if (id === 'caravan.routes') return renderCaravanScreen(this.state);
+    if (id === 'cultivation.farm') return renderFarmScreen(this.state);
+    if (id === 'professions.trades') return renderProfessionsScreen(this.state);
+    if (id === 'content.item_hub') return renderItemHubScreen(this.state);
+    throw new SimError('screen.not_found', `Không có màn ${id}.`);
+  }
+
+  previewCommand(screenId, commandId, quantity = 1) {
+    const id = String(screenId ?? '').trim();
+    const verb = String(commandId ?? '').split(':')[0];
+    if (verb === 'gate') return 'Tiến vào Liệt Phùng Bí Cảnh (3 tầng, rơi Yêu Hạch & có thể gặp Song Trọng Bí Cảnh).';
+    if (['npc_prop', 'npc_coop', 'npc_rescue', 'npc_spar', 'npc_enc', 'npc_stall'].includes(verb)) {
+      return previewNpcInteractionCommand(this.state, commandId, quantity);
+    }
+    if (['tribulation', 'delve', 'succession'].includes(verb)) return previewAdventureCommand(this.state, commandId);
+    if (['auction', 'ambush', 'duel_nemesis', 'appease_nemesis'].includes(verb)) return 'Thực hiện sự kiện Đấu Giá / Phục Kích / Tử Địch.';
+    if (['abode', 'commission', 'tournament'].includes(verb)) return 'Thực hiện thao tác Động Phủ / Ủy Thác / Đại Hội.';
+    if (HUB_SCREEN_IDS.has(id)) return previewHubCommand(this.state, id, commandId, quantity);
+    if (id === 'social.network' && String(commandId || '').startsWith('claim_letter:')) {
+      return previewEspionageCommand(this.state, commandId, quantity);
+    }
+    if (ECONOMY_SCREENS.has(id)) return previewEconomyCommand(this.state, id, commandId, quantity);
+    if (id === 'society.espionage') return previewEspionageCommand(this.state, commandId, quantity);
+    if (id === 'market.player_stall' || id === 'market.player_bank' || id === 'lineage.family') {
+      return previewExpansionCommand(this.state, id, commandId, quantity);
+    }
+    if (CHARACTER_RENDERERS[id]) return previewCharacterPowerCommand(this.state, id, commandId, quantity);
+    if (id === 'world.map') return `Lệnh ${commandId} đi theo lộ trình và thiên tượng. Thể lực cùng ngân lượng sẽ bị trừ khi rời thành.`;
+    throw new SimError('screen.not_found', `Không có màn ${id}.`);
+  }
+
+  executeCommand(screenId, commandId, quantity = null) {
+    const before = this.state.clock?.dayIndex ?? 0;
+    const prevSession = this.state.activeSession ? JSON.parse(JSON.stringify(this.state.activeSession)) : null;
+    try {
+      const result = this.#dispatch(screenId, commandId, quantity);
+      const settled = this.#applyElapsed(before, result?.daysAdvanced ?? 0, false);
+      const verb = String(commandId ?? '').split(':')[0];
+      if (String(screenId ?? '').trim() === 'world.map' && (verb === 'travel' || verb === 'teleport')) {
+        checkProactiveCityEncounter(this.state, { trigger: 'travel' });
+      }
+      const completedSession = prevSession && !this.state.activeSession
+        ? finalizeSessionSnapshot(prevSession, {
+          verdictVi: result?.message ?? '',
+          rewardVi: result?.rewardVi ?? '',
+          tone: result?.verdictTone ?? 'positive',
+        })
+        : null;
+      this.#touch();
+      return { ...this.#ok(result?.message ?? '', settled, screenId), completedSession };
+    } catch (error) {
+      if (!isDomainError(error)) throw error;
+      return this.#fail(error, screenId);
+    }
+  }
+
+  advanceDays(days = 1) {
+    const count = clampAdvance(days);
+    const before = this.state.clock.dayIndex ?? 0;
+    try {
+      const settled = this.#applyElapsed(before, count, true);
+      if (count === 1) {
+        checkProactiveCityEncounter(this.state, { trigger: 'day' });
+      }
+      this.#touch();
+      const clipped = Math.trunc(Number(days)) !== count ? ' Mỗi lần chỉ đẩy từ 1 đến 30 ngày.' : '';
+      const message = `Thiên thời chuyển ${count} ngày. ${getSolarTerm(this.state.clock)} · ${getEraTitle(this.state.clock.year)}.${clipped}`;
+      return this.#ok(message, settled, 'city.hub');
+    } catch (error) {
+      if (!isDomainError(error)) throw error;
+      return this.#fail(error, 'city.hub');
+    }
+  }
+
+  rest() {
+    const player = this.state.player;
+    const tier = CULTIVATION_TIERS.find((item) => item.tier === (this.state.cultivation?.realmTier ?? 0)) ?? CULTIVATION_TIERS[0];
+    player.stamina = Math.min(player.maxStamina ?? player.stamina ?? 0, (player.stamina ?? 0) + 46);
+    player.fatigue = Math.max(0, (player.fatigue ?? 0) - 26);
+    player.stress = Math.max(0, (player.stress ?? 0) - 20);
+    if (this.state.cultivation && tier) {
+      this.state.cultivation.spiritQi = Math.min(tier.maxQi ?? 30, (this.state.cultivation.spiritQi ?? 0) + 5);
+    }
+    const result = this.advanceDays(1);
+    if (!result.ok) return result;
+    return {
+      ...result,
+      message: 'Ngươi tĩnh tọa một ngày. Thể lực trở lại, mệt mỏi và tâm ma lắng xuống.',
+    };
+  }
+
+  stroll() {
+    const before = this.state.clock?.dayIndex ?? 0;
+    try {
+      const outcome = triggerStroll(this.state);
+      if (!outcome || typeof outcome !== 'object') throw new SimError('stroll.failed', 'Dạo phố không thành.');
+      this.#applyElapsed(before, outcome.daysAdvanced ?? 0, false);
+      this.#touch();
+      return { ...outcome, state: this.getHudState(), map: this.#mapOrNull() };
+    } catch (error) {
+      if (!isDomainError(error)) throw error;
+      return this.#strollFail(error);
+    }
+  }
+
+  resolveStrollChoice(choiceKey, param = null) {
+    const before = this.state.clock?.dayIndex ?? 0;
+    try {
+      const outcome = resolveStrollChoice(this.state, choiceKey, param);
+      if (!outcome || typeof outcome !== 'object') throw new SimError('stroll.failed', 'Duyên dạo phố không khép lại.');
+      this.#applyElapsed(before, outcome.daysAdvanced ?? 0, false);
+      this.#touch();
+      return { ...outcome, state: this.getHudState(), map: this.#mapOrNull() };
+    } catch (error) {
+      if (!isDomainError(error)) throw error;
+      return this.#strollFail(error);
+    }
+  }
+
+  #dispatch(screenId, commandId, quantity) {
+    const id = String(screenId ?? '').trim();
+    const verb = String(commandId ?? '').split(':')[0];
+    if (verb === 'gate') return executeGateCommand(this.state, commandId);
+    if (['npc_prop', 'npc_coop', 'npc_rescue', 'npc_spar', 'npc_enc', 'npc_stall'].includes(verb)) {
+      return executeNpcInteractionCommand(this.state, commandId, quantity ?? 1);
+    }
+    if (['tribulation', 'delve', 'succession'].includes(verb)) return executeAdventureCommand(this.state, commandId);
+    if (['auction', 'ambush', 'duel_nemesis', 'appease_nemesis'].includes(verb)) return executeAuctionCommand(this.state, commandId);
+    if (['abode', 'commission', 'tournament'].includes(verb)) return executeAbodeEventCommand(this.state, commandId);
+    if (verb === 'help_npc_bt' || verb === 'calamity') return executeEspionageCommand(this.state, commandId, quantity ?? 1);
+    if (HUB_SCREEN_IDS.has(id)) return executeHubCommand(this.state, id, commandId, quantity ?? 1);
+    if (id === 'social.network' && String(commandId || '').startsWith('claim_letter:')) {
+      return executeEspionageCommand(this.state, commandId, quantity ?? 1);
+    }
+    if (id === 'society.espionage') return executeEspionageCommand(this.state, commandId, quantity ?? 1);
+    if (id === 'market.player_stall' || id === 'market.player_bank' || id === 'lineage.family') {
+      return executeExpansionCommand(this.state, id, commandId, quantity ?? 1);
+    }
+    if (ECONOMY_SCREENS.has(id)) return executeEconomyCommand(this.state, id, commandId, quantity);
+    if (CHARACTER_RENDERERS[id]) return executeCharacterPowerCommand(this.state, id, commandId, quantity);
+    if (id === 'world.map') return executeWorldCommand(this.state, commandId);
+    throw new SimError('screen.not_found', `Không có màn ${id}.`);
+  }
+
+  #applyElapsed(beforeDayIndex, requestedDays, refresh) {
+    const requested = Math.max(0, Math.trunc(Number(requestedDays) || 0));
+    const already = Math.max(0, (this.state.clock.dayIndex ?? 0) - beforeDayIndex);
+    const pending = Math.max(0, requested - already);
+    if (pending > 0) shiftClock(this.state, pending);
+    syncTurn(this.state);
+    const elapsed = Math.max(requested, Math.max(0, (this.state.clock.dayIndex ?? 0) - beforeDayIndex));
+    if (elapsed <= 0) return { daysAdvanced: 0, report: null };
+    tickEconomyDays(this.state, elapsed);
+    tickExpansionDays(this.state, elapsed);
+    tickGuildDays(this.state, elapsed);
+    tickLifespanDays(this.state, elapsed);
+    tickAuctionDays(this.state, elapsed);
+    tickAbodeAndEventsDays(this.state, elapsed);
+    tickGateDays(this.state, elapsed);
+    tickWorldEvents(this.state, elapsed);
+    tickLivingWorld(this.state, elapsed);
+    tickNpcInteractions(this.state, elapsed);
+    if (refresh) refreshVitals(this.state, elapsed);
+    return {
+      daysAdvanced: elapsed,
+      report: buildFinancialReport(this.state, beforeDayIndex, this.state.clock.dayIndex),
+    };
+  }
+
+  #touch() {
+    if (this.state.meta) this.state.meta.lastPlayedUtc = new Date().toISOString();
+  }
+
+  #ok(message, settled, screenId) {
+    return {
+      ok: true,
+      message,
+      errorCode: null,
+      daysAdvanced: settled.daysAdvanced,
+      report: settled.report,
+      session: this.state.activeSession || null,
+      state: this.getHudState(),
+      screen: this.#screenOrNull(screenId),
+      map: this.#mapOrNull(),
+    };
+  }
+
+  #fail(error, screenId) {
+    return {
+      ok: false,
+      message: error.message || 'Lệnh không thành.',
+      errorCode: error.code ?? 'command.failed',
+      daysAdvanced: 0,
+      report: null,
+      session: this.state.activeSession || null,
+      state: this.getHudState(),
+      screen: this.#screenOrNull(screenId),
+      map: this.#mapOrNull(),
+    };
+  }
+
+  #strollFail(error) {
+    return {
+      ok: false,
+      title: 'Dạo phố dang dở',
+      locationName: findCity(this.state.player?.currentCityId)?.nameVi ?? '',
+      narrative: error.message || 'Duyên phố không thành.',
+      rewardSummary: '',
+      eventType: 'error',
+      fatigueDelta: 0,
+      stressRelief: 0,
+      requiresChoice: false,
+      choices: [],
+      merchantOffers: [],
+      message: error.message || 'Dạo phố không thành.',
+      errorCode: error.code ?? 'stroll.failed',
+      state: this.getHudState(),
+    };
+  }
+
+  #screenOrNull(screenId) {
+    try {
+      return this.getScreen(screenId);
+    } catch {
+      return null;
+    }
+  }
+
+  #mapOrNull() {
+    try {
+      return this.getMapScene();
+    } catch {
+      return null;
+    }
+  }
+}
