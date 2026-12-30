@@ -382,6 +382,7 @@ export class MapEngine {
     this.showFogOfWar = true;
     this.fogCanvas = null;
     this.fogCacheKey = '';
+    this.fogSig = '';
 
     this.hitCities = [];
     this.hitRealms = [];
@@ -389,6 +390,14 @@ export class MapEngine {
     this.hitTravellers = [];
 
     this.cityById = new Map();
+    this.sceneVersion = 0;
+    this.discoveredSet = new Set();
+    this.frontierSet = new Set();
+    this.escortCitySet = new Set();
+    this.highlightCache = { key: '', value: null };
+    this.sortedCitiesBuf = [];
+    this.drawQueueBuf = [];
+    this.occupiedBuf = [];
     this.sampledLeyLines = [];
     this.factionCacheCanvas = null;
     this.factionCacheKey = '';
@@ -738,9 +747,39 @@ export class MapEngine {
 
   setScene(scene, selectedCityId, selectedRealmCode) {
     this.scene = scene;
+    this.sceneVersion += 1;
+    this.highlightCache.key = '';
+    this.highlightCache.value = null;
     this.selectedCityId = selectedCityId;
     this.selectedRealmCode = selectedRealmCode;
-    this.cityById = new Map((scene?.cities || []).map((c) => [c.id, c]));
+    const cities = scene?.cities || [];
+    const routes = scene?.routes || [];
+    this.cityById = new Map();
+    this.discoveredSet.clear();
+    this.frontierSet.clear();
+    this.escortCitySet.clear();
+    const curId = scene?.currentCityId;
+    let fogSig = '';
+    for (let i = 0; i < cities.length; i += 1) {
+      const c = cities[i];
+      this.cityById.set(c.id, c);
+      if (c.discovered !== false || c.id === curId) {
+        this.discoveredSet.add(c.id);
+        fogSig += `${c.id},`;
+      }
+    }
+    this.fogSig = fogSig;
+    for (let i = 0; i < routes.length; i += 1) {
+      const r = routes[i];
+      const aD = this.discoveredSet.has(r.fromId);
+      const bD = this.discoveredSet.has(r.toId);
+      if (aD && !bD) this.frontierSet.add(r.toId);
+      else if (bD && !aD) this.frontierSet.add(r.fromId);
+    }
+    const escorts = scene?.signals?.escortCityIds || [];
+    for (let i = 0; i < escorts.length; i += 1) {
+      this.escortCitySet.add(Number(escorts[i].cityId));
+    }
     this.sampledLeyLines = (scene?.mystic?.leyLines || [])
       .map((line) => {
         const pts = (line.points || []).map((pt) => [pt.x, pt.y]);
@@ -1322,14 +1361,7 @@ export class MapEngine {
     const scale = 0.25;
     const fw = Math.max(1, Math.round(this.mapW * scale));
     const fh = Math.max(1, Math.round(this.mapH * scale));
-    let keyBits = '';
-    for (let i = 0; i < cities.length; i += 1) {
-      const c = cities[i];
-      if (c.discovered !== false || c.id === this.scene.currentCityId) {
-        keyBits += `${c.id},`;
-      }
-    }
-    const cacheKey = `${fw}x${fh}:${p.isDark ? 'd' : 'l'}:${keyBits}`;
+    const cacheKey = `${fw}x${fh}:${p.isDark ? 'd' : 'l'}:${this.fogSig}`;
     if (!this.fogCanvas || this.fogCacheKey !== cacheKey) {
       const off = this.fogCanvas || document.createElement('canvas');
       off.width = fw;
@@ -1432,9 +1464,6 @@ export class MapEngine {
   }
 
   buildActiveHighlight() {
-    const pathEdges = new Set();
-    const neighborEdges = new Set();
-    const cityById = this.cityById;
     let focusCityId = null;
 
     if (this.hovered?.kind === 'city') {
@@ -1443,8 +1472,19 @@ export class MapEngine {
       focusCityId = this.selectedCityId;
     }
 
+    const cacheKey = `${this.sceneVersion}:${focusCityId ?? 'none'}`;
+    if (this.highlightCache.key === cacheKey && this.highlightCache.value) {
+      return this.highlightCache.value;
+    }
+
+    const pathEdges = new Set();
+    const neighborEdges = new Set();
+    const cityById = this.cityById;
+
     if (focusCityId != null) {
-      for (const r of this.scene.routes || []) {
+      const routes = this.scene.routes || [];
+      for (let i = 0; i < routes.length; i += 1) {
+        const r = routes[i];
         if (r.fromId === focusCityId || r.toId === focusCityId) {
           neighborEdges.add(`${Math.min(r.fromId, r.toId)}-${Math.max(r.fromId, r.toId)}`);
         }
@@ -1460,7 +1500,10 @@ export class MapEngine {
       }
     }
 
-    return { cityById, pathEdges, neighborEdges, focusCityId };
+    const value = { cityById, pathEdges, neighborEdges, focusCityId };
+    this.highlightCache.key = cacheKey;
+    this.highlightCache.value = value;
+    return value;
   }
 
   drawRoutesWorld(ctx, p) {
@@ -1750,26 +1793,24 @@ export class MapEngine {
   }
 
   drawCitiesScreen(ctx, p) {
-    const citiesAll = [...(this.scene.cities || [])];
-    const discoveredSet = new Set(
-      citiesAll.filter((c) => c.discovered !== false || c.id === this.scene.currentCityId).map((c) => c.id)
-    );
-    const frontierSet = new Set();
-    if (this.showFogOfWar) {
-      for (const r of this.scene.routes || []) {
-        const aD = discoveredSet.has(r.fromId);
-        const bD = discoveredSet.has(r.toId);
-        if (aD && !bD) frontierSet.add(r.toId);
-        else if (bD && !aD) frontierSet.add(r.fromId);
+    const citiesAll = this.scene.cities || [];
+    const discoveredSet = this.discoveredSet;
+    const frontierSet = this.frontierSet;
+    const cities = this.sortedCitiesBuf;
+    cities.length = 0;
+    for (let i = 0; i < citiesAll.length; i += 1) {
+      const c = citiesAll[i];
+      if (!this.showFogOfWar || discoveredSet.has(c.id)) {
+        cities.push(c);
       }
     }
-    const cities = this.showFogOfWar
-      ? citiesAll.filter((c) => discoveredSet.has(c.id))
-      : citiesAll;
+    const curCityId = this.scene.currentCityId;
+    const selCityId = !this.selectedRealmCode ? this.selectedCityId : null;
+    const hovCityId = this.hovered?.kind === 'city' ? this.hovered.data.id : null;
     const priority = (c) => {
-      if (c.id === this.scene.currentCityId) return 0;
-      if (!this.selectedRealmCode && c.id === this.selectedCityId) return 1;
-      if (this.hovered?.kind === 'city' && this.hovered.data.id === c.id) return 2;
+      if (c.id === curCityId) return 0;
+      if (c.id === selCityId) return 1;
+      if (c.id === hovCityId) return 2;
       if (c.underSiege) return 3;
       if (c.id <= 20) return 4;
       return 5;
@@ -1778,7 +1819,8 @@ export class MapEngine {
 
     // Subtle mist pins for frontier undiscovered neighbors
     if (this.showFogOfWar && frontierSet.size > 0) {
-      for (const c of citiesAll) {
+      for (let i = 0; i < citiesAll.length; i += 1) {
+        const c = citiesAll[i];
         if (!frontierSet.has(c.id)) continue;
         const { sx, sy } = this.worldToScreen(c.x + this.offsetX, c.y + this.offsetY);
         if (sx < -30 || sx > this.viewW + 30 || sy < -30 || sy > this.viewH + 30) continue;
@@ -1793,28 +1835,40 @@ export class MapEngine {
       }
     }
 
-    const occupied = [];
+    const occupied = this.occupiedBuf;
+    occupied.length = 0;
     const pad = 4;
-    const overlaps = (b) => occupied.some((o) => !(b.x + b.w + pad < o.x || b.x - pad > o.x + o.w || b.y + b.h + pad < o.y || b.y - pad > o.y + o.h));
+    const overlaps = (b) => {
+      for (let i = 0; i < occupied.length; i += 1) {
+        const o = occupied[i];
+        if (!(b.x + b.w + pad < o.x || b.x - pad > o.x + o.w || b.y + b.h + pad < o.y || b.y - pad > o.y + o.h)) {
+          return true;
+        }
+      }
+      return false;
+    };
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
     // Reserve city pins first so labels avoid covering neighbor dots
-    for (const city of cities) {
+    for (let i = 0; i < cities.length; i += 1) {
+      const city = cities[i];
       const { sx, sy } = this.worldToScreen(city.x + this.offsetX, city.y + this.offsetY);
       if (sx < -60 || sx > this.viewW + 60 || sy < -60 || sy > this.viewH + 60) continue;
       occupied.push({ x: sx - 8, y: sy - 8, w: 16, h: 16 });
     }
 
     // Try 4 candidate label positions around each pin to eliminate stacking at every zoom
-    const drawQueue = [];
-    for (const city of cities) {
+    const drawQueue = this.drawQueueBuf;
+    drawQueue.length = 0;
+    for (let i = 0; i < cities.length; i += 1) {
+      const city = cities[i];
       const { sx, sy } = this.worldToScreen(city.x + this.offsetX, city.y + this.offsetY);
       if (sx < -60 || sx > this.viewW + 60 || sy < -60 || sy > this.viewH + 60) continue;
-      const isCur = city.id === this.scene.currentCityId;
-      const isSel = !this.selectedRealmCode && city.id === this.selectedCityId;
-      const isHov = this.hovered?.kind === 'city' && this.hovered.data.id === city.id;
+      const isCur = city.id === curCityId;
+      const isSel = city.id === selCityId;
+      const isHov = city.id === hovCityId;
       const label = city.nameVi;
       const labelFont = `${isCur || isSel ? '700' : '600'} 11.5px ${p.fontBody}`;
       const lw = this.measureTextCached(ctx, labelFont, label) + 14 + (city.underSiege ? 13 : 0);
@@ -1828,7 +1882,8 @@ export class MapEngine {
       const forceLabel = isCur || isSel || isHov;
       let chosenBox = candidates[0];
       let showLabel = false;
-      for (const cand of candidates) {
+      for (let j = 0; j < candidates.length; j += 1) {
+        const cand = candidates[j];
         if (!overlaps(cand)) {
           chosenBox = cand;
           showLabel = true;
@@ -1845,7 +1900,7 @@ export class MapEngine {
 
     drawQueue.reverse();
     const signals = this.scene.signals || {};
-    const escortCities = new Set((signals.escortCityIds || []).map((e) => Number(e.cityId)));
+    const escortCities = this.escortCitySet;
     for (const item of drawQueue) {
       const { city, sx, sy, isCur, isSel, isHov, label, box, showLabel } = item;
       const dotR = isCur ? 8 : isSel ? 7 : isHov ? 7 : city.id <= 20 ? 5.5 : 5;

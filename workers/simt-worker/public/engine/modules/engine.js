@@ -31,7 +31,8 @@ import {
   renderSocialNetworkScreen,
   tickWorldEvents,
 } from './character-power.js';
-import { buildMapScene, executeWorldCommand, resolveStrollChoice, triggerStroll } from './world-mystic.js';
+import { buildMapScene, executeWorldCommand, getStaticWorldAtlas, resolveStrollChoice, triggerStroll } from './world-mystic.js';
+export { getStaticWorldAtlas };
 import { executeEspionageCommand, previewEspionageCommand, renderEspionageScreen, tickLivingWorld } from './world-sim.js';
 import { executeExpansionCommand, previewExpansionCommand, renderLineageScreen, renderPlayerBankScreen, renderPlayerStallScreen, tickExpansionDays } from './expansion-screens.js';
 import { tickGuildDays } from './guilds.js';
@@ -432,8 +433,8 @@ export class SimEngine {
     };
   }
 
-  getMapScene(recommendation = null) {
-    return buildMapScene(this.state, recommendation);
+  getMapScene(recommendation = null, options = {}) {
+    return buildMapScene(this.state, recommendation, options);
   }
 
   getScreen(screenId) {
@@ -481,6 +482,7 @@ export class SimEngine {
 
   executeCommand(screenId, commandId, quantity = null, options = {}) {
     const includeMap = options?.includeMap !== false;
+    const mapOpts = options?.mapMode === 'compact' ? { compact: true, quotesKey: options?.quotesKey || null } : null;
     const before = this.state.clock?.dayIndex ?? 0;
     const prevSession = this.state.activeSession ? JSON.parse(JSON.stringify(this.state.activeSession)) : null;
     try {
@@ -498,15 +500,16 @@ export class SimEngine {
         })
         : null;
       this.#touch();
-      return { ...this.#ok(result?.message ?? '', settled, screenId, includeMap), completedSession };
+      return { ...this.#ok(result?.message ?? '', settled, screenId, includeMap, mapOpts), completedSession };
     } catch (error) {
       if (!isDomainError(error)) throw error;
-      return this.#fail(error, screenId, includeMap);
+      return this.#fail(error, screenId, includeMap, mapOpts);
     }
   }
 
   advanceDays(days = 1, options = {}) {
     const includeMap = options?.includeMap !== false;
+    const mapOpts = options?.mapMode === 'compact' ? { compact: true, quotesKey: options?.quotesKey || null } : null;
     const targetScreenId = options?.activeScreenId || 'city.hub';
     const count = clampAdvance(days);
     const before = this.state.clock.dayIndex ?? 0;
@@ -518,10 +521,10 @@ export class SimEngine {
       this.#touch();
       const clipped = Math.trunc(Number(days)) !== count ? ' Mỗi lần chỉ đẩy từ 1 đến 30 ngày.' : '';
       const message = `Thiên thời chuyển ${count} ngày. ${getSolarTerm(this.state.clock)} · ${getEraTitle(this.state.clock.year)}.${clipped}`;
-      return this.#ok(message, settled, targetScreenId, includeMap);
+      return this.#ok(message, settled, targetScreenId, includeMap, mapOpts);
     } catch (error) {
       if (!isDomainError(error)) throw error;
-      return this.#fail(error, targetScreenId, includeMap);
+      return this.#fail(error, targetScreenId, includeMap, mapOpts);
     }
   }
 
@@ -544,13 +547,14 @@ export class SimEngine {
 
   stroll(options = {}) {
     const includeMap = options?.includeMap !== false;
+    const mapOpts = options?.mapMode === 'compact' ? { compact: true, quotesKey: options?.quotesKey || null } : null;
     const before = this.state.clock?.dayIndex ?? 0;
     try {
       const outcome = triggerStroll(this.state);
       if (!outcome || typeof outcome !== 'object') throw new SimError('stroll.failed', 'Dạo phố không thành.');
       this.#applyElapsed(before, outcome.daysAdvanced ?? 0, false);
       this.#touch();
-      return { ...outcome, state: this.getHudState(), map: includeMap ? this.#mapOrNull() : null };
+      return { ...outcome, state: this.getHudState(), map: includeMap ? this.#mapOrNull(mapOpts) : null };
     } catch (error) {
       if (!isDomainError(error)) throw error;
       return this.#strollFail(error);
@@ -559,13 +563,14 @@ export class SimEngine {
 
   resolveStrollChoice(choiceKey, param = null, options = {}) {
     const includeMap = options?.includeMap !== false;
+    const mapOpts = options?.mapMode === 'compact' ? { compact: true, quotesKey: options?.quotesKey || null } : null;
     const before = this.state.clock?.dayIndex ?? 0;
     try {
       const outcome = resolveStrollChoice(this.state, choiceKey, param);
       if (!outcome || typeof outcome !== 'object') throw new SimError('stroll.failed', 'Duyên dạo phố không khép lại.');
       this.#applyElapsed(before, outcome.daysAdvanced ?? 0, false);
       this.#touch();
-      return { ...outcome, state: this.getHudState(), map: includeMap ? this.#mapOrNull() : null };
+      return { ...outcome, state: this.getHudState(), map: includeMap ? this.#mapOrNull(mapOpts) : null };
     } catch (error) {
       if (!isDomainError(error)) throw error;
       return this.#strollFail(error);
@@ -626,7 +631,7 @@ export class SimEngine {
     if (this.state.meta) this.state.meta.lastPlayedUtc = new Date().toISOString();
   }
 
-  #ok(message, settled, screenId, includeMap = true) {
+  #ok(message, settled, screenId, includeMap = true, mapOpts = null) {
     return {
       ok: true,
       message,
@@ -636,11 +641,11 @@ export class SimEngine {
       session: this.state.activeSession || null,
       state: this.getHudState(),
       screen: this.#screenOrNull(screenId),
-      map: includeMap ? this.#mapOrNull() : null,
+      map: includeMap ? this.#mapOrNull(mapOpts) : null,
     };
   }
 
-  #fail(error, screenId, includeMap = true) {
+  #fail(error, screenId, includeMap = true, mapOpts = null) {
     return {
       ok: false,
       message: error.message || 'Lệnh không thành.',
@@ -650,7 +655,7 @@ export class SimEngine {
       session: this.state.activeSession || null,
       state: this.getHudState(),
       screen: this.#screenOrNull(screenId),
-      map: includeMap ? this.#mapOrNull() : null,
+      map: includeMap ? this.#mapOrNull(mapOpts) : null,
     };
   }
 
@@ -681,9 +686,9 @@ export class SimEngine {
     }
   }
 
-  #mapOrNull() {
+  #mapOrNull(options = null) {
     try {
-      return this.getMapScene();
+      return this.getMapScene(null, options || {});
     } catch {
       return null;
     }

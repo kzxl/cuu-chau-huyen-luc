@@ -37,6 +37,7 @@ export class ScreenRenderer {
     this.selectedRowIdx = 0;
     this.qty = 1;
     this.previewSeq = 0;
+    this.rowHaystackCache = new WeakMap();
   }
 
   setLoading() {
@@ -276,11 +277,15 @@ export class ScreenRenderer {
         out.push({ row, origIdx });
         return;
       }
-      const haystack = stripDiacritics([
-        row.title || '',
-        ...(row.cells || []),
-        ...(row.details || []).map((d) => `${d.label} ${d.value}`)
-      ].join(' ')).toLowerCase();
+      let haystack = this.rowHaystackCache.get(row);
+      if (haystack === undefined) {
+        haystack = stripDiacritics([
+          row.title || '',
+          ...(row.cells || []),
+          ...(row.details || []).map((d) => `${d.label} ${d.value}`)
+        ].join(' ')).toLowerCase();
+        this.rowHaystackCache.set(row, haystack);
+      }
       if (haystack.includes(this.query)) {
         out.push({ row, origIdx });
       }

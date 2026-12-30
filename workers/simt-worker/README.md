@@ -41,7 +41,7 @@ Open `http://127.0.0.1:5185/` (default Local-First mode) or `http://127.0.0.1:51
 
 ## Verification
 
-- `npm test`: **57/57** automated tests covering core determinism, pure-JS runtime guard, 60 settlements / 36 items / 16 recipes, MapScene/KV budget controls, Fog of War & Seclusion, 8 Dao paths & 4 guilds, dynamic Gates (`E..S`, Red Gate, Double Dungeon, Dungeon Break), Local-First `localStorage` + `.simt.json` export/import, Living NPC 2.0, VKTT event beats, and ZeroJs v0.5 integration.
+- `npm test`: **61/61** automated tests covering core determinism, pure-JS runtime guard, 60 settlements / 36 items / 16 recipes, MapScene/KV budget controls, static world atlas (`/api/world-atlas`) & compact map delta (`quotesKey`), `deep-perf-and-compact-map.test.mjs`, Fog of War & Seclusion, 8 Dao paths & 4 guilds, dynamic Gates (`E..S`, Red Gate, Double Dungeon, Dungeon Break), Local-First `localStorage` + `.simt.json` export/import, Living NPC 2.0, VKTT event beats, and ZeroJs v0.5 integration.
 - `node scripts/sync-assets.mjs`: verifies standalone assets and mirrors browser engine files non-destructively.
 
 ## Deploy to Cloudflare Workers (`*.workers.dev`)

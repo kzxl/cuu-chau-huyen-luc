@@ -454,7 +454,70 @@ function teleportOffer(state) {
   };
 }
 
-export function buildMapScene(state, recommendation = null) {
+let STATIC_WORLD_ATLAS_CACHE = null;
+
+export function getStaticWorldAtlas() {
+  if (STATIC_WORLD_ATLAS_CACHE) return STATIC_WORLD_ATLAS_CACHE;
+  STATIC_WORLD_ATLAS_CACHE = {
+    canvasWidth: WORLD_CANVAS.width,
+    canvasHeight: WORLD_CANVAS.height,
+    originOffsetX: WORLD_CANVAS.offsetX,
+    originOffsetY: WORLD_CANVAS.offsetY,
+    cities: CITIES.map((entry) => ({
+      id: entry.id,
+      code: entry.code,
+      nameVi: entry.nameVi,
+      regionVi: entry.regionVi,
+      x: entry.x,
+      y: entry.y,
+      priceFactorPermille: entry.priceFactorPermille,
+      dangerLevel: entry.dangerLevel,
+      biomeVi: entry.biomeVi,
+      climateVi: entry.climateVi,
+      topographyVi: entry.topographyVi,
+      primarySpecialtyVi: entry.primarySpecialtyVi,
+      secondarySpecialtyVi: entry.secondarySpecialtyVi,
+      governorNameVi: entry.governorNameVi,
+      tier: entry.tier || 'citadel',
+      isStarterVillage: Boolean(entry.isStarterVillage),
+      resourceNamesVi: (entry.resourceNodes || []).map((id) => findItem(id)?.nameVi).filter(Boolean)
+    })),
+    realms: MYSTIC_REALMS.map((realm) => ({
+      id: realm.id,
+      code: realm.code,
+      nameVi: realm.nameVi,
+      nameHan: realm.nameHan,
+      kind: realm.kind,
+      element: realm.element,
+      regionVi: realm.regionVi,
+      loreVi: realm.loreVi,
+      specialtyVi: realm.specialtyVi,
+      minRealmTier: realm.minRealmTier,
+      dangerLevel: realm.dangerLevel,
+      anchorCitadelId: realm.anchorCitadelId,
+      anchorCityNameVi: findCity(realm.anchorCitadelId)?.nameVi ?? '',
+      x: realm.x,
+      y: realm.y
+    })),
+    leyLines: LEY_LINES.map((line) => ({
+      code: line.code,
+      nameVi: line.nameVi,
+      element: line.element,
+      points: line.points.map((point) => ({ x: point.x, y: point.y }))
+    })),
+    routes: ROUTES.map((route) => ({
+      fromId: route.fromId,
+      toId: route.toId,
+      days: route.days,
+      danger: route.danger,
+      kind: route.kind || 'land'
+    }))
+  };
+  return STATIC_WORLD_ATLAS_CACHE;
+}
+
+export function buildMapScene(state, recommendation = null, options = {}) {
+  const compact = Boolean(options?.compact);
   const sim = ensureWorldSimState(state);
   const city = cityOf(state);
   const celestial = getCelestialPhenomenon(state.clock.dayIndex);
@@ -494,33 +557,68 @@ export function buildMapScene(state, recommendation = null) {
     }
   }
   const hazardMap = new Map();
+  const routeHazards = [];
+  let hazardSig = '';
   for (const route of ROUTES) {
     const h = hazardFor(state, route.fromId, route.toId);
-    if (h) hazardMap.set(routeEdgeKey(route.fromId, route.toId), h);
+    if (h) {
+      const ek = routeEdgeKey(route.fromId, route.toId);
+      hazardMap.set(ek, h);
+      const blocked = Boolean(h.blocked || h.isBlocked);
+      const effDanger = clamp((route.danger ?? 1) + (h.dangerDelta || 0), 1, 5);
+      const blockedReasonVi = blocked ? (h.reasonVi || h.blockedReasonVi || 'Con đường đang bị phong ấn.') : '';
+      if (effDanger !== route.danger || blockedReasonVi) {
+        routeHazards.push({ fromId: route.fromId, toId: route.toId, danger: effDanger, blockedReasonVi });
+        hazardSig += `${ek}:${effDanger}:${blocked ? 1 : 0},`;
+      }
+    }
   }
   const tradeHints = buildCityBestTradeHintsMap(state);
   const discoveredCitySet = buildEffectiveDiscoveredSet(state);
   const hasWarhorse = qtyAt(state, city.id, 7) > 0;
+  const quotesKey = `${city.id}:${hasWarhorse ? 1 : 0}:${hazardSig}`;
+  const quotesReused = compact && Boolean(options?.quotesKey) && options.quotesKey === quotesKey;
   const bagRoot = state.bag;
-  const cities = CITIES.map((entry) => {
+  const atlas = compact ? getStaticWorldAtlas() : null;
+  const cities = CITIES.map((entry, idx) => {
     const faction = getCityOwnerFaction(state, entry.id) || getCityFactionForScenario(state.meta?.scenarioCode, entry.id) || findFaction(entry.factionId);
     if (faction) counts.set(faction.id, (counts.get(faction.id) || 0) + 1);
     const bagObj = bagRoot?.[entry.id];
     const stored = bagObj && Object.keys(bagObj).length > 0 ? bagEntries(state, entry.id) : [];
-    let quotes = [];
-    if (entry.id !== city.id) {
-      const path = findShortestPath(city.id, entry.id);
-      const { danger, blockedReasonVi } = evaluatePathHazards(state, path, hazardMap);
-      quotes = [
-        buildQuoteFromPath('walk', path, danger, blockedReasonVi, hasWarhorse),
-        buildQuoteFromPath('horse', path, danger, blockedReasonVi, hasWarhorse),
-        buildQuoteFromPath('caravan', path, danger, blockedReasonVi, hasWarhorse)
-      ];
+    let quotes;
+    if (!quotesReused) {
+      quotes = [];
+      if (entry.id !== city.id) {
+        const path = findShortestPath(city.id, entry.id);
+        const { danger, blockedReasonVi } = evaluatePathHazards(state, path, hazardMap);
+        quotes = [
+          buildQuoteFromPath('walk', path, danger, blockedReasonVi, hasWarhorse),
+          buildQuoteFromPath('horse', path, danger, blockedReasonVi, hasWarhorse),
+          buildQuoteFromPath('caravan', path, danger, blockedReasonVi, hasWarhorse)
+        ];
+      }
     }
     const shock = state.cityMarketShocks?.[entry.id] ?? state.cityMarketShocks?.[String(entry.id)];
     const activeShock = shock && typeof shock === 'object' && (shock.expiresDay == null || shock.expiresDay > dayNow) ? shock : null;
     const spyEntry = sim.spies?.[entry.id] ?? sim.spies?.[String(entry.id)];
+    const dyn = {
+      id: entry.id,
+      storedItemsSummaryVi: stored.length > 0 ? summaryVi(stored) : '',
+      factionId: faction?.id ?? 0,
+      factionNameVi: faction?.nameVi ?? '',
+      factionColor: faction?.color ?? '',
+      underSiege: besiegedCityIds.has(entry.id),
+      presentHeroes: heroesByCity.get(entry.id) ?? [],
+      marketShockVi: activeShock ? String(activeShock.reasonVi || '') : '',
+      marketShockDelta: activeShock ? Number(activeShock.factorPermilleDelta || 0) : 0,
+      spyLevel: spyEntry && typeof spyEntry === 'object' ? Math.max(0, Math.trunc(Number(spyEntry.level) || 0)) : 0,
+      bestTradeHintVi: tradeHints.get(entry.id) ?? '',
+      discovered: discoveredCitySet.has(entry.id)
+    };
+    if (!quotesReused) dyn.quotes = quotes;
+    if (compact) return dyn;
     return {
+      ...atlas?.cities?.[idx],
       id: entry.id,
       code: entry.code,
       nameVi: entry.nameVi,
@@ -534,28 +632,54 @@ export function buildMapScene(state, recommendation = null) {
       topographyVi: entry.topographyVi,
       primarySpecialtyVi: entry.primarySpecialtyVi,
       secondarySpecialtyVi: entry.secondarySpecialtyVi,
-      quotes,
-      storedItemsSummaryVi: stored.length > 0 ? summaryVi(stored) : '',
-      factionId: faction?.id ?? 0,
-      factionNameVi: faction?.nameVi ?? '',
-      factionColor: faction?.color ?? '',
       governorNameVi: entry.governorNameVi,
-      underSiege: besiegedCityIds.has(entry.id),
-      presentHeroes: heroesByCity.get(entry.id) ?? [],
-      marketShockVi: activeShock ? String(activeShock.reasonVi || '') : '',
-      marketShockDelta: activeShock ? Number(activeShock.factorPermilleDelta || 0) : 0,
-      spyLevel: spyEntry && typeof spyEntry === 'object' ? Math.max(0, Math.trunc(Number(spyEntry.level) || 0)) : 0,
-      bestTradeHintVi: tradeHints.get(entry.id) ?? '',
       tier: entry.tier || 'citadel',
       isStarterVillage: Boolean(entry.isStarterVillage),
-      discovered: discoveredCitySet.has(entry.id),
-      resourceNamesVi: (entry.resourceNodes || []).map((id) => findItem(id)?.nameVi).filter(Boolean)
+      resourceNamesVi: (entry.resourceNodes || []).map((id) => findItem(id)?.nameVi).filter(Boolean),
+      ...dyn
     };
   });
   const discoveredCount = MYSTIC_REALMS.filter((realm) => readVisit(state, realm.id)).length;
   const teleport = teleportOffer(state);
-  return {
-    kind: 'map',
+  const cultivationDto = (() => {
+    const c = ensureCultivationState(state);
+    const root = getSpiritRootTier(c.rootGrade);
+    const forecast = evaluateBreakthrough(state);
+    return {
+      realmTier: tier.tier,
+      subStage: c.subStage,
+      subStageNameVi: SUB_STAGE_NAMES[c.subStage] ?? 'Sơ Kỳ',
+      realmNameVi: tier.nameVi,
+      realmHan: tier.nameHan,
+      cultivationExp: c.cultivationExp,
+      nextTierExp: tier.expMax,
+      spiritQi: c.spiritQi,
+      maxSpiritQi: qiCap(state),
+      experiencePoints: Math.max(0, Math.min(100, Math.trunc(c.experiencePoints ?? 100))),
+      maxExperiencePoints: 100,
+      canBreakthrough: forecast.ready,
+      foundation: c.foundation,
+      heartDemon: c.heartDemon,
+      pillToxicity: c.pillToxicity,
+      daoPath: c.daoPath,
+      rootGrade: c.rootGrade,
+      rootGradeNameVi: root.nameVi,
+      daoInsights: c.daoInsights,
+      realmQualities: [...(c.realmQualities || [])],
+      breakthroughForecast: forecast,
+      discoveredCount,
+      totalRealms: MYSTIC_REALMS.length
+    };
+  })();
+  const celestialDto = {
+    code: celestial.code,
+    nameVi: celestial.nameVi,
+    element: celestial.element,
+    summaryVi: celestial.summaryVi,
+    bonusSummaryVi: celestial.bonusSummaryVi,
+    daysRemaining: celestial.daysRemaining
+  };
+  const basePayload = {
     currentCityId: city.id,
     currentCityName: city.nameVi,
     dateText: formatDateShort(state.clock),
@@ -566,18 +690,6 @@ export function buildMapScene(state, recommendation = null) {
     playerPortraitPath: '',
     recommendation: recommendation ?? `Từ ${city.nameVi}, chọn một thành để xem lộ trình, phí và sản vật trước khi lên đường.`,
     cities,
-    routes: ROUTES.map((route) => {
-      const hazard = hazardMap.get(routeEdgeKey(route.fromId, route.toId)) ?? null;
-      const blocked = Boolean(hazard?.blocked || hazard?.isBlocked);
-      return {
-        fromId: route.fromId,
-        toId: route.toId,
-        days: route.days,
-        danger: clamp((route.danger ?? 1) + (hazard?.dangerDelta || 0), 1, 5),
-        kind: route.kind || 'land',
-        blockedReasonVi: blocked ? (hazard.reasonVi || hazard.blockedReasonVi || 'Con đường đang bị phong ấn.') : ''
-      };
-    }),
     currentBag: bagEntries(state, city.id).sort((a, b) => b.basePrice - a.basePrice || a.itemId - b.itemId),
     season: getSeason(state.clock.month).key,
     factions: FACTIONS.filter((faction) => (counts.get(faction.id) || 0) > 0).map((faction) => ({
@@ -655,50 +767,53 @@ export function buildMapScene(state, recommendation = null) {
         : null;
       return { auction, tournament, calamity, abode, escortCityIds, urgentGate, proposalCount: (sim.npcProposals || []).length };
     })(),
-    worldFeed: Array.isArray(sim.worldFeed) ? [...sim.worldFeed].slice(-6).reverse() : [],
+    worldFeed: Array.isArray(sim.worldFeed) ? [...sim.worldFeed].slice(-6).reverse() : []
+  };
+
+  if (compact) {
+    return {
+      kind: 'map_compact',
+      ...basePayload,
+      quotesKey,
+      quotesReused,
+      routeHazards,
+      mystic: {
+        cultivation: cultivationDto,
+        celestial: celestialDto,
+        teleport,
+        realms: MYSTIC_REALMS.map((realm) => ({
+          id: realm.id,
+          isDiscovered: Boolean(readVisit(state, realm.id)),
+          cooldownDays: cooldownDays(state, realm),
+          isUnlocked: (state.cultivation?.realmTier ?? 0) >= realm.minRealmTier,
+          celestialBoostVi: celestialBoostVi(celestial, realm)
+        }))
+      }
+    };
+  }
+
+  return {
+    kind: 'map',
+    ...basePayload,
+    routes: ROUTES.map((route) => {
+      const hazard = hazardMap.get(routeEdgeKey(route.fromId, route.toId)) ?? null;
+      const blocked = Boolean(hazard?.blocked || hazard?.isBlocked);
+      return {
+        fromId: route.fromId,
+        toId: route.toId,
+        days: route.days,
+        danger: clamp((route.danger ?? 1) + (hazard?.dangerDelta || 0), 1, 5),
+        kind: route.kind || 'land',
+        blockedReasonVi: blocked ? (hazard.reasonVi || hazard.blockedReasonVi || 'Con đường đang bị phong ấn.') : ''
+      };
+    }),
     mystic: {
       canvasWidth: WORLD_CANVAS.width,
       canvasHeight: WORLD_CANVAS.height,
       originOffsetX: WORLD_CANVAS.offsetX,
       originOffsetY: WORLD_CANVAS.offsetY,
-      cultivation: (() => {
-        const c = ensureCultivationState(state);
-        const root = getSpiritRootTier(c.rootGrade);
-        const forecast = evaluateBreakthrough(state);
-        return {
-          realmTier: tier.tier,
-          subStage: c.subStage,
-          subStageNameVi: SUB_STAGE_NAMES[c.subStage] ?? 'Sơ Kỳ',
-          realmNameVi: tier.nameVi,
-          realmHan: tier.nameHan,
-          cultivationExp: c.cultivationExp,
-          nextTierExp: tier.expMax,
-          spiritQi: c.spiritQi,
-          maxSpiritQi: qiCap(state),
-          experiencePoints: Math.max(0, Math.min(100, Math.trunc(c.experiencePoints ?? 100))),
-          maxExperiencePoints: 100,
-          canBreakthrough: forecast.ready,
-          foundation: c.foundation,
-          heartDemon: c.heartDemon,
-          pillToxicity: c.pillToxicity,
-          daoPath: c.daoPath,
-          rootGrade: c.rootGrade,
-          rootGradeNameVi: root.nameVi,
-          daoInsights: c.daoInsights,
-          realmQualities: [...(c.realmQualities || [])],
-          breakthroughForecast: forecast,
-          discoveredCount,
-          totalRealms: MYSTIC_REALMS.length
-        };
-      })(),
-      celestial: {
-        code: celestial.code,
-        nameVi: celestial.nameVi,
-        element: celestial.element,
-        summaryVi: celestial.summaryVi,
-        bonusSummaryVi: celestial.bonusSummaryVi,
-        daysRemaining: celestial.daysRemaining
-      },
+      cultivation: cultivationDto,
+      celestial: celestialDto,
       realms: MYSTIC_REALMS.map((realm) => {
         const anchor = findCity(realm.anchorCitadelId);
         return {

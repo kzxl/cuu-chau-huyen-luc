@@ -1,6 +1,6 @@
 # Cửu Châu Huyền Lục · SimT Huyền Huyễn
 
-[![Tests](https://img.shields.io/badge/Tests-57%2F57%20Passed-emerald.svg)](workers/simt-worker/tests/)
+[![Tests](https://img.shields.io/badge/Tests-61%2F61%20Passed-emerald.svg)](workers/simt-worker/tests/)
 [![Runtime](https://img.shields.io/badge/Runtime-Local--First%20ES2022-blueviolet.svg)](workers/simt-worker/)
 [![Deploy](https://img.shields.io/badge/Deploy-Cloudflare%20Workers-orange.svg)](workers/simt-worker/wrangler.toml)
 [![License](https://img.shields.io/badge/License-MIT-gray.svg)](LICENSE)
@@ -40,7 +40,7 @@ Open `http://127.0.0.1:5185/` (default **Local-First** mode) or `http://127.0.0.
 
 ### Verification
 
-- `npm test`: runs **57 automated tests** covering deterministic RNG/state hashing, Worker runtime purity (zero `node:*`, `process`, or `Buffer` leaks), 60 settlements / 36 items / 16 recipes, MapScene/KV budget optimizations, Fog of War & Seclusion, 8 Dao paths & 4 guilds, Dynamic Gates, Living NPC 2.0, VKTT event beats, Local-First `localStorage` / `.simt.json` round-trips, and ZeroJs v0.5 integration.
+- `npm test`: runs **61 automated tests** covering deterministic RNG/state hashing, Worker runtime purity (zero `node:*`, `process`, or `Buffer` leaks), 60 settlements / 36 items / 16 recipes, MapScene/KV budget optimizations, static world atlas (`/api/world-atlas`) & compact map delta (`quotesKey`), `formatInt` currency formatting, zero-alloc Canvas 2D / search caches, Fog of War & Seclusion, 8 Dao paths & 4 guilds, Dynamic Gates, Living NPC 2.0, VKTT event beats, Local-First `localStorage` / `.simt.json` round-trips, and ZeroJs v0.5 integration.
 - `npm run sync-assets`: non-destructively verifies standalone UI assets, self-hosted `.woff2` fonts, and mirrors the pure-JS engine + ZeroJs vendor modules into `public/engine/`.
 
 ---
@@ -69,7 +69,7 @@ cuu-chau-huyen-luc/
 │   ├── src/dev-server.js         # Local HTTP dev wrapper (port 5185)
 │   ├── public/                   # Standalone Web UI, HiDPI map canvas, Local-First store & mirrored engine/
 │   ├── scripts/sync-assets.mjs   # Non-destructive asset verifier & browser engine mirror
-│   └── tests/                    # 57-test Node test suite
+│   └── tests/                    # 61-test Node test suite
 ├── src/                          # Frozen legacy C#/.NET 8 WPF archive
 ├── tests/                        # Frozen legacy C# tests
 └── SimT.sln                      # Frozen legacy .NET solution
