@@ -2,6 +2,37 @@
 
 const MASK64 = 0xffffffffffffffffn;
 
+/**
+ * Shared weighted selection helper over a deterministic next() float in [0, 1).
+ * @param {() => number} next
+ * @param {readonly any[]} entries
+ * @param {((entry: any) => number) | null} [weightOf]
+ */
+function pickWeightedWith(next, entries, weightOf = null) {
+  if (!entries || entries.length === 0) {
+    throw new RangeError('pickWeighted requires a non-empty array');
+  }
+  let total = 0;
+  for (let i = 0; i < entries.length; i += 1) {
+    const w = weightOf ? weightOf(entries[i]) : entries[i]?.weight;
+    if (Number.isFinite(w) && w > 0) total += w;
+  }
+  if (!(total > 0)) {
+    throw new RangeError('pickWeighted requires positive total weight');
+  }
+  let r = next() * total;
+  let lastValidIdx = -1;
+  for (let i = 0; i < entries.length; i += 1) {
+    const w = weightOf ? weightOf(entries[i]) : entries[i]?.weight;
+    if (!(Number.isFinite(w) && w > 0)) continue;
+    lastValidIdx = i;
+    if (r < w) return weightOf ? entries[i] : entries[i].value;
+    r -= w;
+  }
+  const chosen = entries[lastValidIdx];
+  return weightOf ? chosen : chosen.value;
+}
+
 /** @param {number} seed */
 export function createMulberry32(seed) {
   let state = Number(seed) >>> 0;
@@ -18,9 +49,13 @@ export function createMulberry32(seed) {
   function nextInt(min, max) { if (!Number.isInteger(min) || !Number.isInteger(max) || max < min) throw new RangeError('min and max must be ordered integers'); return min + Math.floor(next() * (max - min + 1)); }
   /** @template T @param {readonly T[] | null | undefined} arr @returns {T | null} */
   function pick(arr) { return arr?.length ? arr[nextInt(0, arr.length - 1)] : null; }
+  /** @param {number} probability */
+  function chance(probability) { return probability <= 0 ? false : probability >= 1 ? true : next() < probability; }
+  /** @param {readonly any[]} entries @param {((entry: any) => number) | null} [weightOf] */
+  function pickWeighted(entries, weightOf = null) { return pickWeightedWith(next, entries, weightOf); }
   /** @template T @param {T[]} arr @returns {T[]} */
   function shuffleInPlace(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = nextInt(0, i); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }
-  return { nextUint32, next, nextInt, pick, shuffleInPlace, getState: () => state >>> 0, setState: (s) => { state = Number(s) >>> 0; } };
+  return { nextUint32, next, nextInt, pick, chance, pickWeighted, shuffleInPlace, getState: () => state >>> 0, setState: (s) => { state = Number(s) >>> 0; } };
 }
 
 /** @param {number | bigint | string} seed */
@@ -42,13 +77,17 @@ export function createSplitMix64(seed) {
   function nextInt(min, max) { if (!Number.isInteger(min) || !Number.isInteger(max) || max < min) throw new RangeError('min and max must be ordered integers'); return min + Math.floor(next() * (max - min + 1)); }
   /** @template T @param {readonly T[] | null | undefined} arr @returns {T | null} */
   function pick(arr) { return arr?.length ? arr[nextInt(0, arr.length - 1)] : null; }
+  /** @param {number} probability */
+  function chance(probability) { return probability <= 0 ? false : probability >= 1 ? true : next() < probability; }
+  /** @param {readonly any[]} entries @param {((entry: any) => number) | null} [weightOf] */
+  function pickWeighted(entries, weightOf = null) { return pickWeightedWith(next, entries, weightOf); }
   /** @template T @param {T[]} arr @returns {T[]} */
   function shuffleInPlace(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = nextInt(0, i); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }
   return {
     nextUint64,
     nextUint32: () => Number(nextUint64() >> 32n) >>> 0,
     next,
-    nextInt, pick, shuffleInPlace,
+    nextInt, pick, chance, pickWeighted, shuffleInPlace,
     getState: () => state.toString(16).padStart(16, '0'),
     setState: (value) => { try { state = (typeof value === 'bigint' ? value : BigInt(value.startsWith('0x') ? value : `0x${value}`)) & MASK64; } catch { throw new RangeError('state must be hexadecimal or bigint'); } },
   };

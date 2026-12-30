@@ -1,3 +1,4 @@
+import { formatInt } from '@kzxl/zerojs/text';
 import { formatDateShort } from '../core/clock.js';
 import { payLiquid } from '../core/ledger.js';
 import { SimError, ensureCultivationState, ensureGuildAndFavorState, ensureWorldSimState, getEffectiveLifespan } from '../core/state.js';
@@ -257,7 +258,7 @@ function renderCultivationHub(state) {
     },
     {
       name: 'Thương Đạo Cự Phú',
-      goal: `Tài sản ${totalWealth.toLocaleString('vi-VN')}/25.000 quan · ${bankBranches}/3 chi nhánh ngân trang`,
+      goal: `Tài sản ${formatInt(Math.round(Number(totalWealth) || 0))}/25.000 quan · ${bankBranches}/3 chi nhánh ngân trang`,
       done: totalWealth >= 25000 && sim.playerBank?.founded && bankBranches >= 3,
       rarity: 'epic',
     },
@@ -420,7 +421,7 @@ function renderInventoryHub(state) {
     ],
     metrics: [
       { label: 'Vật phẩm mang', value: String(bagRows.length), hint: city?.nameVi ?? '', tone: 'Neutral' },
-      { label: 'Ngân lượng', value: `${(state.ledger?.liquid ?? 0).toLocaleString('vi-VN')} quan`, hint: 'Trong túi', tone: 'Positive' },
+      { label: 'Ngân lượng', value: `${formatInt(Math.round(Number(state.ledger?.liquid) || 0))} quan`, hint: 'Trong túi', tone: 'Positive' },
     ],
     alerts: [],
     commands: [],

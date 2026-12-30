@@ -26,14 +26,15 @@ const MIME = {
 };
 
 function createLocalAssets(rootDir) {
+  const resolvedRoot = path.resolve(rootDir);
   return {
     async fetch(request) {
       const reqUrl = new URL(request.url);
       let relPath = decodeURIComponent(reqUrl.pathname);
       if (relPath === '/' || relPath === '') relPath = '/index.html';
       const normalized = path.normalize(relPath).replace(/^(\.\.[/\\])+/, '');
-      const fullPath = path.join(rootDir, normalized);
-      if (!fullPath.startsWith(rootDir)) {
+      const fullPath = path.resolve(resolvedRoot, normalized.replace(/^[/\\]+/, ''));
+      if (fullPath !== resolvedRoot && !fullPath.startsWith(resolvedRoot + path.sep)) {
         return new Response('Forbidden', { status: 403 });
       }
       try {

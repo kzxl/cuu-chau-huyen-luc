@@ -4,6 +4,7 @@ import { addDays, formatDateShort, fromDayIndex, toDayIndex } from '../core/cloc
 import { chargeLiquid, payLiquid } from '../core/ledger.js';
 import { SimError, ensureCultivationState, ensureGuildAndFavorState } from '../core/state.js';
 import { CULTIVATION_TIERS, findCity } from '../core/world-data.js';
+import { logChronicle } from '../core/state-utils.js';
 import { findItem } from './economy-data.js';
 
 export const GUILD_RANK_XP = [0, 0, 40, 110, 220, 380, 600];
@@ -114,19 +115,7 @@ function addBagItem(state, cityId, itemId, qty) {
   state.bag[cityId][itemId] = (state.bag[cityId][itemId] ?? 0) + qty;
 }
 
-function logChronicle(state, title, narrative) {
-  if (!Array.isArray(state.chronicle)) state.chronicle = [];
-  const city = findCity(state.player?.currentCityId);
-  state.chronicle.push({
-    dayIndex: state.clock?.dayIndex ?? 0,
-    dateShort: formatDateShort(state.clock),
-    title,
-    narrative,
-    cityId: city?.id ?? 1,
-    nameVi: city?.nameVi ?? '',
-  });
-  if (state.chronicle.length > 120) state.chronicle.splice(0, state.chronicle.length - 120);
-}
+
 
 function workerFeeDiscountMult(state) {
   const merchantDisc = state.cultivation?.daoPath === 'merchant' ? 0.2 : 0;

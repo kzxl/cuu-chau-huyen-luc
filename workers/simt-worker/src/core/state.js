@@ -446,7 +446,8 @@ export function createCampaignState({ campaignId, name = 'Lữ Khách', scenario
       ageYears: 22,
       ageDayCarry: 0,
       lifespanPenalty: 0,
-      generation: 1
+      generation: 1,
+      experiencePoints: 100
     },
     activeSession: null,
     abode: {

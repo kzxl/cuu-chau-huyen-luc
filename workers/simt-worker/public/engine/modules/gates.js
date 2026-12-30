@@ -10,6 +10,7 @@ import {
   syncSubStage
 } from '../core/state.js';
 import { CITIES, CULTIVATION_TIERS, GATE_RANKS, WORLD_CANVAS, findCity } from '../core/world-data.js';
+import { clampFinite as clamp, logChronicle } from '../core/state-utils.js';
 import { HERO_NPCS } from './character-data.js';
 import { findItem } from './economy-data.js';
 import { awardGuildXp } from './guilds.js';
@@ -35,11 +36,6 @@ const GATE_NAME_POOL = {
 const GATE_OFFSETS = [
   [-74, -52], [78, -46], [-66, 62], [72, 58], [0, -82], [90, 8], [-88, 12], [28, 84]
 ];
-
-function clamp(v, min, max) {
-  if (!Number.isFinite(v)) return min;
-  return Math.min(max, Math.max(min, v));
-}
 
 function roll(state, min, max) {
   const rng = createRng((state.rngState ?? 1) >>> 0 || 1);
@@ -67,19 +63,7 @@ function addBagItem(state, cityId, itemId, delta) {
   }
 }
 
-function logChronicle(state, title, narrative, cityId = null) {
-  if (!Array.isArray(state.chronicle)) state.chronicle = [];
-  const cid = cityId ?? state.player?.currentCityId ?? 1;
-  state.chronicle.push({
-    dayIndex: state.clock?.dayIndex ?? 0,
-    dateShort: formatDateShort(state.clock),
-    title,
-    narrative,
-    cityId: cid,
-    nameVi: findCity(cid)?.nameVi ?? ''
-  });
-  if (state.chronicle.length > 120) state.chronicle.splice(0, state.chronicle.length - 120);
-}
+
 
 function advanceClockLocal(state, days) {
   const span = Math.max(0, Math.trunc(days));
@@ -326,6 +310,7 @@ function settleGateRewards(state, sim, session, clearedBoss, extraNote = '') {
   if (clearedBoss) {
     sim.gates = sim.gates.filter((g) => g.id !== session.gateId);
     state.player.fame = Math.min(99999, (state.player.fame || 0) + 15 * session.danger);
+    c.experiencePoints = Math.min(100, (c.experiencePoints ?? 100) + 22);
     awardGuildXp(state, 'forger_guild', 25);
     awardGuildXp(state, 'gatherer_guild', 25);
     recordKarmaAction(state, { virtueDelta: 6, delayDays: 6, reasonVi: `Dọn sạch ${session.titleVi}` });

@@ -1,4 +1,5 @@
 /** Pure ES2022 VKTT-style structured event beat logger for interactive sessions and stroll outcomes. */
+import { pushBounded } from '../core/state-utils.js';
 
 const VALID_TONES = new Set(['info', 'positive', 'warn', 'danger', 'epic']);
 
@@ -40,13 +41,11 @@ export function pushSessionBeat(session, beatInput) {
   });
 
   if (beat.textVi) {
-    session.beats.push(beat);
-    if (session.beats.length > 16) session.beats.splice(0, session.beats.length - 16);
+    pushBounded(session.beats, beat, 16);
 
     const prefix = beat.phaseVi ? `[${beat.phaseVi}] ` : '';
     const suffix = beat.deltaVi ? ` (${beat.deltaVi})` : '';
-    session.log.push(`${prefix}${beat.textVi}${suffix}`);
-    if (session.log.length > 12) session.log.splice(0, session.log.length - 12);
+    pushBounded(session.log, `${prefix}${beat.textVi}${suffix}`, 12);
   }
   return beat;
 }

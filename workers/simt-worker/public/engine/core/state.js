@@ -1,7 +1,20 @@
 import { ZeroError } from '@kzxl/zerojs/result';
 import { createRng } from './rng.js';
 import { createDate, formatDateShort, getEraTitle, toDayIndex } from './clock.js';
-import { CITIES, FACTIONS, SCENARIOS, STARTER_VILLAGE_IDS, findCity } from './world-data.js';
+import { CITIES, FACTIONS, SCENARIOS, STARTER_VILLAGE_IDS, findCity, getConnectedCityIds } from './world-data.js';
+
+export function seedInitialDiscoveredCities(startCityId) {
+  const start = Number(startCityId) || 1;
+  const discovered = new Set([start]);
+  const ring1 = getConnectedCityIds(start);
+  for (const id of ring1) {
+    discovered.add(id);
+    for (const id2 of getConnectedCityIds(id)) {
+      discovered.add(id2);
+    }
+  }
+  return [...discovered].sort((a, b) => a - b);
+}
 
 export class SimError extends ZeroError {
   constructor(code, message) {
@@ -33,7 +46,8 @@ export function ensureCultivationState(state) {
       ageYears: 22,
       ageDayCarry: 0,
       lifespanPenalty: 0,
-      generation: 1
+      generation: 1,
+      experiencePoints: 100
     };
     return state.cultivation;
   }
@@ -57,6 +71,7 @@ export function ensureCultivationState(state) {
   if (c.ageDayCarry === undefined) c.ageDayCarry = 0;
   if (c.lifespanPenalty === undefined) c.lifespanPenalty = 0;
   if (c.generation === undefined) c.generation = 1;
+  if (c.experiencePoints === undefined) c.experiencePoints = 100;
   return c;
 }
 
@@ -216,6 +231,7 @@ export function buildDefaultWorldSim(dayIndex = 0) {
     worldFeed: [],
     nextFeedId: 1,
     lastEncounterDay: -10,
+    discoveredCityIds: [],
     rumors: [
       {
         id: 1,
@@ -313,6 +329,9 @@ export function ensureWorldSimState(state) {
   if (!Array.isArray(ws.worldFeed)) ws.worldFeed = [];
   if (ws.nextFeedId === undefined) ws.nextFeedId = 1;
   if (ws.lastEncounterDay === undefined) ws.lastEncounterDay = -10;
+  if (!Array.isArray(ws.discoveredCityIds) || ws.discoveredCityIds.length === 0) {
+    ws.discoveredCityIds = seedInitialDiscoveredCities(state.player?.currentCityId ?? 1);
+  }
   if (ws.rumors === undefined) {
     ws.rumors = [
       {
@@ -427,7 +446,8 @@ export function createCampaignState({ campaignId, name = 'Lữ Khách', scenario
       ageYears: 22,
       ageDayCarry: 0,
       lifespanPenalty: 0,
-      generation: 1
+      generation: 1,
+      experiencePoints: 100
     },
     activeSession: null,
     abode: {
@@ -477,7 +497,7 @@ export function createCampaignState({ campaignId, name = 'Lữ Khách', scenario
     marketShocks: {},
     cityMarketShocks: {},
     pendingStroll: null,
-    worldSim: buildDefaultWorldSim(dayIndex),
+    worldSim: { ...buildDefaultWorldSim(dayIndex), discoveredCityIds: seedInitialDiscoveredCities(cityId) },
     rngState: rng.getSeed()
   };
   return state;

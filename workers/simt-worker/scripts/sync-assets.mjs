@@ -13,6 +13,7 @@ const REQUIRED_PUBLIC_FILES = [
   'index.html',
   'js/app.js',
   'js/api.js',
+  'js/dom-utils.js',
   'js/local-store.js',
   'js/map-canvas.js',
   'js/map-engine.js',
@@ -21,7 +22,7 @@ const REQUIRED_PUBLIC_FILES = [
   'styles/tokens.css'
 ];
 
-const ZEROJS_VENDOR_MODS = ['math', 'text', 'rng', 'result', 'graph'];
+const ZEROJS_VENDOR_MODS = ['math', 'text', 'rng', 'result', 'graph', 'geom', 'async', 'bytes', 'resilience', 'storage'];
 
 async function exists(filePath) {
   try {
@@ -72,10 +73,45 @@ if (!zeroJsRoot) {
 }
 
 let syncedVendor = 0;
-for (const mod of ZEROJS_VENDOR_MODS) {
-  const src = path.join(zeroJsRoot, mod, 'index.js');
-  const dst = path.join(publicDir, 'engine', 'vendor', 'zerojs', `${mod}.js`);
-  if (await copyIfChanged(src, dst)) syncedVendor += 1;
+const vendorDir = path.join(publicDir, 'engine', 'vendor', 'zerojs');
+const mirrorCandidates = [
+  path.join(workerRoot, 'node_modules', '@kzxl', 'zerojs', 'scripts', 'vendor-mirror.mjs'),
+  path.resolve(workerRoot, '..', '..', '..', 'ZeroUniverse', 'ZeroJs', 'scripts', 'vendor-mirror.mjs')
+];
+let vendorMirrorPath = null;
+for (const candidate of mirrorCandidates) {
+  if (await exists(candidate)) {
+    vendorMirrorPath = candidate;
+    break;
+  }
+}
+
+if (vendorMirrorPath) {
+  const { mirrorZeroJs } = await import(new URL(`file://${vendorMirrorPath.replace(/\\/g, '/')}`).href);
+  const res = await mirrorZeroJs({
+    zeroJsRoot,
+    destDir: vendorDir,
+    modules: ZEROJS_VENDOR_MODS
+  });
+  syncedVendor = res.updated;
+} else {
+  const relImportRe = /(from\s+['"])\.\.\/([a-z0-9-]+)\/index\.js(['"])/gi;
+  await fs.mkdir(vendorDir, { recursive: true });
+  for (const mod of ZEROJS_VENDOR_MODS) {
+    const src = path.join(zeroJsRoot, mod, 'index.js');
+    const dst = path.join(vendorDir, `${mod}.js`);
+    const raw = await fs.readFile(src, 'utf8');
+    const rewritten = raw.replace(relImportRe, '$1./$2.js$3');
+    let changed = true;
+    if (await exists(dst)) {
+      const existing = await fs.readFile(dst, 'utf8');
+      if (existing === rewritten) changed = false;
+    }
+    if (changed) {
+      await fs.writeFile(dst, rewritten, 'utf8');
+      syncedVendor += 1;
+    }
+  }
 }
 
 // 2. Mirror pure-JS core and modules into public/engine/

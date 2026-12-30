@@ -10,6 +10,7 @@ import {
   syncSubStage
 } from '../core/state.js';
 import { CITIES, CULTIVATION_TIERS, GATE_RANKS, findCity } from '../core/world-data.js';
+import { clampFinite as clamp, logChronicle } from '../core/state-utils.js';
 import {
   HERO_NPCS,
   findHero,
@@ -41,11 +42,6 @@ const STALL_STOCK_BY_PATH = {
 function int(value, fallback = 0) {
   const n = Math.trunc(Number(value));
   return Number.isFinite(n) ? n : fallback;
-}
-
-function clamp(v, min, max) {
-  if (!Number.isFinite(v)) return min;
-  return Math.min(max, Math.max(min, v));
 }
 
 function roll(state, min, max) {
@@ -90,19 +86,7 @@ function adjustFavor(state, npcId, delta) {
   return next;
 }
 
-function logChronicle(state, title, narrative, cityId = null) {
-  if (!Array.isArray(state.chronicle)) state.chronicle = [];
-  const cid = cityId ?? state.player?.currentCityId ?? 1;
-  state.chronicle.push({
-    dayIndex: state.clock?.dayIndex ?? 0,
-    dateShort: formatDateShort(state.clock),
-    title,
-    narrative,
-    cityId: cid,
-    nameVi: findCity(cid)?.nameVi ?? ''
-  });
-  if (state.chronicle.length > 120) state.chronicle.splice(0, state.chronicle.length - 120);
-}
+
 
 export function recordNpcMemory(state, npcId, tag, textVi) {
   const sim = ensureWorldSimState(state);
@@ -503,6 +487,7 @@ function actCoopSession(state, action) {
       payLiquid(state, session.rewardCash, 'NPC.COOP_GATE', `Đồng hành phá ${session.gateTitleVi}`, 'adventure');
       const c = ensureCultivationState(state);
       c.cultivationExp = Math.min(2500, (c.cultivationExp || 0) + session.rewardExp);
+      c.experiencePoints = Math.min(100, (c.experiencePoints ?? 100) + 18);
       syncSubStage(state);
       addBagItem(state, cityId, session.coreItemId, 1);
       adjustAffinity(state, session.npcId, 18);
@@ -631,6 +616,8 @@ function actRescueSession(state, action) {
     if (saved) {
       adjustFavor(state, session.npcId, 40);
       adjustAffinity(state, session.npcId, 22);
+      const cRescue = ensureCultivationState(state);
+      cRescue.experiencePoints = Math.min(100, (cRescue.experiencePoints ?? 100) + 18);
       state.player.fame = Math.min(99999, (state.player.fame || 0) + 35);
       addBagItem(state, cityId, 34, 1);
       applyNpcRipple(state, session.npcId, 22, 'Cứu mạng khỏi vòng vây hiểm nghèo');
@@ -751,6 +738,7 @@ function actSparSession(state, action) {
     if (won) {
       c.cultivationExp = Math.min(2500, (c.cultivationExp || 0) + 25);
       c.daoInsights = Math.min(99, (c.daoInsights || 0) + 1 + bonusInsight);
+      c.experiencePoints = Math.min(100, (c.experiencePoints ?? 100) + 18);
       syncSubStage(state);
       state.player.fame = Math.min(99999, (state.player.fame || 0) + 25);
       adjustAffinity(state, session.npcId, 15);
@@ -1053,6 +1041,8 @@ function actCityEncounter(state, action) {
     textVi: message,
     deltaVi: rewardVi
   });
+  const cEnc = ensureCultivationState(state);
+  cEnc.experiencePoints = Math.min(100, (cEnc.experiencePoints ?? 100) + 12);
   state.activeSession = null;
   return { message, rewardVi, verdictTone, daysAdvanced: 0 };
 }

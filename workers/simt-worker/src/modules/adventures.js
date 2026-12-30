@@ -2,6 +2,7 @@
 import { createRng } from '../core/rng.js';
 import { addDays, formatDateShort, toDayIndex } from '../core/clock.js';
 import { chargeLiquid, payLiquid } from '../core/ledger.js';
+import { clampFinite as clamp, logChronicle } from '../core/state-utils.js';
 import {
   SimError,
   ensureAbodeAndEventsState,
@@ -25,11 +26,6 @@ const WARD_TALISMAN_ID = 28;
 const EPIC_DELVE_DROPS = [24, 25, 26, 27, 9];
 const RARE_DELVE_DROPS = [8, 14, 15, 16, 21, 22];
 const BASE_DELVE_DROPS = [5, 10, 13, 17, 20];
-
-function clamp(v, min, max) {
-  if (!Number.isFinite(v)) return min;
-  return Math.min(max, Math.max(min, v));
-}
 
 function qtyAt(state, cityId, itemId) {
   const bag = state.bag?.[cityId];
@@ -58,19 +54,7 @@ function roll(state, min, max) {
   return val;
 }
 
-function logChronicle(state, title, narrative) {
-  if (!Array.isArray(state.chronicle)) state.chronicle = [];
-  const city = findCity(state.player?.currentCityId);
-  state.chronicle.push({
-    dayIndex: state.clock?.dayIndex ?? 0,
-    dateShort: formatDateShort(state.clock),
-    title,
-    narrative,
-    cityId: city?.id ?? 1,
-    nameVi: city?.nameVi ?? ''
-  });
-  if (state.chronicle.length > 120) state.chronicle.splice(0, state.chronicle.length - 120);
-}
+
 
 function tierDef(tierIdx) {
   return CULTIVATION_TIERS.find((t) => t.tier === tierIdx) ?? CULTIVATION_TIERS[0];

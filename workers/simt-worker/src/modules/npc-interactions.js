@@ -10,6 +10,7 @@ import {
   syncSubStage
 } from '../core/state.js';
 import { CITIES, CULTIVATION_TIERS, GATE_RANKS, findCity } from '../core/world-data.js';
+import { clampFinite as clamp, logChronicle } from '../core/state-utils.js';
 import {
   HERO_NPCS,
   findHero,
@@ -41,11 +42,6 @@ const STALL_STOCK_BY_PATH = {
 function int(value, fallback = 0) {
   const n = Math.trunc(Number(value));
   return Number.isFinite(n) ? n : fallback;
-}
-
-function clamp(v, min, max) {
-  if (!Number.isFinite(v)) return min;
-  return Math.min(max, Math.max(min, v));
 }
 
 function roll(state, min, max) {
@@ -90,19 +86,7 @@ function adjustFavor(state, npcId, delta) {
   return next;
 }
 
-function logChronicle(state, title, narrative, cityId = null) {
-  if (!Array.isArray(state.chronicle)) state.chronicle = [];
-  const cid = cityId ?? state.player?.currentCityId ?? 1;
-  state.chronicle.push({
-    dayIndex: state.clock?.dayIndex ?? 0,
-    dateShort: formatDateShort(state.clock),
-    title,
-    narrative,
-    cityId: cid,
-    nameVi: findCity(cid)?.nameVi ?? ''
-  });
-  if (state.chronicle.length > 120) state.chronicle.splice(0, state.chronicle.length - 120);
-}
+
 
 export function recordNpcMemory(state, npcId, tag, textVi) {
   const sim = ensureWorldSimState(state);

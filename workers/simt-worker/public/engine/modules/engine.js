@@ -1,7 +1,8 @@
 import { addDays, formatDateLong, formatDateShort, getEraTitle, getSeason, getSolarTerm, toDayIndex } from '../core/clock.js';
 import { buildFinancialReport } from '../core/ledger.js';
-import { SimError, createCampaignState, ensureWorldSimState, getEffectiveLifespan } from '../core/state.js';
-import { CULTIVATION_TIERS, SCENARIOS, findCity, getCelestialPhenomenon } from '../core/world-data.js';
+import { SimError, createCampaignState, ensureCultivationState, ensureWorldSimState, getEffectiveLifespan } from '../core/state.js';
+import { CITIES, CULTIVATION_TIERS, SCENARIOS, findCity, getCelestialPhenomenon } from '../core/world-data.js';
+import { SUB_STAGE_NAMES, findDaoPath } from './character-data.js';
 import { SEEDS } from './economy-data.js';
 import {
   executeEconomyCommand,
@@ -365,6 +366,49 @@ export class SimEngine {
       reputationTier: reputation.tier,
       reputationTitle: reputation.titleVi,
       lifespan: getEffectiveLifespan(state),
+      cultivation: (() => {
+        const c = ensureCultivationState(state);
+        const tier = CULTIVATION_TIERS.find((t) => t.tier === (c.realmTier ?? 0)) ?? CULTIVATION_TIERS[0];
+        const maxSpiritQi = (tier.maxQi ?? 30) + Math.max(0, Math.trunc(c.maxQiBonus || 0));
+        const dao = c.daoPath ? findDaoPath(c.daoPath) : null;
+        return {
+          realmTier: tier.tier,
+          realmNameVi: tier.nameVi,
+          subStageNameVi: SUB_STAGE_NAMES[c.subStage] ?? 'Sơ Kỳ',
+          cultivationExp: c.cultivationExp ?? 0,
+          nextTierExp: tier.expMax ?? 100,
+          canBreakthrough: tier.tier < 5 && (c.cultivationExp ?? 0) >= (tier.expMax ?? 100),
+          spiritQi: c.spiritQi ?? 0,
+          maxSpiritQi,
+          experiencePoints: Math.max(0, Math.min(100, Math.trunc(c.experiencePoints ?? 100))),
+          maxExperiencePoints: 100,
+          daoPathNameVi: dao?.nameVi ?? '',
+        };
+      })(),
+      exploration: (() => {
+        const sim = ensureWorldSimState(state);
+        const cnt = Array.isArray(sim.discoveredCityIds) ? new Set(sim.discoveredCityIds.map(Number)).size : 1;
+        return { discoveredCount: cnt, totalCities: CITIES.length };
+      })(),
+      starterGuide: (() => {
+        const tradedDone = (state.ledger?.entries || []).some((e) => {
+          const jc = String(e.journalCode || e.code || '').toUpperCase();
+          return jc.startsWith('MARKET.') || jc.startsWith('STALL.');
+        });
+        const mysticDone = Object.keys(state.mysticVisits || {}).length > 0 || (state.cultivation?.cultivationExp ?? 0) > 0;
+        const socialOrArenaDone = Object.keys(state.social?.affinity || {}).length > 0 || (state.arena?.wins ?? 0) > 0;
+        const doneCount = (tradedDone ? 1 : 0) + (mysticDone ? 1 : 0) + (socialOrArenaDone ? 1 : 0);
+        const completed = Boolean(state.starterRewardClaimed);
+        const expPool = Math.trunc(state.cultivation?.experiencePoints ?? 100);
+        let hintVi = '';
+        if (!tradedDone) hintVi = 'Bấm [Phường Thị] để mua bán chuyến hàng đầu tiên và nhận thêm Lịch luyện.';
+        else if (!mysticDone) hintVi = 'Bấm [Bế quan] để tích lũy Tu Vi, hoặc mở một Huyền Cảnh / Liệt Phùng trên bản đồ.';
+        else if (!socialOrArenaDone) hintVi = 'Mở [Nhân Duyên] gặp gỡ danh sĩ hoặc nhận lời mời tương tác để kết ân tình.';
+        else if (!completed) hintVi = 'Đủ 3 bước Đạo Lộ Tân Thủ! Mở [Đạo Thân → Nhật Trình] để nhận thưởng 150 quan.';
+        else if (expPool < 20) hintVi = 'Lịch luyện sắp cạn khiến bế quan chậm! Hãy du hành tới vùng sương mù, dọn Liệt Phùng hoặc giao thương.';
+        else hintVi = 'Chọn thành trên bản đồ để mở đường đi, khám phá vùng sương mù và nâng cấp Động Phủ.';
+        return { doneCount, completed, canClaim: doneCount >= 3 && !completed, hintVi };
+      })(),
       session: state.activeSession || null,
       worldFeed: Array.isArray(state.worldSim?.worldFeed) ? [...state.worldSim.worldFeed].slice(-5).reverse() : [],
       activeProposalsCount: Array.isArray(state.worldSim?.npcProposals)
