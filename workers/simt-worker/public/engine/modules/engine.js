@@ -1,7 +1,8 @@
 import { addDays, formatDateLong, formatDateShort, getEraTitle, getSeason, getSolarTerm, toDayIndex } from '../core/clock.js';
 import { buildFinancialReport } from '../core/ledger.js';
-import { SimError, createCampaignState, ensureWorldSimState, getEffectiveLifespan } from '../core/state.js';
-import { CULTIVATION_TIERS, SCENARIOS, findCity, getCelestialPhenomenon } from '../core/world-data.js';
+import { SimError, createCampaignState, ensureCultivationState, ensureWorldSimState, getEffectiveLifespan } from '../core/state.js';
+import { CITIES, CULTIVATION_TIERS, SCENARIOS, findCity, getCelestialPhenomenon } from '../core/world-data.js';
+import { SUB_STAGE_NAMES, findDaoPath } from './character-data.js';
 import { SEEDS } from './economy-data.js';
 import {
   executeEconomyCommand,
@@ -30,7 +31,8 @@ import {
   renderSocialNetworkScreen,
   tickWorldEvents,
 } from './character-power.js';
-import { buildMapScene, executeWorldCommand, resolveStrollChoice, triggerStroll } from './world-mystic.js';
+import { buildMapScene, executeWorldCommand, getStaticWorldAtlas, resolveStrollChoice, triggerStroll } from './world-mystic.js';
+export { getStaticWorldAtlas };
 import { executeEspionageCommand, previewEspionageCommand, renderEspionageScreen, tickLivingWorld } from './world-sim.js';
 import { executeExpansionCommand, previewExpansionCommand, renderLineageScreen, renderPlayerBankScreen, renderPlayerStallScreen, tickExpansionDays } from './expansion-screens.js';
 import { tickGuildDays } from './guilds.js';
@@ -195,6 +197,8 @@ function refreshVitals(state, days) {
 }
 
 function renderWorldMapScreen(state) {
+  const sim = ensureWorldSimState(state);
+  const alerts = [];
   const city = findCity(state.player.currentCityId);
   const urgentGate = (sim.gates || []).find((g) => g.isRedGate || ((g.expiresDay ?? (state.clock?.dayIndex ?? 0)) - (state.clock?.dayIndex ?? 0)) <= 3);
   if (urgentGate) {
@@ -202,6 +206,7 @@ function renderWorldMapScreen(state) {
     alerts.push({ message: `Liệt Phùng khẩn: ${urgentGate.titleVi} (cấp ${urgentGate.rank}, còn ${left} ngày)!`, level: 'Warning', screenId: 'world.realms' });
   }
   const sky = getCelestialPhenomenon(state.clock.dayIndex ?? 0);
+  alerts.push({ message: sky.summaryVi ?? sky.nameVi, level: 'Info', screenId: 'world.map' });
   const season = getSeason(state.clock.month);
   return {
     screenId: 'world.map',
@@ -217,7 +222,7 @@ function renderWorldMapScreen(state) {
       { label: 'Thiên tượng', value: sky.nameVi, hint: `${sky.daysRemaining} ngày nữa đổi`, tone: 'Positive' },
       { label: 'Mệt', value: String(state.player.fatigue ?? 0), hint: 'Đường xa ngốn khí huyết', tone: (state.player.fatigue ?? 0) >= 70 ? 'Warning' : 'Neutral' },
     ],
-    alerts: [{ message: sky.summaryVi ?? sky.nameVi, level: 'Info', screenId: 'world.map' }],
+    alerts,
     commands: [],
     sections: [],
   };
@@ -323,6 +328,10 @@ export class SimEngine {
     return JSON.parse(JSON.stringify(this.state));
   }
 
+  toJson() {
+    return JSON.stringify(this.state);
+  }
+
   getHudState() {
     const state = this.state;
     const city = findCity(state.player.currentCityId);
@@ -358,6 +367,49 @@ export class SimEngine {
       reputationTier: reputation.tier,
       reputationTitle: reputation.titleVi,
       lifespan: getEffectiveLifespan(state),
+      cultivation: (() => {
+        const c = ensureCultivationState(state);
+        const tier = CULTIVATION_TIERS.find((t) => t.tier === (c.realmTier ?? 0)) ?? CULTIVATION_TIERS[0];
+        const maxSpiritQi = (tier.maxQi ?? 30) + Math.max(0, Math.trunc(c.maxQiBonus || 0));
+        const dao = c.daoPath ? findDaoPath(c.daoPath) : null;
+        return {
+          realmTier: tier.tier,
+          realmNameVi: tier.nameVi,
+          subStageNameVi: SUB_STAGE_NAMES[c.subStage] ?? 'Sơ Kỳ',
+          cultivationExp: c.cultivationExp ?? 0,
+          nextTierExp: tier.expMax ?? 100,
+          canBreakthrough: tier.tier < 5 && (c.cultivationExp ?? 0) >= (tier.expMax ?? 100),
+          spiritQi: c.spiritQi ?? 0,
+          maxSpiritQi,
+          experiencePoints: Math.max(0, Math.min(100, Math.trunc(c.experiencePoints ?? 100))),
+          maxExperiencePoints: 100,
+          daoPathNameVi: dao?.nameVi ?? '',
+        };
+      })(),
+      exploration: (() => {
+        const sim = ensureWorldSimState(state);
+        const cnt = Array.isArray(sim.discoveredCityIds) ? new Set(sim.discoveredCityIds.map(Number)).size : 1;
+        return { discoveredCount: cnt, totalCities: CITIES.length };
+      })(),
+      starterGuide: (() => {
+        const tradedDone = (state.ledger?.entries || []).some((e) => {
+          const jc = String(e.journalCode || e.code || '').toUpperCase();
+          return jc.startsWith('MARKET.') || jc.startsWith('STALL.');
+        });
+        const mysticDone = Object.keys(state.mysticVisits || {}).length > 0 || (state.cultivation?.cultivationExp ?? 0) > 0;
+        const socialOrArenaDone = Object.keys(state.social?.affinity || {}).length > 0 || (state.arena?.wins ?? 0) > 0;
+        const doneCount = (tradedDone ? 1 : 0) + (mysticDone ? 1 : 0) + (socialOrArenaDone ? 1 : 0);
+        const completed = Boolean(state.starterRewardClaimed);
+        const expPool = Math.trunc(state.cultivation?.experiencePoints ?? 100);
+        let hintVi = '';
+        if (!tradedDone) hintVi = 'Bấm [Phường Thị] để mua bán chuyến hàng đầu tiên và nhận thêm Lịch luyện.';
+        else if (!mysticDone) hintVi = 'Bấm [Bế quan] để tích lũy Tu Vi, hoặc mở một Huyền Cảnh / Liệt Phùng trên bản đồ.';
+        else if (!socialOrArenaDone) hintVi = 'Mở [Nhân Duyên] gặp gỡ danh sĩ hoặc nhận lời mời tương tác để kết ân tình.';
+        else if (!completed) hintVi = 'Đủ 3 bước Đạo Lộ Tân Thủ! Mở [Đạo Thân → Nhật Trình] để nhận thưởng 150 quan.';
+        else if (expPool < 20) hintVi = 'Lịch luyện sắp cạn khiến bế quan chậm! Hãy du hành tới vùng sương mù, dọn Liệt Phùng hoặc giao thương.';
+        else hintVi = 'Chọn thành trên bản đồ để mở đường đi, khám phá vùng sương mù và nâng cấp Động Phủ.';
+        return { doneCount, completed, canClaim: doneCount >= 3 && !completed, hintVi };
+      })(),
       session: state.activeSession || null,
       worldFeed: Array.isArray(state.worldSim?.worldFeed) ? [...state.worldSim.worldFeed].slice(-5).reverse() : [],
       activeProposalsCount: Array.isArray(state.worldSim?.npcProposals)
@@ -381,8 +433,8 @@ export class SimEngine {
     };
   }
 
-  getMapScene(recommendation = null) {
-    return buildMapScene(this.state, recommendation);
+  getMapScene(recommendation = null, options = {}) {
+    return buildMapScene(this.state, recommendation, options);
   }
 
   getScreen(screenId) {
@@ -428,7 +480,9 @@ export class SimEngine {
     throw new SimError('screen.not_found', `Không có màn ${id}.`);
   }
 
-  executeCommand(screenId, commandId, quantity = null) {
+  executeCommand(screenId, commandId, quantity = null, options = {}) {
+    const includeMap = options?.includeMap !== false;
+    const mapOpts = options?.mapMode === 'compact' ? { compact: true, quotesKey: options?.quotesKey || null } : null;
     const before = this.state.clock?.dayIndex ?? 0;
     const prevSession = this.state.activeSession ? JSON.parse(JSON.stringify(this.state.activeSession)) : null;
     try {
@@ -446,14 +500,17 @@ export class SimEngine {
         })
         : null;
       this.#touch();
-      return { ...this.#ok(result?.message ?? '', settled, screenId), completedSession };
+      return { ...this.#ok(result?.message ?? '', settled, screenId, includeMap, mapOpts), completedSession };
     } catch (error) {
       if (!isDomainError(error)) throw error;
-      return this.#fail(error, screenId);
+      return this.#fail(error, screenId, includeMap, mapOpts);
     }
   }
 
-  advanceDays(days = 1) {
+  advanceDays(days = 1, options = {}) {
+    const includeMap = options?.includeMap !== false;
+    const mapOpts = options?.mapMode === 'compact' ? { compact: true, quotesKey: options?.quotesKey || null } : null;
+    const targetScreenId = options?.activeScreenId || 'city.hub';
     const count = clampAdvance(days);
     const before = this.state.clock.dayIndex ?? 0;
     try {
@@ -464,14 +521,14 @@ export class SimEngine {
       this.#touch();
       const clipped = Math.trunc(Number(days)) !== count ? ' Mỗi lần chỉ đẩy từ 1 đến 30 ngày.' : '';
       const message = `Thiên thời chuyển ${count} ngày. ${getSolarTerm(this.state.clock)} · ${getEraTitle(this.state.clock.year)}.${clipped}`;
-      return this.#ok(message, settled, 'city.hub');
+      return this.#ok(message, settled, targetScreenId, includeMap, mapOpts);
     } catch (error) {
       if (!isDomainError(error)) throw error;
-      return this.#fail(error, 'city.hub');
+      return this.#fail(error, targetScreenId, includeMap, mapOpts);
     }
   }
 
-  rest() {
+  rest(options = {}) {
     const player = this.state.player;
     const tier = CULTIVATION_TIERS.find((item) => item.tier === (this.state.cultivation?.realmTier ?? 0)) ?? CULTIVATION_TIERS[0];
     player.stamina = Math.min(player.maxStamina ?? player.stamina ?? 0, (player.stamina ?? 0) + 46);
@@ -480,7 +537,7 @@ export class SimEngine {
     if (this.state.cultivation && tier) {
       this.state.cultivation.spiritQi = Math.min(tier.maxQi ?? 30, (this.state.cultivation.spiritQi ?? 0) + 5);
     }
-    const result = this.advanceDays(1);
+    const result = this.advanceDays(1, options);
     if (!result.ok) return result;
     return {
       ...result,
@@ -488,28 +545,32 @@ export class SimEngine {
     };
   }
 
-  stroll() {
+  stroll(options = {}) {
+    const includeMap = options?.includeMap !== false;
+    const mapOpts = options?.mapMode === 'compact' ? { compact: true, quotesKey: options?.quotesKey || null } : null;
     const before = this.state.clock?.dayIndex ?? 0;
     try {
       const outcome = triggerStroll(this.state);
       if (!outcome || typeof outcome !== 'object') throw new SimError('stroll.failed', 'Dạo phố không thành.');
       this.#applyElapsed(before, outcome.daysAdvanced ?? 0, false);
       this.#touch();
-      return { ...outcome, state: this.getHudState(), map: this.#mapOrNull() };
+      return { ...outcome, state: this.getHudState(), map: includeMap ? this.#mapOrNull(mapOpts) : null };
     } catch (error) {
       if (!isDomainError(error)) throw error;
       return this.#strollFail(error);
     }
   }
 
-  resolveStrollChoice(choiceKey, param = null) {
+  resolveStrollChoice(choiceKey, param = null, options = {}) {
+    const includeMap = options?.includeMap !== false;
+    const mapOpts = options?.mapMode === 'compact' ? { compact: true, quotesKey: options?.quotesKey || null } : null;
     const before = this.state.clock?.dayIndex ?? 0;
     try {
       const outcome = resolveStrollChoice(this.state, choiceKey, param);
       if (!outcome || typeof outcome !== 'object') throw new SimError('stroll.failed', 'Duyên dạo phố không khép lại.');
       this.#applyElapsed(before, outcome.daysAdvanced ?? 0, false);
       this.#touch();
-      return { ...outcome, state: this.getHudState(), map: this.#mapOrNull() };
+      return { ...outcome, state: this.getHudState(), map: includeMap ? this.#mapOrNull(mapOpts) : null };
     } catch (error) {
       if (!isDomainError(error)) throw error;
       return this.#strollFail(error);
@@ -570,7 +631,7 @@ export class SimEngine {
     if (this.state.meta) this.state.meta.lastPlayedUtc = new Date().toISOString();
   }
 
-  #ok(message, settled, screenId) {
+  #ok(message, settled, screenId, includeMap = true, mapOpts = null) {
     return {
       ok: true,
       message,
@@ -580,11 +641,11 @@ export class SimEngine {
       session: this.state.activeSession || null,
       state: this.getHudState(),
       screen: this.#screenOrNull(screenId),
-      map: this.#mapOrNull(),
+      map: includeMap ? this.#mapOrNull(mapOpts) : null,
     };
   }
 
-  #fail(error, screenId) {
+  #fail(error, screenId, includeMap = true, mapOpts = null) {
     return {
       ok: false,
       message: error.message || 'Lệnh không thành.',
@@ -594,7 +655,7 @@ export class SimEngine {
       session: this.state.activeSession || null,
       state: this.getHudState(),
       screen: this.#screenOrNull(screenId),
-      map: this.#mapOrNull(),
+      map: includeMap ? this.#mapOrNull(mapOpts) : null,
     };
   }
 
@@ -625,9 +686,9 @@ export class SimEngine {
     }
   }
 
-  #mapOrNull() {
+  #mapOrNull(options = null) {
     try {
-      return this.getMapScene();
+      return this.getMapScene(null, options || {});
     } catch {
       return null;
     }

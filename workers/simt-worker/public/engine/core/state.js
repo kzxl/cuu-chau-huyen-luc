@@ -1,7 +1,20 @@
 import { ZeroError } from '@kzxl/zerojs/result';
 import { createRng } from './rng.js';
 import { createDate, formatDateShort, getEraTitle, toDayIndex } from './clock.js';
-import { CITIES, FACTIONS, SCENARIOS, STARTER_VILLAGE_IDS, findCity } from './world-data.js';
+import { CITIES, FACTIONS, SCENARIOS, STARTER_VILLAGE_IDS, findCity, getConnectedCityIds } from './world-data.js';
+
+export function seedInitialDiscoveredCities(startCityId) {
+  const start = Number(startCityId) || 1;
+  const discovered = new Set([start]);
+  const ring1 = getConnectedCityIds(start);
+  for (const id of ring1) {
+    discovered.add(id);
+    for (const id2 of getConnectedCityIds(id)) {
+      discovered.add(id2);
+    }
+  }
+  return [...discovered].sort((a, b) => a - b);
+}
 
 export class SimError extends ZeroError {
   constructor(code, message) {
@@ -33,7 +46,8 @@ export function ensureCultivationState(state) {
       ageYears: 22,
       ageDayCarry: 0,
       lifespanPenalty: 0,
-      generation: 1
+      generation: 1,
+      experiencePoints: 100
     };
     return state.cultivation;
   }
@@ -57,6 +71,7 @@ export function ensureCultivationState(state) {
   if (c.ageDayCarry === undefined) c.ageDayCarry = 0;
   if (c.lifespanPenalty === undefined) c.lifespanPenalty = 0;
   if (c.generation === undefined) c.generation = 1;
+  if (c.experiencePoints === undefined) c.experiencePoints = 100;
   return c;
 }
 
@@ -216,6 +231,7 @@ export function buildDefaultWorldSim(dayIndex = 0) {
     worldFeed: [],
     nextFeedId: 1,
     lastEncounterDay: -10,
+    discoveredCityIds: [],
     rumors: [
       {
         id: 1,
@@ -243,57 +259,123 @@ export function buildDefaultWorldSim(dayIndex = 0) {
 }
 
 export function ensureWorldSimState(state) {
+  const dayIndex = state.clock?.dayIndex ?? 0;
   if (!state.worldSim || typeof state.worldSim !== 'object') {
-    state.worldSim = buildDefaultWorldSim(state.clock?.dayIndex ?? 0);
+    state.worldSim = buildDefaultWorldSim(dayIndex);
     return state.worldSim;
   }
-  const defaults = buildDefaultWorldSim(state.clock?.dayIndex ?? 0);
-  for (const [key, val] of Object.entries(defaults)) {
-    if (state.worldSim[key] === undefined) state.worldSim[key] = val;
+  const ws = state.worldSim;
+  if (!ws.cityOwners || typeof ws.cityOwners !== 'object') {
+    const cityOwners = {};
+    for (const c of CITIES) cityOwners[c.id] = c.factionId;
+    ws.cityOwners = cityOwners;
+  } else if (Object.keys(ws.cityOwners).length < CITIES.length) {
+    for (const c of CITIES) {
+      if (ws.cityOwners[c.id] === undefined) ws.cityOwners[c.id] = c.factionId;
+    }
   }
-  if (!state.worldSim.npcStates || typeof state.worldSim.npcStates !== 'object') {
-    state.worldSim.npcStates = {};
+  if (!ws.factionStats || typeof ws.factionStats !== 'object') {
+    const factionStats = {};
+    for (const f of FACTIONS) {
+      factionStats[f.id] = { troops: 12000 + f.id * 1500, treasury: 8000 + f.id * 1200, morale: 75 };
+    }
+    ws.factionStats = factionStats;
   }
-  if (!Array.isArray(state.worldSim.nemesisIds)) {
-    state.worldSim.nemesisIds = [];
+  if (ws.wars === undefined) ws.wars = [];
+  if (ws.rivals === undefined) {
+    ws.rivals = [
+      { id: 1, nameVi: 'Thẩm Vạn Tam', guildVi: 'Kim Ngọc Thương Minh', cityId: 1, targetCityId: 7, cash: 4200, fame: 180, progress: 0.25, specialtyCode: 'silk' },
+      { id: 2, nameVi: 'Mỹ Trúc Phu Nhân', guildVi: 'Bích Hải Thương Hội', cityId: 13, targetCityId: 29, cash: 5100, fame: 220, progress: 0.45, specialtyCode: 'pearl' },
+      { id: 3, nameVi: 'Lý Trường An', guildVi: 'Tây Vực Lạc Đà Bang', cityId: 19, targetCityId: 21, cash: 3900, fame: 165, progress: 0.6, specialtyCode: 'horse' },
+      { id: 4, nameVi: 'Trần Vô Danh', guildVi: 'Đan Đỉnh Các', cityId: 30, targetCityId: 6, cash: 6200, fame: 260, progress: 0.35, specialtyCode: 'elixir' },
+      { id: 5, nameVi: 'Hắc Ưng Đạo Chủ', guildVi: 'Bắc Cương Thiết Đội', cityId: 8, targetCityId: 26, cash: 4600, fame: 205, progress: 0.55, specialtyCode: 'ice' },
+      { id: 6, nameVi: 'A Manh Linh Nữ', guildVi: 'Nam Hoang Dược Minh', cityId: 20, targetCityId: 32, cash: 3700, fame: 190, progress: 0.15, specialtyCode: 'herb' }
+    ];
   }
-  if (!state.worldSim.auction || typeof state.worldSim.auction !== 'object') {
-    state.worldSim.auction = defaults.auction;
+  if (ws.npcLocations === undefined) ws.npcLocations = {};
+  if (!ws.npcStates || typeof ws.npcStates !== 'object') ws.npcStates = {};
+  if (!Array.isArray(ws.nemesisIds)) ws.nemesisIds = [];
+  if (!ws.auction || typeof ws.auction !== 'object') {
+    ws.auction = {
+      active: false,
+      id: 0,
+      cityId: 1,
+      startDay: 0,
+      endDay: 0,
+      nextAuctionDay: dayIndex + 12,
+      lots: [],
+      currentLotIdx: 0,
+      wonLots: []
+    };
   } else {
-    for (const [k, v] of Object.entries(defaults.auction)) {
-      if (state.worldSim.auction[k] === undefined) state.worldSim.auction[k] = v;
-    }
-    if (!Array.isArray(state.worldSim.auction.lots)) state.worldSim.auction.lots = [];
-    if (!Array.isArray(state.worldSim.auction.wonLots)) state.worldSim.auction.wonLots = [];
+    const a = ws.auction;
+    if (a.active === undefined) a.active = false;
+    if (a.id === undefined) a.id = 0;
+    if (a.cityId === undefined) a.cityId = 1;
+    if (a.startDay === undefined) a.startDay = 0;
+    if (a.endDay === undefined) a.endDay = 0;
+    if (a.nextAuctionDay === undefined) a.nextAuctionDay = dayIndex + 12;
+    if (!Array.isArray(a.lots)) a.lots = [];
+    if (a.currentLotIdx === undefined) a.currentLotIdx = 0;
+    if (!Array.isArray(a.wonLots)) a.wonLots = [];
   }
-  if (state.worldSim.grandCalamity === undefined) state.worldSim.grandCalamity = null;
-  if (state.worldSim.nextCalamityDay === undefined) state.worldSim.nextCalamityDay = defaults.nextCalamityDay;
-  if (state.worldSim.nextCalamityId === undefined) state.worldSim.nextCalamityId = 1;
-  if (!Array.isArray(state.worldSim.gates)) state.worldSim.gates = [];
-  if (state.worldSim.nextGateId === undefined) state.worldSim.nextGateId = 1;
-  if (!Array.isArray(state.worldSim.npcProposals)) state.worldSim.npcProposals = [];
-  if (state.worldSim.nextProposalId === undefined) state.worldSim.nextProposalId = 1;
-  if (!Array.isArray(state.worldSim.worldFeed)) state.worldSim.worldFeed = [];
-  if (state.worldSim.nextFeedId === undefined) state.worldSim.nextFeedId = 1;
-  if (state.worldSim.lastEncounterDay === undefined) state.worldSim.lastEncounterDay = -10;
-  for (const c of CITIES) {
-    if (state.worldSim.cityOwners[c.id] === undefined) {
-      state.worldSim.cityOwners[c.id] = c.factionId;
-    }
+  if (ws.grandCalamity === undefined) ws.grandCalamity = null;
+  if (ws.nextCalamityDay === undefined) ws.nextCalamityDay = dayIndex + 60;
+  if (ws.nextCalamityId === undefined) ws.nextCalamityId = 1;
+  if (!Array.isArray(ws.gates)) ws.gates = [];
+  if (ws.nextGateId === undefined) ws.nextGateId = 1;
+  if (!Array.isArray(ws.npcProposals)) ws.npcProposals = [];
+  if (ws.nextProposalId === undefined) ws.nextProposalId = 1;
+  if (!Array.isArray(ws.worldFeed)) ws.worldFeed = [];
+  if (ws.nextFeedId === undefined) ws.nextFeedId = 1;
+  if (ws.lastEncounterDay === undefined) ws.lastEncounterDay = -10;
+  if (!Array.isArray(ws.discoveredCityIds) || ws.discoveredCityIds.length === 0) {
+    ws.discoveredCityIds = seedInitialDiscoveredCities(state.player?.currentCityId ?? 1);
   }
+  if (ws.rumors === undefined) {
+    ws.rumors = [
+      {
+        id: 1,
+        dayIndex,
+        cityId: 1,
+        kind: 'mystic',
+        titleVi: 'Dị tượng Cửu Châu khai mở',
+        bodyVi: 'Khắp ba mươi sáu thành truyền tin mười tám huyền cảnh đã rung chuyển, thương lộ thông sang tận Tây Vực, Đông Hải và Nam Hoang.',
+        impactHint: 'Bấm ra rìa bản đồ để khám phá vùng đất mới.',
+        expiresDay: dayIndex + 20
+      }
+    ];
+  }
+  if (ws.spies === undefined) ws.spies = {};
+  if (ws.karma === undefined) ws.karma = { virtue: 0, sin: 0, seeds: [] };
+  if (ws.letters === undefined) ws.letters = [];
+  if (ws.playerStalls === undefined) ws.playerStalls = {};
+  if (ws.playerBank === undefined) {
+    ws.playerBank = { founded: false, branches: [], capital: 0, deposits: 0, monthlyYield: 0, lastDividendMonthKey: '' };
+  }
+  if (ws.lineage === undefined) {
+    ws.lineage = { spouseNpcId: null, spouseNameVi: '', marriedDay: null, heirs: [], legacyBonus: 0 };
+  }
+  if (ws.lastSimDay === undefined) ws.lastSimDay = dayIndex;
+  if (ws.nextWarId === undefined) ws.nextWarId = 1;
+  if (ws.nextRumorId === undefined) ws.nextRumorId = 2;
+  if (ws.nextLetterId === undefined) ws.nextLetterId = 1;
+  if (ws.nextHeirId === undefined) ws.nextHeirId = 1;
   if (!state.marketShocks || typeof state.marketShocks !== 'object' || Array.isArray(state.marketShocks)) {
     state.marketShocks = {};
   }
   if (!state.cityMarketShocks || typeof state.cityMarketShocks !== 'object' || Array.isArray(state.cityMarketShocks)) {
     state.cityMarketShocks = {};
   }
-  for (const [key, val] of Object.entries(state.marketShocks)) {
+  for (const key in state.marketShocks) {
+    if (!Object.prototype.hasOwnProperty.call(state.marketShocks, key)) continue;
+    const val = state.marketShocks[key];
     if (val && typeof val === 'object') {
       if (state.cityMarketShocks[key] === undefined) state.cityMarketShocks[key] = val;
       delete state.marketShocks[key];
     }
   }
-  return state.worldSim;
+  return ws;
 }
 
 export function createCampaignState({ campaignId, name = 'Lữ Khách', scenarioCode = '184', seed = 1840502, gender = 'male', startCityId = null }) {
@@ -364,7 +446,8 @@ export function createCampaignState({ campaignId, name = 'Lữ Khách', scenario
       ageYears: 22,
       ageDayCarry: 0,
       lifespanPenalty: 0,
-      generation: 1
+      generation: 1,
+      experiencePoints: 100
     },
     activeSession: null,
     abode: {
@@ -414,7 +497,7 @@ export function createCampaignState({ campaignId, name = 'Lữ Khách', scenario
     marketShocks: {},
     cityMarketShocks: {},
     pendingStroll: null,
-    worldSim: buildDefaultWorldSim(dayIndex),
+    worldSim: { ...buildDefaultWorldSim(dayIndex), discoveredCityIds: seedInitialDiscoveredCities(cityId) },
     rngState: rng.getSeed()
   };
   return state;

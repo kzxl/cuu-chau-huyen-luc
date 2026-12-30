@@ -1,3 +1,4 @@
+import { formatInt } from '@kzxl/zerojs/text';
 import { formatDateShort } from '../core/clock.js';
 import { chargeLiquid, payLiquid } from '../core/ledger.js';
 import { SimError, ensureWorldSimState, getEffectiveLifespan } from '../core/state.js';
@@ -35,7 +36,7 @@ function getCityBag(state, cityId) {
 }
 
 function fmtQuan(n) {
-  return `${Math.round(n).toLocaleString('vi-VN')} quan`;
+  return `${formatInt(Math.round(Number(n) || 0))} quan`;
 }
 
 function parseQty(value) {

@@ -1,5 +1,6 @@
 import { formatInt } from '@kzxl/zerojs/text';
 import { formatDateShort, fromDayIndex, toDayIndex } from './clock.js';
+import { pushBounded } from './state-utils.js';
 
 export function postEntry(state, { direction, amount, journalCode, moduleId = 'core', description = '' }) {
   if (!['In', 'Out'].includes(direction) || !Number.isFinite(amount) || amount < 0) {
@@ -26,10 +27,7 @@ export function postEntry(state, { direction, amount, journalCode, moduleId = 'c
     description,
     balanceAfter: ledger.liquid + ledger.safe
   };
-  ledger.entries.push(entry);
-  if (ledger.entries.length > 300) {
-    ledger.entries.splice(0, ledger.entries.length - 300);
-  }
+  pushBounded(ledger.entries, entry, 300);
   return entry;
 }
 

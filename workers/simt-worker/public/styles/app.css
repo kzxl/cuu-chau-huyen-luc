@@ -2427,3 +2427,336 @@
     transition: opacity 180ms ease-out;
   }
 }
+
+/* ===== 4-Corner Map-First Layout (VKTT-Inspired Spatial Discipline) ===== */
+.hud-overlay.hud-four-corner {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 10px 12px;
+  gap: 8px;
+}
+
+.hud-top-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 0;
+  flex: 1;
+  pointer-events: none;
+}
+
+.hud-corner-left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  max-width: 256px;
+  pointer-events: none;
+}
+
+.hud-corner-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: min(68vw, 760px);
+  min-height: 0;
+  max-height: 100%;
+  pointer-events: none;
+}
+
+.hud-bottom-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: end;
+  gap: 10px;
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+.hud-corner-bottom-left {
+  justify-self: start;
+  pointer-events: none;
+}
+
+.hud-corner-bottom-center {
+  justify-self: center;
+  pointer-events: none;
+}
+
+.hero-card {
+  width: 248px;
+  padding: 9px 11px;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.hero-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.hero-date-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 48px;
+  padding-right: 8px;
+  border-right: 1px solid var(--border);
+  line-height: 1.1;
+}
+
+.hero-year {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--seal);
+}
+
+.hero-month {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.hero-id-col {
+  flex: 1;
+  min-width: 0;
+}
+
+.hero-name {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hero-collapse-btn {
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  margin-left: auto;
+  font-size: 11px;
+}
+
+.hero-rank {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--seal);
+}
+
+.hero-sub {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hero-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hero-card.is-collapsed .hero-card-body {
+  display: none;
+}
+
+.hero-vitals {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.hero-vitals .vital-label {
+  min-width: 56px;
+  font-size: 10.5px;
+}
+
+.hero-vitals .vital-val {
+  min-width: 48px;
+  font-size: 10.5px;
+}
+
+.vital-fill.is-jade {
+  background: var(--mystic-jade);
+}
+
+.vital-fill.is-azure {
+  background: var(--mystic-azure);
+}
+
+.hero-meta-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 11px;
+}
+
+.hero-card-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.hint-cluster {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+.starter-hint-card {
+  width: 248px;
+  padding: 8px 10px;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hint-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.hint-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--seal);
+}
+
+.hint-explore {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+}
+
+.hint-text {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink-secondary);
+}
+
+.hint-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.hint-reopen-btn {
+  pointer-events: auto;
+  background: var(--surface);
+}
+
+.top-nav-cluster {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.bottom-dock.top-dock {
+  pointer-events: auto;
+  padding: 3px;
+  gap: 3px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.bottom-dock.top-dock .dock-item {
+  min-width: auto;
+  padding: 5px 9px;
+  flex-direction: row;
+  gap: 5px;
+  font-size: 11.5px;
+}
+
+.top-utility-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 5px;
+  pointer-events: auto;
+}
+
+.hud-corner-right .mystic-banner {
+  pointer-events: auto;
+  max-width: 100%;
+  font-size: 11.5px;
+  padding: 4px 10px;
+}
+
+.hud-corner-right .map-inspector {
+  pointer-events: auto;
+  max-height: calc(100vh - 150px);
+}
+
+.map-controls.is-compact {
+  width: auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  overflow: visible;
+}
+
+.map-layers-popover.is-dropup {
+  top: auto;
+  bottom: calc(100% + 8px);
+  left: 0;
+}
+
+.hud-four-corner .world-feed-ticker {
+  width: 248px;
+  max-width: 248px;
+}
+
+.seclude-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+
+@media (max-width: 900px) {
+  .hud-top-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .hud-corner-right {
+    max-width: 100%;
+    align-items: flex-end;
+  }
+  .hud-bottom-row {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+  .hud-corner-bottom-left {
+    justify-self: center;
+  }
+  .hud-corner-bottom-right {
+    display: none;
+  }
+}

@@ -15,14 +15,17 @@ import {
   findCity,
   findFaction,
   findMysticRealm,
+  findRoute,
   findShortestPath,
   getCelestialPhenomenon,
-  getCityFactionForScenario
+  getCityFactionForScenario,
+  getConnectedCityIds
 } from '../core/world-data.js';
 import { ensureCultivationState, ensureWorldSimState, syncSubStage } from '../core/state.js';
+import { clampFinite as clamp, logChronicle } from '../core/state-utils.js';
 import { HERO_NPCS, SUB_STAGE_NAMES, getSpiritRootTier } from './character-data.js';
 import { ITEMS, findItem } from './economy-data.js';
-import { getCityBestTradeHint, getCityItemPrice, tickEconomyDays } from './economy.js';
+import { buildCityBestTradeHintsMap, getCityItemPrice, tickEconomyDays } from './economy.js';
 import { awardGuildXp, getGuildRank } from './guilds.js';
 import { buildMapTravellers, getActiveRouteHazard, getCityOwnerFaction, recordKarmaAction } from './world-sim.js';
 
@@ -41,11 +44,6 @@ function dropPoolForTier(minRealmTier) {
   if (minRealmTier === 2) return DROP_POOLS[2];
   if (minRealmTier === 1) return DROP_POOLS[1];
   return DROP_POOLS[0];
-}
-
-function clamp(value, min, max) {
-  if (!Number.isFinite(value)) return min;
-  return Math.min(max, Math.max(min, value));
 }
 
 function cityOf(state) {
@@ -200,19 +198,7 @@ function advanceClock(state, days) {
   return span;
 }
 
-function logChronicle(state, title, narrative) {
-  if (!Array.isArray(state.chronicle)) state.chronicle = [];
-  const city = findCity(state.player?.currentCityId);
-  state.chronicle.push({
-    dayIndex: state.clock.dayIndex,
-    dateShort: formatDateShort(state.clock),
-    title,
-    narrative,
-    cityId: state.player?.currentCityId ?? 0,
-    nameVi: city?.nameVi ?? ''
-  });
-  if (state.chronicle.length > 120) state.chronicle.splice(0, state.chronicle.length - 120);
-}
+
 
 function mixSeed(state, actorId, salt) {
   const day = state.clock?.dayIndex ?? 0;
@@ -281,9 +267,15 @@ function hazardFor(state, fromId, toId) {
   return hazard;
 }
 
-function edgeDanger(state, fromId, toId) {
-  const route = ROUTES.find((link) => (link.fromId === fromId && link.toId === toId) || (link.fromId === toId && link.toId === fromId));
-  const hazard = hazardFor(state, fromId, toId);
+function routeEdgeKey(a, b) {
+  const na = Number(a);
+  const nb = Number(b);
+  return na < nb ? `${na}-${nb}` : `${nb}-${na}`;
+}
+
+function edgeDanger(state, fromId, toId, hazardMap = null) {
+  const route = findRoute(fromId, toId);
+  const hazard = hazardMap ? (hazardMap.get(routeEdgeKey(fromId, toId)) ?? null) : hazardFor(state, fromId, toId);
   return clamp((route?.danger ?? 1) + (hazard?.dangerDelta || 0), 1, 5);
 }
 
@@ -298,25 +290,29 @@ function modeProfile(modeKey, baseDays) {
   return { modeKey: 'walk', nameVi: 'Bộ hành', noteVi: 'Không tốn tiền · Mang 40 đv', actualDays: baseDays, fee: 0, rations: baseDays, fatigue: baseDays * 7, carryCapacity: 40 };
 }
 
-function travelQuote(state, fromId, toId, modeKey) {
-  const path = findShortestPath(fromId, toId);
-  const reasons = [];
+function evaluatePathHazards(state, path, hazardMap = null) {
+  let blockedReasonVi = '';
   let danger = 0;
   if (path.pathNodeIds.length < 2 || path.baseDays <= 0) {
-    reasons.push('Không có đường bộ thông thương đến thành này.');
+    blockedReasonVi = 'Không có đường bộ thông thương đến thành này.';
   } else {
     for (let index = 0; index < path.pathNodeIds.length - 1; index += 1) {
       const from = path.pathNodeIds[index];
       const to = path.pathNodeIds[index + 1];
-      const hazard = hazardFor(state, from, to);
-      if (hazard?.blocked || hazard?.isBlocked) reasons.push(hazard.reasonVi || hazard.blockedReasonVi || 'Con đường đang bị phong ấn.');
-      danger = Math.max(danger, edgeDanger(state, from, to));
+      const hazard = hazardMap ? (hazardMap.get(routeEdgeKey(from, to)) ?? null) : hazardFor(state, from, to);
+      if (!blockedReasonVi && (hazard?.blocked || hazard?.isBlocked)) {
+        blockedReasonVi = hazard.reasonVi || hazard.blockedReasonVi || 'Con đường đang bị phong ấn.';
+      }
+      const d = edgeDanger(state, from, to, hazardMap);
+      if (d > danger) danger = d;
     }
     if (!danger) danger = path.danger || 1;
   }
-  const blockedReasonVi = reasons[0] || '';
+  return { danger, blockedReasonVi };
+}
+
+function buildQuoteFromPath(modeKey, path, danger, blockedReasonVi, hasWarhorse) {
   const profile = modeProfile(modeKey, blockedReasonVi ? 0 : path.baseDays);
-  const hasWarhorse = qtyAt(state, fromId, 7) > 0;
   if (!blockedReasonVi && hasWarhorse) {
     profile.actualDays = Math.max(1, Math.floor(profile.actualDays * 0.8));
     profile.carryCapacity += 15;
@@ -342,6 +338,13 @@ function travelQuote(state, fromId, toId, modeKey) {
     danger,
     blockedReasonVi
   };
+}
+
+function travelQuote(state, fromId, toId, modeKey, hazardMap = null) {
+  const path = findShortestPath(fromId, toId);
+  const { danger, blockedReasonVi } = evaluatePathHazards(state, path, hazardMap);
+  const hasWarhorse = qtyAt(state, fromId, 7) > 0;
+  return buildQuoteFromPath(modeKey, path, danger, blockedReasonVi, hasWarhorse);
 }
 
 function moveLuggage(state, fromId, toId, capacity) {
@@ -385,6 +388,55 @@ function celestialBoostVi(celestial, realm) {
   return celestial.bonusSummaryVi;
 }
 
+export function gainExperiencePoints(state, delta) {
+  const c = ensureCultivationState(state);
+  const next = clamp(Math.trunc((c.experiencePoints ?? 100) + Number(delta || 0)), 0, 100);
+  c.experiencePoints = next;
+  return next;
+}
+
+export function revealAroundCity(state, cityId, hops = 1) {
+  const sim = ensureWorldSimState(state);
+  const set = new Set(Array.isArray(sim.discoveredCityIds) ? sim.discoveredCityIds.map(Number) : []);
+  const start = Number(cityId);
+  if (Number.isInteger(start) && findCity(start)) {
+    let frontier = [start];
+    set.add(start);
+    for (let h = 0; h < Math.max(0, Math.trunc(hops)); h += 1) {
+      const nextFrontier = [];
+      for (const cur of frontier) {
+        for (const n of getConnectedCityIds(cur)) {
+          if (!set.has(n)) {
+            set.add(n);
+            nextFrontier.push(n);
+          }
+        }
+      }
+      frontier = nextFrontier;
+    }
+  }
+  sim.discoveredCityIds = [...set].sort((a, b) => a - b);
+  return sim.discoveredCityIds;
+}
+
+function buildEffectiveDiscoveredSet(state) {
+  const sim = ensureWorldSimState(state);
+  const dayNow = state.clock?.dayIndex ?? 0;
+  const set = new Set(Array.isArray(sim.discoveredCityIds) ? sim.discoveredCityIds.map(Number) : []);
+  if (state.player?.currentCityId) set.add(Number(state.player.currentCityId));
+  if (state.abode?.founded && state.abode.cityId) set.add(Number(state.abode.cityId));
+  for (const [cid, spy] of Object.entries(sim.spies || {})) {
+    if (spy && Number(spy.level || 0) > 0) set.add(Number(cid));
+  }
+  for (const r of sim.rumors || []) {
+    if (r?.cityId && (r.expiresDay == null || r.expiresDay > dayNow)) set.add(Number(r.cityId));
+  }
+  for (const p of sim.npcProposals || []) {
+    if (p?.cityId && (p.expiresDay == null || p.expiresDay >= dayNow)) set.add(Number(p.cityId));
+  }
+  return set;
+}
+
 function teleportOffer(state) {
   const c = ensureCultivationState(state);
   const tier = c.realmTier ?? 0;
@@ -402,7 +454,70 @@ function teleportOffer(state) {
   };
 }
 
-export function buildMapScene(state, recommendation = null) {
+let STATIC_WORLD_ATLAS_CACHE = null;
+
+export function getStaticWorldAtlas() {
+  if (STATIC_WORLD_ATLAS_CACHE) return STATIC_WORLD_ATLAS_CACHE;
+  STATIC_WORLD_ATLAS_CACHE = {
+    canvasWidth: WORLD_CANVAS.width,
+    canvasHeight: WORLD_CANVAS.height,
+    originOffsetX: WORLD_CANVAS.offsetX,
+    originOffsetY: WORLD_CANVAS.offsetY,
+    cities: CITIES.map((entry) => ({
+      id: entry.id,
+      code: entry.code,
+      nameVi: entry.nameVi,
+      regionVi: entry.regionVi,
+      x: entry.x,
+      y: entry.y,
+      priceFactorPermille: entry.priceFactorPermille,
+      dangerLevel: entry.dangerLevel,
+      biomeVi: entry.biomeVi,
+      climateVi: entry.climateVi,
+      topographyVi: entry.topographyVi,
+      primarySpecialtyVi: entry.primarySpecialtyVi,
+      secondarySpecialtyVi: entry.secondarySpecialtyVi,
+      governorNameVi: entry.governorNameVi,
+      tier: entry.tier || 'citadel',
+      isStarterVillage: Boolean(entry.isStarterVillage),
+      resourceNamesVi: (entry.resourceNodes || []).map((id) => findItem(id)?.nameVi).filter(Boolean)
+    })),
+    realms: MYSTIC_REALMS.map((realm) => ({
+      id: realm.id,
+      code: realm.code,
+      nameVi: realm.nameVi,
+      nameHan: realm.nameHan,
+      kind: realm.kind,
+      element: realm.element,
+      regionVi: realm.regionVi,
+      loreVi: realm.loreVi,
+      specialtyVi: realm.specialtyVi,
+      minRealmTier: realm.minRealmTier,
+      dangerLevel: realm.dangerLevel,
+      anchorCitadelId: realm.anchorCitadelId,
+      anchorCityNameVi: findCity(realm.anchorCitadelId)?.nameVi ?? '',
+      x: realm.x,
+      y: realm.y
+    })),
+    leyLines: LEY_LINES.map((line) => ({
+      code: line.code,
+      nameVi: line.nameVi,
+      element: line.element,
+      points: line.points.map((point) => ({ x: point.x, y: point.y }))
+    })),
+    routes: ROUTES.map((route) => ({
+      fromId: route.fromId,
+      toId: route.toId,
+      days: route.days,
+      danger: route.danger,
+      kind: route.kind || 'land'
+    }))
+  };
+  return STATIC_WORLD_ATLAS_CACHE;
+}
+
+export function buildMapScene(state, recommendation = null, options = {}) {
+  const compact = Boolean(options?.compact);
   const sim = ensureWorldSimState(state);
   const city = cityOf(state);
   const celestial = getCelestialPhenomenon(state.clock.dayIndex);
@@ -441,17 +556,69 @@ export function buildMapScene(state, recommendation = null) {
       });
     }
   }
-  const cities = CITIES.map((entry) => {
+  const hazardMap = new Map();
+  const routeHazards = [];
+  let hazardSig = '';
+  for (const route of ROUTES) {
+    const h = hazardFor(state, route.fromId, route.toId);
+    if (h) {
+      const ek = routeEdgeKey(route.fromId, route.toId);
+      hazardMap.set(ek, h);
+      const blocked = Boolean(h.blocked || h.isBlocked);
+      const effDanger = clamp((route.danger ?? 1) + (h.dangerDelta || 0), 1, 5);
+      const blockedReasonVi = blocked ? (h.reasonVi || h.blockedReasonVi || 'Con đường đang bị phong ấn.') : '';
+      if (effDanger !== route.danger || blockedReasonVi) {
+        routeHazards.push({ fromId: route.fromId, toId: route.toId, danger: effDanger, blockedReasonVi });
+        hazardSig += `${ek}:${effDanger}:${blocked ? 1 : 0},`;
+      }
+    }
+  }
+  const tradeHints = buildCityBestTradeHintsMap(state);
+  const discoveredCitySet = buildEffectiveDiscoveredSet(state);
+  const hasWarhorse = qtyAt(state, city.id, 7) > 0;
+  const quotesKey = `${city.id}:${hasWarhorse ? 1 : 0}:${hazardSig}`;
+  const quotesReused = compact && Boolean(options?.quotesKey) && options.quotesKey === quotesKey;
+  const bagRoot = state.bag;
+  const atlas = compact ? getStaticWorldAtlas() : null;
+  const cities = CITIES.map((entry, idx) => {
     const faction = getCityOwnerFaction(state, entry.id) || getCityFactionForScenario(state.meta?.scenarioCode, entry.id) || findFaction(entry.factionId);
     if (faction) counts.set(faction.id, (counts.get(faction.id) || 0) + 1);
-    const stored = bagEntries(state, entry.id);
-    const quotes = entry.id === city.id
-      ? []
-      : ['walk', 'horse', 'caravan'].map((modeKey) => travelQuote(state, city.id, entry.id, modeKey));
+    const bagObj = bagRoot?.[entry.id];
+    const stored = bagObj && Object.keys(bagObj).length > 0 ? bagEntries(state, entry.id) : [];
+    let quotes;
+    if (!quotesReused) {
+      quotes = [];
+      if (entry.id !== city.id) {
+        const path = findShortestPath(city.id, entry.id);
+        const { danger, blockedReasonVi } = evaluatePathHazards(state, path, hazardMap);
+        quotes = [
+          buildQuoteFromPath('walk', path, danger, blockedReasonVi, hasWarhorse),
+          buildQuoteFromPath('horse', path, danger, blockedReasonVi, hasWarhorse),
+          buildQuoteFromPath('caravan', path, danger, blockedReasonVi, hasWarhorse)
+        ];
+      }
+    }
     const shock = state.cityMarketShocks?.[entry.id] ?? state.cityMarketShocks?.[String(entry.id)];
     const activeShock = shock && typeof shock === 'object' && (shock.expiresDay == null || shock.expiresDay > dayNow) ? shock : null;
     const spyEntry = sim.spies?.[entry.id] ?? sim.spies?.[String(entry.id)];
+    const dyn = {
+      id: entry.id,
+      storedItemsSummaryVi: stored.length > 0 ? summaryVi(stored) : '',
+      factionId: faction?.id ?? 0,
+      factionNameVi: faction?.nameVi ?? '',
+      factionColor: faction?.color ?? '',
+      underSiege: besiegedCityIds.has(entry.id),
+      presentHeroes: heroesByCity.get(entry.id) ?? [],
+      marketShockVi: activeShock ? String(activeShock.reasonVi || '') : '',
+      marketShockDelta: activeShock ? Number(activeShock.factorPermilleDelta || 0) : 0,
+      spyLevel: spyEntry && typeof spyEntry === 'object' ? Math.max(0, Math.trunc(Number(spyEntry.level) || 0)) : 0,
+      bestTradeHintVi: tradeHints.get(entry.id) ?? '',
+      discovered: discoveredCitySet.has(entry.id)
+    };
+    if (!quotesReused) dyn.quotes = quotes;
+    if (compact) return dyn;
     return {
+      ...atlas?.cities?.[idx],
       id: entry.id,
       code: entry.code,
       nameVi: entry.nameVi,
@@ -465,48 +632,64 @@ export function buildMapScene(state, recommendation = null) {
       topographyVi: entry.topographyVi,
       primarySpecialtyVi: entry.primarySpecialtyVi,
       secondarySpecialtyVi: entry.secondarySpecialtyVi,
-      quotes,
-      storedItemsSummaryVi: summaryVi(stored),
-      factionId: faction?.id ?? 0,
-      factionNameVi: faction?.nameVi ?? '',
-      factionColor: faction?.color ?? '',
       governorNameVi: entry.governorNameVi,
-      underSiege: besiegedCityIds.has(entry.id),
-      presentHeroes: heroesByCity.get(entry.id) ?? [],
-      marketShockVi: activeShock ? String(activeShock.reasonVi || '') : '',
-      marketShockDelta: activeShock ? Number(activeShock.factorPermilleDelta || 0) : 0,
-      spyLevel: spyEntry && typeof spyEntry === 'object' ? Math.max(0, Math.trunc(Number(spyEntry.level) || 0)) : 0,
-      bestTradeHintVi: getCityBestTradeHint(state, entry.id),
       tier: entry.tier || 'citadel',
       isStarterVillage: Boolean(entry.isStarterVillage),
-      resourceNamesVi: (entry.resourceNodes || []).map((id) => findItem(id)?.nameVi).filter(Boolean)
+      resourceNamesVi: (entry.resourceNodes || []).map((id) => findItem(id)?.nameVi).filter(Boolean),
+      ...dyn
     };
   });
   const discoveredCount = MYSTIC_REALMS.filter((realm) => readVisit(state, realm.id)).length;
   const teleport = teleportOffer(state);
-  return {
-    kind: 'map',
+  const cultivationDto = (() => {
+    const c = ensureCultivationState(state);
+    const root = getSpiritRootTier(c.rootGrade);
+    const forecast = evaluateBreakthrough(state);
+    return {
+      realmTier: tier.tier,
+      subStage: c.subStage,
+      subStageNameVi: SUB_STAGE_NAMES[c.subStage] ?? 'Sơ Kỳ',
+      realmNameVi: tier.nameVi,
+      realmHan: tier.nameHan,
+      cultivationExp: c.cultivationExp,
+      nextTierExp: tier.expMax,
+      spiritQi: c.spiritQi,
+      maxSpiritQi: qiCap(state),
+      experiencePoints: Math.max(0, Math.min(100, Math.trunc(c.experiencePoints ?? 100))),
+      maxExperiencePoints: 100,
+      canBreakthrough: forecast.ready,
+      foundation: c.foundation,
+      heartDemon: c.heartDemon,
+      pillToxicity: c.pillToxicity,
+      daoPath: c.daoPath,
+      rootGrade: c.rootGrade,
+      rootGradeNameVi: root.nameVi,
+      daoInsights: c.daoInsights,
+      realmQualities: [...(c.realmQualities || [])],
+      breakthroughForecast: forecast,
+      discoveredCount,
+      totalRealms: MYSTIC_REALMS.length
+    };
+  })();
+  const celestialDto = {
+    code: celestial.code,
+    nameVi: celestial.nameVi,
+    element: celestial.element,
+    summaryVi: celestial.summaryVi,
+    bonusSummaryVi: celestial.bonusSummaryVi,
+    daysRemaining: celestial.daysRemaining
+  };
+  const basePayload = {
     currentCityId: city.id,
     currentCityName: city.nameVi,
     dateText: formatDateShort(state.clock),
     cash: state.ledger?.liquid ?? 0,
     fatigue: state.player?.fatigue ?? 0,
+    exploration: { discoveredCount: discoveredCitySet.size, totalCities: CITIES.length },
     mapImagePath: null,
     playerPortraitPath: '',
     recommendation: recommendation ?? `Từ ${city.nameVi}, chọn một thành để xem lộ trình, phí và sản vật trước khi lên đường.`,
     cities,
-    routes: ROUTES.map((route) => {
-      const hazard = hazardFor(state, route.fromId, route.toId);
-      const blocked = Boolean(hazard?.blocked || hazard?.isBlocked);
-      return {
-        fromId: route.fromId,
-        toId: route.toId,
-        days: route.days,
-        danger: edgeDanger(state, route.fromId, route.toId),
-        kind: route.kind || 'land',
-        blockedReasonVi: blocked ? (hazard.reasonVi || hazard.blockedReasonVi || 'Con đường đang bị phong ấn.') : ''
-      };
-    }),
     currentBag: bagEntries(state, city.id).sort((a, b) => b.basePrice - a.basePrice || a.itemId - b.itemId),
     season: getSeason(state.clock.month).key,
     factions: FACTIONS.filter((faction) => (counts.get(faction.id) || 0) > 0).map((faction) => ({
@@ -584,48 +767,53 @@ export function buildMapScene(state, recommendation = null) {
         : null;
       return { auction, tournament, calamity, abode, escortCityIds, urgentGate, proposalCount: (sim.npcProposals || []).length };
     })(),
-    worldFeed: Array.isArray(sim.worldFeed) ? [...sim.worldFeed].slice(-6).reverse() : [],
+    worldFeed: Array.isArray(sim.worldFeed) ? [...sim.worldFeed].slice(-6).reverse() : []
+  };
+
+  if (compact) {
+    return {
+      kind: 'map_compact',
+      ...basePayload,
+      quotesKey,
+      quotesReused,
+      routeHazards,
+      mystic: {
+        cultivation: cultivationDto,
+        celestial: celestialDto,
+        teleport,
+        realms: MYSTIC_REALMS.map((realm) => ({
+          id: realm.id,
+          isDiscovered: Boolean(readVisit(state, realm.id)),
+          cooldownDays: cooldownDays(state, realm),
+          isUnlocked: (state.cultivation?.realmTier ?? 0) >= realm.minRealmTier,
+          celestialBoostVi: celestialBoostVi(celestial, realm)
+        }))
+      }
+    };
+  }
+
+  return {
+    kind: 'map',
+    ...basePayload,
+    routes: ROUTES.map((route) => {
+      const hazard = hazardMap.get(routeEdgeKey(route.fromId, route.toId)) ?? null;
+      const blocked = Boolean(hazard?.blocked || hazard?.isBlocked);
+      return {
+        fromId: route.fromId,
+        toId: route.toId,
+        days: route.days,
+        danger: clamp((route.danger ?? 1) + (hazard?.dangerDelta || 0), 1, 5),
+        kind: route.kind || 'land',
+        blockedReasonVi: blocked ? (hazard.reasonVi || hazard.blockedReasonVi || 'Con đường đang bị phong ấn.') : ''
+      };
+    }),
     mystic: {
       canvasWidth: WORLD_CANVAS.width,
       canvasHeight: WORLD_CANVAS.height,
       originOffsetX: WORLD_CANVAS.offsetX,
       originOffsetY: WORLD_CANVAS.offsetY,
-      cultivation: (() => {
-        const c = ensureCultivationState(state);
-        const root = getSpiritRootTier(c.rootGrade);
-        const forecast = evaluateBreakthrough(state);
-        return {
-          realmTier: tier.tier,
-          subStage: c.subStage,
-          subStageNameVi: SUB_STAGE_NAMES[c.subStage] ?? 'Sơ Kỳ',
-          realmNameVi: tier.nameVi,
-          realmHan: tier.nameHan,
-          cultivationExp: c.cultivationExp,
-          nextTierExp: tier.expMax,
-          spiritQi: c.spiritQi,
-          maxSpiritQi: qiCap(state),
-          canBreakthrough: forecast.ready,
-          foundation: c.foundation,
-          heartDemon: c.heartDemon,
-          pillToxicity: c.pillToxicity,
-          daoPath: c.daoPath,
-          rootGrade: c.rootGrade,
-          rootGradeNameVi: root.nameVi,
-          daoInsights: c.daoInsights,
-          realmQualities: [...(c.realmQualities || [])],
-          breakthroughForecast: forecast,
-          discoveredCount,
-          totalRealms: MYSTIC_REALMS.length
-        };
-      })(),
-      celestial: {
-        code: celestial.code,
-        nameVi: celestial.nameVi,
-        element: celestial.element,
-        summaryVi: celestial.summaryVi,
-        bonusSummaryVi: celestial.bonusSummaryVi,
-        daysRemaining: celestial.daysRemaining
-      },
+      cultivation: cultivationDto,
+      celestial: celestialDto,
       realms: MYSTIC_REALMS.map((realm) => {
         const anchor = findCity(realm.anchorCitadelId);
         return {
@@ -705,13 +893,15 @@ function doTravel(state, cityId, modeKey) {
   const missing = quote.rations - eaten;
   moveLuggage(state, origin.id, dest.id, quote.carryCapacity);
   state.player.currentCityId = dest.id;
+  revealAroundCity(state, dest.id, 1);
+  const expPoolAfter = gainExperiencePoints(state, Math.min(25, Math.max(8, quote.actualDays * 4)));
   addFatigue(state, quote.fatigue + Math.min(20, missing * 2));
   addStamina(state, -4 * quote.actualDays);
   advanceClock(state, quote.actualDays);
   const encounter = roadEncounter(state, modeKey, quote.danger, dest.id);
   const rationNote = missing > 0 ? ` Thiếu ${missing} phần gạo linh, mệt thêm.` : eaten > 0 ? ` Đã dùng ${eaten} gạo linh.` : '';
   logChronicle(state, 'Lên đường', `${quote.nameVi} từ ${origin.nameVi} tới ${dest.nameVi}. ${encounter}`);
-  return { message: `Đến ${dest.nameVi} vào ${formatDateLong(state.clock)} bằng ${quote.nameVi}.${rationNote} ${encounter}`, daysAdvanced: quote.actualDays };
+  return { message: `Đến ${dest.nameVi} vào ${formatDateLong(state.clock)} bằng ${quote.nameVi}.${rationNote} (Lịch luyện ${expPoolAfter}/100) ${encounter}`, daysAdvanced: quote.actualDays };
 }
 
 function ensureVisit(state, realm, finishDay) {
@@ -998,6 +1188,8 @@ function doTeleport(state, cityId) {
   sink(state, offer.feeCost, 'mystic.teleport', `Phù phí thần hành tới ${dest.nameVi}`);
   state.cultivation.spiritQi = clamp((state.cultivation.spiritQi || 0) - offer.qiCost, 0, qiCap(state));
   state.player.currentCityId = dest.id;
+  revealAroundCity(state, dest.id, 1);
+  gainExperiencePoints(state, 10);
   addFatigue(state, 2);
   awardGuildXp(state, 'formation_guild', 10);
   advanceClock(state, 1);
@@ -1005,11 +1197,57 @@ function doTeleport(state, cityId) {
   return { message: `Thần hành tới ${dest.nameVi}. Tốn ${offer.qiCost} linh khí${offer.feeCost ? ` và ${offer.feeCost} quan` : ''}. Hành lý để lại kho thành cũ.`, daysAdvanced: 1 };
 }
 
+function doSeclude(state, daysRaw) {
+  const days = Math.max(1, Math.min(30, Math.trunc(Number(daysRaw) || 7)));
+  if ((state.player?.fatigue ?? 0) >= 95) {
+    throw new SimError('mystic.fatigue', 'Kinh mạch đang quá mệt mỏi (≥95%), hãy tĩnh tọa nghỉ ngắn trước.');
+  }
+  const c = ensureCultivationState(state);
+  const rootMult = getSpiritRootTier(c.rootGrade).expMult;
+  const abodeBonus = state.abode?.founded ? 1 + (state.abode.facilities?.spiritArray || 1) * 0.12 : 1;
+  let pool = Math.max(0, Math.min(100, Math.trunc(c.experiencePoints ?? 100)));
+  let totalExp = 0;
+  let totalQi = 0;
+  let lowDays = 0;
+
+  for (let d = 0; d < days; d += 1) {
+    let eff = 0.35;
+    if (pool >= 20) eff = 1.0;
+    else if (pool > 0) eff = 0.65;
+    else lowDays += 1;
+    totalExp += 3.2 * rootMult * abodeBonus * eff;
+    totalQi += 2.2 * abodeBonus * eff;
+    pool = Math.max(0, pool - 3);
+  }
+
+  const gainedExp = Math.max(1, Math.round(totalExp));
+  const gainedQi = Math.max(1, Math.round(totalQi));
+  c.experiencePoints = pool;
+  c.cultivationExp = clamp((c.cultivationExp || 0) + gainedExp, 0, EXP_CAP);
+  c.spiritQi = clamp((c.spiritQi || 0) + gainedQi, 0, qiCap(state));
+  c.heartDemon = clamp((c.heartDemon || 0) - Math.floor(days / 5), 0, 100);
+  syncSubStage(state, CULTIVATION_TIERS);
+  addStamina(state, 4 * days);
+  addFatigue(state, -3 * days);
+  advanceClock(state, days);
+
+  const city = cityOf(state);
+  const warnNote = lowDays > 0
+    ? ` (Cạn lịch luyện ${lowDays} ngày nên tu chậm — hãy du hành, buôn bán hoặc dọn Liệt Phùng để làm đầy!)`
+    : '';
+  logChronicle(state, `Bế quan ${days} ngày`, `Bế quan tại ${city.nameVi}: +${gainedExp} Tu Vi, +${gainedQi} linh khí. Lịch luyện còn ${pool}/100.`);
+  return {
+    message: `Bế quan ${days} ngày tại ${city.nameVi}: +${gainedExp} Tu Vi, +${gainedQi} linh khí, Lịch luyện còn ${pool}/100.${warnNote}`,
+    daysAdvanced: days
+  };
+}
+
 export function executeWorldCommand(state, commandId) {
   const parts = String(commandId || '').split(':');
   if (parts[0] === 'travel') return doTravel(state, parts[1], parts[2]);
   if (parts[0] === 'mystic' && parts[1] === 'explore') return doExplore(state, parts[2]);
   if (parts[0] === 'mystic' && parts[1] === 'meditate') return doMeditate(state, parts[2]);
+  if (parts[0] === 'mystic' && parts[1] === 'seclude') return doSeclude(state, parts[2]);
   if (parts[0] === 'mystic' && parts[1] === 'breakthrough') return doBreakthrough(state, parts[2] || 'steady');
   if (parts[0] === 'mystic' && parts[1] === 'purify') return doPurify(state);
   if (parts[0] === 'mystic' && parts[1] === 'teleport') return doTeleport(state, parts[2]);
@@ -1075,6 +1313,7 @@ export function triggerStroll(state) {
   const locationName = `${spot} · ${city.nameVi}`;
   addFatigue(state, 5);
   addStress(state, -12);
+  gainExperiencePoints(state, 10);
   const rng = rollRng(state, city.id, 9);
   const roll = rng.nextInt(0, 99);
   commitRng(state, rng);

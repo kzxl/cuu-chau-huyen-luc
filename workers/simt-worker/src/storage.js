@@ -1,145 +1,82 @@
-// Pure Web/ES2022 save store: supports Cloudflare KV binding (env.SIMT_SAVES)
-// with an isolated per-client in-memory fallback for local dev, tests, or free-tier previews.
+// Pure Web/ES2022 save store powered by @kzxl/zerojs/storage.
+// Supports Cloudflare KV binding (env.SIMT_SAVES) with an isolated per-client in-memory fallback.
 
 import { KeyedMutex } from '@kzxl/zerojs/async';
+import { createDocumentStore, createKvBackend, createMemoryBackend } from '@kzxl/zerojs/storage';
 
-const MEMORY_CLIENTS = new Map();
+const MEMORY_BACKENDS = new Map();
 const clientMutex = new KeyedMutex();
-
-function withClientLock(clientId, task) {
-  return clientMutex.run(clientId, task);
-}
 
 function sanitizeClientId(raw) {
   const cleaned = String(raw ?? '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
   return cleaned.length >= 6 ? cleaned.slice(0, 48) : 'default';
 }
 
-function getMemoryBucket(clientId) {
+function getMemoryBackend(clientId) {
   const key = sanitizeClientId(clientId);
-  let bucket = MEMORY_CLIENTS.get(key);
-  if (!bucket) {
-    bucket = { activeId: null, saves: new Map() };
-    MEMORY_CLIENTS.set(key, bucket);
+  let backend = MEMORY_BACKENDS.get(key);
+  if (!backend) {
+    backend = createMemoryBackend();
+    MEMORY_BACKENDS.set(key, backend);
   }
-  return bucket;
+  return backend;
+}
+
+function summaryEqual(prev, next) {
+  return prev.name === next.name
+    && (prev.gender || 'male') === (next.gender || 'male')
+    && (prev.startCityNameVi || '') === (next.startCityNameVi || '')
+    && (prev.realmNameVi || 'Phàm Nhân') === (next.realmNameVi || 'Phàm Nhân')
+    && (prev.generation || 1) === (next.generation || 1)
+    && (prev.liquidCash ?? 0) === (next.liquidCash ?? 0)
+    && prev.gameDate === next.gameDate;
+}
+
+function normalizeMeta(campaignId, meta = {}) {
+  return {
+    campaignId,
+    name: meta.name,
+    gender: meta.gender || 'male',
+    startCityNameVi: meta.startCityNameVi || '',
+    realmNameVi: meta.realmNameVi || 'Phàm Nhân',
+    generation: meta.generation || 1,
+    liquidCash: meta.liquidCash ?? 0,
+    gameDate: meta.gameDate,
+    lastPlayedUtc: meta.lastPlayedUtc,
+    modules: meta.modules ?? ['pure-js-xuanhuan']
+  };
 }
 
 export function createSaveStore(env, clientId = 'default') {
   const cid = sanitizeClientId(clientId);
   const kv = env?.SIMT_SAVES && typeof env.SIMT_SAVES.get === 'function' ? env.SIMT_SAVES : null;
+  const backend = kv ? createKvBackend(kv) : getMemoryBackend(cid);
+  const docStore = createDocumentStore({
+    backend,
+    indexKey: `simt:${cid}:index`,
+    itemKey: (id) => `simt:${cid}:save:${id}`,
+    idField: 'campaignId',
+    timestampField: 'lastPlayedUtc',
+    coalesceMs: kv ? 60_000 : 0,
+    summaryEqual,
+    lock: clientMutex,
+    lockKey: cid
+  });
 
-  if (kv) {
-    const indexKey = `simt:${cid}:index`;
-    const saveKey = (id) => `simt:${cid}:save:${id}`;
-
-    async function readIndex() {
-      const raw = await kv.get(indexKey, 'json');
-      return raw && typeof raw === 'object'
-        ? { activeId: raw.activeId ?? null, items: Array.isArray(raw.items) ? raw.items : [] }
-        : { activeId: null, items: [] };
-    }
-
-    async function writeIndex(index) {
-      await kv.put(indexKey, JSON.stringify(index));
-    }
-
-    return {
-      mode: 'kv',
-      clientId: cid,
-      async list() {
-        const index = await readIndex();
-        return index.items;
-      },
-      async get(campaignId) {
-        return await kv.get(saveKey(campaignId), 'json');
-      },
-      async put(campaignId, snapshot, meta) {
-        return withClientLock(cid, async () => {
-          await kv.put(saveKey(campaignId), JSON.stringify(snapshot));
-          const index = await readIndex();
-          const entry = {
-            campaignId,
-            name: meta.name,
-            gender: meta.gender || 'male',
-            startCityNameVi: meta.startCityNameVi || '',
-            realmNameVi: meta.realmNameVi || 'Phàm Nhân',
-            generation: meta.generation || 1,
-            liquidCash: meta.liquidCash ?? 0,
-            gameDate: meta.gameDate,
-            lastPlayedUtc: meta.lastPlayedUtc,
-            modules: meta.modules ?? ['pure-js-xuanhuan']
-          };
-          const pos = index.items.findIndex((x) => x.campaignId === campaignId);
-          if (pos >= 0) index.items[pos] = entry;
-          else index.items.unshift(entry);
-          await writeIndex(index);
-        });
-      },
-      async delete(campaignId) {
-        return withClientLock(cid, async () => {
-          await kv.delete(saveKey(campaignId));
-          const index = await readIndex();
-          index.items = index.items.filter((x) => x.campaignId !== campaignId);
-          if (index.activeId === campaignId) index.activeId = null;
-          await writeIndex(index);
-        });
-      },
-      async getActiveId() {
-        const index = await readIndex();
-        return index.activeId;
-      },
-      async setActiveId(campaignId) {
-        return withClientLock(cid, async () => {
-          const index = await readIndex();
-          index.activeId = campaignId ?? null;
-          await writeIndex(index);
-        });
-      }
-    };
-  }
-
-  const bucket = getMemoryBucket(cid);
   return {
-    mode: 'memory',
+    mode: backend.mode,
     clientId: cid,
-    async list() {
-      return [...bucket.saves.values()].map(({ meta }) => ({ ...meta }));
+    list: () => docStore.list(),
+    get: (campaignId) => docStore.get(campaignId),
+    async put(campaignId, snapshotOrJson, meta, options = {}) {
+      await docStore.put(campaignId, snapshotOrJson, normalizeMeta(campaignId, meta), options);
     },
-    async get(campaignId) {
-      const record = bucket.saves.get(campaignId);
-      return record ? JSON.parse(record.json) : null;
-    },
-    async put(campaignId, snapshot, meta) {
-      bucket.saves.set(campaignId, {
-        json: JSON.stringify(snapshot),
-        meta: {
-          campaignId,
-          name: meta.name,
-          gender: meta.gender || 'male',
-          startCityNameVi: meta.startCityNameVi || '',
-          realmNameVi: meta.realmNameVi || 'Phàm Nhân',
-          generation: meta.generation || 1,
-          liquidCash: meta.liquidCash ?? 0,
-          gameDate: meta.gameDate,
-          lastPlayedUtc: meta.lastPlayedUtc,
-          modules: meta.modules ?? ['pure-js-xuanhuan']
-        }
-      });
-    },
-    async delete(campaignId) {
-      bucket.saves.delete(campaignId);
-      if (bucket.activeId === campaignId) bucket.activeId = null;
-    },
-    async getActiveId() {
-      return bucket.activeId;
-    },
-    async setActiveId(campaignId) {
-      bucket.activeId = campaignId ?? null;
-    }
+    delete: (campaignId) => docStore.delete(campaignId),
+    getActiveId: () => docStore.getActiveId(),
+    setActiveId: (campaignId) => docStore.setActiveId(campaignId)
   };
 }
 
 export function clearMemoryStores() {
-  MEMORY_CLIENTS.clear();
+  MEMORY_BACKENDS.clear();
 }

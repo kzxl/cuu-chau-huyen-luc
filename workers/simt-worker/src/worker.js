@@ -9,13 +9,14 @@ import {
   jsonResponse,
   parseCookies,
   readJsonBody,
-  serializeCookie
+  serializeCookie,
+  withHeaders
 } from '@kzxl/zerojs/http';
 import { safeParse, v } from '@kzxl/zerojs/validate';
 import { formatDateShort } from './core/clock.js';
 import { CULTIVATION_TIERS } from './core/world-data.js';
 import { SimError } from './core/state.js';
-import { SimEngine, getScenariosDto } from './modules/engine.js';
+import { SimEngine, getScenariosDto, getStaticWorldAtlas } from './modules/engine.js';
 import { createSaveStore } from './storage.js';
 
 const CLIENT_COOKIE = 'simt_cid';
@@ -29,16 +30,26 @@ const createSaveSchema = v.object({
 const commandSchema = v.object({
   screenId: v.string({ min: 1 }),
   commandId: v.string({ min: 1 }),
-  quantity: v.optional(v.nullable(v.number()))
+  quantity: v.optional(v.nullable(v.number())),
+  includeMap: v.optional(v.boolean(), true),
+  mapMode: v.optional(v.nullable(v.string())),
+  quotesKey: v.optional(v.nullable(v.string()))
 });
 
 const advanceSchema = v.object({
-  days: v.optional(v.number(), 1)
+  days: v.optional(v.number(), 1),
+  includeMap: v.optional(v.boolean(), true),
+  activeScreenId: v.optional(v.nullable(v.string())),
+  mapMode: v.optional(v.nullable(v.string())),
+  quotesKey: v.optional(v.nullable(v.string()))
 });
 
 const strollChoiceSchema = v.object({
   choiceKey: v.string({ min: 1 }),
-  param: v.optional(v.nullable(v.union([v.string(), v.number()])))
+  param: v.optional(v.nullable(v.union([v.string(), v.number()]))),
+  includeMap: v.optional(v.boolean(), true),
+  mapMode: v.optional(v.nullable(v.string())),
+  quotesKey: v.optional(v.nullable(v.string()))
 });
 
 function emptyHud() {
@@ -146,10 +157,10 @@ async function requireActiveEngine(store) {
 }
 
 async function saveEngine(store, campaignId, engine) {
-  const snapshot = engine.serialize();
-  snapshot.meta.lastPlayedUtc = new Date().toISOString();
-  await store.put(campaignId, snapshot, snapshotMeta(snapshot));
-  await store.setActiveId(campaignId);
+  if (engine.state?.meta) {
+    engine.state.meta.lastPlayedUtc = new Date().toISOString();
+  }
+  await store.put(campaignId, engine.toJson(), snapshotMeta(engine.state), { setActive: true });
 }
 
 async function listSavesDto(store) {
@@ -234,10 +245,13 @@ const apiRouter = createRouter()
     const active = await loadActiveEngine(store);
     return jsonResponse(active ? active.engine.getHudState() : emptyHud());
   })
+  .get('/api/world-atlas', async () => jsonResponse(getStaticWorldAtlas(), { cacheControl: 'public, max-age=3600' }))
   .get('/api/map', async ({ url, store }) => {
     const { engine } = await requireActiveEngine(store);
     const recommendation = url.searchParams.get('recommendation');
-    return jsonResponse(engine.getMapScene(recommendation));
+    const compact = url.searchParams.get('compact') === '1';
+    const quotesKey = url.searchParams.get('quotesKey') || null;
+    return jsonResponse(engine.getMapScene(recommendation, compact ? { compact: true, quotesKey } : {}));
   })
   .post('/api/screens/:screenId/preview', async ({ request, params, store }) => {
     const body = await readObjectBody(request);
@@ -252,7 +266,11 @@ const apiRouter = createRouter()
   .post('/api/commands', async ({ request, store }) => {
     const body = validateBody(commandSchema, await readObjectBody(request));
     const { activeId, engine } = await requireActiveEngine(store);
-    const result = engine.executeCommand(body.screenId, body.commandId, body.quantity ?? null);
+    const result = engine.executeCommand(body.screenId, body.commandId, body.quantity ?? null, {
+      includeMap: body.includeMap !== false,
+      mapMode: body.mapMode || null,
+      quotesKey: body.quotesKey || null
+    });
     if (result.ok) {
       await saveEngine(store, activeId, engine);
     }
@@ -261,26 +279,48 @@ const apiRouter = createRouter()
   .post('/api/advance', async ({ request, store }) => {
     const body = validateBody(advanceSchema, await readObjectBody(request));
     const { activeId, engine } = await requireActiveEngine(store);
-    const result = engine.advanceDays(Number(body.days ?? 1));
+    const result = engine.advanceDays(Number(body.days ?? 1), {
+      includeMap: body.includeMap !== false,
+      activeScreenId: body.activeScreenId || null,
+      mapMode: body.mapMode || null,
+      quotesKey: body.quotesKey || null
+    });
     await saveEngine(store, activeId, engine);
     return jsonResponse(result);
   })
-  .post('/api/rest', async ({ store }) => {
+  .post('/api/rest', async ({ request, store }) => {
+    const raw = await readObjectBody(request);
+    const body = raw && typeof raw === 'object' ? raw : {};
     const { activeId, engine } = await requireActiveEngine(store);
-    const result = engine.rest();
+    const result = engine.rest({
+      includeMap: body.includeMap !== false,
+      activeScreenId: typeof body.activeScreenId === 'string' && body.activeScreenId ? body.activeScreenId : null,
+      mapMode: typeof body.mapMode === 'string' ? body.mapMode : null,
+      quotesKey: typeof body.quotesKey === 'string' ? body.quotesKey : null
+    });
     await saveEngine(store, activeId, engine);
     return jsonResponse(result);
   })
-  .post('/api/stroll', async ({ store }) => {
+  .post('/api/stroll', async ({ request, store }) => {
+    const raw = await readObjectBody(request);
+    const body = raw && typeof raw === 'object' ? raw : {};
     const { activeId, engine } = await requireActiveEngine(store);
-    const outcome = engine.stroll();
+    const outcome = engine.stroll({
+      includeMap: body.includeMap !== false,
+      mapMode: typeof body.mapMode === 'string' ? body.mapMode : null,
+      quotesKey: typeof body.quotesKey === 'string' ? body.quotesKey : null
+    });
     await saveEngine(store, activeId, engine);
     return jsonResponse(outcome);
   })
   .post('/api/stroll/choice', async ({ request, store }) => {
     const body = validateBody(strollChoiceSchema, await readObjectBody(request));
     const { activeId, engine } = await requireActiveEngine(store);
-    const outcome = engine.resolveStrollChoice(body.choiceKey, body.param ?? null);
+    const outcome = engine.resolveStrollChoice(body.choiceKey, body.param ?? null, {
+      includeMap: body.includeMap !== false,
+      mapMode: body.mapMode || null,
+      quotesKey: body.quotesKey || null
+    });
     await saveEngine(store, activeId, engine);
     return jsonResponse(outcome);
   });
@@ -315,17 +355,18 @@ export default {
       }
 
       if (setCookie) {
-        const headers = new Headers(response.headers);
-        headers.append(
-          'Set-Cookie',
-          serializeCookie(CLIENT_COOKIE, clientId, {
-            path: '/',
-            httpOnly: true,
-            sameSite: 'Lax',
-            maxAge: 2592000
-          })
+        return withHeaders(
+          response,
+          {
+            'Set-Cookie': serializeCookie(CLIENT_COOKIE, clientId, {
+              path: '/',
+              httpOnly: true,
+              sameSite: 'Lax',
+              maxAge: 2592000
+            })
+          },
+          { append: true }
         );
-        return new Response(response.body, { status: response.status, headers });
       }
       return response;
     }

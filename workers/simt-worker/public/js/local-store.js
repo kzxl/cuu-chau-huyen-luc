@@ -1,49 +1,44 @@
-/** Pure ES2022 Local-First campaign storage & save-file export/import (.simt.json) matching the Worker Api contract. */
+/** Pure ES2022 Local-First campaign storage & save-file export/import (.simt.json) powered by @kzxl/zerojs. */
+
+import { randomId, randomUint32 } from '@kzxl/zerojs/bytes';
+import {
+  createDocumentStore,
+  createMemoryBackend,
+  createWebStorageBackend,
+  readEnvelope,
+  writeEnvelope
+} from '@kzxl/zerojs/storage';
+import { slugify } from '@kzxl/zerojs/text';
 
 export const SAVE_FILE_FORMAT = 'simt-save';
 export const SAVE_FILE_VERSION = 1;
 
 const INDEX_KEY = 'simt.local.v1.index';
 const SAVE_KEY_PREFIX = 'simt.local.v1.save.';
-
-function createMemoryStorage() {
-  const map = new Map();
-  return {
-    getItem(key) {
-      return map.has(key) ? map.get(key) : null;
-    },
-    setItem(key, value) {
-      map.set(key, String(value));
-    },
-    removeItem(key) {
-      map.delete(key);
-    }
-  };
-}
+const QUOTA_MESSAGE = 'Bộ nhớ trình duyệt đã đầy. Hãy xuất file .simt.json rồi xóa bớt bản lưu cũ.';
 
 function makeId(prefix = 'cmp') {
-  const bytes = new Uint8Array(6);
   if (typeof globalThis.crypto?.getRandomValues === 'function') {
-    globalThis.crypto.getRandomValues(bytes);
-  } else {
-    let seed = Date.now() >>> 0;
-    for (let i = 0; i < bytes.length; i += 1) {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
-      bytes[i] = (seed >>> 24) & 0xff;
-    }
+    return `${prefix}_${randomId(6)}`;
   }
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  let seed = Date.now() >>> 0;
+  let hex = '';
+  for (let i = 0; i < 6; i += 1) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    hex += ((seed >>> 24) & 0xff).toString(16).padStart(2, '0');
+  }
   return `${prefix}_${hex}`;
 }
 
+function makeSeed() {
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    return (randomUint32() || 1840502) >>> 0;
+  }
+  return (Date.now() ^ 1840502) >>> 0;
+}
+
 function slugifyName(name) {
-  return String(name || 'save')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 32) || 'simt';
+  return slugify(name || 'save').slice(0, 32) || 'simt';
 }
 
 function realmNameForTier(tier) {
@@ -59,15 +54,14 @@ function makeHttpLikeError(code, message, status = 400) {
   return err;
 }
 
-function wrapQuotaError(err) {
-  if (err && (err.name === 'QuotaExceededError' || err.code === 22)) {
-    return makeHttpLikeError(
-      'storage.quota',
-      'Bộ nhớ trình duyệt đã đầy. Hãy xuất file .simt.json rồi xóa bớt bản lưu cũ.',
-      507
-    );
-  }
-  return err;
+function summaryEqual(prev, next) {
+  return prev.name === next.name
+    && (prev.gender || 'male') === (next.gender || 'male')
+    && (prev.startCityNameVi || '') === (next.startCityNameVi || '')
+    && (prev.realmNameVi || 'Phàm Nhân') === (next.realmNameVi || 'Phàm Nhân')
+    && (prev.generation || 1) === (next.generation || 1)
+    && (prev.liquidCash ?? 0) === (next.liquidCash ?? 0)
+    && prev.gameDate === next.gameDate;
 }
 
 function snapshotMeta(campaignId, snapshot, fallback = {}) {
@@ -93,88 +87,44 @@ function snapshotMeta(campaignId, snapshot, fallback = {}) {
 
 export function createLocalApi({ SimEngine, getScenariosDto, storage = null } = {}) {
   if (!SimEngine) throw new Error('SimEngine is required for createLocalApi.');
-  let backing = storage || createMemoryStorage();
+  const backend = storage
+    ? createWebStorageBackend(storage, { quotaMessage: QUOTA_MESSAGE })
+    : createMemoryBackend();
+  const docStore = createDocumentStore({
+    backend,
+    indexKey: INDEX_KEY,
+    itemKey: (id) => `${SAVE_KEY_PREFIX}${id}`,
+    idField: 'campaignId',
+    timestampField: 'lastPlayedUtc',
+    coalesceMs: 60_000,
+    summaryEqual
+  });
+
   let activeEngine = null;
   let activeId = null;
 
-  function safeGet(key) {
-    try {
-      return backing.getItem(key);
-    } catch {
-      backing = createMemoryStorage();
-      return backing.getItem(key);
-    }
-  }
-
-  function safeSet(key, value) {
-    try {
-      backing.setItem(key, value);
-    } catch (err) {
-      throw wrapQuotaError(err);
-    }
-  }
-
-  function safeRemove(key) {
-    try {
-      backing.removeItem(key);
-    } catch {
-      // ignore removal error
-    }
-  }
-
-  function readIndex() {
-    const raw = safeGet(INDEX_KEY);
-    if (!raw) return { activeId: null, items: [] };
-    try {
-      const parsed = JSON.parse(raw);
-      return {
-        activeId: parsed?.activeId || null,
-        items: Array.isArray(parsed?.items) ? parsed.items : []
-      };
-    } catch {
-      return { activeId: null, items: [] };
-    }
-  }
-
-  function writeIndex(index) {
-    safeSet(INDEX_KEY, JSON.stringify(index));
-  }
-
-  function loadSnapshot(campaignId) {
-    const raw = safeGet(`${SAVE_KEY_PREFIX}${campaignId}`);
-    if (!raw) return null;
-    try {
-      return JSON.parse(raw);
-    } catch {
-      return null;
-    }
-  }
-
-  function saveSnapshot(campaignId, snapshot, fallbackMeta = {}) {
-    safeSet(`${SAVE_KEY_PREFIX}${campaignId}`, JSON.stringify(snapshot));
-    const index = readIndex();
-    const entry = snapshotMeta(campaignId, snapshot, fallbackMeta);
-    const pos = index.items.findIndex((item) => item.campaignId === campaignId);
-    if (pos >= 0) index.items[pos] = entry;
-    else index.items.unshift(entry);
-    if (activeId === campaignId) index.activeId = campaignId;
-    writeIndex(index);
-    return entry;
-  }
-
-  function persistActive() {
+  async function persistActive() {
     if (!activeEngine || !activeId) return;
+    if (typeof activeEngine.toJson === 'function' && activeEngine.state) {
+      await docStore.put(
+        activeId,
+        activeEngine.toJson(),
+        snapshotMeta(activeId, activeEngine.state),
+        { setActive: true }
+      );
+      return;
+    }
     const snap = activeEngine.serialize();
-    saveSnapshot(activeId, snap);
+    await docStore.put(activeId, snap, snapshotMeta(activeId, snap), { setActive: true });
   }
 
-  function requireActive() {
+  async function requireActive() {
     if (activeEngine) return activeEngine;
-    const index = readIndex();
-    if (index.activeId) {
-      const snap = loadSnapshot(index.activeId);
+    const savedActiveId = await docStore.getActiveId();
+    if (savedActiveId) {
+      const snap = await docStore.get(savedActiveId);
       if (snap) {
-        activeId = index.activeId;
+        activeId = savedActiveId;
         activeEngine = SimEngine.fromSnapshot(snap);
         return activeEngine;
       }
@@ -186,7 +136,7 @@ export function createLocalApi({ SimEngine, getScenariosDto, storage = null } = 
     mode: 'local',
 
     async health() {
-      return { ok: true, mode: 'local', runtime: 'browser-es2022', storage: storage ? 'localStorage' : 'memory' };
+      return { ok: true, mode: 'local', runtime: 'browser-es2022', storage: backend.mode === 'web-storage' ? 'localStorage' : 'memory' };
     },
 
     async getScenarios() {
@@ -194,54 +144,44 @@ export function createLocalApi({ SimEngine, getScenariosDto, storage = null } = 
     },
 
     async listSaves() {
-      return readIndex().items;
+      return docStore.list();
     },
 
     async createSave(name, scenarioCode = '184', gender = 'male') {
       const campaignId = makeId('cmp');
       const cleanName = String(name || 'Lữ Khách').trim().slice(0, 32) || 'Lữ Khách';
       const cleanGender = String(gender || 'male').trim().toLowerCase() === 'female' ? 'female' : 'male';
-      const seedBytes = new Uint32Array(1);
-      if (typeof globalThis.crypto?.getRandomValues === 'function') {
-        globalThis.crypto.getRandomValues(seedBytes);
-      } else {
-        seedBytes[0] = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
-      }
       const engine = SimEngine.createNew({
         campaignId,
         name: cleanName,
         scenarioCode: String(scenarioCode || '184'),
         gender: cleanGender,
-        seed: (seedBytes[0] || 1840502) >>> 0
+        seed: makeSeed()
       });
       activeId = campaignId;
       activeEngine = engine;
-      saveSnapshot(campaignId, engine.serialize());
+      await persistActive();
       return engine.getHudState();
     },
 
     async openSave(campaignId) {
-      const snap = loadSnapshot(campaignId);
+      const snap = await docStore.get(campaignId);
       if (!snap) throw makeHttpLikeError('save_not_found', 'Không tìm thấy bản lưu trên máy.', 404);
       activeId = campaignId;
       activeEngine = SimEngine.fromSnapshot(snap);
-      const index = readIndex();
-      index.activeId = campaignId;
-      writeIndex(index);
+      await docStore.setActiveId(campaignId);
       return activeEngine.getHudState();
     },
 
     async closeSave() {
       activeId = null;
       activeEngine = null;
-      const index = readIndex();
-      index.activeId = null;
-      writeIndex(index);
+      await docStore.setActiveId(null);
       return { ok: true };
     },
 
     async duplicateSave(campaignId) {
-      const snap = loadSnapshot(campaignId);
+      const snap = await docStore.get(campaignId);
       if (!snap) throw makeHttpLikeError('save_not_found', 'Không tìm thấy bản lưu để nhân bản.', 404);
       const newId = makeId('cmp');
       const cloned = JSON.parse(JSON.stringify(snap));
@@ -249,15 +189,11 @@ export function createLocalApi({ SimEngine, getScenariosDto, storage = null } = 
       cloned.meta.campaignId = newId;
       cloned.meta.name = `${cloned.meta.name || 'Lữ Khách'} (Bản sao)`.slice(0, 40);
       cloned.meta.lastPlayedUtc = new Date().toISOString();
-      return saveSnapshot(newId, cloned);
+      return docStore.put(newId, cloned, snapshotMeta(newId, cloned));
     },
 
     async deleteSave(campaignId) {
-      safeRemove(`${SAVE_KEY_PREFIX}${campaignId}`);
-      const index = readIndex();
-      index.items = index.items.filter((x) => x.campaignId !== campaignId);
-      if (index.activeId === campaignId) index.activeId = null;
-      writeIndex(index);
+      await docStore.delete(campaignId);
       if (activeId === campaignId) {
         activeId = null;
         activeEngine = null;
@@ -266,12 +202,14 @@ export function createLocalApi({ SimEngine, getScenariosDto, storage = null } = 
     },
 
     async getState() {
-      const index = readIndex();
-      if (!activeEngine && index.activeId) {
-        const snap = loadSnapshot(index.activeId);
-        if (snap) {
-          activeId = index.activeId;
-          activeEngine = SimEngine.fromSnapshot(snap);
+      if (!activeEngine) {
+        const savedActiveId = await docStore.getActiveId();
+        if (savedActiveId) {
+          const snap = await docStore.get(savedActiveId);
+          if (snap) {
+            activeId = savedActiveId;
+            activeEngine = SimEngine.fromSnapshot(snap);
+          }
         }
       }
       if (!activeEngine) return { hasActiveSave: false };
@@ -279,61 +217,59 @@ export function createLocalApi({ SimEngine, getScenariosDto, storage = null } = 
     },
 
     async getMap() {
-      return requireActive().getMapScene();
+      return (await requireActive()).getMapScene();
     },
 
     async getScreen(screenId) {
-      return requireActive().getScreen(screenId);
+      return (await requireActive()).getScreen(screenId);
     },
 
     async previewCommand(screenId, commandId, quantity = 1) {
-      const preview = requireActive().previewCommand(screenId, commandId, quantity);
+      const preview = (await requireActive()).previewCommand(screenId, commandId, quantity);
       return { ok: true, preview };
     },
 
-    async executeCommand(screenId, commandId, quantity = null) {
-      const res = requireActive().executeCommand(screenId, commandId, quantity);
-      persistActive();
+    async executeCommand(screenId, commandId, quantity = null, options = {}) {
+      const res = (await requireActive()).executeCommand(screenId, commandId, quantity, options);
+      await persistActive();
       return res;
     },
 
-    async advance(days = 1) {
-      const res = requireActive().advanceDays(days);
-      persistActive();
+    async advance(days = 1, options = {}) {
+      const res = (await requireActive()).advanceDays(days, options);
+      await persistActive();
       return res;
     },
 
-    async rest() {
-      const res = requireActive().rest();
-      persistActive();
+    async rest(options = {}) {
+      const res = (await requireActive()).rest(options);
+      await persistActive();
       return res;
     },
 
-    async stroll() {
-      const res = requireActive().stroll();
-      persistActive();
+    async stroll(options = {}) {
+      const res = (await requireActive()).stroll(options);
+      await persistActive();
       return res;
     },
 
-    async resolveStrollChoice(choiceKey, param = null) {
-      const res = requireActive().resolveStrollChoice(choiceKey, param);
-      persistActive();
+    async resolveStrollChoice(choiceKey, param = null, options = {}) {
+      const res = (await requireActive()).resolveStrollChoice(choiceKey, param, options);
+      await persistActive();
       return res;
     },
 
     async exportSave(campaignId = null) {
-      const targetId = campaignId || activeId || readIndex().activeId;
+      const targetId = campaignId || activeId || (await docStore.getActiveId());
       if (!targetId) throw makeHttpLikeError('save_not_found', 'Không có bản lưu nào để xuất.', 404);
-      const snap = targetId === activeId && activeEngine ? activeEngine.serialize() : loadSnapshot(targetId);
+      const snap = targetId === activeId && activeEngine ? activeEngine.serialize() : await docStore.get(targetId);
       if (!snap) throw makeHttpLikeError('save_not_found', 'Không tìm thấy dữ liệu bản lưu.', 404);
       const meta = snapshotMeta(targetId, snap);
-      const payload = {
+      const payload = writeEnvelope(snap, {
         format: SAVE_FILE_FORMAT,
         version: SAVE_FILE_VERSION,
-        exportedAtUtc: new Date().toISOString(),
-        meta,
-        state: snap
-      };
+        meta
+      });
       const filename = `${slugifyName(meta.name)}-${meta.gameDate}.simt.json`;
       return {
         filename,
@@ -343,22 +279,21 @@ export function createLocalApi({ SimEngine, getScenariosDto, storage = null } = 
     },
 
     async importSave(rawTextOrObj) {
-      let parsed = rawTextOrObj;
-      if (typeof rawTextOrObj === 'string') {
-        try {
-          parsed = JSON.parse(rawTextOrObj);
-        } catch {
+      let decoded;
+      try {
+        decoded = readEnvelope(rawTextOrObj, {
+          format: SAVE_FILE_FORMAT,
+          targetVersion: SAVE_FILE_VERSION,
+          allowRaw: true
+        });
+      } catch (err) {
+        if (err?.code === 'storage.invalid_json') {
           throw makeHttpLikeError('save_invalid_json', 'File nhập không phải JSON hợp lệ.', 400);
         }
-      }
-      if (!parsed || typeof parsed !== 'object') {
         throw makeHttpLikeError('save_invalid_format', 'Cấu trúc file lưu không hợp lệ.', 400);
       }
 
-      const candidate = parsed.format === SAVE_FILE_FORMAT && parsed.state
-        ? parsed.state
-        : parsed;
-
+      const candidate = decoded.state;
       if (!candidate?.player || !candidate?.clock || !candidate?.ledger) {
         throw makeHttpLikeError('save_invalid_format', 'File lưu thiếu dữ liệu cốt lõi (player, clock, ledger).', 400);
       }
@@ -372,7 +307,7 @@ export function createLocalApi({ SimEngine, getScenariosDto, storage = null } = 
       // Hydrate through SimEngine to verify integrity
       const hydrated = SimEngine.fromSnapshot(cloned);
       const verifiedSnap = hydrated.serialize();
-      return saveSnapshot(newId, verifiedSnap, parsed.meta || {});
+      return docStore.put(newId, verifiedSnap, snapshotMeta(newId, verifiedSnap, decoded.meta || {}));
     }
   };
 }

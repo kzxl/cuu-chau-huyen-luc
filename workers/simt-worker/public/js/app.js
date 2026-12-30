@@ -1,4 +1,7 @@
+import { debounce } from '@kzxl/zerojs/async';
+import { formatInt } from '@kzxl/zerojs/text';
 import { Api } from './api.js';
+import { el } from './dom-utils.js';
 import { MapCanvas } from './map-canvas.js';
 import { ScreenRenderer } from './screen-renderer.js';
 
@@ -12,12 +15,7 @@ const DOCK_ICONS = {
   'group.world': '<path d="M3 20h18M5 20V10M9 20V10M15 20V10M19 20V10M2 10l10-6 10 6"/>'
 };
 
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined && text !== null) node.textContent = String(text);
-  return node;
-}
+const debouncedSearch = debounce((val) => screenRenderer.setQuery(val), 120);
 
 const state = {
   hud: null,
@@ -26,6 +24,7 @@ const state = {
   selectedGender: 'male',
   activeGroupId: null,
   activeScreenId: null,
+  mapDirty: false,
   busy: false
 };
 
@@ -61,10 +60,23 @@ const dom = {
   hudTurn: document.getElementById('hud-turn'),
   hudLifespan: document.getElementById('hud-lifespan'),
   btnResumeSession: document.getElementById('btn-resume-session'),
+  barExp: document.getElementById('bar-exp'),
+  valExp: document.getElementById('val-exp'),
+  barExpPool: document.getElementById('bar-exp-pool'),
+  valExpPool: document.getElementById('val-exp-pool'),
   barStamina: document.getElementById('bar-stamina'),
   valStamina: document.getElementById('val-stamina'),
   barFatigue: document.getElementById('bar-fatigue'),
   valFatigue: document.getElementById('val-fatigue'),
+  btnToggleHeroCard: document.getElementById('btn-toggle-hero-card'),
+  btnSeclude: document.getElementById('btn-seclude'),
+  btnQuickCult: document.getElementById('btn-quick-cult'),
+  starterHintCard: document.getElementById('starter-hint-card'),
+  starterHintText: document.getElementById('starter-hint-text'),
+  hintExploreBadge: document.getElementById('hint-explore-badge'),
+  btnHintOk: document.getElementById('btn-hint-ok'),
+  btnHintDismiss: document.getElementById('btn-hint-dismiss'),
+  btnHintReopen: document.getElementById('btn-hint-reopen'),
   hudCash: document.getElementById('hud-cash'),
   hudSafe: document.getElementById('hud-safe'),
   hudFame: document.getElementById('hud-fame'),
@@ -118,16 +130,19 @@ const screenRenderer = new ScreenRenderer({
     dom.drawerSearch.value = '';
     screenRenderer.setQuery('');
   },
-  onFocusCity: (cityId) => {
-    closeDrawer();
+  onFocusCity: async (cityId) => {
+    await closeDrawer({ skipFlush: true });
+    await flushMapIfDirty();
     mapCanvas.focusCity(cityId);
   },
-  onFocusRealm: (realmCode) => {
-    closeDrawer();
+  onFocusRealm: async (realmCode) => {
+    await closeDrawer({ skipFlush: true });
+    await flushMapIfDirty();
     mapCanvas.focusRealm(realmCode);
   },
-  onFocusGate: (gateId) => {
-    closeDrawer();
+  onFocusGate: async (gateId) => {
+    await closeDrawer({ skipFlush: true });
+    await flushMapIfDirty();
     mapCanvas.focusGate(gateId);
   }
 });
@@ -188,9 +203,34 @@ function updateHud(hud) {
   dom.barFatigue.className = `vital-fill${hud.fatigue >= 70 ? ' is-danger' : ' is-warn'}`;
   dom.valFatigue.textContent = `${hud.fatigue}%`;
 
-  dom.hudCash.textContent = `${hud.liquidCash.toLocaleString('vi-VN')} quan`;
-  dom.hudSafe.textContent = hud.safeCash.toLocaleString('vi-VN');
-  dom.hudFame.textContent = hud.fame.toLocaleString('vi-VN');
+  if (hud.cultivation && dom.barExp && dom.valExp) {
+    const exp = hud.cultivation.cultivationExp ?? 0;
+    const maxExp = Math.max(1, hud.cultivation.nextTierExp ?? 100);
+    dom.barExp.style.transform = `scaleX(${Math.max(0, Math.min(1, exp / maxExp))})`;
+    dom.valExp.textContent = `${exp}/${maxExp}`;
+    if (dom.btnQuickCult) {
+      dom.btnQuickCult.textContent = hud.cultivation.canBreakthrough ? 'Đột phá!' : 'Tu luyện';
+      dom.btnQuickCult.classList.toggle('btn-seal', Boolean(hud.cultivation.canBreakthrough));
+      dom.btnQuickCult.classList.toggle('btn-ghost', !hud.cultivation.canBreakthrough);
+    }
+  }
+  if (hud.cultivation && dom.barExpPool && dom.valExpPool) {
+    const pool = hud.cultivation.experiencePoints ?? 100;
+    const poolRatio = Math.max(0, Math.min(1, pool / 100));
+    dom.barExpPool.style.transform = `scaleX(${poolRatio})`;
+    dom.barExpPool.className = `vital-fill${pool < 20 ? ' is-danger' : ' is-azure'}`;
+    dom.valExpPool.textContent = `${pool}/100`;
+  }
+  if (dom.starterHintText && hud.starterGuide?.hintVi) {
+    dom.starterHintText.textContent = hud.starterGuide.hintVi;
+  }
+  if (dom.hintExploreBadge && hud.exploration) {
+    dom.hintExploreBadge.textContent = `${hud.exploration.discoveredCount}/${hud.exploration.totalCities} vùng`;
+  }
+
+  dom.hudCash.textContent = `${formatInt(Math.round(Number(hud.liquidCash) || 0))} quan`;
+  dom.hudSafe.textContent = formatInt(Math.round(Number(hud.safeCash) || 0));
+  dom.hudFame.textContent = formatInt(Math.round(Number(hud.fame) || 0));
   dom.alertCount.textContent = String((hud.alerts || []).length);
 
   if (dom.worldFeedTicker) {
@@ -242,6 +282,22 @@ function openGroup(group) {
   openScreen(group.defaultScreenId);
 }
 
+function syncMapPause() {
+  const modalOpen = Boolean(dom.modalBackdrop && !dom.modalBackdrop.classList.contains('hidden'));
+  mapCanvas.setPaused(Boolean(state.activeScreenId) || modalOpen);
+}
+
+async function flushMapIfDirty() {
+  if (!state.mapDirty) return;
+  try {
+    const mapScene = await Api.getMap();
+    state.mapDirty = false;
+    mapCanvas.render(mapScene);
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
 async function openScreen(screenId, { filterChip = 'all' } = {}) {
   if (screenId === 'world.map') {
     closeDrawer();
@@ -255,6 +311,8 @@ async function openScreen(screenId, { filterChip = 'all' } = {}) {
   renderBottomDock(groups);
 
   dom.drawerBackdrop.classList.remove('hidden');
+  debouncedSearch.cancel?.();
+  syncMapPause();
   dom.drawerSubtabs.innerHTML = '';
   if (owner) {
     for (const s of owner.screens) {
@@ -287,20 +345,29 @@ async function openScreen(screenId, { filterChip = 'all' } = {}) {
   }
 }
 
-function closeDrawer() {
+function closeDrawer({ skipFlush = false } = {}) {
   state.activeScreenId = null;
   state.activeGroupId = null;
   dom.drawerBackdrop.classList.add('hidden');
+  debouncedSearch.cancel?.();
   renderBottomDock(state.hud?.navGroups || []);
+  syncMapPause();
+  if (!skipFlush) flushMapIfDirty();
 }
 
 async function executeCommand(screenId, commandId, qty) {
   if (state.busy) return;
   state.busy = true;
+  const includeMap = !(state.activeScreenId && screenId !== 'world.map');
   try {
-    const res = await Api.executeCommand(screenId, commandId, qty);
+    const res = await Api.executeCommand(screenId, commandId, qty, { includeMap });
     if (res.state) updateHud(res.state);
-    if (res.map) mapCanvas.render(res.map);
+    if (res.map) {
+      state.mapDirty = false;
+      mapCanvas.render(res.map);
+    } else if (!includeMap) {
+      state.mapDirty = true;
+    }
 
     if (res.screen && state.activeScreenId === screenId) {
       dom.drawerTitle.textContent = res.screen.title;
@@ -317,7 +384,7 @@ async function executeCommand(screenId, commandId, qty) {
     toast(res.message || (res.ok ? 'Hoàn tất.' : 'Không thể thực hiện.'), res.ok ? 'ok' : 'error');
     if (res.report && res.daysAdvanced > 0) {
       const sign = res.report.net >= 0 ? '+' : '';
-      toast(`Thu chi ${res.report.days} ngày: ${sign}${res.report.net.toLocaleString('vi-VN')} quan`, res.report.net < 0 ? 'warn' : 'ok');
+      toast(`Thu chi ${res.report.days} ngày: ${sign}${formatInt(Math.round(Number(res.report.net) || 0))} quan`, res.report.net < 0 ? 'warn' : 'ok');
     }
   } catch (err) {
     toast(err.message, 'error');
@@ -329,18 +396,27 @@ async function executeCommand(screenId, commandId, qty) {
 async function advanceTime(days) {
   if (state.busy) return;
   state.busy = true;
+  const activeScreenId = state.activeScreenId;
+  const includeMap = !activeScreenId;
   try {
-    const res = await Api.advance(days);
+    const res = await Api.advance(days, { includeMap, activeScreenId });
     if (res.state) updateHud(res.state);
-    if (res.map) mapCanvas.render(res.map);
-    if (state.activeScreenId) {
-      const screen = await Api.getScreen(state.activeScreenId);
+    if (res.map) {
+      state.mapDirty = false;
+      mapCanvas.render(res.map);
+    } else if (!includeMap) {
+      state.mapDirty = true;
+    }
+    if (activeScreenId) {
+      const screen = res.screen && res.screen.screenId === activeScreenId
+        ? res.screen
+        : await Api.getScreen(activeScreenId);
       dom.drawerTitle.textContent = screen.title;
       dom.drawerStatus.textContent = screen.statusLine || '';
       screenRenderer.render(screen, { keepSelection: true });
     }
     const netText = res.report
-      ? ` · Ròng ${res.report.net >= 0 ? '+' : ''}${res.report.net.toLocaleString('vi-VN')} quan`
+      ? ` · Ròng ${res.report.net >= 0 ? '+' : ''}${formatInt(Math.round(Number(res.report.net) || 0))} quan`
       : '';
     if (res.session) showInteractiveModal(res.session, 'social.heroes');
     toast(`${res.message}${netText}`);
@@ -354,12 +430,21 @@ async function advanceTime(days) {
 async function restDay() {
   if (state.busy) return;
   state.busy = true;
+  const activeScreenId = state.activeScreenId;
+  const includeMap = !activeScreenId;
   try {
-    const res = await Api.rest();
+    const res = await Api.rest({ includeMap, activeScreenId });
     if (res.state) updateHud(res.state);
-    if (res.map) mapCanvas.render(res.map);
-    if (state.activeScreenId) {
-      const screen = await Api.getScreen(state.activeScreenId);
+    if (res.map) {
+      state.mapDirty = false;
+      mapCanvas.render(res.map);
+    } else if (!includeMap) {
+      state.mapDirty = true;
+    }
+    if (activeScreenId) {
+      const screen = res.screen && res.screen.screenId === activeScreenId
+        ? res.screen
+        : await Api.getScreen(activeScreenId);
       dom.drawerTitle.textContent = screen.title;
       dom.drawerStatus.textContent = screen.statusLine || '';
       screenRenderer.render(screen, { keepSelection: true });
@@ -394,11 +479,13 @@ function showModal(title, subtitle, bodyNodes) {
   dom.modalBody.innerHTML = '';
   for (const node of bodyNodes) dom.modalBody.appendChild(node);
   dom.modalBackdrop.classList.remove('hidden');
+  syncMapPause();
 }
 
 function closeModal() {
   dom.modalBackdrop.classList.add('hidden');
   if (dom.modalCard) delete dom.modalCard.dataset.sessionKind;
+  syncMapPause();
 }
 
 function renderVkttFeed(beats, fallbackLogs = []) {
@@ -560,7 +647,7 @@ function showStrollModal(outcome) {
 
   if (outcome.requiresChoice && outcome.merchantOffers?.length) {
     for (const offer of outcome.merchantOffers) {
-      const btn = el('button', 'btn btn-seal', `Mua ${offer.itemName} (${offer.unitPrice.toLocaleString('vi-VN')} quan)`);
+      const btn = el('button', 'btn btn-seal', `Mua ${offer.itemName} (${formatInt(Math.round(Number(offer.unitPrice) || 0))} quan)`);
       btn.type = 'button';
       btn.addEventListener('click', async () => {
         try {
@@ -708,7 +795,7 @@ function renderSaves(saves) {
     const info = el('div');
     info.append(
       el('strong', '', s.name),
-      el('div', 'tile-sub', `${s.gender === 'female' ? 'Tiên Tử' : 'Đạo Hữu'} · ${s.realmNameVi || 'Phàm Nhân'} · Đời ${s.generation || 1} · ${(s.liquidCash ?? 0).toLocaleString('vi-VN')} quan · ${s.gameDate || ''}${s.startCityNameVi ? ` · ${s.startCityNameVi}` : ''}`)
+      el('div', 'tile-sub', `${s.gender === 'female' ? 'Tiên Tử' : 'Đạo Hữu'} · ${s.realmNameVi || 'Phàm Nhân'} · Đời ${s.generation || 1} · ${formatInt(Math.round(Number(s.liquidCash) || 0))} quan · ${s.gameDate || ''}${s.startCityNameVi ? ` · ${s.startCityNameVi}` : ''}`)
     );
 
     const actions = el('div', 'action-btn-group');
@@ -836,6 +923,52 @@ function bindUi() {
     const active = mapCanvas.toggleTravellers();
     e.currentTarget.classList.toggle('is-active', active);
   });
+  document.getElementById('btn-toggle-routes')?.addEventListener('click', (e) => {
+    const active = mapCanvas.toggleRoutes();
+    e.currentTarget.classList.toggle('is-active', active);
+  });
+  document.getElementById('btn-toggle-fog')?.addEventListener('click', (e) => {
+    const active = mapCanvas.toggleFog();
+    e.currentTarget.classList.toggle('is-active', active);
+  });
+  dom.btnToggleHeroCard?.addEventListener('click', () => {
+    const collapsed = dom.topHud?.classList.toggle('is-collapsed');
+    if (dom.btnToggleHeroCard) dom.btnToggleHeroCard.textContent = collapsed ? '▸' : '▾';
+  });
+  dom.btnSeclude?.addEventListener('click', () => {
+    const pool = state.hud?.cultivation?.experiencePoints ?? 100;
+    const grid = el('div', 'seclude-grid');
+    for (const days of [7, 15, 30]) {
+      const btn = el('button', days === 7 ? 'btn btn-seal' : 'btn', `${days} ngày`);
+      btn.type = 'button';
+      btn.addEventListener('click', async () => {
+        closeModal();
+        await executeCommand('self.cultivation', `mystic:seclude:${days}`, null);
+      });
+      grid.appendChild(btn);
+    }
+    showModal(
+      'Bế Quan Tu Luyện',
+      `Lịch luyện hiện có: ${pool}/100`,
+      [
+        el('p', 'session-narrative', 'Trong lúc bế quan, Lịch luyện giảm 3 điểm/ngày. Còn ≥20 nhận 100% hiệu suất, cạn về 0 giảm còn 35%. Du hành, buôn bán, dọn Liệt Phùng và gặp gỡ danh sĩ sẽ làm đầy lại.'),
+        grid
+      ]
+    );
+  });
+  const setHintHidden = (hidden, persist = false) => {
+    dom.starterHintCard?.classList.toggle('hidden', hidden);
+    dom.btnHintReopen?.classList.toggle('hidden', !hidden);
+    if (persist) {
+      try { localStorage.setItem('simt.web.hintDismissed', hidden ? '1' : '0'); } catch { /* ignore */ }
+    }
+  };
+  try {
+    if (localStorage.getItem('simt.web.hintDismissed') === '1') setHintHidden(true, false);
+  } catch { /* ignore */ }
+  dom.btnHintOk?.addEventListener('click', () => setHintHidden(true, false));
+  dom.btnHintDismiss?.addEventListener('click', () => setHintHidden(true, true));
+  dom.btnHintReopen?.addEventListener('click', () => setHintHidden(false, true));
   const layersBtn = document.getElementById('btn-map-layers');
   const layersPopover = document.getElementById('map-layers-popover');
   layersBtn.addEventListener('click', (e) => {
@@ -876,7 +1009,7 @@ function bindUi() {
     if (e.target === dom.modalBackdrop) closeModal();
   });
 
-  dom.drawerSearch.addEventListener('input', () => screenRenderer.setQuery(dom.drawerSearch.value));
+  dom.drawerSearch.addEventListener('input', () => debouncedSearch(dom.drawerSearch.value));
   dom.btnModeVisual.addEventListener('click', () => {
     dom.btnModeVisual.classList.add('is-active');
     dom.btnModeTable.classList.remove('is-active');

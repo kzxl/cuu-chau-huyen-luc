@@ -1,3 +1,4 @@
+import { formatInt } from '@kzxl/zerojs/text';
 import { createRng } from '../core/rng.js';
 import { formatDateShort, fromDayIndex, getSeason, getSolarTerm } from '../core/clock.js';
 import { buildFinancialReport, chargeLiquid, payLiquid, recentEntries } from '../core/ledger.js';
@@ -99,7 +100,7 @@ function section(heading, columns, rows, viewMode = 'DefaultTable') {
 
 function quan(amount) {
   const value = Math.trunc(Number(amount) || 0);
-  return `${value.toLocaleString('vi-VN')} quan`;
+  return `${formatInt(value)} quan`;
 }
 
 function ensureCharacter(state) {
@@ -672,7 +673,7 @@ export function renderRankingsScreen(state) {
   for (const rival of (ensureWorldSimState(state).rivals || [])) {
     board.push({
       name: rival.nameVi,
-      title: `Thương thủ · ${rival.cash.toLocaleString('vi-VN')} quan`,
+      title: `Thương thủ · ${formatInt(Math.round(Number(rival.cash) || 0))} quan`,
       faction: rival.guildVi,
       score: Math.round(rival.fame + rival.cash / 30),
       self: false,

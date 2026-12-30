@@ -12,6 +12,7 @@ import {
   syncSubStage
 } from '../core/state.js';
 import { CULTIVATION_TIERS, MYSTIC_REALMS, findCity } from '../core/world-data.js';
+import { logChronicle } from '../core/state-utils.js';
 import { HERO_NPCS } from './character-data.js';
 import { findItem } from './economy-data.js';
 import { awardGuildXp, findGuild, getGuildRank } from './guilds.js';
@@ -67,19 +68,7 @@ function addBagItem(state, cityId, itemId, delta) {
   }
 }
 
-function logChronicle(state, title, narrative, cityId = null) {
-  if (!Array.isArray(state.chronicle)) state.chronicle = [];
-  const cid = cityId ?? state.player?.currentCityId ?? 1;
-  state.chronicle.push({
-    dayIndex: state.clock?.dayIndex ?? 0,
-    dateShort: formatDateShort(state.clock),
-    title,
-    narrative,
-    cityId: cid,
-    nameVi: findCity(cid)?.nameVi ?? ''
-  });
-  if (state.chronicle.length > 120) state.chronicle.splice(0, state.chronicle.length - 120);
-}
+
 
 function refreshCommissions(state, dayIndex) {
   ensureAbodeAndEventsState(state);

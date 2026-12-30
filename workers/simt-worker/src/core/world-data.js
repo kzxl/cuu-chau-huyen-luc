@@ -25,7 +25,7 @@ const CITY_SEEDS = [
   [2, 'tay_do', 'Tây Đô Huyền Quan', 'Quan Trung', 332.8, 247.2, 1080, 2, 'Quan Trung Cổ Đô', 'Khô lạnh gió cát', 'Cửa ngõ Tây Vực tựa dãy Chung Nam', 'Xích Diệm Linh Mã', 'Bùa Trấn Sơn', 7, 'Chung Nam Đạo Nhân', ['Vị Thủy Độ', 'Tử Khí Thư Các', 'Tây Vực Thương Quán']],
   [3, 'bac_nghiep', 'Bắc Nghiệp Linh Thành', 'Ký Châu', 507.2, 181.6, 980, 2, 'Hà Bắc Linh Điền', 'Gió bấc khô ráo', 'Bình nguyên Chương Thủy đại kho lương', 'Gạo Linh Điền', 'Huyền Băng Thiết Kỵ', 3, 'Huyền Minh Trưởng Lão', ['Đồng Tước Tiên Đài', 'Chương Thủy Đồn Điền', 'Huyền Giáp Phường']],
   [4, 'dao_khe', 'Đào Khê Tiên Trấn', 'U Châu', 559.2, 80.0, 960, 2, 'Biên Cương Đào Viên', 'Lạnh sương muối', 'Gò đồi bắc bộ & vườn đào cổ thụ', 'Rượu Đào Khê', 'Tơ Lụa Dân Gian', 4, 'Thanh Hư Kiếm Chủ', ['Đào Hoa Linh Viên', 'Bắc Cương Thiết Điếm', 'Cổ Miếu Kiếm Đạo']],
-  [5, 'hoang_sa', 'Hoàng Sa Phù Thành', 'Ký Châu', 532.8, 157.6, 1020, 3, 'Hoàng Thổ Phù Trường', 'Sương mù vàng nhạt', 'Đầm lầy cổ vương đầy phù lục Thái Huyền', 'Thái Huyền Hộ Thân Phù', 'Dược Thảo Trị Thương', 2, 'Thái Huyền Thiên Sư', ['Thái Huyền Đàn', 'Hoàng Thổ Cổ Trận', 'Phù Lục Y Xá']],
+  [5, 'hoang_sa', 'Hoàng Sa Phù Thành', 'Ký Châu', 568, 198, 1020, 3, 'Hoàng Thổ Phù Trường', 'Sương mù vàng nhạt', 'Đầm lầy cổ vương đầy phù lục Thái Huyền', 'Thái Huyền Hộ Thân Phù', 'Dược Thảo Trị Thương', 2, 'Thái Huyền Thiên Sư', ['Thái Huyền Đàn', 'Hoàng Thổ Cổ Trận', 'Phù Lục Y Xá']],
   [6, 'thanh_hai', 'Thanh Hải Đạo Cảng', 'Thanh Châu', 573.6, 155.2, 950, 2, 'Duyên Hải Thanh Phong', 'Gió biển mát mẻ', 'Châu thổ hạ lưu Hoàng Hà hướng Bồng Lai', 'Muối Biển Tinh Khiết', 'Hải Dược Đông Hải', 3, 'Tử Hư Chân Nhân', ['Đông Hải Độ Khẩu', 'Thanh Phong Chợ Biển', 'Diêm Điền']],
   [7, 'huyen_xuong', 'Huyền Xương Thành', 'Dự Châu', 491.2, 255.2, 970, 1, 'Dự Châu Đồn Điền', 'Thuận hòa mưa nắng', 'Tâm điểm đồn điền và lò rèn trung tâm', 'Kỳ Môn Trận Phổ', 'Linh Nhu Đồn Điền', 3, 'Bắc Huyền Điện Chủ', ['Huyền Ma Điện', 'Đan Lò Quân Xưởng', 'Thư Viện Dĩnh Xuyên']],
   [8, 'han_soc', 'Hàn Sóc Băng Ải', 'U Châu', 624.0, 67.2, 1100, 3, 'Tuyết Sơn Hàn Ải', 'Băng giá quanh năm', 'Cửa ngõ tiến vào Bắc Minh Huyền Uyên', 'Huyền Băng Tinh', 'Tuyết Sâm Hàn Ngọc', 6, 'Bạch Hạc Tôn Giả', ['Bắc Ải Tuyết Đài', 'Hàn Uyên Trạm', 'Mã Trường Biên Cương']],
@@ -71,17 +71,29 @@ const CITY_SEEDS = [
   [44, 'van_dan', 'Vạn Đan Cốc Thành', 'Nam Hoang', -40, 960, 1130, 3, 'Linh Hỏa Đan Cốc', 'Ấm áp mùi dược', 'Đan thành tụ họp hàng trăm luyện đan sư thiên hạ', 'Thanh Tâm Đan', 'Hóa Anh Đan', 7, 'Vạn Đan Tông Sư', ['Thiên Đan Đỉnh Đài', 'Bách Dược Đại Thị', 'Đan Hỏa Cổ Lò']],
 
   // 6 Starter Villages (45..50) scattered across 6 regions — low danger, soft prices
-  [45, 'thanh_nguu', 'Thanh Ngưu Thôn', 'Trung Nguyên', 410, 268, 900, 1, 'Thảo Nguyên Thanh Ngưu', 'Ôn hòa bốn mùa', 'Thôn xóm yên bình cạnh đại lộ Thiên Kinh — Bạch Thủy', 'Gạo Linh Điền', 'Dược Thảo Bạch Thủy', 1, 'Lão Thôn Trưởng Thanh Ngưu', ['Đầu Thôn Cổ Thụ', 'Tiểu Dược Đường', 'Bến Đò Thanh Ngưu']],
+  [45, 'thanh_nguu', 'Thanh Ngưu Thôn', 'Trung Nguyên', 372, 292, 900, 1, 'Thảo Nguyên Thanh Ngưu', 'Ôn hòa bốn mùa', 'Thôn xóm yên bình cạnh đại lộ Thiên Kinh — Bạch Thủy', 'Gạo Linh Điền', 'Dược Thảo Bạch Thủy', 1, 'Lão Thôn Trưởng Thanh Ngưu', ['Đầu Thôn Cổ Thụ', 'Tiểu Dược Đường', 'Bến Đò Thanh Ngưu']],
   [46, 'truc_khe', 'Trúc Khê Thôn', 'Thục Vực', 80, 445, 890, 1, 'Rừng Trúc Thanh Khê', 'Mát dịu sương mai', 'Làng nhỏ dưới chân Thục Sơn bên suối trúc xanh rì', 'Thanh Trúc Linh Mộc', 'Trà Long Tỉnh', 4, 'Trúc Ông Ẩn Sĩ', ['Rừng Trúc Thanh U', 'Quán Trà Ven Suối', 'Xưởng Rèn Thôn']],
   [47, 'ngu_long', 'Ngư Long Thôn', 'Đông Hải', 685, 225, 910, 1, 'Làng Chài Đông Hải', 'Gió biển dịu nhẹ', 'Bến cá cổ nối Thanh Hải và thương cảng Kim Lăng', 'Hải Bối Linh Châu', 'Muối Biển', 5, 'Ngư Lão Long Vương', ['Bến Thuyền Ngư Long', 'Chợ Cá Sáng', 'Miếu Long Vương']],
-  [48, 'bach_duong', 'Bạch Dương Thôn', 'Bắc Cương', 535, 120, 900, 1, 'Bình Nguyên Bạch Dương', 'Se lạnh khô ráo', 'Làng biên thùy nhỏ chuyên đúc rèn nông khí và khai quặng', 'Huyền Thiết Nguyên Quặng', 'Gạo Linh Điền', 3, 'Thiết Tượng Bạch Dương', ['Lò Rèn Đầu Thôn', 'Bãi Chăn Bạch Dương', 'Dịch Trạm Bắc Lộ']],
-  [49, 'luc_oc', 'Lục Ốc Thôn', 'Tây Vực', 230, 185, 920, 1, 'Ốc Đảo Lục Ốc', 'Khô mát về đêm', 'Ốc đảo nhỏ bên lối mòn từ Tây Đô ra Ngọc Sa', 'Sa Mạc Cam Thảo', 'Linh Thạch Sơ Cấp', 7, 'Sa Châu Y Lão', ['Giếng Ngọc Lục Ốc', 'Lều Thương Lạc Đà', 'Dược Quán Sa Châu']],
-  [50, 'bach_thao_thon', 'Bách Thảo Thôn', 'Nam Hoang', 110, 660, 880, 1, 'Rừng Dược Nam Hoang', 'Ẩm mát hương cỏ', 'Thôn thuốc thanh bình giáp Nam Việt và Nam Chiếu', 'Ngọc Lộ Linh Hoa', 'Dược Thảo Bạch Thủy', 8, 'Bách Thảo Bà Bà', ['Vườn Thuốc Ven Rừng', 'Sân Phơi Dược Thảo', 'Cổ Mộc Miếu']]
+  [48, 'bach_duong', 'Bạch Dương Thôn', 'Bắc Cương', 510, 96, 900, 1, 'Bình Nguyên Bạch Dương', 'Se lạnh khô ráo', 'Làng biên thùy nhỏ chuyên đúc rèn nông khí và khai quặng', 'Huyền Thiết Nguyên Quặng', 'Gạo Linh Điền', 3, 'Thiết Tượng Bạch Dương', ['Lò Rèn Đầu Thôn', 'Bãi Chăn Bạch Dương', 'Dịch Trạm Bắc Lộ']],
+  [49, 'luc_oc', 'Lục Ốc Thôn', 'Tây Vực', 210, 178, 920, 1, 'Ốc Đảo Lục Ốc', 'Khô mát về đêm', 'Ốc đảo nhỏ bên lối mòn từ Tây Đô ra Ngọc Sa', 'Sa Mạc Cam Thảo', 'Linh Thạch Sơ Cấp', 7, 'Sa Châu Y Lão', ['Giếng Ngọc Lục Ốc', 'Lều Thương Lạc Đà', 'Dược Quán Sa Châu']],
+  [50, 'bach_thao_thon', 'Bách Thảo Thôn', 'Nam Hoang', 110, 660, 880, 1, 'Rừng Dược Nam Hoang', 'Ẩm mát hương cỏ', 'Thôn thuốc thanh bình giáp Nam Việt và Nam Chiếu', 'Ngọc Lộ Linh Hoa', 'Dược Thảo Bạch Thủy', 8, 'Bách Thảo Bà Bà', ['Vườn Thuốc Ven Rừng', 'Sân Phơi Dược Thảo', 'Cổ Mộc Miếu']],
+
+  // 10 Expanded Outer-Realm & Valley Settlements (51..60)
+  [51, 'tuyet_son_coc', 'Tuyết Sơn Linh Cốc', 'Côn Lôn', -240, -330, 1170, 3, 'Cốc Tuyết Băng Liên', 'Tuyết rơi bốn mùa', 'Thung lũng băng tinh nằm giữa Thiên Sơn và Yên Nhiên', 'Thiên Sơn Tuyết Liên', 'Huyền Băng Tinh', 7, 'Tuyết Cốc Tôn Giả', ['Băng Liên Trì', 'Tuyết Sơn Dược Đường', 'Hàn Vân Dịch']],
+  [52, 'lau_lan_co_tran', 'Lâu Lan Cổ Trấn', 'Tây Vực', -360, 120, 1150, 4, 'Cổ Trấn Sa Châu', 'Cát đỏ nắng gắt', 'Phế tích hoàng thành giữa biển cát nối Đôn Hoàng và Bồ Đề', 'Sa Mạc Cam Thảo', 'Hổ Phách Tinh', 6, 'Lâu Lan Trấn Chủ', ['Cổ Thành Sa Hải', 'Nguyệt Quang Thị', 'Hầm Ngọc Lâu Lan']],
+  [53, 'hac_long_son', 'Hắc Long Sơn Trại', 'Bắc Cương', 800, -340, 1160, 4, 'Sơn Trại Hắc Băng', 'Gió bấc rít mạnh', 'Đại trại khắc vào vách đá đen hướng Lôi Trạch', 'Huyền Thiết Nguyên Quặng', 'Huyền Băng Tinh', 3, 'Hắc Long Ma Tướng', ['Hắc Long Điện', 'Thiết Khoáng Sơn', 'Băng Nhai Đạo']],
+  [54, 'thanh_khau_tran', 'Thanh Khâu Linh Trấn', 'Bắc Cương', 860, -20, 1040, 2, 'Rừng Hồ Linh Vụ', 'Mát dịu sương trắng', 'Cổ trấn giao thương ven rừng thần mộc Thanh Khâu', 'Nhân Sâm Nghìn Năm', 'Trà Long Tỉnh', 2, 'Thanh Khâu Linh Chủ', ['Hồ Vụ Trà Lâu', 'Dược Phường Thanh Khâu', 'Đông Bắc Cổ Độ']],
+  [55, 'thai_bach_coc', 'Thái Bạch Kiếm Cốc', 'Thục Vực', -540, 500, 1110, 3, 'Hiệp Cốc Kiếm Phong', 'Mây mù thanh lãnh', 'Thung lũng kiếm đạo phía tây Thục Sơn nối Bồ Đề', 'Kiếm Phôi Thục Sơn', 'Thanh Trúc Linh Mộc', 4, 'Thái Bạch Kiếm Lão', ['Tẩy Kiếm Trì', 'Kiếm Trủng Cốc', 'Vân Thạch Quán']],
+  [56, 'van_thu_lam', 'Vạn Thú Linh Lâm', 'Nam Hoang', -360, 920, 1140, 4, 'Rừng Cổ Vạn Thú', 'Ẩm ướt chướng sương', 'Đại lâm nguyên sơ nơi ngự thú sư và yêu tộc giao dịch', 'Ngọc Lộ Linh Hoa', 'Trầm Hương', 8, 'Vạn Thú Tôn Chủ', ['Thú Minh Đài', 'Linh Mộc Tập', 'Thanh Loan Cổ Đạo']],
+  [57, 'u_minh_do', 'U Minh Huyền Độ', 'Cửu U', 520, 1120, 1190, 5, 'Bến Sông Minh Hà', 'Sương tím lạnh lẽo', 'Bến đò cổ ranh giới âm dương phía đông Hắc Thủy', 'Đạo Kinh Tàn Quyển', 'Dạ Minh Châu', 8, 'U Minh Độ Sứ', ['Minh Hà Độ Khẩu', 'Quỷ Đăng Phường', 'Cổ Bia U Minh']],
+  [58, 'phuong_hoang_linh', 'Phượng Hoàng Hỏa Lĩnh', 'Nam Hoang', 920, 960, 1170, 4, 'Sơn Lĩnh Xích Viêm', 'Nóng ấm quanh năm', 'Dãy núi đá đỏ tỏa nhiệt linh mạch hướng biển Nam', 'Hỏa Linh Thạch', 'Ngọc Lộ Linh Hoa', 5, 'Hỏa Lĩnh Chân Nhân', ['Xích Vũ Đàn', 'Luyện Hỏa Phường', 'Nam Hải Quan Vọng']],
+  [59, 'phuong_truong_dao', 'Phương Trượng Tiên Đảo', 'Bồng Lai', 1440, -240, 1210, 4, 'Tiên Đảo Tam Sơn', 'Sương mây ngũ sắc', 'Một trong tam đại tiên đảo Đông Hải, hội tụ đan trận cổ truyền', 'Trúc Cơ Đan', 'Hải Bối Linh Châu', 7, 'Phương Trượng Tiên Ông', ['Tam Sơn Đan Đài', 'Tiên Cảng Bạch Vân', 'Bích Ba Tàng Kinh']],
+  [60, 'bich_lac_thanh', 'Bích Lạc Hải Thành', 'Viễn Đông', 1680, 360, 1240, 4, 'Hải Thành Bích Lạc', 'Gió biển dào dạt', 'Tòa thành ngọc nổi trên rặng hải vực Viễn Đông', 'Long Châu Mảnh', 'Hải Bối Linh Châu', 5, 'Bích Lạc Long Nữ', ['Bích Lạc Hải Điện', 'Trân Châu Phường', 'Đông Cực Vọng Đài']]
 ];
 
 export const STARTER_VILLAGE_IDS = [45, 46, 47, 48, 49, 50];
 const STARTER_VILLAGE_SET = new Set(STARTER_VILLAGE_IDS);
-const CAPITAL_IDS = new Set([1, 13, 15, 21, 30, 32, 36, 44]);
+const CAPITAL_IDS = new Set([1, 13, 15, 21, 30, 32, 36, 44, 59]);
 
 const VILLAGE_RESOURCE_NODES = {
   45: [1, 5],
@@ -174,7 +186,7 @@ export const SCENARIOS = [
   }
 ];
 
-const SEA_PORTS = new Set([28, 29, 30, 31, 35, 41]);
+const SEA_PORTS = new Set([28, 29, 30, 31, 35, 41, 59, 60]);
 
 const ROUTE_SEEDS = [
   // Central 20 heartland routes
@@ -215,7 +227,19 @@ const ROUTE_SEEDS = [
   [47, 6, 1, 1], [47, 13, 2, 1],
   [48, 4, 1, 1], [48, 3, 1, 1],
   [49, 2, 2, 1], [49, 19, 2, 1],
-  [50, 20, 2, 1], [50, 32, 2, 1]
+  [50, 20, 2, 1], [50, 32, 2, 1],
+
+  // Routes connecting 10 expanded outer-realm & valley settlements (51..60)
+  [51, 23, 4, 3], [51, 25, 4, 3], [51, 22, 4, 3],
+  [52, 21, 3, 3], [52, 22, 3, 3], [52, 24, 3, 3],
+  [53, 26, 3, 4], [53, 27, 4, 3], [53, 38, 4, 4],
+  [54, 27, 3, 2], [54, 8, 3, 2], [54, 6, 4, 2],
+  [55, 24, 4, 3], [55, 36, 3, 3], [55, 40, 4, 3],
+  [56, 32, 3, 3], [56, 40, 3, 3], [56, 44, 4, 3],
+  [57, 42, 3, 4], [57, 34, 4, 4], [57, 35, 4, 4],
+  [58, 34, 4, 3], [58, 35, 3, 3], [58, 31, 4, 4],
+  [59, 28, 3, 3], [59, 38, 4, 4], [59, 30, 5, 4],
+  [60, 28, 4, 4], [60, 30, 3, 3], [60, 41, 3, 4]
 ];
 
 export const ROUTES = ROUTE_SEEDS.map(([fromId, toId, days, danger]) => ({
@@ -231,26 +255,68 @@ const ROUTE_GRAPH = createGraph(
   { directed: false }
 );
 
-export function findShortestPath(fromId, toId) {
-  const result = shortestPath(ROUTE_GRAPH, fromId, toId);
-  if (!result.found) return { pathNodeIds: [], baseDays: 0, danger: 0 };
-  if (result.edges.length === 0) return { pathNodeIds: result.path, baseDays: 0, danger: 0 };
-  let danger = 0;
-  for (const edge of result.edges) {
-    const edgeDanger = edge.data?.danger ?? 1;
-    if (edgeDanger > danger) danger = edgeDanger;
+const CITY_BY_ID = new Map(CITIES.map((c) => [c.id, c]));
+const FACTION_BY_ID = new Map(FACTIONS.map((f) => [f.id, f]));
+const ROUTE_BY_KEY = new Map();
+const CITY_NEIGHBORS = new Map();
+for (const r of ROUTES) {
+  const key = r.fromId < r.toId ? `${r.fromId}-${r.toId}` : `${r.toId}-${r.fromId}`;
+  if (!ROUTE_BY_KEY.has(key)) ROUTE_BY_KEY.set(key, r);
+  let fromList = CITY_NEIGHBORS.get(r.fromId);
+  if (!fromList) {
+    fromList = [];
+    CITY_NEIGHBORS.set(r.fromId, fromList);
   }
-  return { pathNodeIds: result.path, baseDays: result.cost, danger };
+  if (!fromList.includes(r.toId)) fromList.push(r.toId);
+  let toList = CITY_NEIGHBORS.get(r.toId);
+  if (!toList) {
+    toList = [];
+    CITY_NEIGHBORS.set(r.toId, toList);
+  }
+  if (!toList.includes(r.fromId)) toList.push(r.fromId);
+}
+const SHORTEST_PATH_CACHE = new Map();
+
+export function findRoute(fromId, toId) {
+  const a = Number(fromId);
+  const b = Number(toId);
+  return ROUTE_BY_KEY.get(a < b ? `${a}-${b}` : `${b}-${a}`) ?? null;
+}
+
+export function getConnectedCityIds(cityId) {
+  return CITY_NEIGHBORS.get(Number(cityId)) ?? [];
+}
+
+export function findShortestPath(fromId, toId) {
+  const a = Number(fromId);
+  const b = Number(toId);
+  const key = `${a}:${b}`;
+  let cached = SHORTEST_PATH_CACHE.get(key);
+  if (!cached) {
+    const result = shortestPath(ROUTE_GRAPH, a, b);
+    if (!result.found) {
+      cached = { pathNodeIds: [], baseDays: 0, danger: 0 };
+    } else if (result.edges.length === 0) {
+      cached = { pathNodeIds: result.path, baseDays: 0, danger: 0 };
+    } else {
+      let danger = 0;
+      for (const edge of result.edges) {
+        const edgeDanger = edge.data?.danger ?? 1;
+        if (edgeDanger > danger) danger = edgeDanger;
+      }
+      cached = { pathNodeIds: result.path, baseDays: result.cost, danger };
+    }
+    SHORTEST_PATH_CACHE.set(key, cached);
+  }
+  return { pathNodeIds: [...cached.pathNodeIds], baseDays: cached.baseDays, danger: cached.danger };
 }
 
 export function findCity(cityId) {
-  const num = Number(cityId);
-  return CITIES.find((c) => c.id === num) ?? null;
+  return CITY_BY_ID.get(Number(cityId)) ?? null;
 }
 
 export function findFaction(factionId) {
-  const num = Number(factionId);
-  return FACTIONS.find((f) => f.id === num) ?? null;
+  return FACTION_BY_ID.get(Number(factionId)) ?? null;
 }
 
 // 24 Mystic Realms across the 2800x1880 grand continent
@@ -284,10 +350,13 @@ export const MYSTIC_REALMS = [
   { id: 24, code: 'heavenly_alchemy_peak', nameVi: 'Thiên Đan Cổ Đỉnh', nameHan: '天丹', kind: 'grotto', element: 'crimson', regionVi: 'Nam Hoang', loreVi: 'Lò đan khổng lồ hóa thành ngọn núi đỏ au, hương dược lan xa trăm dặm nuôi dưỡng linh căn.', specialtyVi: 'Địa Hỏa Tinh Chủng & Kết Kim Đan Phương', minRealmTier: 1, dangerLevel: 2, anchorCitadelId: 44, x: 780, y: 1620 }
 ];
 
+const REALM_BY_ID = new Map(MYSTIC_REALMS.map((r) => [String(r.id), r]));
+const REALM_BY_CODE = new Map(MYSTIC_REALMS.map((r) => [r.code.toLowerCase(), r]));
+
 export function findMysticRealm(codeOrId) {
   if (codeOrId === null || codeOrId === undefined) return null;
   const key = String(codeOrId).trim();
-  return MYSTIC_REALMS.find((r) => String(r.id) === key || r.code.toLowerCase() === key.toLowerCase()) ?? null;
+  return REALM_BY_ID.get(key) ?? REALM_BY_CODE.get(key.toLowerCase()) ?? null;
 }
 
 const cityPt = (id) => {

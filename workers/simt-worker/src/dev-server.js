@@ -26,24 +26,28 @@ const MIME = {
 };
 
 function createLocalAssets(rootDir) {
+  const resolvedRoot = path.resolve(rootDir);
   return {
     async fetch(request) {
       const reqUrl = new URL(request.url);
       let relPath = decodeURIComponent(reqUrl.pathname);
       if (relPath === '/' || relPath === '') relPath = '/index.html';
       const normalized = path.normalize(relPath).replace(/^(\.\.[/\\])+/, '');
-      const fullPath = path.join(rootDir, normalized);
-      if (!fullPath.startsWith(rootDir)) {
+      const fullPath = path.resolve(resolvedRoot, normalized.replace(/^[/\\]+/, ''));
+      if (fullPath !== resolvedRoot && !fullPath.startsWith(resolvedRoot + path.sep)) {
         return new Response('Forbidden', { status: 403 });
       }
       try {
         const data = await fs.readFile(fullPath);
         const ext = path.extname(fullPath).toLowerCase();
+        const cacheControl = ext === '.woff2'
+          ? 'public, max-age=31536000, immutable'
+          : 'no-cache';
         return new Response(data, {
           status: 200,
           headers: {
             'Content-Type': MIME[ext] || 'application/octet-stream',
-            'Cache-Control': 'no-cache'
+            'Cache-Control': cacheControl
           }
         });
       } catch {
