@@ -8,6 +8,8 @@ import { playerPortrait, portraitForHero } from './local-npcs.js';
 import { ITEMS, findItem } from './economy-data.js';
 import { VEIN_FEED_UNIT, VEIN_FLAG_FEE, VEIN_FLAG_UPKEEP, VEIN_FOUND_FEE, readSpiritVein } from './spirit-vein.js';
 import { getCityItemPrice } from './economy.js';
+import { pickNpcBuyerForPlayerStall } from './social-dynamics.js';
+import { computeHeavenlyBoardBonuses } from './heavenly-board.js';
 
 const STALL_OPEN_FEE = 300;
 const STALL_DAILY_RENT = 5;
@@ -539,8 +541,12 @@ export function tickExpansionDays(state, days) {
       if (salesBudget <= 0) break;
       if (!info || info.qty <= 0) continue;
       const sold = Math.min(info.qty, salesBudget);
-      const revenue = sold * Math.round(info.price || 15);
-      payLiquid(state, revenue, 'STALL.SALE', `Bán ${sold} ${findItem(Number(itemIdStr))?.nameVi || 'hàng'} tại sạp ${cityName}`, 'economy');
+      const itemObj = findItem(Number(itemIdStr));
+      const buyer = itemObj ? pickNpcBuyerForPlayerStall(state, Number(cityIdStr), itemObj) : null;
+      const buyerMult = buyer ? Math.max(1, buyer.multiplier) : 1;
+      const revenue = sold * Math.round((info.price || 15) * buyerMult);
+      const buyerLabel = buyer ? ` cho ${buyer.npcNameVi}` : '';
+      payLiquid(state, revenue, 'STALL.SALE', `Bán ${sold} ${itemObj?.nameVi || 'hàng'}${buyerLabel} tại sạp ${cityName}`, 'economy');
       info.qty -= sold;
       salesBudget -= sold;
       if (info.qty <= 0) delete stall.listings[itemIdStr];
@@ -554,14 +560,16 @@ export function tickExpansionDays(state, days) {
     if (bank.lastDividendMonthKey !== monthKey) {
       bank.lastDividendMonthKey = monthKey;
       const { monthlyYield, flagCityIds } = readSpiritVein(state);
-      if (monthlyYield > 0) {
-        payLiquid(state, monthlyYield, 'BANK.DIVIDEND', `Linh mạch kết linh thạch tháng ${state.clock.month}`, 'economy');
-        bank.monthlyYield = monthlyYield;
+      const veinBoost = 1 + (computeHeavenlyBoardBonuses(state).veinYieldPct || 0) / 100;
+      const finalYield = Math.round(monthlyYield * veinBoost);
+      if (finalYield > 0) {
+        payLiquid(state, finalYield, 'BANK.DIVIDEND', `Linh mạch kết linh thạch tháng ${state.clock.month}`, 'economy');
+        bank.monthlyYield = finalYield;
         state.chronicle.unshift({
           dayIndex: state.clock.dayIndex,
           dateShort: formatDateShort(state.clock),
           title: 'Linh mạch kết linh thạch',
-          narrative: `Linh mạch kết ra ${fmtLinhThach(monthlyYield)}, ${flagCityIds.length} trận kỳ dẫn khí.`,
+          narrative: `Linh mạch kết ra ${fmtLinhThach(finalYield)}, ${flagCityIds.length} trận kỳ dẫn khí.`,
           cityId: state.player.currentCityId,
           nameVi: findCity(state.player.currentCityId)?.nameVi ?? CITIES[0].nameVi
         });

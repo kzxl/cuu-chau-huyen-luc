@@ -80,7 +80,9 @@ export function artFigure(code, captionText = '') {
   img.alt = '';
   img.width = 768;
   img.height = 512;
+  img.loading = 'lazy';
   img.decoding = 'async';
+  img.fetchPriority = 'low';
   img.addEventListener('error', () => figure.remove());
   img.src = `/assets/scenes/art/${encodeURIComponent(code)}.webp`;
   figure.appendChild(img);

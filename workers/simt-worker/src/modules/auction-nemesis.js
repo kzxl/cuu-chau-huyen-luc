@@ -509,9 +509,17 @@ export function duelNemesis(state, npcIdRaw) {
 export function appeaseNemesis(state, npcIdRaw) {
   const npc = findHero(Number(npcIdRaw));
   if (!npc) throw new SimError('npc.not_found', 'Không tìm thấy danh sĩ.');
-  chargeLiquid(state, 250, 'NEMESIS.APPEASE', `Lễ tạ hóa giải oán hận với ${npc.nameVi}`, 'society');
+  const dyn = getNpcDynamicState(state, npc.id);
+  const isBloodFeud = (dyn?.grudge || 0) >= 80;
+  const fee = isBloodFeud ? 500 : 250;
+  chargeLiquid(state, fee, 'NEMESIS.APPEASE', `Lễ tạ hóa giải oán hận với ${npc.nameVi}`, 'society');
   const after = adjustNpcGrudge(state, npc.id, -40);
-  return { message: `Đã dâng lễ 250 linh thạch hóa giải ân oán với ${npc.nameVi} (oán hận còn ${after}/100).`, daysAdvanced: 0 };
+  return {
+    message: isBloodFeud
+      ? `Huyết thù sâu nặng! Phải chi trọng lễ ${fee} linh thạch mới nguôi bớt oán khí với ${npc.nameVi} (còn ${after}/100).`
+      : `Đã dâng lễ ${fee} linh thạch hóa giải ân oán với ${npc.nameVi} (oán hận còn ${after}/100).`,
+    daysAdvanced: 0
+  };
 }
 
 export function renderAuctionSection(state) {

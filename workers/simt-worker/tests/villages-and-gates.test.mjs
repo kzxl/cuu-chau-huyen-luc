@@ -69,10 +69,10 @@ test('6 Starter Villages distribute spawns randomly across seeds while staying d
   assert.equal(a.state.player.honorificVi, 'Tiên Tử');
 });
 
-test('World catalog holds every settlement, 38 items, 16 recipes, and village regional gathering works', () => {
+test('World catalog holds every settlement, 55 items, 30 recipes, and village regional gathering works', () => {
   assert.equal(CITIES.length, 132);
-  assert.equal(ITEMS.length, 38);
-  assert.equal(RECIPES.length, 16);
+  assert.equal(ITEMS.length, 55);
+  assert.equal(RECIPES.length, 30);
   assert.ok(GATE_RANKS.E && GATE_RANKS.S);
 
   const e = SimEngine.createNew({ campaignId: 'reg_g', scenarioCode: '184', seed: 77, startCityId: 46 }); // Trúc Khê Thôn (29: Thanh Trúc Linh Mộc)

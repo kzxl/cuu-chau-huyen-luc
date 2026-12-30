@@ -121,6 +121,6 @@ test('Batch QoL: harvest_all, claim_all_letters, claim_starter_reward, arena odd
   assert.ok(e.getScreen('world.realms').filterChips.length === 5);
   assert.deepEqual(
     e.getScreen('world.chronicle').filterChips.map((c) => c.key),
-    ['all', 'lore', 'wonder', 'tournament', 'ranking', 'chronicle']
+    ['all', 'bestiary', 'lore', 'wonder', 'tournament', 'ranking', 'chronicle']
   );
 });

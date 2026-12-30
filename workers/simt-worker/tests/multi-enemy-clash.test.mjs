@@ -1,0 +1,181 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { hashCanonical } from '@kzxl/zerojs/hash';
+import { SimEngine } from '../src/modules/engine.js';
+import { HERO_NPCS } from '../src/modules/character-data.js';
+import { computeCombatBreakdown } from '../src/modules/character-power.js';
+import {
+  SKILL_TARGETING,
+  computeTacticalThresholdCut,
+  ensureEquippedSkills,
+  selectCombatSkill,
+} from '../src/modules/combat-skills.js';
+import { buildGateEncounter } from '../src/modules/gates.js';
+import { ensureInitialProposal, executeNpcInteractionCommand } from '../src/modules/npc-interactions.js';
+
+function newGame(id = 'multi_enemy', seed = 77) {
+  const e = SimEngine.createNew({ campaignId: id, name: 'Lâm Trần', scenarioCode: '184', seed, startCityId: 45 });
+  e.state.player.stamina = 120;
+  e.state.player.fatigue = 0;
+  e.state.cultivation.spiritQi = 60;
+  return e;
+}
+
+test('SKILL_TARGETING covers all 20 Hero skillCodes', () => {
+  assert.equal(HERO_NPCS.length, 20);
+  for (const hero of HERO_NPCS) {
+    assert.ok(SKILL_TARGETING[hero.skillCode], `missing targeting for ${hero.skillCode}`);
+  }
+});
+
+test('buildGateEncounter spawns 2-4 pack on floors 1-2, boss+adds on floor 3, and sums to baseThreshold', () => {
+  const e = newGame('gate_pack', 101);
+  for (const step of [1, 2, 3]) {
+    for (const isRedGate of [false, true]) {
+      const session = { gateId: 7, step, rank: 'C', danger: 3, isRedGate };
+      const base = 70 + step * 15;
+      const rngBefore = e.state.rngState;
+      const enemies = buildGateEncounter(e.state, session, base);
+      assert.equal(e.state.rngState, rngBefore, 'buildGateEncounter must not mutate rngState');
+      assert.ok(enemies.length >= 2 && enemies.length <= 4, `unexpected count ${enemies.length}`);
+      const sum = enemies.reduce((s, u) => s + u.power, 0);
+      assert.equal(sum, base, 'apportionment must sum exactly to baseThreshold');
+      if (step === 3) {
+        assert.equal(enemies.filter((u) => u.isBoss).length, 1);
+      } else {
+        assert.equal(enemies.filter((u) => u.isBoss).length, 0);
+      }
+    }
+  }
+});
+
+test('selectCombatSkill favors AoE vs pack and Single vs boss+1 add without mutating rngState', () => {
+  const e = newGame('skill_pick_multi', 55);
+  const aoeHero = HERO_NPCS.find((h) => h.skillCode === 'bagua_astral_array');
+  const singleHero = HERO_NPCS.find((h) => h.skillCode === 'sky_piercer_halberd');
+  for (const h of [aoeHero, singleHero]) {
+    e.state.social.learnedSkills.push({ code: h.skillCode, nameVi: h.skillNameVi, teacherId: h.id });
+    ensureEquippedSkills(e.state).push(h.skillCode);
+  }
+  const rngBefore = e.state.rngState;
+
+  const pack = [
+    { id: 'm1', power: 20, isBoss: false },
+    { id: 'm2', power: 20, isBoss: false },
+    { id: 'm3', power: 20, isBoss: false },
+  ];
+  const bossDuo = [
+    { id: 'boss', power: 60, isBoss: true },
+    { id: 'm1', power: 20, isBoss: false },
+  ];
+  const pickedPack = selectCombatSkill(e.state, { contextKey: 'gate:1', floor: 1, enemies: pack });
+  const pickedBoss = selectCombatSkill(e.state, { contextKey: 'gate:1', floor: 3, enemies: bossDuo });
+  assert.equal(pickedPack.targeting, 'aoe');
+  assert.equal(pickedBoss.targeting, 'single');
+  assert.equal(e.state.rngState, rngBefore);
+});
+
+test('computeTacticalThresholdCut applies AoE/Cleave/Single cuts on groups and 0 on solo', () => {
+  const solo = [{ id: 'e0', power: 50, isBoss: false }];
+  assert.equal(computeTacticalThresholdCut(solo, { targetingMode: 'aoe' }).cut, 0);
+  assert.equal(computeTacticalThresholdCut(solo, { targetingMode: 'single' }).cut, 0);
+
+  const pack = [
+    { id: 'm1', power: 30, isBoss: false },
+    { id: 'm2', power: 20, isBoss: false },
+    { id: 'm3', power: 10, isBoss: false },
+  ];
+  assert.equal(computeTacticalThresholdCut(pack, { targetingMode: 'aoe' }).cut, 18); // round(60 * 0.30)
+  assert.equal(computeTacticalThresholdCut(pack, { targetingMode: 'cleave' }).cut, 10); // round(50 * 0.20)
+  assert.equal(computeTacticalThresholdCut(pack, { targetingMode: 'single' }).cut, 0);
+
+  const bossPack = [
+    { id: 'boss', power: 60, isBoss: true },
+    { id: 'm1', power: 20, isBoss: false },
+  ];
+  assert.equal(computeTacticalThresholdCut(bossPack, { targetingMode: 'single' }).cut, 9); // round(60 * 0.15)
+});
+
+test('Gate clash returns 1-vs-N pack with tactical cut while Arena stays solo', () => {
+  const e = newGame('gate_vs_arena', 42);
+  const aoeHero = HERO_NPCS.find((h) => h.skillCode === 'bagua_astral_array');
+  e.state.social.learnedSkills.push({ code: aoeHero.skillCode, nameVi: aoeHero.skillNameVi, teacherId: aoeHero.id });
+  ensureEquippedSkills(e.state).push(aoeHero.skillCode);
+
+  const arena = e.executeCommand('military.arena', 'fight:1:steady');
+  assert.equal(arena.ok, true);
+  assert.equal(arena.clash.formation, 'solo');
+  assert.equal(arena.clash.enemies.length, 1);
+  assert.equal(arena.clash.targeting.cut, 0);
+
+  const gate = e.state.worldSim.gates.find((g) => g.anchorCityId === 45 && g.rank === 'E') || e.state.worldSim.gates[0];
+  assert.equal(e.executeCommand('world.realms', `gate:enter:${gate.id}`).ok, true);
+  const hit = e.executeCommand('world.realms', 'gate:act:advance');
+  assert.equal(hit.ok, true);
+  assert.equal(hit.clash.formation, 'pack');
+  assert.ok(hit.clash.enemies.length >= 2 && hit.clash.enemies.length <= 4);
+  const sum = hit.clash.enemies.reduce((s, u) => s + u.power, 0);
+  assert.equal(sum, hit.clash.baseEnemyPower);
+  assert.equal(hit.clash.targeting.mode, 'aoe');
+  assert.ok(hit.clash.targeting.cut > 0);
+  assert.equal(hit.clash.enemyPower, hit.clash.baseEnemyPower - hit.clash.targeting.cut);
+  assert.equal(e.state.activeSession?.enemies, undefined, 'must not persist enemies in activeSession');
+});
+
+test('seeded determinism holds for 1-vs-N gate clashes', () => {
+  const stripMetaTime = (snap) => {
+    const copy = structuredClone(snap);
+    delete copy.meta.createdUtc;
+    delete copy.meta.lastPlayedUtc;
+    return copy;
+  };
+  const a = newGame('det_1vn', 909);
+  const b = newGame('det_1vn', 909);
+  for (const e of [a, b]) {
+    const gate = e.state.worldSim.gates[0];
+    e.executeCommand('world.realms', `gate:enter:${gate.id}`);
+  }
+  const ra = a.executeCommand('world.realms', 'gate:act:skill');
+  const rb = b.executeCommand('world.realms', 'gate:act:skill');
+  assert.deepEqual(ra.clash, rb.clash);
+  assert.equal(hashCanonical(stripMetaTime(a.serialize())), hashCanonical(stripMetaTime(b.serialize())));
+});
+
+test('npc-interactions Spar reads combat.total instead of undefined totalPower', () => {
+  const e = newGame('spar_edge_fix', 77);
+  e.state.player.attributes.war = 95;
+  e.state.cultivation.realmTier = 2;
+  assert.ok(computeCombatBreakdown(e.state).total >= 85);
+
+  ensureInitialProposal(e.state);
+  const hero = HERO_NPCS[0];
+  e.state.social.affinity[hero.id] = 20;
+  const prop = {
+    id: 999,
+    kind: 'spar_challenge',
+    npcId: hero.id,
+    npcNameVi: hero.nameVi,
+    cityId: e.state.player.currentCityId,
+    expiresDay: e.state.clock.dayIndex + 5,
+    titleVi: 'Chiến thư',
+    bodyVi: 'Luận đạo',
+  };
+  e.state.worldSim.npcProposals.push(prop);
+  const res = executeNpcInteractionCommand(e.state, 'npc_prop:accept:999');
+  assert.ok(res.message);
+  assert.equal(e.state.activeSession?.kind, 'npc_spar');
+  assert.equal(e.state.activeSession.playerEdge, 4);
+});
+
+test('UI uses scaleX HP bars, 1-vs-N fallback, and managed timer cleanup', async () => {
+  const appJs = await readFile(new URL('../public/js/app.js', import.meta.url), 'utf8');
+  const appCss = await readFile(new URL('../public/styles/app.css', import.meta.url), 'utf8');
+  const mobileCss = await readFile(new URL('../public/styles/mobile.css', import.meta.url), 'utf8');
+  assert.match(appCss, /\.clash-hp-fill[\s\S]*?transform:\s*scaleX\(var\(--hp,\s*1\)\)/);
+  assert.match(appJs, /function normalizeClashEnemies\(clash\)/);
+  assert.match(appJs, /const timers = new Set\(\)/);
+  assert.match(appJs, /clearTimers\(\)/);
+  assert.match(appJs, /clash-enemy-grid/);
+  assert.match(mobileCss, /\.clash-arena\.is-multi/);
+});

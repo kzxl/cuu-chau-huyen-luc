@@ -39,7 +39,24 @@ export const ITEMS = [
   { id: 35, code: 'middle_beast_core', nameVi: 'Yêu Hạch Trung Phẩm', category: 'relic', rarity: 'rare', basePrice: 190, originCityIds: [15, 19, 20, 36], descVi: 'Nội đan yêu thú từ Liệt Phùng Huyền giai và Địa giai, tăng +55 Tu Vi và +35 linh khí.', effect: { exp: 55, qi: 35 } },
   { id: 36, code: 'thunder_core', nameVi: 'Thiên Lôi Tinh Hạch', category: 'relic', rarity: 'legendary', basePrice: 460, originCityIds: [38, 39, 41, 42], descVi: 'Chí bảo từ Liệt Phùng Thiên giai và Tiên giai, tăng mạnh +140 Tu Vi và +60 linh khí.', effect: { exp: 140, qi: 60 } },
   { id: 37, code: 'storage_ring', nameVi: 'Nhẫn Trữ Vật', category: 'ring', rarity: 'rare', basePrice: 160, originCityIds: [2, 13, 16, 44], descVi: 'Nhẫn khắc trận không gian, đeo lên tăng 20 sức mang hành trang bên người.' },
-  { id: 38, code: 'storage_belt', nameVi: 'Đai Trữ Vật', category: 'belt', rarity: 'rare', basePrice: 190, originCityIds: [2, 13, 19, 44], descVi: 'Đai da linh thú khâu túi không gian, đeo lên tăng 30 sức mang hành trang bên người.' }
+  { id: 38, code: 'storage_belt', nameVi: 'Đai Trữ Vật', category: 'belt', rarity: 'rare', basePrice: 190, originCityIds: [2, 13, 19, 44], descVi: 'Đai da linh thú khâu túi không gian, đeo lên tăng 30 sức mang hành trang bên người.' },
+  { id: 39, code: 'rune_flame', nameVi: 'Ly Hỏa Phù Ấn', category: 'talisman', rarity: 'uncommon', basePrice: 95, originCityIds: [5, 11, 35, 43], descVi: 'Phù ấn hỏa văn chuyên khảm lên Kiếm, Giáp hoặc Châu (+5 chiến lực, +5% thưởng bí cảnh).' },
+  { id: 40, code: 'rune_thunder', nameVi: 'Cửu Tiêu Lôi Phù', category: 'talisman', rarity: 'rare', basePrice: 175, originCityIds: [5, 38, 39, 43], descVi: 'Lôi phù dẫn thiên uy khảm lên Kiếm, Giáp hoặc Châu (+7 chiến lực, +10% thưởng bí cảnh).' },
+  { id: 41, code: 'rune_ward', nameVi: 'Huyền Vũ Hộ Linh Phù', category: 'talisman', rarity: 'uncommon', basePrice: 105, originCityIds: [4, 5, 8, 43], descVi: 'Phù hộ thân khảm lên Giáp, Đai, Thú cưỡi hoặc Nhẫn (+4 chiến lực, -12% mệt, +4 đạo tâm).' },
+  { id: 42, code: 'rune_wind', nameVi: 'Ngự Phong Độn Phù', category: 'talisman', rarity: 'uncommon', basePrice: 110, originCityIds: [5, 15, 22, 46], descVi: 'Độn phù khảm lên Thú cưỡi, Đai, Nhẫn hoặc Giáp (+8 sức mang, -10% rủi ro hắc thị).' },
+  { id: 43, code: 'rune_qi', nameVi: 'Tụ Linh Trận Phù', category: 'talisman', rarity: 'rare', basePrice: 165, originCityIds: [2, 5, 13, 43], descVi: 'Trận phù tụ nguyên khảm lên Hương, Châu, Giáp hoặc Nhẫn (+6 linh khí tĩnh tọa, +8% tốc tu).' },
+  { id: 44, code: 'spirit_orb_core', nameVi: 'Ngũ Hành Linh Châu', category: 'gem', rarity: 'epic', basePrice: 320, originCityIds: [2, 13, 30, 41, 44], descVi: 'Linh châu ngũ hành khảm mọi ô trang bị (+9 chiến lực, +8% tốc tu, +8% bí cảnh, +5 sức mang), lõi ghép Đại Trận Đồ.' },
+  { id: 45, code: 'beast_hide', nameVi: 'Yêu Bì', category: 'beastpart', rarity: 'common', basePrice: 14, source: 'wild', originCityIds: [1, 7, 45, 46, 47, 48, 49, 50], descVi: 'Da yêu thú dẻo dai thu từ dã ngoại mọi vùng, dùng may đai trữ vật và nộp ủy thác.' },
+  { id: 46, code: 'spirit_bone', nameVi: 'Linh Cốt', category: 'beastpart', rarity: 'uncommon', basePrice: 30, source: 'wild', originCityIds: [14, 15, 18, 20, 36, 45, 48], descVi: 'Xương thú thấm linh khí, nguyên liệu luyện đan và rèn phôi kiếm.' },
+  { id: 47, code: 'venom_sac', nameVi: 'Độc Nang', category: 'beastpart', rarity: 'uncommon', basePrice: 34, source: 'wild', originCityIds: [12, 20, 33, 42, 50, 116], descVi: 'Túi độc yêu trùng từ đầm sâu và rừng rậm, lấy độc trị độc luyện Thanh Tâm Đan.' },
+  { id: 48, code: 'rock_plate', nameVi: 'Nham Giáp Phiến', category: 'beastpart', rarity: 'uncommon', basePrice: 40, source: 'wild', originCityIds: [14, 15, 18, 36, 40, 64, 67, 69], descVi: 'Phiến giáp đá của linh thú sơn mạch, đúc hộ giáp kiên cố.' },
+  { id: 49, code: 'gold_sand_carapace', nameVi: 'Kim Sa Giáp', category: 'beastpart', rarity: 'uncommon', basePrice: 42, source: 'wild', originCityIds: [19, 21, 22, 24, 39, 49, 76, 78, 91, 108], descVi: 'Vỏ giáp vàng óng của trùng thú đại mạc, nhẹ mà chịu sát khí tốt.' },
+  { id: 50, code: 'sea_beast_fang', nameVi: 'Hải Thú Nha', category: 'beastpart', rarity: 'uncommon', basePrice: 38, source: 'wild', originCityIds: [6, 13, 28, 29, 30, 31, 41, 47, 72, 73, 109], descVi: 'Răng nanh sắc bén của hải thú vùng Đông Hải và Nam Minh.' },
+  { id: 51, code: 'ancient_wood_heart', nameVi: 'Cổ Mộc Tâm', category: 'beastpart', rarity: 'rare', basePrice: 70, source: 'wild', originCityIds: [20, 27, 46, 50, 87, 99, 102, 105], descVi: 'Lõi gỗ nghìn năm từ tinh yêu rừng sâu, mộc khí dồi dào.' },
+  { id: 52, code: 'fire_essence_core', nameVi: 'Hỏa Tinh Hạch', category: 'beastpart', rarity: 'rare', basePrice: 92, source: 'wild', originCityIds: [11, 35, 63, 74, 85, 112], descVi: 'Tinh hạch nóng rực của thú hỏa sơn, dung luyện kiếm phôi thượng hạng.' },
+  { id: 53, code: 'frost_scale', nameVi: 'Hàn Băng Lân', category: 'beastpart', rarity: 'rare', basePrice: 96, source: 'wild', originCityIds: [8, 23, 25, 26, 37, 61, 62, 89, 100, 113], descVi: 'Vảy băng trong suốt rơi từ giao thú tuyết nguyên, phụ trợ Kết Kim Đan.' },
+  { id: 54, code: 'thunder_plume', nameVi: 'Lôi Vũ', category: 'beastpart', rarity: 'rare', basePrice: 104, source: 'wild', originCityIds: [38, 93, 96, 98], descVi: 'Lông vũ mang điện quang từ lôi điểu vùng Lôi Nguyên, dệt phù độ kiếp.' },
+  { id: 55, code: 'king_beast_blood', nameVi: 'Vương Thú Tinh Huyết', category: 'beastpart', rarity: 'epic', basePrice: 280, source: 'wild', originCityIds: [20, 37, 38, 39, 41, 42, 63, 96, 102, 108, 113], descVi: 'Tinh huyết cô đặc của yêu vương hang ổ đặc trưng, dẫn thuốc Hóa Anh Đan.' }
 ];
 
 // Overseas cities sell their own local goods at the origin discount.
@@ -65,7 +82,21 @@ export const RECIPES = [
   { id: 13, code: 'recipe_jade_dew', nameVi: 'Ngọc Lộ Hồi Nguyên Phương', category: 'alchemy', outputItemId: 11, outputQty: 2, fee: 20, ingredients: [{ itemId: 33, qty: 1 }, { itemId: 5, qty: 1 }], descVi: 'Dùng Ngọc Lộ Linh Hoa chưng cất ra 2 viên Hồi Nguyên Đan.', minRealmTier: 0 },
   { id: 14, code: 'recipe_bamboo_ward', nameVi: 'Thanh Trúc Hộ Thân Phù', category: 'alchemy', outputItemId: 17, outputQty: 2, fee: 16, ingredients: [{ itemId: 29, qty: 1 }, { itemId: 32, qty: 1 }], descVi: 'Khắc phù lên Thanh Trúc Linh Mộc tẩm Cam Thảo, ra 2 lá bùa hộ thân.', minRealmTier: 0 },
   { id: 15, code: 'recipe_dark_iron_armor', nameVi: 'Rèn Huyền Thiết Giáp', category: 'forging', outputItemId: 6, outputQty: 1, fee: 28, ingredients: [{ itemId: 31, qty: 2 }, { itemId: 13, qty: 1 }], descVi: 'Đúc Huyền Thiết Giáp từ Huyền Thiết Nguyên Quặng và Tụ Linh Ngọc.', minRealmTier: 1 },
-  { id: 16, code: 'recipe_beast_core_pill', nameVi: 'Yêu Hạch Ngưng Đan Phương', category: 'alchemy', outputItemId: 12, outputQty: 1, fee: 32, ingredients: [{ itemId: 34, qty: 2 }, { itemId: 5, qty: 1 }], descVi: 'Tinh luyện 2 Yêu Hạch Hạ Phẩm cùng Dược Thảo thành 1 Trúc Cơ Đan.', minRealmTier: 1 }
+  { id: 16, code: 'recipe_beast_core_pill', nameVi: 'Yêu Hạch Ngưng Đan Phương', category: 'alchemy', outputItemId: 12, outputQty: 1, fee: 32, ingredients: [{ itemId: 34, qty: 2 }, { itemId: 5, qty: 1 }], descVi: 'Tinh luyện 2 Yêu Hạch Hạ Phẩm cùng Dược Thảo thành 1 Trúc Cơ Đan.', minRealmTier: 1 },
+  { id: 17, code: 'recipe_rune_flame', nameVi: 'Chế Ly Hỏa Phù Ấn', category: 'talisman', outputItemId: 39, outputQty: 1, fee: 18, ingredients: [{ itemId: 29, qty: 1 }, { itemId: 14, qty: 1 }], descVi: 'Khắc phù hỏa văn trên Thanh Trúc cùng Hỏa Linh Ngọc để khảm pháp bảo.', minRealmTier: 0 },
+  { id: 18, code: 'recipe_rune_ward', nameVi: 'Chế Huyền Vũ Hộ Linh Phù', category: 'talisman', outputItemId: 41, outputQty: 1, fee: 20, ingredients: [{ itemId: 29, qty: 1 }, { itemId: 13, qty: 2 }], descVi: 'Dẫn linh ngọc vào trúc linh thành phù hộ thể chống mỏi và giữ đạo tâm.', minRealmTier: 0 },
+  { id: 19, code: 'recipe_rune_wind', nameVi: 'Chế Ngự Phong Độn Phù', category: 'talisman', outputItemId: 42, outputQty: 1, fee: 20, ingredients: [{ itemId: 29, qty: 1 }, { itemId: 3, qty: 1 }], descVi: 'Vẽ độn phù trên Vân Cẩm và Thanh Trúc giúp mang nặng và né tuần tra hắc thị.', minRealmTier: 0 },
+  { id: 20, code: 'recipe_rune_thunder', nameVi: 'Chế Cửu Tiêu Lôi Phù', category: 'talisman', outputItemId: 40, outputQty: 1, fee: 34, ingredients: [{ itemId: 34, qty: 1 }, { itemId: 14, qty: 1 }, { itemId: 29, qty: 1 }], descVi: 'Rút tinh khí Yêu Hạch vào Hỏa Linh Ngọc khắc Lôi Phù uy mãnh.', minRealmTier: 1 },
+  { id: 21, code: 'recipe_rune_qi', nameVi: 'Chế Tụ Linh Trận Phù', category: 'talisman', outputItemId: 43, outputQty: 1, fee: 32, ingredients: [{ itemId: 13, qty: 2 }, { itemId: 30, qty: 1 }], descVi: 'Lấy Hải Bối Linh Châu làm trận nhãn ghép Tụ Linh Ngọc thành Trận Phù tụ nguyên.', minRealmTier: 1 },
+  { id: 22, code: 'recipe_spirit_orb_core', nameVi: 'Ngưng Ngũ Hành Linh Châu', category: 'talisman', outputItemId: 44, outputQty: 1, fee: 60, ingredients: [{ itemId: 30, qty: 1 }, { itemId: 14, qty: 1 }, { itemId: 15, qty: 1 }], descVi: 'Dung hợp Hải Bối, Hỏa Linh và Huyền Băng thành Ngũ Hành Linh Châu — lõi ghép Đại Trận Đồ.', minRealmTier: 2 },
+  { id: 23, code: 'recipe_wild_belt', nameVi: 'Chế Đai Da Yêu Thú', category: 'forging', outputItemId: 38, outputQty: 1, fee: 22, ingredients: [{ itemId: 45, qty: 4 }, { itemId: 23, qty: 1 }], descVi: 'Khâu 4 tấm Yêu Bì cùng Ngân Ti Tằm thành Đai Trữ Vật (+30 sức mang).', minRealmTier: 0 },
+  { id: 24, code: 'recipe_rock_armor', nameVi: 'Rèn Nham Giáp Huyền Thiết', category: 'forging', outputItemId: 6, outputQty: 1, fee: 24, ingredients: [{ itemId: 48, qty: 2 }, { itemId: 31, qty: 1 }], descVi: 'Nung Nham Giáp Phiến với Huyền Thiết Nguyên Quặng đúc Huyền Thiết Giáp.', minRealmTier: 1 },
+  { id: 25, code: 'recipe_venom_clear_mind', nameVi: 'Dĩ Độc Thanh Tâm Đan', category: 'alchemy', outputItemId: 25, outputQty: 1, fee: 18, ingredients: [{ itemId: 47, qty: 1 }, { itemId: 32, qty: 1 }], descVi: 'Dùng Độc Nang và Sa Mạc Cam Thảo lấy độc công độc, ra 1 Thanh Tâm Đan.', minRealmTier: 0 },
+  { id: 26, code: 'recipe_bone_foundation', nameVi: 'Linh Cốt Trúc Cơ Đan', category: 'alchemy', outputItemId: 12, outputQty: 1, fee: 28, ingredients: [{ itemId: 46, qty: 2 }, { itemId: 34, qty: 1 }], descVi: 'Tinh luyện 2 Linh Cốt và 1 Yêu Hạch Hạ Phẩm thành Trúc Cơ Đan.', minRealmTier: 1 },
+  { id: 27, code: 'recipe_fire_core_sword', nameVi: 'Dung Hỏa Tinh Kiếm Phôi', category: 'forging', outputItemId: 16, outputQty: 1, fee: 24, ingredients: [{ itemId: 52, qty: 1 }, { itemId: 46, qty: 1 }], descVi: 'Hòa Hỏa Tinh Hạch vào Linh Cốt rèn nên Kiếm Phôi Thục Sơn.', minRealmTier: 1 },
+  { id: 28, code: 'recipe_thunder_ward', nameVi: 'Lôi Vũ Hộ Mạch Phù', category: 'forging', outputItemId: 28, outputQty: 1, fee: 26, ingredients: [{ itemId: 54, qty: 1 }, { itemId: 17, qty: 2 }], descVi: 'Dẫn điện quang Lôi Vũ vào 2 lá Bùa Hộ Thân tạo Hộ Mạch Độ Kiếp Phù.', minRealmTier: 1 },
+  { id: 29, code: 'recipe_frost_core_pill', nameVi: 'Hàn Lân Kết Kim Đan', category: 'alchemy', outputItemId: 26, outputQty: 1, fee: 40, ingredients: [{ itemId: 53, qty: 1 }, { itemId: 12, qty: 1 }], descVi: 'Lấy hàn khí Hàn Băng Lân ổn định Trúc Cơ Đan, ngưng thành Kết Kim Đan.', minRealmTier: 2 },
+  { id: 30, code: 'recipe_king_blood_nascent', nameVi: 'Vương Huyết Hóa Anh Đan', category: 'alchemy', outputItemId: 27, outputQty: 1, fee: 65, ingredients: [{ itemId: 55, qty: 1 }, { itemId: 26, qty: 1 }], descVi: 'Nhỏ Vương Thú Tinh Huyết vào Kết Kim Đan luyện ra Hóa Anh Đan.', minRealmTier: 3 }
 ];
 
 export const SEEDS = [
@@ -81,7 +112,7 @@ export const CATEGORY_VI = {
   grain: 'Linh mễ', tea: 'Linh trà', silk: 'Linh ti', salt: 'Linh diêm', herb: 'Linh thảo',
   armor: 'Hộ giáp', mount: 'Linh thú', incense: 'Linh hương', gem: 'Châu ngọc', pill: 'Đan dược',
   ore: 'Linh khoáng', weapon: 'Pháp khí', talisman: 'Phù lục', scripture: 'Đạo kinh', relic: 'Dị bảo',
-  ring: 'Nhẫn trữ', belt: 'Đai trữ'
+  ring: 'Nhẫn trữ', belt: 'Đai trữ', beastpart: 'Yêu tài'
 };
 
 export const RARITY_VI = {
@@ -89,7 +120,7 @@ export const RARITY_VI = {
 };
 
 const ITEM_GROUP_BY_CATEGORY = {
-  pill: 'pill', herb: 'material', ore: 'material', incense: 'material',
+  pill: 'pill', herb: 'material', ore: 'material', incense: 'material', beastpart: 'material',
   weapon: 'gear', armor: 'gear', mount: 'gear', talisman: 'gear', ring: 'gear', belt: 'gear'
 };
 
@@ -98,8 +129,9 @@ export function itemGroup(category) {
   return ITEM_GROUP_BY_CATEGORY[category] ?? 'trade';
 }
 
-/** Markets carry ordinary goods everywhere, but earth and heaven grade treasures only where they come from. */
+/** Markets carry ordinary goods everywhere; wild monster parts and earth/heaven treasures only sell at origin cities. */
 export function isSoldAt(item, cityId) {
+  if (item.source === 'wild') return item.originCityIds.includes(Number(cityId));
   return !(item.rarity === 'epic' || item.rarity === 'legendary') || item.originCityIds.includes(Number(cityId));
 }
 

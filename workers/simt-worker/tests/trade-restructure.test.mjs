@@ -7,7 +7,7 @@ import { readSpiritVein } from '../src/modules/spirit-vein.js';
 import { CITIES } from '../src/core/world-data.js';
 
 const TRADE_SCREENS = ['trade.estate', 'trade.crafts', 'trade.bazaar', 'trade.treasury'];
-const OLD_WORDS = /tiền trang|ngân trang|ngân hiệu|cổ tức|vốn điều lệ|chi nhánh|mật khố|thuê kho|kho bãi|làm thuê|nhân công|thương đoàn|Muối Biển|Long Tỉnh|undefined|NaN/i;
+const OLD_WORDS = /tiền trang|ngân trang|ngân hiệu|cổ tức|vốn điều lệ|chi nhánh|mật khố|thuê kho|kho bãi|làm thuê|nhân công|thương đoàn|Muối Biển|Long Tỉnh|\bundefined\b|\bNaN\b/i;
 
 function newGame(id, cash = 2000) {
   const e = SimEngine.createNew({ campaignId: id, scenarioCode: '184', seed: 7 });

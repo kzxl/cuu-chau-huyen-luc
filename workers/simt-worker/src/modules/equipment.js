@@ -1,6 +1,9 @@
-/** Personal equipment slots, storage gear, and carry capacity. */
+/** Personal equipment slots, storage gear, sockets, and carry capacity. */
 import { SimError } from '../core/state.js';
 import { findItem } from './economy-data.js';
+import { computeSocketBonuses, ensureSockets, getSlotSocketView } from './talisman-socketing.js';
+import { ARTIFACT_GRADES, computeArtifactBonuses, ensureArtifactState } from './artifact-abode-wards.js';
+import { computeWorkshopArtifactBonuses, syncWorkshopCachedBonuses } from './crafting-workshop.js';
 
 export const BASE_CARRY = 40;
 export const RING_CARRY = 20;
@@ -97,7 +100,7 @@ export function storageCarryBonus(state) {
 }
 
 export function personalCarryCapacity(state) {
-  return BASE_CARRY + storageCarryBonus(state);
+  return BASE_CARRY + storageCarryBonus(state) + computeSocketBonuses(state).carryBonus + computeArtifactBonuses(state).carryBonus + computeWorkshopArtifactBonuses(state).carryBonus;
 }
 
 export function equipmentSignature(state) {
@@ -107,15 +110,23 @@ export function equipmentSignature(state) {
 
 export function equipmentView(state) {
   const eq = ensureEquipment(state);
+  ensureSockets(state);
+  const artifacts = ensureArtifactState(state);
+  const socketBonuses = computeSocketBonuses(state);
   const load = bagLoad(state);
   const capacity = personalCarryCapacity(state);
   return {
     load,
     capacity,
     overweight: load > capacity,
+    activeRunewords: socketBonuses.activeRunewords,
+    socketBonuses,
+    natalSlot: artifacts.natalSlot,
     slots: EQUIP_SLOTS.map((slot) => {
       const item = findItem(slot.itemId);
       const equipped = eq[slot.key] === slot.itemId;
+      const grade = artifacts.grades?.[slot.key] ?? 0;
+      const gradeDef = ARTIFACT_GRADES[grade] ?? ARTIFACT_GRADES[0];
       return {
         key: slot.key,
         itemId: slot.itemId,
@@ -123,6 +134,10 @@ export function equipmentView(state) {
         name: item?.nameVi ?? slot.label,
         effect: slot.effect,
         equipped,
+        grade,
+        gradeNameVi: gradeDef.nameVi,
+        isNatal: artifacts.natalSlot === slot.key,
+        sockets: getSlotSocketView(state, slot.key),
         command: equipped ? { id: `unequip:${slot.key}`, label: 'Tháo' } : null,
       };
     }),
@@ -162,6 +177,7 @@ export function executeEquipmentCommand(state, commandId) {
     if (previous) addBag(state, cityId, previous, 1);
     addBag(state, cityId, slot.itemId, -1);
     state.player.equipment[slot.key] = slot.itemId;
+    syncWorkshopCachedBonuses(state);
     return { message: `Đã trang bị ${item.nameVi}. ${slot.effect}.`, daysAdvanced: 0 };
   }
   if (verb === 'unequip') {
@@ -172,6 +188,7 @@ export function executeEquipmentCommand(state, commandId) {
     const item = findItem(worn);
     addBag(state, cityId, worn, 1);
     state.player.equipment[slot.key] = null;
+    syncWorkshopCachedBonuses(state);
     return { message: `Đã tháo ${item?.nameVi ?? slot.label} về túi.`, daysAdvanced: 0 };
   }
   throw new SimError('equip.command', 'Lệnh trang bị không hợp lệ.');

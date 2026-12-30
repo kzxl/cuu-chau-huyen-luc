@@ -1,0 +1,425 @@
+/** Dynamic NPC cultivation states, grudges, roaming heroes, and breakthrough aid. */
+import { CITIES, FACTIONS, ROUTES, citiesNear, findCity, findFaction, realmsNear } from '../../core/world-data.js';
+import { createRng } from '../../core/rng.js';
+import { formatDateShort } from '../../core/clock.js';
+import { chargeLiquid, payLiquid } from '../../core/ledger.js';
+import { SimError, ensureGuildAndFavorState, ensureWorldSimState } from '../../core/state.js';
+import { DAO_PATHS, HERO_NPCS, SUB_STAGE_NAMES, findHero } from '../character-data.js';
+import { awardGuildXp } from '../guilds.js';
+import { scaleFatigueGain } from '../constitutions.js';
+import { propagateGrudgeRipple } from '../social-dynamics.js';
+import { enrichRumorIntel, previewVerifyIntel, verifyIntelRumor } from '../black-market-intel.js';
+import { biomeOfCity, buildWildPack } from '../bestiary-data.js';
+import { findItem } from '../economy-data.js';
+import {
+  applySupportSkillEffect,
+  buildCombatClash,
+  computeElementalMatchup,
+  computeElementalThresholdCut,
+  computeTacticalThresholdCut,
+  recordSkillUse,
+  selectCombatSkill,
+} from '../combat-skills.js';
+
+import {
+  LETTER_GIFT_MAX,
+  LETTER_GIFT_MIN,
+  MAX_ROAMING_HEROES,
+  MAX_LETTERS,
+  allocId,
+  cityName,
+  clampInt,
+  currentDay,
+  dateShort,
+  ensureCollections,
+  int,
+  isCityId,
+  neighborIds,
+  ownerId,
+  playerCityId,
+  pushChronicle,
+  recordKarmaAction,
+  setMarketShock,
+  statsOf,
+} from './shared.js';
+
+export function affinityOf(state, npcId) {
+  const book = state.social?.affinity;
+  if (!book || typeof book !== 'object') return 0;
+  return int(book[npcId] ?? book[String(npcId)], 0);
+}
+
+export function roamHeroes(state, world, rng, dayIndex) {
+  for (const npc of HERO_NPCS) {
+    const home = isCityId(npc.cityId) ? npc.cityId : 1;
+    const current = isCityId(world.npcLocations[npc.id]) ? int(world.npcLocations[npc.id], home) : home;
+    const neighbors = neighborIds(current);
+    if (neighbors.length && rng.next() < 0.42) {
+      const next = neighbors[(npc.id + dayIndex + rng.nextInt(0, neighbors.length - 1)) % neighbors.length];
+      world.npcLocations[npc.id] = next === current ? neighbors[0] : next;
+    } else {
+      world.npcLocations[npc.id] = current;
+    }
+    if (affinityOf(state, npc.id) < 35) continue;
+    if (world.letters.length >= MAX_LETTERS) continue;
+    if ((dayIndex + npc.id * 3) % 18 !== 0) continue;
+    const recent = world.letters.some((letter) => int(letter.senderNpcId, 0) === npc.id && dayIndex - int(letter.dayIndex, 0) < 18);
+    if (recent) continue;
+    const stay = int(world.npcLocations[npc.id], home);
+    const giftCash = rng.nextInt(LETTER_GIFT_MIN, LETTER_GIFT_MAX);
+    const used = new Set(world.letters.map((letter) => int(letter.id, 0)));
+    world.letters.push({
+      id: allocId(world, 'nextLetterId', used),
+      dayIndex,
+      senderNpcId: npc.id,
+      senderNameVi: npc.nameVi,
+      subjectVi: `Thư từ ${cityName(stay)}`,
+      bodyVi: `${npc.nameVi} viết giữa khói loạn: giao tình đã đủ dày nên ta gửi ${giftCash} linh thạch làm lộ phí. Giữ lòng sáng, đừng để sát khí nuốt mất thương căn.`,
+      giftCash,
+      claimed: false,
+      read: false
+    });
+  }
+  if (world.letters.length > MAX_LETTERS) world.letters.splice(0, world.letters.length - MAX_LETTERS);
+}
+
+
+export const NPC_REALM_NAMES = ['Phàm Nhân', 'Luyện Khí', 'Trúc Cơ', 'Kim Đan', 'Nguyên Anh', 'Hóa Thần'];
+export const GOAL_LABELS = {
+  cultivate: 'Đang bế quan tu luyện',
+  gather: 'Đang tìm linh dược/khoáng',
+  trade: 'Đang đi buôn bán',
+  hunt: 'Đang lịch luyện trừ yêu',
+  breakthrough_prep: 'Sắp độ kiếp (mời hộ pháp)',
+  war: 'Đang hành quân trợ chiến',
+  auction: 'Đang dự Đấu Giá Hội'
+};
+export const PATH_GUILD_MAP = {
+  alchemy: 'alchemist_guild',
+  forging: 'forger_guild',
+  talisman: 'forger_guild',
+  beast: 'gatherer_guild',
+  formation: 'formation_guild',
+  merchant: 'formation_guild',
+  sword: 'forger_guild',
+  body: 'forger_guild'
+};
+
+export function parseNpcRealmTier(realmNameVi) {
+  const txt = String(realmNameVi || '');
+  if (txt.includes('Hóa Thần')) return 5;
+  if (txt.includes('Nguyên Anh')) return 4;
+  if (txt.includes('Kim Đan')) return 3;
+  if (txt.includes('Trúc Cơ')) return 2;
+  if (txt.includes('Luyện Khí')) return 1;
+  return 1;
+}
+
+export function inferNpcDaoPath(npc) {
+  const s = npc.stats || {};
+  if ((s.int ?? 0) >= 92) return 'formation';
+  if ((s.war ?? 0) >= 92) return 'sword';
+  if ((s.com ?? 0) >= 88) return 'merchant';
+  if ((s.pol ?? 0) >= 85) return 'alchemy';
+  if ((s.ldr ?? 0) >= 88) return 'body';
+  return DAO_PATHS[npc.id % DAO_PATHS.length].code;
+}
+
+export function ensureNpcStates(world) {
+  if (!world.npcStates || typeof world.npcStates !== 'object') world.npcStates = {};
+  if (!Array.isArray(world.nemesisIds)) world.nemesisIds = [];
+  for (const npc of HERO_NPCS) {
+    let st = world.npcStates[npc.id] ?? world.npcStates[String(npc.id)];
+    if (!st || typeof st !== 'object') {
+      const realmTier = parseNpcRealmTier(npc.realmNameVi);
+      const daoPath = inferNpcDaoPath(npc);
+      st = {
+        realmTier,
+        subStage: npc.id % 3,
+        exp: (npc.id * 17) % 60,
+        daoPath,
+        guildCode: PATH_GUILD_MAP[daoPath] || 'forger_guild',
+        guildRank: Math.min(5, Math.max(1, realmTier)),
+        goal: 'cultivate',
+        goalTargetId: npc.cityId || 1,
+        grudge: 0,
+        powerBonus: 0,
+        escortExpiresDay: 0,
+        memories: []
+      };
+      world.npcStates[npc.id] = st;
+    } else if (!Array.isArray(st.memories)) {
+      st.memories = [];
+    }
+  }
+  world.nemesisIds = HERO_NPCS
+    .filter((npc) => int((world.npcStates[npc.id] ?? world.npcStates[String(npc.id)])?.grudge, 0) >= 50)
+    .map((npc) => npc.id);
+  return world.npcStates;
+}
+
+export function getNpcDynamicState(state, npcId) {
+  const world = ensureCollections(state);
+  ensureNpcStates(world);
+  const npc = findHero(npcId);
+  if (!npc) return null;
+  const st = world.npcStates[npc.id] ?? world.npcStates[String(npc.id)];
+  const dayNow = currentDay(state);
+  const locId = isCityId(world.npcLocations?.[npc.id]) ? int(world.npcLocations[npc.id], npc.cityId) : (npc.cityId || 1);
+  const subName = SUB_STAGE_NAMES[Math.max(0, Math.min(3, st.subStage || 0))] ?? 'Sơ Kỳ';
+  const baseRealm = NPC_REALM_NAMES[Math.max(0, Math.min(5, st.realmTier || 1))] ?? 'Luyện Khí';
+  const grudge = clampInt(st.grudge, 0, 100);
+  return {
+    npcId: npc.id,
+    realmTier: clampInt(st.realmTier, 0, 5),
+    subStage: clampInt(st.subStage, 0, 3),
+    realmNameVi: `${baseRealm} · ${subName}`,
+    exp: int(st.exp, 0),
+    daoPath: st.daoPath,
+    guildCode: st.guildCode,
+    guildRank: clampInt(st.guildRank, 1, 6),
+    goal: st.goal || 'cultivate',
+    goalLabelVi: GOAL_LABELS[st.goal] || 'Tự do du hành',
+    goalTargetId: isCityId(st.goalTargetId) ? st.goalTargetId : locId,
+    grudge,
+    isNemesis: grudge >= 50,
+    powerBonus: int(st.powerBonus, 0),
+    escortPending: int(st.escortExpiresDay, 0) >= dayNow,
+    escortExpiresDay: int(st.escortExpiresDay, 0),
+    locationCityId: locId,
+    memories: Array.isArray(st.memories) ? st.memories.slice(-5) : []
+  };
+}
+
+export function adjustNpcGrudge(state, npcId, delta, reasonVi = '', { ripple = true } = {}) {
+  const world = ensureCollections(state);
+  ensureNpcStates(world);
+  const npc = findHero(npcId);
+  if (!npc) return 0;
+  const st = world.npcStates[npc.id] ?? world.npcStates[String(npc.id)];
+  const before = int(st.grudge, 0);
+  const after = clampInt(before + int(delta, 0), 0, 100);
+  st.grudge = after;
+  world.nemesisIds = HERO_NPCS
+    .filter((h) => int((world.npcStates[h.id] ?? world.npcStates[String(h.id)])?.grudge, 0) >= 50)
+    .map((h) => h.id);
+  if (before < 50 && after >= 50) {
+    pushChronicle(state, {
+      dayIndex: currentDay(state),
+      dateShort: dateShort(currentDay(state)),
+      title: `Kết Tử Địch: ${npc.nameVi}`,
+      narrative: `${npc.nameVi} ghi hận sâu nặng (${after}/100)${reasonVi ? `: ${reasonVi}` : ''}. Đề phòng bị phục kích trên linh lộ!`,
+      cityId: int(world.npcLocations?.[npc.id], npc.cityId || 1),
+      nameVi: cityName(int(world.npcLocations?.[npc.id], npc.cityId || 1))
+    });
+  }
+  if (ripple && int(delta, 0) > 0 && (after >= 50 || int(delta, 0) >= 25)) {
+    propagateGrudgeRipple(state, npc.id, int(delta, 0), reasonVi, {
+      afterGrudge: after,
+      adjustGrudgeFn: (s, allyId, d, r) => adjustNpcGrudge(s, allyId, d, r, { ripple: false }),
+      recordMemoryFn: (s, allyId, tag, text) => {
+        const allySt = world.npcStates[allyId] ?? world.npcStates[String(allyId)];
+        if (!allySt) return;
+        if (!Array.isArray(allySt.memories)) allySt.memories = [];
+        allySt.memories.push({ dayIndex: currentDay(s), tag, textVi: String(text || '').slice(0, 140) });
+        if (allySt.memories.length > 5) allySt.memories.splice(0, allySt.memories.length - 5);
+      },
+      pushFeedFn: (s, entry) => {
+        if (!Array.isArray(world.worldFeed)) world.worldFeed = [];
+        const fid = Math.max(1, int(world.nextFeedId, 1));
+        world.nextFeedId = fid + 1;
+        world.worldFeed.push({ id: fid, dayIndex: currentDay(s), dateShort: dateShort(currentDay(s)), ...entry });
+        if (world.worldFeed.length > 24) world.worldFeed.splice(0, world.worldFeed.length - 24);
+      }
+    });
+  }
+  return after;
+}
+
+export function stepTowardCity(fromId, targetId) {
+  if (!isCityId(fromId) || !isCityId(targetId) || fromId === targetId) return fromId;
+  const neighbors = neighborIds(fromId);
+  if (!neighbors.length) return fromId;
+  if (neighbors.includes(targetId)) return targetId;
+  const target = findCity(targetId);
+  if (!target) return fromId;
+  let best = neighbors[0];
+  let bestDist = Infinity;
+  for (const nId of neighbors) {
+    const nCity = findCity(nId);
+    if (!nCity) continue;
+    const dist = Math.hypot(nCity.x - target.x, nCity.y - target.y);
+    if (dist < bestDist) { bestDist = dist; best = nId; }
+  }
+  return best;
+}
+
+export function simulateNpcs(state, world, rng, dayIndex) {
+  ensureNpcStates(world);
+  const favorBook = state.social?.favors || {};
+  for (const npc of HERO_NPCS) {
+    if ((dayIndex + npc.id) % 5 !== 0) continue;
+    const st = world.npcStates[npc.id] ?? world.npcStates[String(npc.id)];
+    const home = isCityId(npc.cityId) ? npc.cityId : 1;
+    const roamable = citiesNear(home);
+    const current = isCityId(world.npcLocations[npc.id]) ? int(world.npcLocations[npc.id], home) : home;
+
+    // 1. Goal deduction based on world events & Dao path
+    const factionWar = world.wars.find((w) => int(w.attackerId, 0) === npc.factionId || int(w.defenderId, 0) === npc.factionId);
+    if (world.auction?.active && ['merchant', 'alchemy', 'forging', 'sword'].includes(st.daoPath) && rng.next() < 0.45) {
+      st.goal = 'auction';
+      st.goalTargetId = world.auction.cityId;
+    } else if (factionWar) {
+      st.goal = 'war';
+      st.goalTargetId = factionWar.targetCityId;
+    } else if (st.exp >= 90 && st.realmTier < 5) {
+      st.goal = 'breakthrough_prep';
+      st.goalTargetId = current;
+    } else if (st.daoPath === 'alchemy' || st.daoPath === 'beast') {
+      st.goal = 'gather';
+      st.goalTargetId = roamable[(npc.id * 7 + Math.floor(dayIndex / 15)) % roamable.length].id;
+    } else if (st.daoPath === 'merchant') {
+      st.goal = 'trade';
+      st.goalTargetId = roamable[(npc.id * 11 + Math.floor(dayIndex / 10)) % roamable.length].id;
+    } else if (st.daoPath === 'sword' || st.daoPath === 'body') {
+      st.goal = 'hunt';
+      st.goalTargetId = roamable[(npc.id * 5 + Math.floor(dayIndex / 12)) % roamable.length].id;
+    } else {
+      st.goal = 'cultivate';
+      st.goalTargetId = home;
+    }
+
+    // 2. Steer movement toward goal target
+    if (st.goalTargetId && st.goalTargetId !== current) {
+      world.npcLocations[npc.id] = stepTowardCity(current, st.goalTargetId);
+    }
+
+    // 3. Autonomous cultivation & breakthrough progression
+    const expGain = rng.nextInt(10, 22);
+    st.exp = int(st.exp, 0) + expGain;
+    st.powerBonus = clampInt(int(st.powerBonus, 0) + (st.goal === 'hunt' ? 1 : 0), 0, 120);
+    if (st.exp >= 100) {
+      st.exp -= 100;
+      st.subStage = int(st.subStage, 0) + 1;
+      if (st.subStage > 3) {
+        if (st.realmTier < 5) {
+          const aff = affinityOf(state, npc.id);
+          const favor = int(favorBook[npc.id] ?? favorBook[String(npc.id)], 0);
+          if ((aff >= 15 || favor >= 10) && int(st.escortExpiresDay, 0) < dayIndex && world.letters.length < MAX_LETTERS) {
+            st.goal = 'breakthrough_prep';
+            st.subStage = 3;
+            st.exp = 95;
+            st.escortExpiresDay = dayIndex + 12;
+            const used = new Set(world.letters.map((l) => int(l.id, 0)));
+            const stay = int(world.npcLocations[npc.id], home);
+            const nextName = NPC_REALM_NAMES[Math.min(5, st.realmTier + 1)];
+            world.letters.push({
+              id: allocId(world, 'nextLetterId', used),
+              dayIndex,
+              senderNpcId: npc.id,
+              senderNameVi: npc.nameVi,
+              kind: 'escort_request',
+              cityId: stay,
+              subjectVi: `Mời hộ pháp độ kiếp ${nextName}`,
+              bodyVi: `${npc.nameVi} chuẩn bị độ kiếp ${nextName} tại ${cityName(stay)}. Kính mời đạo hữu hộ pháp trong 12 ngày để kết +35 Ân Tình!`,
+              giftCash: 0,
+              claimed: true,
+              read: false
+            });
+          } else if (rng.next() < 0.55) {
+            st.realmTier = Math.min(5, st.realmTier + 1);
+            st.subStage = 0;
+            st.powerBonus = clampInt(int(st.powerBonus, 0) + 12, 0, 120);
+            if (st.guildRank < 6 && st.realmTier >= st.guildRank) st.guildRank += 1;
+            const stay = int(world.npcLocations[npc.id], home);
+            pushChronicle(state, {
+              dayIndex,
+              dateShort: dateShort(dayIndex),
+              title: `${npc.nameVi} độ kiếp thành công`,
+              narrative: `${npc.nameVi} tự lực phá cảnh lên ${NPC_REALM_NAMES[st.realmTier]} tại ${cityName(stay)}.`,
+              cityId: stay,
+              nameVi: cityName(stay)
+            });
+            if (!Array.isArray(world.worldFeed)) world.worldFeed = [];
+            const fid = Math.max(1, int(world.nextFeedId, 1));
+            world.nextFeedId = fid + 1;
+            world.worldFeed.push({
+              id: fid,
+              dayIndex,
+              dateShort: dateShort(dayIndex),
+              kind: 'breakthrough',
+              cityId: stay,
+              npcId: npc.id,
+              titleVi: `${npc.nameVi} phá cảnh`,
+              bodyVi: `Đột phá lên ${NPC_REALM_NAMES[st.realmTier]} tại ${cityName(stay)}.`,
+              tone: 'epic'
+            });
+            if (world.worldFeed.length > 24) world.worldFeed.splice(0, world.worldFeed.length - 24);
+          } else {
+            st.subStage = 3;
+            st.exp = 40;
+          }
+        } else {
+          st.subStage = 3;
+          st.exp = 99;
+        }
+      }
+    }
+
+    // 4. Slow grudge decay below nemesis threshold
+    if (dayIndex % 20 === 0 && st.grudge > 0 && st.grudge < 50) {
+      st.grudge = Math.max(0, st.grudge - 1);
+    }
+  }
+  world.nemesisIds = HERO_NPCS
+    .filter((npc) => int((world.npcStates[npc.id] ?? world.npcStates[String(npc.id)])?.grudge, 0) >= 50)
+    .map((npc) => npc.id);
+}
+
+
+export function helpNpcBreakthrough(state, npcIdRaw) {
+  const world = ensureCollections(state);
+  ensureNpcStates(world);
+  ensureGuildAndFavorState(state);
+  const npc = findHero(int(npcIdRaw, 0));
+  if (!npc) throw new SimError('npc.not_found', 'Không tìm thấy danh sĩ này.');
+  const st = world.npcStates[npc.id] ?? world.npcStates[String(npc.id)];
+  const dayNow = currentDay(state);
+  if (int(st.escortExpiresDay, 0) < dayNow) {
+    throw new SimError('npc.no_escort_request', `${npc.nameVi} hiện không có lời mời hộ pháp độ kiếp.`);
+  }
+  if ((state.player?.stamina ?? 0) < 15) {
+    throw new SimError('npc.stamina', 'Cần tối thiểu 15 thể lực để hộ pháp độ kiếp.');
+  }
+  state.player.stamina = Math.max(0, (state.player.stamina || 0) - 15);
+  state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + scaleFatigueGain(state, 8));
+  st.realmTier = Math.min(5, int(st.realmTier, 1) + 1);
+  st.subStage = 0;
+  st.exp = 0;
+  st.escortExpiresDay = 0;
+  st.goal = 'cultivate';
+  st.powerBonus = clampInt(int(st.powerBonus, 0) + 18, 0, 120);
+
+  state.social.favors[npc.id] = clampInt(int(state.social.favors[npc.id] ?? state.social.favors[String(npc.id)], 0) + 35, 0, 100);
+  state.social.affinity[npc.id] = clampInt(int(state.social.affinity[npc.id] ?? state.social.affinity[String(npc.id)], 0) + 20, 0, 100);
+  state.player.fame = clampInt(int(state.player.fame, 0) + 30, 0, 99999);
+  const cityId = playerCityId(state);
+  if (!state.bag) state.bag = {};
+  if (!state.bag[cityId]) state.bag[cityId] = {};
+  state.bag[cityId][25] = (state.bag[cityId][25] ?? 0) + 1;
+
+  const realmLabel = NPC_REALM_NAMES[st.realmTier];
+  pushChronicle(state, {
+    dayIndex: dayNow,
+    dateShort: dateShort(dayNow),
+    title: `Hộ pháp ${npc.nameVi}`,
+    narrative: `Giúp ${npc.nameVi} vượt kiếp lên ${realmLabel}. Nhận +35 Ân Tình, +20 Hảo Cảm, +30 Danh Vọng & 1 Thanh Tâm Đan!`,
+    cityId,
+    nameVi: cityName(cityId)
+  });
+  return {
+    message: `Hộ pháp thành công! ${npc.nameVi} đột phá lên ${realmLabel}. Nhận +35 Ân Tình, +20 Hảo Cảm, +30 Danh & 1 Thanh Tâm Đan!`,
+    daysAdvanced: 1
+  };
+}
+

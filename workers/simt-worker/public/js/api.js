@@ -1,3 +1,4 @@
+import { createLazy } from '@kzxl/zerojs/lazy';
 import { createLocalApi } from './local-store.js';
 
 export function hydrateCompactMap(compact, atlas, prevFullMap = null) {
@@ -61,12 +62,24 @@ export function hydrateCompactMap(compact, atlas, prevFullMap = null) {
     };
   });
 
-  const { quotesKey: _qk, quotesReused: _qr, routeHazards: _rh, ...rest } = compact;
+  const dynLairById = new Map();
+  for (const l of compact.wildLairs || []) dynLairById.set(l.id, l);
+  const wildLairs = (atlas.wildLairs || []).map((st) => {
+    const dyn = dynLairById.get(st.id) || {};
+    return {
+      ...st,
+      discovered: Boolean(dyn.discovered),
+      clearedCount: dyn.clearedCount ?? 0,
+    };
+  });
+
+  const { quotesKey: _qk, quotesReused: _qr, routeHazards: _rh, wildLairs: _wl, ...rest } = compact;
   return {
     ...rest,
     kind: 'map',
     cities,
     routes,
+    wildLairs,
     mystic: {
       canvasWidth: atlas.canvasWidth,
       canvasHeight: atlas.canvasHeight,
@@ -81,20 +94,14 @@ export function hydrateCompactMap(compact, atlas, prevFullMap = null) {
   };
 }
 
-let serverResiliencePromise = null;
-function loadServerResilience() {
-  if (!serverResiliencePromise) {
-    serverResiliencePromise = Promise.all([
-      import('@kzxl/zerojs/resilience'),
-      import('@kzxl/zerojs/async')
-    ]).then(([resilience, asyncMod]) => ({
-      withTimeout: resilience.withTimeout,
-      retry: resilience.retry,
-      flight: new asyncMod.SingleFlight()
-    }));
-  }
-  return serverResiliencePromise;
-}
+const serverResilienceLazy = createLazy(() => Promise.all([
+  import('@kzxl/zerojs/resilience'),
+  import('@kzxl/zerojs/async')
+]).then(([resilience, asyncMod]) => ({
+  withTimeout: resilience.withTimeout,
+  retry: resilience.retry,
+  flight: new asyncMod.SingleFlight()
+})));
 
 async function rawFetchJson(path, options = {}, signal = null) {
   const res = await fetch(path, {
@@ -133,31 +140,25 @@ function shouldRetryGet(err) {
 
 async function serverRequest(path, options = {}) {
   const method = String(options.method || 'GET').toUpperCase();
-  const { withTimeout, retry, flight } = await loadServerResilience();
+  const { withTimeout, retry, flight } = await serverResilienceLazy.get();
   const exec = () => withTimeout((signal) => rawFetchJson(path, options, signal), 15_000);
 
   if (method !== 'GET') {
     return exec();
   }
-  return flight.run(path, () => retry(exec, {
+  return flight.do(path, () => retry(exec, {
     maxAttempts: 3,
     baseDelayMs: 150,
     shouldRetry: shouldRetryGet
   }));
 }
 
-let atlasPromise = null;
+const atlasLazy = createLazy(() => serverRequest('/api/world-atlas'));
 let lastHydratedMap = null;
 let lastQuotesKey = null;
 
 function getAtlas() {
-  if (!atlasPromise) {
-    atlasPromise = serverRequest('/api/world-atlas').catch((err) => {
-      atlasPromise = null;
-      throw err;
-    });
-  }
-  return atlasPromise;
+  return atlasLazy.get();
 }
 
 async function maybeHydrateMap(mapPayload) {
@@ -260,28 +261,32 @@ function isServerMode() {
   }
 }
 
-let localApiPromise = null;
-async function getLocalApi() {
-  if (!localApiPromise) {
-    localApiPromise = import('/engine/modules/engine.js').then(({ SimEngine, getScenariosDto }) => {
-      let storage = null;
-      try { storage = window.localStorage; } catch { storage = null; }
-      return createLocalApi({ SimEngine, getScenariosDto, storage });
+const engineModuleLazy = createLazy(() => import('/engine/modules/engine.js'));
+
+let localApiInstance = null;
+function getLocalApi() {
+  if (!localApiInstance) {
+    let storage = null;
+    try { storage = window.localStorage; } catch { storage = null; }
+    localApiInstance = createLocalApi({
+      loadEngine: () => engineModuleLazy.get(),
+      storage
     });
   }
-  return localApiPromise;
+  return localApiInstance;
 }
 
 const useServer = isServerMode();
 
 async function call(method, ...args) {
   if (useServer) return serverApi[method](...args);
-  const local = await getLocalApi();
-  return local[method](...args);
+  return getLocalApi()[method](...args);
 }
 
 export const Api = {
   mode: useServer ? 'server' : 'local',
+  preloadEngine: () => { if (!useServer) engineModuleLazy.preload(); },
+  isEngineLoaded: () => (useServer ? true : engineModuleLazy.isLoaded()),
   health: () => call('health'),
   getScenarios: () => call('getScenarios'),
   listSaves: () => call('listSaves'),

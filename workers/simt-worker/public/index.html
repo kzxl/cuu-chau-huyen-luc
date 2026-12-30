@@ -7,14 +7,20 @@
   <script type="importmap">
   {
     "imports": {
-      "/js/dom-utils.js": "/js/dom-utils.js?v=43",
-      "/js/api.js": "/js/api.js?v=43",
-      "/js/local-store.js": "/js/local-store.js?v=43",
-      "/js/map-canvas.js": "/js/map-canvas.js?v=43",
-      "/js/map-engine.js": "/js/map-engine.js?v=43",
-      "/js/map-geography.js": "/js/map-geography.js?v=43",
-      "/js/map-events.js": "/js/map-events.js?v=43",
-      "/js/screen-renderer.js": "/js/screen-renderer.js?v=43",
+      "/js/dom-utils.js": "/js/dom-utils.js?v=47",
+      "/js/api.js": "/js/api.js?v=47",
+      "/js/local-store.js": "/js/local-store.js?v=47",
+      "/js/settings.js": "/js/settings.js?v=47",
+      "/js/map-canvas.js": "/js/map-canvas.js?v=47",
+      "/js/map-engine.js": "/js/map-engine.js?v=47",
+      "/js/map-geography.js": "/js/map-geography.js?v=47",
+      "/js/map-events.js": "/js/map-events.js?v=47",
+      "/js/map-world-layers.js": "/js/map-world-layers.js?v=47",
+      "/js/map-screen-layers.js": "/js/map-screen-layers.js?v=47",
+      "/js/map-inspectors.js": "/js/map-inspectors.js?v=47",
+      "/js/screen-renderer.js": "/js/screen-renderer.js?v=47",
+      "/js/screen-sections.js": "/js/screen-sections.js?v=47",
+      "/js/app-modals.js": "/js/app-modals.js?v=47",
       "@kzxl/zerojs/math": "/engine/vendor/zerojs/math.js",
       "@kzxl/zerojs/text": "/engine/vendor/zerojs/text.js",
       "@kzxl/zerojs/rng": "/engine/vendor/zerojs/rng.js",
@@ -24,21 +30,21 @@
       "@kzxl/zerojs/async": "/engine/vendor/zerojs/async.js",
       "@kzxl/zerojs/bytes": "/engine/vendor/zerojs/bytes.js",
       "@kzxl/zerojs/resilience": "/engine/vendor/zerojs/resilience.js",
-      "@kzxl/zerojs/storage": "/engine/vendor/zerojs/storage.js"
+      "@kzxl/zerojs/storage": "/engine/vendor/zerojs/storage.js",
+      "@kzxl/zerojs/collections": "/engine/vendor/zerojs/collections.js",
+      "@kzxl/zerojs/lazy": "/engine/vendor/zerojs/lazy.js"
     }
   }
   </script>
-  <link rel="modulepreload" href="/js/app.js?v=43" />
-  <link rel="modulepreload" href="/js/dom-utils.js?v=43" />
-  <link rel="modulepreload" href="/js/api.js?v=43" />
-  <link rel="modulepreload" href="/js/local-store.js?v=43" />
-  <link rel="modulepreload" href="/js/map-canvas.js?v=43" />
-  <link rel="modulepreload" href="/js/map-engine.js?v=43" />
-  <link rel="modulepreload" href="/js/screen-renderer.js?v=43" />
-  <link rel="modulepreload" href="/engine/modules/engine.js" />
-  <link rel="stylesheet" href="/styles/tokens.css?v=43" />
-  <link rel="stylesheet" href="/styles/app.css?v=43" />
-  <link rel="stylesheet" href="/styles/mobile.css?v=43" media="(max-width: 900px), (max-height: 480px)" />
+  <link rel="modulepreload" href="/js/app.js?v=47" />
+  <link rel="modulepreload" href="/js/dom-utils.js?v=47" />
+  <link rel="modulepreload" href="/js/api.js?v=47" />
+  <link rel="modulepreload" href="/js/local-store.js?v=47" />
+  <link rel="modulepreload" href="/js/settings.js?v=47" />
+  <link rel="modulepreload" href="/engine/vendor/zerojs/lazy.js" />
+  <link rel="stylesheet" href="/styles/tokens.css?v=47" />
+  <link rel="stylesheet" href="/styles/app.css?v=47" />
+  <link rel="stylesheet" href="/styles/mobile.css?v=47" media="(max-width: 900px), (max-height: 480px)" />
 </head>
 <body>
   <main id="app-shell" class="app-shell" aria-label="Cửu Châu Huyền Lục">
@@ -219,6 +225,7 @@
             <span id="quick-city-name" class="city-quick-name">Thanh Ngưu Thôn</span>
             <button type="button" id="btn-quick-market" class="btn btn-sm">Phường Thị</button>
             <button type="button" id="btn-stroll" class="btn btn-sm">Du ngoạn</button>
+            <button type="button" id="btn-wilderness" class="btn btn-sm">Dã ngoại</button>
             <button type="button" id="btn-rest" class="btn btn-sm btn-seal">Tĩnh tọa</button>
             <button type="button" id="btn-advance-1" class="btn btn-sm">+1 ngày</button>
             <button type="button" id="btn-advance-7" class="btn btn-sm btn-ghost">+7</button>
@@ -314,6 +321,6 @@
   <!-- Toast Notifications -->
   <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
-  <script type="module" src="/js/app.js?v=43"></script>
+  <script type="module" src="/js/app.js?v=47"></script>
 </body>
 </html>
