@@ -239,7 +239,7 @@ export function buildDefaultWorldSim(dayIndex = 0) {
         cityId: 1,
         kind: 'mystic',
         titleVi: 'Dị tượng Cửu Châu khai mở',
-        bodyVi: 'Khắp ba mươi sáu thành truyền tin mười tám huyền cảnh đã rung chuyển, thương lộ thông sang tận Tây Vực, Đông Hải và Nam Hoang.',
+        bodyVi: 'Khắp Cửu Châu truyền tin các huyền cảnh đã rung chuyển, thương lộ thông sang tận Tinh Sa, Phạm Âm, Vụ Ẩn và những đại lục bên kia biển.',
         impactHint: 'Bấm ra rìa bản đồ để khám phá vùng đất mới.',
         expiresDay: dayIndex + 20
       }
@@ -340,7 +340,7 @@ export function ensureWorldSimState(state) {
         cityId: 1,
         kind: 'mystic',
         titleVi: 'Dị tượng Cửu Châu khai mở',
-        bodyVi: 'Khắp ba mươi sáu thành truyền tin mười tám huyền cảnh đã rung chuyển, thương lộ thông sang tận Tây Vực, Đông Hải và Nam Hoang.',
+        bodyVi: 'Khắp Cửu Châu truyền tin các huyền cảnh đã rung chuyển, thương lộ thông sang tận Tinh Sa, Phạm Âm, Vụ Ẩn và những đại lục bên kia biển.',
         impactHint: 'Bấm ra rìa bản đồ để khám phá vùng đất mới.',
         expiresDay: dayIndex + 20
       }

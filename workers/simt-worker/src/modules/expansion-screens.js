@@ -35,8 +35,8 @@ function getCityBag(state, cityId) {
   return state.bag[cityId];
 }
 
-function fmtQuan(n) {
-  return `${formatInt(Math.round(Number(n) || 0))} quan`;
+function fmtLinhThach(n) {
+  return `${formatInt(Math.round(Number(n) || 0))} linh thạch`;
 }
 
 function parseQty(value) {
@@ -61,8 +61,8 @@ export function renderPlayerStallScreen(state) {
     cells: [
       item.nameVi,
       `${qty} đv`,
-      fmtQuan(price),
-      `${fmtQuan(qty * price)}`
+      fmtLinhThach(price),
+      `${fmtLinhThach(qty * price)}`
     ],
     commands: [
       { id: `delist:${item.id}`, label: 'Thu hồi', kind: 'Danger', requiresQuantity: false, hasPreview: false, cost: null }
@@ -70,7 +70,7 @@ export function renderPlayerStallScreen(state) {
     title: `${item.nameVi} (Đang bày bán)`,
     details: [
       { label: 'Số lượng bày', value: `${qty}` },
-      { label: 'Giá niêm yết', value: `${fmtQuan(price)} / đv` },
+      { label: 'Giá niêm yết', value: `${fmtLinhThach(price)} / đv` },
       { label: 'Ghi chú', value: 'Bán tự động 1-2 món mỗi ngày khi qua ngày.' }
     ],
     iconHint: item.code,
@@ -86,14 +86,14 @@ export function renderPlayerStallScreen(state) {
       const pricing = getCityItemPrice(state, cityId, item);
       const listPrice = Math.round(pricing.sellPrice * 1.12);
       return {
-        cells: [item.nameVi, `${q} đv`, fmtQuan(listPrice), item.category],
+        cells: [item.nameVi, `${q} đv`, fmtLinhThach(listPrice), item.category],
         commands: stall.open
           ? [{ id: `list:${item.id}`, label: 'Bày bán', kind: 'Primary', requiresQuantity: true, hasPreview: true, cost: null }]
           : [],
         title: item.nameVi,
         details: [
           { label: 'Tồn túi', value: `${q}` },
-          { label: 'Giá niêm yết đề xuất', value: `${fmtQuan(listPrice)} (+12% trên giá thu mua)` },
+          { label: 'Giá niêm yết đề xuất', value: `${fmtLinhThach(listPrice)} (+12% trên giá thu mua)` },
           { label: 'Công dụng', value: item.descVi || 'Kỳ vật giao thương' }
         ],
         iconHint: item.code,
@@ -108,9 +108,9 @@ export function renderPlayerStallScreen(state) {
     title: `Sạp Hàng Tư Gia · ${city.nameVi}`,
     statusLine: stall.open
       ? `Đang mở bán tại ${city.nameVi} · ${listedUnits} món trên quầy.`
-      : `Chưa khai trương sạp tại ${city.nameVi} · Cần ${fmtQuan(STALL_OPEN_FEE)} tiền thuê mặt bằng.`,
+      : `Chưa khai trương sạp tại ${city.nameVi} · Cần ${fmtLinhThach(STALL_OPEN_FEE)} tiền thuê mặt bằng.`,
     recommendation: stall.open
-      ? `Bày đặc sản mua rẻ từ vùng khác để tự động bán lãi +12% trên giá thu mua (thuê mặt bằng ${STALL_DAILY_RENT} quan/ngày).`
+      ? `Bày đặc sản mua rẻ từ vùng khác để tự động bán lãi +12% trên giá thu mua (thuê mặt bằng ${STALL_DAILY_RENT} linh thạch/ngày).`
       : `Khai trương sạp hàng tại ${city.nameVi} để biến hành trang thành nguồn thu thụ động.`,
     isUnlocked: true,
     lockCondition: '',
@@ -119,12 +119,12 @@ export function renderPlayerStallScreen(state) {
       { label: 'Trạng thái', value: stall.open ? 'Đang mở' : 'Chưa mở', hint: city.nameVi, tone: stall.open ? 'Positive' : 'Warning' },
       { label: 'Món bày bán', value: `${listedUnits}`, hint: `${listedEntries.length} mặt hàng`, tone: 'Neutral' },
       { label: 'Tổng sạp toàn cõi', value: `${openStallCount}`, hint: `${CITIES.length} thành khả dụng`, tone: 'Neutral' },
-      { label: 'Ngân lượng túi', value: fmtQuan(state.ledger.liquid), hint: 'Sẵn sàng giao dịch', tone: 'Positive' }
+      { label: 'Linh thạch túi', value: fmtLinhThach(state.ledger.liquid), hint: 'Sẵn sàng giao dịch', tone: 'Positive' }
     ],
     alerts: [],
     commands: stall.open
       ? []
-      : [{ id: 'open_stall', label: `Khai trương (${STALL_OPEN_FEE} quan)`, kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: fmtQuan(STALL_OPEN_FEE) }],
+      : [{ id: 'open_stall', label: 'Khai trương sạp', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: fmtLinhThach(STALL_OPEN_FEE) }],
     sections: [
       {
         heading: 'Hàng đang bày bán trên sạp',
@@ -160,16 +160,16 @@ export function renderPlayerBankScreen(state) {
         city.nameVi,
         city.regionVi,
         opened ? 'Đã mở chi nhánh' : 'Chưa mở',
-        opened ? '+0.4%/tháng' : fmtQuan(BANK_BRANCH_FEE)
+        opened ? '+0.4%/tháng' : fmtLinhThach(BANK_BRANCH_FEE)
       ],
       commands: bank.founded && !opened
-        ? [{ id: `branch:${city.id}`, label: 'Mở chi nhánh', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: fmtQuan(BANK_BRANCH_FEE) }]
+        ? [{ id: `branch:${city.id}`, label: 'Mở chi nhánh', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: fmtLinhThach(BANK_BRANCH_FEE) }]
         : [],
       title: `${city.nameVi} · ${city.regionVi}`,
       details: [
         { label: 'Châu quận', value: city.regionVi },
-        { label: 'Chi phí khai trương', value: fmtQuan(BANK_BRANCH_FEE) },
-        { label: 'Lợi tức cộng thêm', value: `+0.4% cổ tức vốn mỗi tháng (tối đa +4%, phí vận hành ${BANK_BRANCH_UPKEEP} quan/tháng).` }
+        { label: 'Chi phí khai trương', value: fmtLinhThach(BANK_BRANCH_FEE) },
+        { label: 'Lợi tức cộng thêm', value: `+0.4% cổ tức vốn mỗi tháng (tối đa +4%, phí vận hành ${BANK_BRANCH_UPKEEP} linh thạch/tháng).` }
       ],
       iconHint: null,
       rarityHint: opened ? 'rare' : 'common',
@@ -178,26 +178,26 @@ export function renderPlayerBankScreen(state) {
   });
 
   const topCommands = bank.founded
-    ? [{ id: 'invest', label: 'Rót vốn (×100 quan)', kind: 'Primary', requiresQuantity: true, hasPreview: true, cost: fmtQuan(BANK_INVEST_UNIT) }]
-    : [{ id: 'found_bank', label: `Lập Ngân Trang (${BANK_FOUND_FEE} quan)`, kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: fmtQuan(BANK_FOUND_FEE) }];
+    ? [{ id: 'invest', label: 'Rót vốn (×100 linh thạch)', kind: 'Primary', requiresQuantity: true, hasPreview: true, cost: fmtLinhThach(BANK_INVEST_UNIT) }]
+    : [{ id: 'found_bank', label: 'Lập Ngân Trang', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: fmtLinhThach(BANK_FOUND_FEE) }];
 
   return {
     screenId: 'market.player_bank',
     title: 'Linh Ngân Trang Tư Nhân',
     statusLine: bank.founded
-      ? `Vốn điều lệ ${fmtQuan(bank.capital)} · ${branchIds.length} chi nhánh · Cổ tức ${ratePct.toFixed(1)}%/tháng.`
-      : `Chưa sáng lập ngân hiệu tư nhân · Cần ${fmtQuan(BANK_FOUND_FEE)} vốn mở cửa.`,
+      ? `Vốn điều lệ ${fmtLinhThach(bank.capital)} · ${branchIds.length} chi nhánh · Cổ tức ${ratePct.toFixed(1)}%/tháng.`
+      : `Chưa sáng lập ngân hiệu tư nhân · Cần ${fmtLinhThach(BANK_FOUND_FEE)} vốn mở cửa.`,
     recommendation: bank.founded
       ? 'Mở rộng chi nhánh tại các trọng trấn và rót thêm vốn để nhận cổ tức đầu mỗi tháng.'
-      : 'Khi tích lũy đủ ngân lượng, mở Linh Ngân Trang sẽ giúp tài sản tự sinh lời bền vững.',
+      : 'Khi tích lũy đủ linh thạch, mở Linh Ngân Trang sẽ giúp tài sản tự sinh lời bền vững.',
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',
     metrics: [
-      { label: 'Vốn điều lệ', value: fmtQuan(bank.capital), hint: bank.founded ? 'Đang vận hành' : 'Chưa lập', tone: bank.founded ? 'Positive' : 'Warning' },
+      { label: 'Vốn điều lệ', value: fmtLinhThach(bank.capital), hint: bank.founded ? 'Đang vận hành' : 'Chưa lập', tone: bank.founded ? 'Positive' : 'Warning' },
       { label: 'Chi nhánh', value: `${branchIds.length}`, hint: 'Mỗi chi nhánh +0.5%', tone: 'Neutral' },
       { label: 'Tỷ suất cổ tức', value: `${ratePct.toFixed(1)}%`, hint: 'Trả vào ngày 1 hàng tháng', tone: 'Positive' },
-      { label: 'Lãi dự kiến/tháng', value: fmtQuan(estDividend), hint: 'Từ vốn + chi nhánh', tone: 'Neutral' }
+      { label: 'Lãi dự kiến/tháng', value: fmtLinhThach(estDividend), hint: 'Từ vốn + chi nhánh', tone: 'Neutral' }
     ],
     alerts: [],
     commands: topCommands,
@@ -219,21 +219,25 @@ export function renderLineageScreen(state) {
 
   const spouseText = lineage.spouseNameVi
     ? `Đạo lữ: ${lineage.spouseNameVi}`
-    : 'Chưa kết duyên đạo lữ (cần hảo cảm >= 60).';
+    : 'Chưa có đạo lữ';
 
   const life = getEffectiveLifespan(state);
   const heirRows = heirs.map((h) => {
     const canInherit = life.remainingYears <= 30 || ((h.realmExp || 0) >= 40 && life.ageYears >= 50);
     const cmds = [
-      { id: `train_heir:${h.id}`, label: 'Chỉ dạy (+Tu Vi)', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: fmtQuan(TRAIN_HEIR_FEE) }
+      { id: `train_heir:${h.id}`, label: 'Chỉ dạy', kind: 'Primary', isMain: true, requiresQuantity: false, hasPreview: true, cost: fmtLinhThach(TRAIN_HEIR_FEE) }
     ];
     if (canInherit) {
-      cmds.push({ id: `succession:inherit:${h.id}`, label: 'Truyền Thừa', kind: 'Danger', requiresQuantity: false, hasPreview: true, cost: 'Thế hệ +1' });
+      cmds.push({ id: `succession:inherit:${h.id}`, label: 'Truyền Thừa', kind: 'Danger', group: 'Nhường ngôi: giữ động phủ, hành trang và 75% gia sản', requiresQuantity: false, hasPreview: true, cost: 'Thế hệ +1' });
     }
     return {
       cells: [h.nameVi, `${h.age} tuổi`, `Tư chất ${h.talent}`, `Tu Vi ${h.realmExp}`],
       commands: cmds,
+      key: `heir:${h.id}`,
+      portrait: null,
       title: h.nameVi,
+      subtitle: `${h.age} tuổi · Tư chất ${h.talent}/100 · Tu Vi ${h.realmExp}`,
+      text: 'Mỗi lần chỉ dạy mất 1 ngày, cả hai cùng +12 Tu Vi.',
       details: [
         { label: 'Tư chất linh căn', value: `${h.talent}/100` },
         { label: 'Tu Vi truyền thừa', value: `${h.realmExp}` },
@@ -245,10 +249,36 @@ export function renderLineageScreen(state) {
     };
   });
 
-  const candidateRows = HERO_NPCS.map((hero) => {
+  // The tree shows at most four people below the player: heirs first, then disciples.
+  const below = [
+    ...heirs.map((h) => ({ role: 'Truyền nhân', name: h.nameVi, note: `${h.age} tuổi`, portrait: null })),
+    ...(state.social?.retainers ?? []).map((r) => ({ role: 'Môn đồ', name: r.nameVi, note: r.titleVi, portrait: findHero(r.npcId)?.code ?? null }))
+  ];
+  const spouse = lineage.spouseNpcId ? findHero(lineage.spouseNpcId) : null;
+  const familyTree = {
+    self: {
+      role: 'Ta',
+      name: state.player?.name || 'Ngươi',
+      note: life.generation > 1 ? `Đời thứ ${life.generation} · ${life.ageYears} tuổi` : `${life.ageYears} tuổi`,
+      portrait: state.player?.gender === 'female' ? 'player_female' : 'player_male'
+    },
+    spouse: spouse ? { role: 'Đạo lữ', name: spouse.nameVi, note: spouse.titleVi, portrait: spouse.code } : null,
+    below: below.length > 4 ? below.slice(0, 3) : below,
+    hiddenCount: below.length > 4 ? below.length - 3 : 0,
+    emptyText: 'Nhà còn vắng bóng người. Kết duyên với một tri kỷ hoặc thu nhận truyền nhân, gia phả sẽ nảy nhánh từ đây.'
+  };
+
+  let candidatesShown = 0;
+  const byAffinity = [...HERO_NPCS].sort((a, b) =>
+    Number(b.id === lineage.spouseNpcId) - Number(a.id === lineage.spouseNpcId)
+    || (state.social?.affinity?.[b.id] ?? 0) - (state.social?.affinity?.[a.id] ?? 0));
+  const candidateRows = byAffinity.map((hero) => {
     const aff = state.social?.affinity?.[hero.id] ?? 0;
     const isSpouse = lineage.spouseNpcId === hero.id;
     const canMarry = !lineage.spouseNpcId && aff >= MARRY_MIN_AFFINITY;
+    // Show the spouse, everyone who can marry, and the three closest friends; the rest stay behind "Xem thêm".
+    const isShown = isSpouse || canMarry || (!lineage.spouseNpcId && aff > 0 && candidatesShown < 3);
+    if (isShown) candidatesShown += 1;
     return {
       cells: [
         hero.nameVi,
@@ -257,51 +287,58 @@ export function renderLineageScreen(state) {
         isSpouse ? 'Đạo lữ' : aff >= MARRY_MIN_AFFINITY ? 'Có thể kết duyên' : `Cần ${MARRY_MIN_AFFINITY}`
       ],
       commands: canMarry
-        ? [{ id: `marry:${hero.id}`, label: 'Kết duyên đạo lữ', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: fmtQuan(MARRY_FEE) }]
+        ? [{ id: `marry:${hero.id}`, label: 'Kết duyên đạo lữ', kind: 'Primary', isMain: true, requiresQuantity: false, hasPreview: true, cost: fmtLinhThach(MARRY_FEE) }]
         : [],
-      title: `${hero.nameVi} · ${hero.titleVi}`,
+      key: `match:${hero.id}`,
+      portrait: hero.code,
+      title: hero.nameVi,
+      subtitle: hero.titleVi,
+      flag: isSpouse ? { text: 'Đạo lữ', tone: 'good' } : null,
+      text: isSpouse ? 'Song tu: +3 Tu Vi mỗi ngày.' : '',
+      progress: isSpouse ? null : { value: Math.min(aff, MARRY_MIN_AFFINITY), max: MARRY_MIN_AFFINITY, label: canMarry ? 'Đủ giao tình' : 'Giao tình' },
+      isMore: !isShown,
       details: [
         { label: 'Hảo cảm hiện tại', value: `${aff}/100` },
-        { label: 'Lễ vật kết duyên', value: fmtQuan(MARRY_FEE) },
+        { label: 'Lễ vật kết duyên', value: fmtLinhThach(MARRY_FEE) },
         { label: 'Lợi ích', value: 'Tăng truyền thừa Tu Vi thụ động mỗi ngày khi song tu.' }
       ],
       iconHint: hero.code,
       rarityHint: isSpouse ? 'legendary' : canMarry ? 'rare' : 'common',
-      isMuted: !isSpouse && !canMarry
+      isMuted: false
     };
   });
 
   return {
     screenId: 'lineage.family',
     title: 'Gia Tộc & Đạo Lữ',
-    statusLine: `${spouseText} · ${heirs.length}/${MAX_HEIRS} truyền nhân · Thế hệ ${life.generation} (${life.ageYears}/${life.maxYears} năm).`,
-    recommendation: lineage.spouseNpcId
-      ? 'Chỉ dạy truyền nhân và song tu để tích lũy Tu Vi thụ động mỗi ngày.'
-      : 'Giao lưu, tặng lễ với danh sĩ đến hảo cảm 60 để kết duyên đạo lữ.',
+    familyTree,
+    detailMode: 'none',
+    statusLine: `${spouseText} · ${heirs.length}/${MAX_HEIRS} truyền nhân · ${life.ageYears}/${life.maxYears} tuổi${life.generation > 1 ? ` · Đời thứ ${life.generation}` : ''}${lineage.legacyBonus > 0 ? ` · Khí vận +${lineage.legacyBonus} Tu Vi/ngày` : ''}`,
+    recommendation: '',
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',
-    metrics: [
-      { label: 'Thọ nguyên', value: `${life.ageYears}/${life.maxYears}`, hint: `Còn ${life.remainingYears} năm · Thế hệ ${life.generation}`, tone: life.remainingYears <= 15 ? 'Warning' : 'Positive' },
-      { label: 'Đạo lữ', value: lineage.spouseNameVi || 'Độc hành', hint: lineage.spouseNpcId ? 'Song tu +3 Tu Vi/ngày' : 'Cần hảo cảm 60', tone: lineage.spouseNpcId ? 'Positive' : 'Neutral' },
-      { label: 'Truyền nhân', value: `${heirs.length}/${MAX_HEIRS}`, hint: 'Mỗi đệ tử +1 Tu Vi/ngày', tone: 'Neutral' },
-      { label: 'Gia tộc khí vận', value: `+${lineage.legacyBonus || 0}`, hint: 'Tu Vi cộng mỗi ngày', tone: 'Positive' }
-    ],
-    alerts: [],
+    metrics: [],
+    alerts: life.remainingYears <= 15
+      ? [{ level: 'Warning', message: `Thọ nguyên chỉ còn ${life.remainingYears} năm, nên sớm chọn truyền nhân.` }]
+      : [],
     commands: heirs.length < MAX_HEIRS
-      ? [{ id: 'adopt_heir', label: `Thu nhận truyền nhân (${ADOPT_HEIR_FEE} quan)`, kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: fmtQuan(ADOPT_HEIR_FEE) }]
+      ? [{ id: 'adopt_heir', label: 'Thu nhận truyền nhân', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: fmtLinhThach(ADOPT_HEIR_FEE) }]
       : [],
     sections: [
       {
         heading: 'Truyền nhân & Đệ tử kế thừa',
         columns: ['Danh tính', 'Độ tuổi', 'Tư chất', 'Tu Vi'],
         rows: heirRows,
+        emptyText: 'Chưa có ai. Thu nhận truyền nhân để mỗi ngày +1 Tu Vi và có người nối nghiệp.',
         viewMode: 'DefaultTable'
       },
       {
-        heading: 'Danh sĩ có thể kết duyên đạo lữ',
+        heading: lineage.spouseNpcId ? 'Đạo lữ' : 'Kết duyên đạo lữ',
         columns: ['Danh sĩ', 'Cảnh giới', 'Hảo cảm', 'Trạng thái'],
         rows: candidateRows,
+        emptyText: `Chưa quen ai. Đạt giao tình ${MARRY_MIN_AFFINITY} với một danh sĩ ở mục Anh Hùng để kết duyên.`,
+        moreLabel: 'Danh sĩ khác',
         viewMode: 'DefaultTable'
       }
     ]
@@ -311,24 +348,24 @@ export function renderLineageScreen(state) {
 export function previewExpansionCommand(state, screenId, commandId, quantity = 1) {
   const qty = parseQty(quantity);
   if (screenId === 'market.player_stall') {
-    if (commandId === 'open_stall') return `Chi ${fmtQuan(STALL_OPEN_FEE)} khai trương sạp hàng tại thành hiện tại.`;
+    if (commandId === 'open_stall') return `Chi ${fmtLinhThach(STALL_OPEN_FEE)} khai trương sạp hàng tại thành hiện tại.`;
     if (commandId.startsWith('list:')) {
       const item = findItem(Number(commandId.slice(5)));
       if (!item) return 'Vật phẩm không tồn tại.';
       const pricing = getCityItemPrice(state, state.player.currentCityId, item);
       const unit = Math.round(pricing.sellPrice * 1.12);
-      return `Bày ${qty} ${item.nameVi} với giá ${fmtQuan(unit)}/đv (dự kiến thu ${fmtQuan(qty * unit)}).`;
+      return `Bày ${qty} ${item.nameVi} với giá ${fmtLinhThach(unit)}/đv (dự kiến thu ${fmtLinhThach(qty * unit)}).`;
     }
   }
   if (screenId === 'market.player_bank') {
-    if (commandId === 'found_bank') return `Chi ${fmtQuan(BANK_FOUND_FEE)} lập Linh Ngân Trang tư nhân.`;
-    if (commandId === 'invest') return `Rót ${fmtQuan(qty * BANK_INVEST_UNIT)} vào vốn điều lệ ngân trang.`;
-    if (commandId.startsWith('branch:')) return `Chi ${fmtQuan(BANK_BRANCH_FEE)} mở chi nhánh (+0.4% cổ tức/tháng, vận hành ${BANK_BRANCH_UPKEEP} quan/tháng).`;
+    if (commandId === 'found_bank') return `Chi ${fmtLinhThach(BANK_FOUND_FEE)} lập Linh Ngân Trang tư nhân.`;
+    if (commandId === 'invest') return `Rót ${fmtLinhThach(qty * BANK_INVEST_UNIT)} vào vốn điều lệ ngân trang.`;
+    if (commandId.startsWith('branch:')) return `Chi ${fmtLinhThach(BANK_BRANCH_FEE)} mở chi nhánh (+0.4% cổ tức/tháng, vận hành ${BANK_BRANCH_UPKEEP} linh thạch/tháng).`;
   }
   if (screenId === 'lineage.family') {
-    if (commandId.startsWith('marry:')) return `Chi ${fmtQuan(MARRY_FEE)} kết duyên đạo lữ (+3 Tu Vi/ngày).`;
-    if (commandId === 'adopt_heir') return `Chi ${fmtQuan(ADOPT_HEIR_FEE)} thu nhận truyền nhân (+1 Tu Vi/ngày).`;
-    if (commandId.startsWith('train_heir:')) return `Chi ${fmtQuan(TRAIN_HEIR_FEE)} & 1 ngày chỉ dạy (+12 Tu Vi cho cả hai).`;
+    if (commandId.startsWith('marry:')) return `Chi ${fmtLinhThach(MARRY_FEE)} kết duyên đạo lữ (+3 Tu Vi/ngày).`;
+    if (commandId === 'adopt_heir') return `Chi ${fmtLinhThach(ADOPT_HEIR_FEE)} thu nhận truyền nhân (+1 Tu Vi/ngày).`;
+    if (commandId.startsWith('train_heir:')) return `Chi ${fmtLinhThach(TRAIN_HEIR_FEE)} & 1 ngày chỉ dạy (+12 Tu Vi cho cả hai).`;
   }
   return '';
 }
@@ -361,7 +398,7 @@ export function executeExpansionCommand(state, screenId, commandId, quantity = 1
       if (bag[itemId] <= 0) delete bag[itemId];
       const prev = stall.listings[itemId] ?? { qty: 0, price: listPrice };
       stall.listings[itemId] = { qty: prev.qty + qty, price: listPrice };
-      return { message: `Đã bày bán ${qty} ${item.nameVi} (${fmtQuan(listPrice)}/đv).`, daysAdvanced: 0 };
+      return { message: `Đã bày bán ${qty} ${item.nameVi} (${fmtLinhThach(listPrice)}/đv).`, daysAdvanced: 0 };
     }
     if (commandId.startsWith('delist:')) {
       const itemId = Number(commandId.slice(7));
@@ -383,14 +420,14 @@ export function executeExpansionCommand(state, screenId, commandId, quantity = 1
       bank.capital = 1000;
       bank.branches = [cityId];
       bank.lastDividendMonthKey = `${state.clock.year}-${state.clock.month}`;
-      return { message: `Đã sáng lập Linh Ngân Trang với trụ sở tại ${city.nameVi} (vốn khởi đầu 1.000 quan)!`, daysAdvanced: 0 };
+      return { message: `Đã sáng lập Linh Ngân Trang với trụ sở tại ${city.nameVi} (vốn khởi đầu 1.000 linh thạch)!`, daysAdvanced: 0 };
     }
     if (commandId === 'invest') {
       if (!bank.founded) throw new SimError('bank.none', 'Hãy sáng lập ngân hiệu trước.');
       const amount = qty * BANK_INVEST_UNIT;
       chargeLiquid(state, amount, 'BANK.INVEST', 'Rót thêm vốn điều lệ Linh Ngân Trang', 'economy');
       bank.capital += amount;
-      return { message: `Đã rót ${fmtQuan(amount)} vào ngân hiệu (vốn mới ${fmtQuan(bank.capital)}).`, daysAdvanced: 0 };
+      return { message: `Đã rót ${fmtLinhThach(amount)} vào ngân hiệu (vốn mới ${fmtLinhThach(bank.capital)}).`, daysAdvanced: 0 };
     }
     if (commandId.startsWith('branch:')) {
       if (!bank.founded) throw new SimError('bank.none', 'Hãy sáng lập ngân hiệu trước.');
@@ -466,7 +503,7 @@ export function tickExpansionDays(state, days) {
         dayIndex: state.clock.dayIndex,
         dateShort: formatDateShort(state.clock),
         title: 'Nợ phí sạp hàng',
-        narrative: `Sạp hàng tại ${cityName} thiếu ${fmtQuan(rent)} phí mặt bằng, lượng khách giảm nửa.`,
+        narrative: `Sạp hàng tại ${cityName} thiếu ${fmtLinhThach(rent)} phí mặt bằng, lượng khách giảm nửa.`,
         cityId: Number(cityIdStr),
         nameVi: cityName
       });
@@ -504,7 +541,7 @@ export function tickExpansionDays(state, days) {
           dayIndex: state.clock.dayIndex,
           dateShort: formatDateShort(state.clock),
           title: 'Cổ tức Linh Ngân Trang',
-          narrative: `Ngân trang thu lợi tức ròng ${fmtQuan(dividend)} từ ${branchCount} chi nhánh (đã trừ ${fmtQuan(upkeep)} phí vận hành).`,
+          narrative: `Ngân trang thu lợi tức ròng ${fmtLinhThach(dividend)} từ ${branchCount} chi nhánh (đã trừ ${fmtLinhThach(upkeep)} phí vận hành).`,
           cityId: state.player.currentCityId,
           nameVi: findCity(state.player.currentCityId)?.nameVi ?? CITIES[0].nameVi
         });

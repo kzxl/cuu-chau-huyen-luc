@@ -1,0 +1,883 @@
+/* ===== Phone & small-tablet layout =====
+ * Loaded after app.css through <link media>; keep that media query, the ones in this file, and
+ * COMPACT_LAYOUT_QUERY in public/js/dom-utils.js identical.
+ * The HUD corner wrappers dissolve (display: contents) so every card becomes a cell of one grid,
+ * and the navigation dock turns into a bottom tab bar that stays reachable while a drawer is open.
+ */
+:root {
+  --tap: 44px;
+  --dock-h: 58px;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+}
+
+html,
+body {
+  overscroll-behavior: none;
+}
+
+button,
+select,
+input,
+[role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* iOS Safari zooms the page when a focused field is smaller than 16px. */
+input,
+select,
+textarea,
+.search-input,
+.qty-input {
+  font-size: 16px;
+}
+
+.app-shell {
+  width: 100%;
+  height: 100dvh;
+}
+
+.btn,
+.btn-sm,
+.city-quickbar .btn-sm {
+  min-height: 40px;
+  font-size: 13px;
+}
+
+.btn-icon {
+  width: var(--tap);
+  height: var(--tap);
+  min-height: var(--tap);
+}
+
+/* ----- HUD grid ----- */
+.hud-overlay.hud-four-corner {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "hero hero"
+    "util util"
+    "banner banner"
+    "hint feed"
+    "space space"
+    "quick quick";
+  justify-content: stretch;
+  gap: 6px;
+  padding: calc(8px + var(--safe-t)) calc(8px + var(--safe-r)) calc(var(--dock-h) + var(--safe-b) + 6px) calc(8px + var(--safe-l));
+}
+
+.hud-top-row,
+.hud-corner-left,
+.hud-corner-right,
+.top-nav-cluster,
+.hud-bottom-row,
+.hud-corner-bottom-left,
+.hud-corner-bottom-center {
+  display: contents;
+}
+
+.hud-corner-bottom-right {
+  display: none;
+}
+
+/* Hero card: collapsed state keeps the numbers a turn depends on. */
+.hero-card {
+  grid-area: hero;
+  width: 100%;
+  padding: 7px 10px;
+  gap: 5px;
+}
+
+.hero-card-head {
+  align-items: center;
+}
+
+.hero-id-col {
+  position: relative;
+  padding-right: 48px;
+}
+
+.hero-month,
+.hero-sub,
+.hero-vitals .vital-label,
+.hero-vitals .vital-val {
+  font-size: 11.5px;
+}
+
+.hero-rank,
+.hero-meta-grid {
+  font-size: 12px;
+}
+
+.hero-collapse-btn {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  margin: -20px 0 0;
+  font-size: 14px;
+}
+
+.hero-card.is-collapsed .hero-card-body {
+  display: flex;
+}
+
+.hero-card.is-collapsed .hero-card-actions,
+.hero-card.is-collapsed .vital-row:nth-child(1),
+.hero-card.is-collapsed .vital-row:nth-child(3) {
+  display: none;
+}
+
+.hero-card.is-collapsed .hero-vitals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.hero-card.is-collapsed .vital-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.hero-card.is-collapsed .hero-vitals .vital-label,
+.hero-card.is-collapsed .hero-vitals .vital-val {
+  min-width: 0;
+}
+
+.hero-card.is-collapsed .hero-meta-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+/* Utility row */
+.top-utility-bar {
+  grid-area: util;
+  display: flex;
+  padding: 3px;
+}
+
+.top-utility-bar .btn {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  padding: 0 8px;
+}
+
+/* Sky + signals become one swipeable strip; cultivation numbers already live in the hero card. */
+.hud-corner-right .mystic-banner {
+  grid-area: banner;
+  width: 100%;
+  min-width: 0;
+  padding: 3px;
+}
+
+.mystic-banner-inner {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  gap: 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.mystic-banner-inner::-webkit-scrollbar {
+  display: none;
+}
+
+.mystic-cult-block,
+.mystic-cel-bonus {
+  display: none;
+}
+
+.mystic-cel-block,
+.mystic-signal-strip {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+}
+
+.mystic-cel-block,
+.signal-pill {
+  min-height: 36px;
+  white-space: nowrap;
+}
+
+.mystic-cel-badge,
+.signal-pill {
+  font-size: 12px;
+}
+
+.hint-cluster {
+  grid-area: hint;
+}
+
+.starter-hint-card {
+  width: 100%;
+}
+
+.hint-text {
+  font-size: 12.5px;
+}
+
+.hud-four-corner .world-feed-ticker {
+  grid-area: feed;
+  align-self: stretch;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  font-size: 12px;
+}
+
+/* An open hint takes the whole row and replaces the ticker. */
+.hud-overlay:has(.starter-hint-card:not(.hidden)) .hint-cluster {
+  grid-column: 1 / -1;
+  align-items: stretch;
+}
+
+.hud-overlay:has(.starter-hint-card:not(.hidden)) .world-feed-ticker,
+.hud-overlay:has(.hero-card:not(.is-collapsed)) :is(.mystic-banner, .hint-cluster, .world-feed-ticker) {
+  display: none;
+}
+
+/* Floating map tools (pinch replaces the zoom buttons on touch screens) */
+.map-controls.is-compact {
+  grid-area: space;
+  align-self: end;
+  justify-self: end;
+  flex-direction: column;
+  align-items: stretch;
+  width: 92px;
+  gap: 4px;
+  padding: 4px;
+}
+
+.map-controls .btn-icon {
+  width: 100%;
+  height: 40px;
+  min-height: 40px;
+}
+
+.map-chip-toggle,
+.map-region-select {
+  min-height: 40px;
+}
+
+.map-chip-toggle {
+  font-size: 13px;
+}
+
+.map-region-select {
+  appearance: none;
+  padding: 0 4px;
+  text-align: center;
+  text-align-last: center;
+}
+
+.map-layers-popover.is-dropup {
+  top: auto;
+  right: calc(100% + 10px);
+  bottom: 0;
+  left: auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: min(236px, calc(100vw - 130px));
+}
+
+.map-legend-grid {
+  grid-column: 1 / -1;
+}
+
+@media (pointer: coarse) {
+  #btn-zoom-in,
+  #btn-zoom-out {
+    display: none;
+  }
+}
+
+/* Inspector: bottom sheet above the quick bar */
+.map-inspector,
+.hud-corner-right .map-inspector {
+  grid-row: 1 / span 5;
+  grid-column: 1 / -1;
+  align-self: end;
+  z-index: 3;
+  width: 100%;
+  max-height: min(46dvh, 380px);
+}
+
+/* Actions come right under the title, so travelling needs no scrolling. */
+.map-inspector-scroll {
+  display: flex;
+  flex-direction: column;
+  overscroll-behavior: contain;
+}
+
+.map-inspector-scroll > * {
+  flex-shrink: 0;
+}
+
+.map-inspector-scroll > :is(.travel-list, .city-hub-actions) {
+  order: -1;
+  margin: 0 0 8px;
+}
+
+.inspector-head {
+  position: sticky;
+  order: -2;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+}
+
+.travel-btn {
+  min-height: var(--tap);
+}
+
+.hero-pill {
+  min-height: 36px;
+  padding: 4px 10px;
+  font-size: 12.5px;
+}
+
+.hud-overlay:has(.map-inspector:not(.hidden)) :is(.top-utility-bar, .mystic-banner, .map-controls, .hint-cluster, .world-feed-ticker) {
+  display: none;
+}
+
+/* Quick actions: single row, no wrapping */
+.city-quickbar {
+  grid-area: quick;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  width: 100%;
+  padding: 4px;
+}
+
+.city-quick-name {
+  display: none;
+}
+
+.city-quickbar .btn-sm {
+  flex: 1 1 auto;
+  min-height: var(--tap);
+  padding: 0 6px;
+  font-size: 13px;
+}
+
+/* Bottom tab bar */
+.bottom-dock.top-dock {
+  position: fixed;
+  inset: auto 0 0 0;
+  display: flex;
+  gap: 0;
+  height: calc(var(--dock-h) + var(--safe-b));
+  padding: 0 var(--safe-r) var(--safe-b) var(--safe-l);
+  border-width: 1px 0 0;
+  border-radius: 0;
+  overflow: visible;
+}
+
+.bottom-dock.top-dock .dock-item {
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  font-size: 11.5px;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.bottom-dock.top-dock .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.dock-key {
+  display: none;
+}
+
+.dock-badge {
+  top: 3px;
+  right: calc(50% - 24px);
+}
+
+/* ----- Drawer: fills the screen above the tab bar ----- */
+#drawer-backdrop {
+  inset: 0 0 calc(var(--dock-h) + var(--safe-b)) 0;
+  padding: 0;
+}
+
+.drawer-sheet {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  padding-top: var(--safe-t);
+  border-width: 0;
+}
+
+.drawer-sheet > .ink-banner {
+  align-items: center;
+  min-height: 0;
+  padding: 8px 8px 8px 14px;
+  flex-shrink: 0;
+}
+
+.drawer-title {
+  font-size: 17px;
+  line-height: 1.25;
+}
+
+.drawer-sheet .drawer-title,
+.drawer-status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drawer-subtabs {
+  gap: 0;
+  padding: 0 6px;
+  scrollbar-width: none;
+}
+
+.subtab {
+  flex: 1 0 auto;
+  justify-content: center;
+  min-height: var(--tap);
+  font-size: 13.5px;
+}
+
+.drawer-toolbar {
+  gap: 6px;
+  padding: 6px 10px;
+  flex-shrink: 0;
+}
+
+/* Search and view mode share a row; filter chips swipe on their own row. */
+.toolbar-left {
+  display: contents;
+}
+
+.toolbar-left .search-input {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--tap);
+}
+
+.filter-chips {
+  order: 3;
+  display: flex;
+  flex: 0 0 100%;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.filter-chip {
+  flex: 0 0 auto;
+}
+
+.filter-chip {
+  min-height: var(--tap);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.drawer-body {
+  min-height: 0;
+  padding: 10px;
+  gap: 12px;
+  overscroll-behavior: contain;
+}
+
+.metrics-strip {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.metric-box {
+  flex: 1 0 auto;
+  min-width: 104px;
+  max-width: 190px;
+  padding: 5px 9px;
+}
+
+.card-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 275px), 1fr));
+}
+
+/* Detail panel: tall enough for its main actions, the list keeps the rest. */
+.appraisal-bar {
+  gap: 4px;
+  max-height: 58%;
+  padding: 8px 12px;
+  overscroll-behavior: contain;
+  flex-shrink: 0;
+}
+
+.appraisal-title {
+  font-size: 14.5px;
+}
+
+.appraisal-details .leader-row {
+  padding: 1px 0;
+  font-size: 12px;
+}
+
+.appraisal-bar .appraisal-info {
+  padding-right: 48px;
+}
+
+.more-details .leader-row {
+  font-size: 12.5px;
+}
+
+.more > summary {
+  min-height: var(--tap);
+  font-size: 13px;
+}
+
+.paper-card-actions .btn,
+.row-actions .btn,
+.global-cmd-bar .btn {
+  min-height: var(--tap);
+}
+
+.rel-group > summary {
+  width: 100%;
+  min-height: var(--tap);
+}
+
+.rel-branches {
+  --elbow: 33px;
+}
+
+.portrait.is-large {
+  --face: 52px;
+}
+
+.rank-podium {
+  gap: 6px;
+}
+
+.rank-top {
+  padding: 0 4px 9px;
+}
+
+.rank-top .portrait {
+  --face: 52px;
+}
+
+.rank-top.is-rank-1 .portrait {
+  --face: 64px;
+}
+
+.qty-action {
+  align-items: stretch;
+}
+
+.appraisal-bar .qty-controls .btn {
+  flex: 0 0 var(--tap);
+}
+
+.appraisal-bar .action-btn-group > .btn-locate {
+  flex: 0 1 auto;
+  padding: 3px 16px;
+}
+
+.appraisal-actions .action-btn-group > .btn {
+  flex: 1 1 40%;
+  min-height: var(--tap);
+  padding: 3px 8px;
+  line-height: 1.25;
+  white-space: normal;
+}
+
+.qty-controls {
+  display: flex;
+}
+
+.qty-controls .vital-label {
+  display: none;
+}
+
+.qty-controls .btn {
+  flex: 1 1 auto;
+  min-width: 40px;
+}
+
+.qty-controls :is(.btn, .qty-input) {
+  min-height: var(--tap);
+}
+
+.preview-line {
+  text-align: left;
+}
+
+/* ----- Modal: bottom sheet ----- */
+#modal-backdrop {
+  align-items: flex-end;
+  padding: calc(24px + var(--safe-t)) 0 0;
+}
+
+.modal-card {
+  width: 100%;
+  max-height: 100%;
+}
+
+.modal-card > .ink-banner {
+  align-items: center;
+  min-height: 0;
+  padding: 10px 10px 10px 16px;
+  flex-shrink: 0;
+}
+
+.modal-body {
+  padding: 12px 14px calc(14px + var(--safe-b));
+  overscroll-behavior: contain;
+}
+
+.modal-body > .btn,
+.session-choice-btn,
+.seclude-grid .btn {
+  min-height: var(--tap);
+  white-space: normal;
+}
+
+/* Toasts sit above the quick bar, clear of the tab bar and thumb area */
+.toast-stack {
+  right: 8px;
+  left: 8px;
+  bottom: calc(var(--dock-h) + var(--safe-b) + 66px);
+  max-width: none;
+}
+
+/* ----- Title screen ----- */
+.title-screen {
+  align-items: stretch;
+  padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+}
+
+.title-scroll .section-block > .tile-sub {
+  white-space: normal;
+}
+
+.title-scroll {
+  width: 100%;
+  max-height: none;
+  padding: 14px 14px 10px;
+}
+
+.title-tools-row {
+  flex-wrap: wrap;
+  margin-bottom: 0;
+}
+
+.title-scroll-body > * {
+  flex-shrink: 0;
+}
+
+.save-row {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.save-row .action-btn-group {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.save-row .action-btn-group .btn {
+  padding: 0 4px;
+}
+
+.title-form-row > * {
+  flex: 1 1 100%;
+}
+
+.gender-btn,
+#input-player-name,
+#btn-start-new {
+  min-height: var(--tap);
+}
+
+.gender-toggle {
+  display: flex;
+}
+
+.gender-btn {
+  flex: 1;
+}
+
+/* ----- Landscape phones: cards left, sheet right, everything else on the bottom edge ----- */
+@media (max-height: 480px) {
+  :root {
+    --dock-h: 44px;
+  }
+
+  .hud-overlay.hud-four-corner {
+    grid-template-columns: 280px minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "hero hint util"
+      "hero space space"
+      "quick quick quick";
+  }
+
+  .hud-corner-right .mystic-banner,
+  .hud-four-corner .world-feed-ticker {
+    display: none;
+  }
+
+  .hud-overlay:has(.starter-hint-card:not(.hidden)) .hint-cluster {
+    grid-column: 2;
+  }
+
+  .hero-card {
+    align-self: start;
+  }
+
+  .hero-card:not(.is-collapsed) {
+    max-height: 100%;
+    overflow: hidden auto;
+    scrollbar-width: none;
+  }
+
+  .map-inspector,
+  .hud-corner-right .map-inspector {
+    grid-row: 1 / span 2;
+    grid-column: 2 / -1;
+    justify-self: end;
+    align-self: stretch;
+    width: min(320px, 100%);
+    max-height: none;
+  }
+
+  .map-controls.is-compact {
+    flex-direction: row;
+    width: auto;
+  }
+
+  .map-controls .btn-icon,
+  .map-region-select {
+    width: auto;
+    min-width: 44px;
+  }
+
+  .map-controls .map-region-select {
+    min-width: 104px;
+  }
+
+  .top-utility-bar {
+    align-self: start;
+  }
+
+  .map-layers-popover.is-dropup {
+    top: auto;
+    right: 0;
+    bottom: calc(100% + 8px);
+  }
+
+  .city-quickbar {
+    width: min(480px, 100%);
+    justify-self: center;
+  }
+
+  .city-quickbar .btn-sm {
+    min-height: 36px;
+  }
+
+  .bottom-dock.top-dock .dock-item {
+    flex-direction: row;
+    gap: 6px;
+  }
+
+  .dock-badge {
+    top: 4px;
+    right: 4px;
+  }
+
+  /* Drawer: tabs and title share a row, details move beside the list instead of covering it. */
+  .drawer-sheet {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(300px, 38%);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "tabs head"
+      "tools detail"
+      "list detail";
+  }
+
+  .drawer-sheet > .ink-banner {
+    grid-area: head;
+    padding: 2px 4px 2px 12px;
+  }
+
+  .drawer-sheet > .ink-banner .drawer-title-group {
+    min-width: 0;
+  }
+
+  .drawer-title {
+    font-size: 15px;
+  }
+
+  .drawer-status {
+    font-size: 11px;
+  }
+
+  .drawer-subtabs {
+    grid-area: tabs;
+  }
+
+  .drawer-toolbar {
+    grid-area: tools;
+    flex-wrap: nowrap;
+  }
+
+  .drawer-toolbar .search-input {
+    flex: 0 1 150px;
+  }
+
+  .filter-chips {
+    order: 0;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .drawer-body {
+    grid-area: list;
+  }
+
+  .appraisal-bar {
+    grid-area: detail;
+    align-content: start;
+    max-height: none;
+    border-top: 0;
+    border-left: 1px solid var(--border-strong);
+  }
+
+  .drawer-sheet:has(.appraisal-bar.hidden) :is(.drawer-toolbar, .drawer-body) {
+    grid-column: 1 / -1;
+  }
+
+  .toast-stack {
+    left: auto;
+    max-width: 320px;
+  }
+}

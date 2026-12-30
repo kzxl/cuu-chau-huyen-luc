@@ -12,14 +12,17 @@ import {
   MYSTIC_REALMS,
   ROUTES,
   WORLD_CANVAS,
+  citiesNear,
   findCity,
   findFaction,
   findMysticRealm,
   findRoute,
   findShortestPath,
+  gateWorldPosition,
   getCelestialPhenomenon,
   getCityFactionForScenario,
-  getConnectedCityIds
+  getConnectedCityIds,
+  wonderOfCity
 } from '../core/world-data.js';
 import { ensureCultivationState, ensureWorldSimState, syncSubStage } from '../core/state.js';
 import { clampFinite as clamp, logChronicle } from '../core/state-utils.js';
@@ -175,7 +178,7 @@ function sink(state, amount, journalCode, description) {
   try {
     chargeLiquid(state, n, journalCode, description, 'world');
   } catch (error) {
-    throw new SimError(error.code || 'ledger.insufficient', error.message || 'Không đủ ngân lượng.');
+    throw new SimError(error.code || 'ledger.insufficient', error.message || 'Không đủ linh thạch.');
   }
 }
 
@@ -449,7 +452,7 @@ function teleportOffer(state) {
     qiCost,
     feeCost: tier >= 4 ? 0 : tide ? 18 : 35,
     requirementVi: tier >= 1
-      ? `Thần hành đã mở${c.daoPath === 'formation' ? ' (Trận Tu giảm 35% linh khí)' : ''}. Trên Linh Triều phí giảm; từ Nguyên Anh miễn quan.`
+      ? `Thần hành đã mở${c.daoPath === 'formation' ? ' (Trận Tu giảm 35% linh khí)' : ''}. Trên Linh Triều phí giảm; từ Nguyên Anh miễn linh thạch.`
       : 'Cần đột phá tới Luyện Khí mới có thể thần hành giữa các thành.'
   };
 }
@@ -468,6 +471,8 @@ export function getStaticWorldAtlas() {
       code: entry.code,
       nameVi: entry.nameVi,
       regionVi: entry.regionVi,
+      art: entry.art,
+      wonderVi: entry.wonderVi,
       x: entry.x,
       y: entry.y,
       priceFactorPermille: entry.priceFactorPermille,
@@ -623,6 +628,8 @@ export function buildMapScene(state, recommendation = null, options = {}) {
       code: entry.code,
       nameVi: entry.nameVi,
       regionVi: entry.regionVi,
+      art: entry.art,
+      wonderVi: entry.wonderVi,
       x: entry.x,
       y: entry.y,
       priceFactorPermille: entry.priceFactorPermille,
@@ -704,6 +711,7 @@ export function buildMapScene(state, recommendation = null, options = {}) {
       const daysRemaining = Math.max(0, (g.expiresDay ?? dayNow) - dayNow);
       return {
         ...g,
+        ...gateWorldPosition(g.anchorCityId, g.id),
         daysRemaining,
         isRecommended: (tier.tier ?? 0) >= (g.minRealmTier ?? 0),
         coreNameVi: findItem(meta.coreItemId)?.nameVi || 'Yêu Hạch',
@@ -765,7 +773,11 @@ export function buildMapScene(state, recommendation = null, options = {}) {
           daysRemaining: Math.max(0, (urgentGateRaw.expiresDay ?? dayNow) - dayNow)
         }
         : null;
-      return { auction, tournament, calamity, abode, escortCityIds, urgentGate, proposalCount: (sim.npcProposals || []).length };
+      // Letters that name a place: a call for help or a challenge. Trade offers and gate invitations need no marker of their own.
+      const letters = (sim.npcProposals || [])
+        .filter((p) => (p.kind === 'rescue_sos' || p.kind === 'spar_challenge') && (p.expiresDay ?? dayNow) >= dayNow)
+        .map((p) => ({ id: p.id, titleVi: p.titleVi, cityId: p.cityId, daysRemaining: (p.expiresDay ?? dayNow) - dayNow }));
+      return { auction, tournament, calamity, abode, escortCityIds, urgentGate, letters, proposalCount: (sim.npcProposals || []).length };
     })(),
     worldFeed: Array.isArray(sim.worldFeed) ? [...sim.worldFeed].slice(-6).reverse() : []
   };
@@ -859,9 +871,9 @@ function roadEncounter(state, modeKey, danger, destId) {
   if (state.cultivation?.daoPath === 'beast') ambushChance = Math.max(3, Math.round(ambushChance * 0.6));
   if (modeKey !== 'caravan' && roll <= ambushChance) {
     const loss = Math.min(state.ledger?.liquid ?? 0, danger * 12);
-    if (loss > 0) sink(state, loss, 'travel.bandit', 'Sát khí trên đường cướp mất ngân lượng');
+    if (loss > 0) sink(state, loss, 'travel.bandit', 'Sát khí trên đường cướp mất linh thạch');
     addFatigue(state, 4);
-    return loss > 0 ? `Gặp dư đảng yêu khấu, mất ${loss} quan.` : 'Yêu khấu chặn đường nhưng túi đã rỗng.';
+    return loss > 0 ? `Gặp dư đảng yêu khấu, mất ${loss} linh thạch.` : 'Yêu khấu chặn đường nhưng túi đã rỗng.';
   }
   if (roll >= 88) {
     const before = state.cultivation?.spiritQi ?? 0;
@@ -886,7 +898,7 @@ function doTravel(state, cityId, modeKey) {
   assertTravelReady(state);
   const quote = travelQuote(state, origin.id, dest.id, modeKey);
   if (quote.blockedReasonVi) throw new SimError('travel.blocked', quote.blockedReasonVi);
-  if ((state.ledger?.liquid ?? 0) < quote.fee) throw new SimError('ledger.insufficient', `Cần ${quote.fee} quan lộ phí.`);
+  if ((state.ledger?.liquid ?? 0) < quote.fee) throw new SimError('ledger.insufficient', `Cần ${quote.fee} linh thạch lộ phí.`);
   sink(state, quote.fee, 'travel.fee', `Lộ phí ${quote.nameVi} tới ${dest.nameVi}`);
   const eaten = Math.min(qtyAt(state, origin.id, 1), quote.rations);
   if (eaten > 0) addQty(state, origin.id, 1, -eaten);
@@ -940,7 +952,7 @@ function doExplore(state, codeOrId) {
   }
   if (celestial.code === 'blood_moon') {
     cash *= 2;
-    bonusNotes.push('Huyết Nguyệt x2 ngân lượng');
+    bonusNotes.push('Huyết Nguyệt x2 linh thạch');
   }
   if (celestial.code === 'azure_dragon') {
     if (realm.code === 'donghai_dragon_palace' || realm.code === 'penglai_isle') {
@@ -972,11 +984,11 @@ function doExplore(state, codeOrId) {
   }
   if (qtyAt(state, state.player.currentCityId, 9) > 0) {
     cash = Math.round(cash * 1.2);
-    bonusNotes.push('Dạ Minh Châu +20% quan');
+    bonusNotes.push('Dạ Minh Châu +20% linh thạch');
   }
   if ((attrs.lck ?? 50) >= 60) {
     cash = Math.round(cash * 1.15);
-    bonusNotes.push('Khí vận +15% quan');
+    bonusNotes.push('Khí vận +15% linh thạch');
   }
   const pool = dropPoolForTier(realm.minRealmTier);
   const rng = rollRng(state, realm.id, 11);
@@ -1002,8 +1014,8 @@ function doExplore(state, codeOrId) {
   advanceClock(state, days);
   const dropText = drop ? ` Nhặt được ${drop.nameVi}.` : '';
   const extraText = bonusNotes.length ? ` (${bonusNotes.join(' · ')})` : '';
-  logChronicle(state, 'Khai mở bí cảnh', `${realm.nameVi}: +${exp} Tu Vi, +${qi} linh khí, +4 căn cơ, +1 ngộ đạo, ${cash} quan.`);
-  return { message: `Từ ${realm.nameVi} trở về với ${exp} Tu Vi, ${qi} linh khí, +4 căn cơ, +1 ngộ đạo và ${cash} quan.${dropText}${extraText} Phong ấn ${EXPLORE_COOLDOWN} ngày.`, daysAdvanced: days };
+  logChronicle(state, 'Khai mở bí cảnh', `${realm.nameVi}: +${exp} Tu Vi, +${qi} linh khí, +4 căn cơ, +1 ngộ đạo, ${cash} linh thạch.`);
+  return { message: `Từ ${realm.nameVi} trở về với ${exp} Tu Vi, ${qi} linh khí, +4 căn cơ, +1 ngộ đạo và ${cash} linh thạch.${dropText}${extraText} Phong ấn ${EXPLORE_COOLDOWN} ngày.`, daysAdvanced: days };
 }
 
 function doMeditate(state, codeOrId) {
@@ -1184,7 +1196,7 @@ function doTeleport(state, cityId) {
   if (!dest) throw new SimError('world.city', 'Không có thành để thần hành tới.');
   if (dest.id === state.player.currentCityId) throw new SimError('travel.same_city', 'Ngươi đang ở thành ấy.');
   if ((state.cultivation?.spiritQi ?? 0) < offer.qiCost) throw new SimError('mystic.qi', `Cần ${offer.qiCost} linh khí để xé không.`);
-  if ((state.ledger?.liquid ?? 0) < offer.feeCost) throw new SimError('ledger.insufficient', `Cần ${offer.feeCost} quan cống phù.`);
+  if ((state.ledger?.liquid ?? 0) < offer.feeCost) throw new SimError('ledger.insufficient', `Cần ${offer.feeCost} linh thạch cống phù.`);
   sink(state, offer.feeCost, 'mystic.teleport', `Phù phí thần hành tới ${dest.nameVi}`);
   state.cultivation.spiritQi = clamp((state.cultivation.spiritQi || 0) - offer.qiCost, 0, qiCap(state));
   state.player.currentCityId = dest.id;
@@ -1194,7 +1206,7 @@ function doTeleport(state, cityId) {
   awardGuildXp(state, 'formation_guild', 10);
   advanceClock(state, 1);
   logChronicle(state, 'Thần hành', `Xé không tới ${dest.nameVi}, tốn ${offer.qiCost} linh khí.`);
-  return { message: `Thần hành tới ${dest.nameVi}. Tốn ${offer.qiCost} linh khí${offer.feeCost ? ` và ${offer.feeCost} quan` : ''}. Hành lý để lại kho thành cũ.`, daysAdvanced: 1 };
+  return { message: `Thần hành tới ${dest.nameVi}. Tốn ${offer.qiCost} linh khí${offer.feeCost ? ` và ${offer.feeCost} linh thạch` : ''}. Hành lý để lại kho thành cũ.`, daysAdvanced: 1 };
 }
 
 function doSeclude(state, daysRaw) {
@@ -1282,6 +1294,7 @@ function outcome(partial) {
     requiresChoice: partial.requiresChoice ?? false,
     choices: partial.choices ?? [],
     merchantOffers: partial.merchantOffers ?? [],
+    art: partial.art ?? '',
     beats: Array.isArray(partial.beats) && partial.beats.length > 0 ? partial.beats : defaultBeats
   };
 }
@@ -1292,6 +1305,35 @@ function strollLocation(state, city) {
   const name = rng.pick(names);
   commitRng(state, rng);
   return name;
+}
+
+const WONDER_REWARD = { exp: 30, fame: 12, stress: 20 };
+
+export function readWonderDay(state, code) {
+  return Number(state.wonders?.[code]) || 0;
+}
+
+/** First stroll in a city that owns a wonder: a one-off sight instead of a random street event. */
+function visitWonder(state, city, wonder) {
+  if (!state.wonders || typeof state.wonders !== 'object') state.wonders = {};
+  state.wonders[wonder.code] = state.clock.dayIndex;
+  addExp(state, WONDER_REWARD.exp);
+  addFame(state, WONDER_REWARD.fame);
+  addStress(state, -WONDER_REWARD.stress);
+  state.pendingStroll = null;
+  advanceClock(state, 1);
+  logChronicle(state, `Kỳ quan: ${wonder.nameVi}`, `Lần đầu chiêm ngưỡng ${wonder.nameVi} tại ${city.nameVi}. ${wonder.loreVi}`);
+  return outcome({
+    ok: true,
+    title: wonder.nameVi,
+    locationName: `Kỳ quan · ${city.nameVi}`,
+    narrative: wonder.loreVi,
+    rewardSummary: `Lần đầu chiêm ngưỡng: +${WONDER_REWARD.exp} Tu Vi, +${WONDER_REWARD.fame} danh, tâm -${12 + WONDER_REWARD.stress}, mệt +5`,
+    eventType: 'Wonder',
+    fatigueDelta: 5,
+    stressRelief: 12 + WONDER_REWARD.stress,
+    art: wonder.code
+  });
 }
 
 export function triggerStroll(state) {
@@ -1314,6 +1356,8 @@ export function triggerStroll(state) {
   addFatigue(state, 5);
   addStress(state, -12);
   gainExperiencePoints(state, 10);
+  const wonder = wonderOfCity(city.id);
+  if (wonder && !readWonderDay(state, wonder.code)) return visitWonder(state, city, wonder);
   const rng = rollRng(state, city.id, 9);
   const roll = rng.nextInt(0, 99);
   commitRng(state, rng);
@@ -1356,10 +1400,10 @@ export function triggerStroll(state) {
       `offer:${offer.itemId}`,
       `Mua ${offer.itemName}`,
       offer.description,
-      `${offer.unitPrice * offer.quantity} quan`,
+      `${offer.unitPrice * offer.quantity} linh thạch`,
       index === 0
     ));
-    choices.push(choice('leave', 'Bỏ qua', 'Không mua, chỉ chào một tiếng.', '0 quan', false));
+    choices.push(choice('leave', 'Bỏ qua', 'Không mua, chỉ chào một tiếng.', '0 linh thạch', false));
     state.pendingStroll = { eventType: 'MarketBargain', locationName, cityId: city.id, offers, choices };
     return outcome({
       ok: true,
@@ -1377,9 +1421,9 @@ export function triggerStroll(state) {
   }
   if (roll < 77) {
     const choices = [
-      choice('consult', 'Xin một câu chỉ điểm', 'Nghe đạo ngôn, Tu Vi khẽ động.', '0 quan', true),
-      choice('gift', 'Tặng 40 quan trà phí', 'Lấy lòng danh sĩ, danh và tu đều lên.', '40 quan', false),
-      choice('decline', 'Chắp tay cáo từ', 'Không quấy quả nhân.', '0 quan', false)
+      choice('consult', 'Xin một câu chỉ điểm', 'Nghe đạo ngôn, Tu Vi khẽ động.', '0 linh thạch', true),
+      choice('gift', 'Tặng 40 linh thạch trà phí', 'Lấy lòng danh sĩ, danh và tu đều lên.', '40 linh thạch', false),
+      choice('decline', 'Chắp tay cáo từ', 'Không quấy quả nhân.', '0 linh thạch', false)
     ];
     state.pendingStroll = { eventType: 'NpcEncounter', locationName, cityId: city.id, choices };
     return outcome({
@@ -1398,8 +1442,8 @@ export function triggerStroll(state) {
   if (roll < 87) {
     const choices = [
       choice('subdue', 'Ra tay trấn yêu', 'Lấy võ và tu vi áp chế yêu thú ngoài thành.', 'Mệt thêm', (state.player?.attributes?.war ?? 50) >= 45),
-      choice('appease', 'Bỏ 30 quan hóa giải', 'Mua một đường lui cho bá tánh.', '30 quan', false),
-      choice('retreat', 'Rút lui', 'Giữ mình, bỏ mặc náo động.', '0 quan', false)
+      choice('appease', 'Bỏ 30 linh thạch hóa giải', 'Mua một đường lui cho bá tánh.', '30 linh thạch', false),
+      choice('retreat', 'Rút lui', 'Giữ mình, bỏ mặc náo động.', '0 linh thạch', false)
     ];
     state.pendingStroll = { eventType: 'BeastRaid', locationName, cityId: city.id, choices };
     return outcome({
@@ -1417,8 +1461,8 @@ export function triggerStroll(state) {
   }
   if (roll < 94) {
     const choices = [
-      choice('comprehend', 'Ngộ kiếm ý', 'Đứng yên giữa phố, bắt lấy một đường kiếm trong gió.', '0 quan', true),
-      choice('circulate', 'Vận khí hộ thân', 'Không đuổi kiếm ý, chỉ gom linh khí.', '0 quan', false)
+      choice('comprehend', 'Ngộ kiếm ý', 'Đứng yên giữa phố, bắt lấy một đường kiếm trong gió.', '0 linh thạch', true),
+      choice('circulate', 'Vận khí hộ thân', 'Không đuổi kiếm ý, chỉ gom linh khí.', '0 linh thạch', false)
     ];
     state.pendingStroll = { eventType: 'Epiphany', locationName, cityId: city.id, choices };
     return outcome({
@@ -1435,8 +1479,8 @@ export function triggerStroll(state) {
     });
   }
   const choices = [
-    choice('sip', 'Gọi một ấm trà', 'Trả 12 quan, nghe chuyện và nhuận tu.', '12 quan', true),
-    choice('overhear', 'Ngồi nghe ké', 'Không gọi trà, chỉ nhặt vài câu.', '0 quan', false)
+    choice('sip', 'Gọi một ấm trà', 'Trả 12 linh thạch, nghe chuyện và nhuận tu.', '12 linh thạch', true),
+    choice('overhear', 'Ngồi nghe ké', 'Không gọi trà, chỉ nhặt vài câu.', '0 linh thạch', false)
   ];
   state.pendingStroll = { eventType: 'TeahouseRumor', locationName, cityId: city.id, choices };
   return outcome({
@@ -1499,7 +1543,7 @@ export function resolveStrollChoice(state, choiceKey, param = null) {
       title: 'Mua được linh bảo',
       locationName,
       narrative: `Ngươi mua ${offer.quantity} ${offer.itemName}. Khách buôn cuốn thảm, cười rồi lẫn vào phố.`,
-      rewardSummary: `-${total} quan, +${offer.quantity} ${offer.itemName}`,
+      rewardSummary: `-${total} linh thạch, +${offer.quantity} ${offer.itemName}`,
       eventType: 'MarketBargain'
     });
   }
@@ -1513,7 +1557,7 @@ export function resolveStrollChoice(state, choiceKey, param = null) {
     addExp(state, 8);
     addFame(state, 6);
     recordKarmaAction(state, { virtueDelta: 6, sinDelta: 0, delayDays: 8, reasonVi: `Tặng trà phí kết thiện duyên tại ${locationName}` });
-    return finishChoice(state, { ok: true, title: 'Kết một phần thiện duyên', locationName, narrative: 'Đạo nhân nhận trà phí, gật đầu. Tên ngươi được nhắc khẽ trong quán.', rewardSummary: '-40 quan, +8 Tu Vi, +6 danh, +6 thiện duyên', eventType: 'NpcEncounter' });
+    return finishChoice(state, { ok: true, title: 'Kết một phần thiện duyên', locationName, narrative: 'Đạo nhân nhận trà phí, gật đầu. Tên ngươi được nhắc khẽ trong quán.', rewardSummary: '-40 linh thạch, +8 Tu Vi, +6 danh, +6 thiện duyên', eventType: 'NpcEncounter' });
   }
   if (pending.eventType === 'BeastRaid' && key === 'subdue') {
     addFatigue(state, 10);
@@ -1521,13 +1565,13 @@ export function resolveStrollChoice(state, choiceKey, param = null) {
     addFame(state, 4);
     source(state, 25, 'stroll.bounty', 'Thưởng trấn yêu ngoài thành');
     recordKarmaAction(state, { virtueDelta: 6, sinDelta: 0, delayDays: 8, reasonVi: `Trấn yêu hộ dân tại ${locationName}` });
-    return finishChoice(state, { ok: true, title: 'Trấn xong yêu thú', locationName, narrative: 'Yêu thú bị áp xuống, dân chợ gom một ít quan tạ ơn.', rewardSummary: '+25 quan, +6 Tu Vi, +4 danh, mệt +10, +6 thiện duyên', eventType: 'BeastRaid', fatigueDelta: 10 });
+    return finishChoice(state, { ok: true, title: 'Trấn xong yêu thú', locationName, narrative: 'Yêu thú bị áp xuống, dân chợ gom một ít linh thạch tạ ơn.', rewardSummary: '+25 linh thạch, +6 Tu Vi, +4 danh, mệt +10, +6 thiện duyên', eventType: 'BeastRaid', fatigueDelta: 10 });
   }
   if (pending.eventType === 'BeastRaid' && key === 'appease') {
     sink(state, 30, 'stroll.appease', 'Hóa giải yêu thú');
     addStress(state, -8);
     recordKarmaAction(state, { virtueDelta: 4, sinDelta: 0, delayDays: 8, reasonVi: `Hóa giải yêu thú ôn hòa tại ${locationName}` });
-    return finishChoice(state, { ok: true, title: 'Hóa giải êm', locationName, narrative: 'Ngươi bỏ quan và một nắm lương, yêu thú ngậm mồi bỏ đi.', rewardSummary: '-30 quan, tâm -8, +4 thiện duyên', eventType: 'BeastRaid', stressRelief: 8 });
+    return finishChoice(state, { ok: true, title: 'Hóa giải êm', locationName, narrative: 'Ngươi bỏ linh thạch và một nắm lương, yêu thú ngậm mồi bỏ đi.', rewardSummary: '-30 linh thạch, tâm -8, +4 thiện duyên', eventType: 'BeastRaid', stressRelief: 8 });
   }
   if (pending.eventType === 'Epiphany' && key === 'comprehend') {
     addExp(state, 22);
@@ -1544,7 +1588,8 @@ export function resolveStrollChoice(state, choiceKey, param = null) {
     addStress(state, -10);
     const sim = ensureWorldSimState(state);
     if (Array.isArray(sim.rumors) && sim.rumors.length < 12) {
-      const targetCity = CITIES[(pending.cityId + state.clock.dayIndex) % CITIES.length];
+      const nearby = citiesNear(pending.cityId);
+      const targetCity = nearby[(pending.cityId + state.clock.dayIndex) % nearby.length];
       sim.rumors.unshift({
         id: sim.nextRumorId++,
         dayIndex: state.clock.dayIndex,
@@ -1556,7 +1601,7 @@ export function resolveStrollChoice(state, choiceKey, param = null) {
         expiresDay: state.clock.dayIndex + 9
       });
     }
-    return finishChoice(state, { ok: true, title: 'Một ấm trà, vài câu huyền', locationName, narrative: 'Trà nóng, chuyện linh mạch cũng nóng. Ngươi ghi lại một tin đồn vào sổ thiên cơ.', rewardSummary: '-12 quan, +6 Tu Vi, tâm -10, +1 tin đồn', eventType: 'TeahouseRumor', stressRelief: 10 });
+    return finishChoice(state, { ok: true, title: 'Một ấm trà, vài câu huyền', locationName, narrative: 'Trà nóng, chuyện linh mạch cũng nóng. Ngươi ghi lại một tin đồn vào sổ thiên cơ.', rewardSummary: '-12 linh thạch, +6 Tu Vi, tâm -10, +1 tin đồn', eventType: 'TeahouseRumor', stressRelief: 10 });
   }
   if (pending.eventType === 'TeahouseRumor' && key === 'overhear') {
     addExp(state, 4);

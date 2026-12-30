@@ -1,11 +1,10 @@
 import { debounce } from '@kzxl/zerojs/async';
 import { formatInt } from '@kzxl/zerojs/text';
 import { Api } from './api.js';
-import { el } from './dom-utils.js';
+import { artFigure, el, isCompactLayout } from './dom-utils.js';
 import { MapCanvas } from './map-canvas.js';
 import { ScreenRenderer } from './screen-renderer.js';
 
-const THEME_KEY = 'simt.web.theme';
 
 const DOCK_ICONS = {
   'group.self': '<path d="M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/><path d="M5 20c0-3.5 3.1-6 7-6s7 2.5 7 6"/>',
@@ -17,10 +16,11 @@ const DOCK_ICONS = {
 
 const debouncedSearch = debounce((val) => screenRenderer.setQuery(val), 120);
 
+// Every new campaign starts in this year; the API still accepts the other scenario codes.
+const DEFAULT_SCENARIO = '184';
+
 const state = {
   hud: null,
-  scenarios: [],
-  selectedScenario: '184',
   selectedGender: 'male',
   activeGroupId: null,
   activeScreenId: null,
@@ -32,12 +32,10 @@ const dom = {
   titleScreen: document.getElementById('title-screen'),
   savesSection: document.getElementById('saves-section'),
   savesList: document.getElementById('saves-list'),
-  scenarioGrid: document.getElementById('scenario-grid'),
   genderToggle: document.getElementById('gender-toggle'),
   playerNameInput: document.getElementById('input-player-name'),
   startNewBtn: document.getElementById('btn-start-new'),
   titleError: document.getElementById('title-error'),
-  titleThemeBtn: document.getElementById('btn-title-theme'),
   importSaveBtn: document.getElementById('btn-import-save'),
   importSaveInput: document.getElementById('input-import-save'),
   exportSaveBtn: document.getElementById('btn-export-save'),
@@ -82,7 +80,6 @@ const dom = {
   hudFame: document.getElementById('hud-fame'),
   alertCount: document.getElementById('alert-count'),
   quickCityName: document.getElementById('quick-city-name'),
-  themeLabel: document.getElementById('theme-label'),
 
   drawerBackdrop: document.getElementById('drawer-backdrop'),
   drawerTitle: document.getElementById('drawer-title'),
@@ -92,8 +89,6 @@ const dom = {
   drawerFilterChips: document.getElementById('drawer-filter-chips'),
   drawerBody: document.getElementById('drawer-body'),
   appraisalBar: document.getElementById('appraisal-bar'),
-  btnModeVisual: document.getElementById('btn-mode-visual'),
-  btnModeTable: document.getElementById('btn-mode-table'),
 
   modalBackdrop: document.getElementById('modal-backdrop'),
   modalTitle: document.getElementById('modal-title'),
@@ -151,19 +146,6 @@ function toast(message, kind = 'ok') {
   const node = el('div', `toast${kind === 'error' ? ' is-error' : kind === 'warn' ? ' is-warn' : ''}`, message);
   dom.toastStack.appendChild(node);
   window.setTimeout(() => node.remove(), 4200);
-}
-
-function applyTheme(theme) {
-  const next = theme === 'lacquer' ? 'lacquer' : 'paper';
-  document.documentElement.dataset.theme = next;
-  try { localStorage.setItem(THEME_KEY, next); } catch { /* ignore */ }
-  dom.themeLabel.textContent = next === 'paper' ? 'Sơn mài' : 'Tuyên chỉ';
-  dom.titleThemeBtn.textContent = next === 'paper' ? 'Sơn mài tối' : 'Tuyên chỉ sáng';
-  mapCanvas.refreshTheme();
-}
-
-function toggleTheme() {
-  applyTheme(document.documentElement.dataset.theme === 'paper' ? 'lacquer' : 'paper');
 }
 
 function setGameChromeVisible(visible) {
@@ -228,7 +210,7 @@ function updateHud(hud) {
     dom.hintExploreBadge.textContent = `${hud.exploration.discoveredCount}/${hud.exploration.totalCities} vùng`;
   }
 
-  dom.hudCash.textContent = `${formatInt(Math.round(Number(hud.liquidCash) || 0))} quan`;
+  dom.hudCash.textContent = `${formatInt(Math.round(Number(hud.liquidCash) || 0))}`;
   dom.hudSafe.textContent = formatInt(Math.round(Number(hud.safeCash) || 0));
   dom.hudFame.textContent = formatInt(Math.round(Number(hud.fame) || 0));
   dom.alertCount.textContent = String((hud.alerts || []).length);
@@ -384,7 +366,7 @@ async function executeCommand(screenId, commandId, qty) {
     toast(res.message || (res.ok ? 'Hoàn tất.' : 'Không thể thực hiện.'), res.ok ? 'ok' : 'error');
     if (res.report && res.daysAdvanced > 0) {
       const sign = res.report.net >= 0 ? '+' : '';
-      toast(`Thu chi ${res.report.days} ngày: ${sign}${formatInt(Math.round(Number(res.report.net) || 0))} quan`, res.report.net < 0 ? 'warn' : 'ok');
+      toast(`Thu chi ${res.report.days} ngày: ${sign}${formatInt(Math.round(Number(res.report.net) || 0))} linh thạch`, res.report.net < 0 ? 'warn' : 'ok');
     }
   } catch (err) {
     toast(err.message, 'error');
@@ -416,7 +398,7 @@ async function advanceTime(days) {
       screenRenderer.render(screen, { keepSelection: true });
     }
     const netText = res.report
-      ? ` · Ròng ${res.report.net >= 0 ? '+' : ''}${formatInt(Math.round(Number(res.report.net) || 0))} quan`
+      ? ` · Ròng ${res.report.net >= 0 ? '+' : ''}${formatInt(Math.round(Number(res.report.net) || 0))} linh thạch`
       : '';
     if (res.session) showInteractiveModal(res.session, 'social.heroes');
     toast(`${res.message}${netText}`);
@@ -638,6 +620,7 @@ function showInteractiveModal(session, fallbackScreenId = 'self.cultivation') {
 
 function showStrollModal(outcome) {
   const nodes = [];
+  if (outcome.art) nodes.push(artFigure(outcome.art));
   const feed = renderVkttFeed(outcome.beats, []);
   if (feed) nodes.push(feed);
   else nodes.push(el('p', '', outcome.narrative));
@@ -647,7 +630,7 @@ function showStrollModal(outcome) {
 
   if (outcome.requiresChoice && outcome.merchantOffers?.length) {
     for (const offer of outcome.merchantOffers) {
-      const btn = el('button', 'btn btn-seal', `Mua ${offer.itemName} (${formatInt(Math.round(Number(offer.unitPrice) || 0))} quan)`);
+      const btn = el('button', 'btn btn-seal', `Mua ${offer.itemName} (${formatInt(Math.round(Number(offer.unitPrice) || 0))} linh thạch)`);
       btn.type = 'button';
       btn.addEventListener('click', async () => {
         try {
@@ -745,40 +728,10 @@ function showAlertsModal() {
 async function loadTitleScreen() {
   dom.titleError.classList.add('hidden');
   try {
-    const [scenarios, saves] = await Promise.all([Api.getScenarios(), Api.listSaves()]);
-    state.scenarios = scenarios;
-    renderScenarios(scenarios);
-    renderSaves(saves);
+    renderSaves(await Api.listSaves());
   } catch (err) {
     dom.titleError.textContent = err.message;
     dom.titleError.classList.remove('hidden');
-  }
-}
-
-function renderScenarios(scenarios) {
-  dom.scenarioGrid.innerHTML = '';
-  for (const s of scenarios) {
-    const card = el('button', `scenario-card${state.selectedScenario === s.code ? ' is-selected' : ''}`);
-    card.type = 'button';
-    card.append(
-      el('div', 'scenario-year', String(s.year)),
-      el('div', 'scenario-title', s.name),
-      el('div', 'scenario-desc', s.description)
-    );
-    const chips = el('div', 'faction-chips');
-    for (const f of s.factions || []) {
-      const chip = el('span', 'faction-chip');
-      const dot = el('span', 'city-dot');
-      dot.style.backgroundColor = f.color;
-      chip.append(dot, el('span', '', f.name));
-      chips.appendChild(chip);
-    }
-    card.append(chips, el('div', 'tile-sub', `Khởi hành gợi ý: ${s.suggestedCityName}`));
-    card.addEventListener('click', () => {
-      state.selectedScenario = s.code;
-      renderScenarios(state.scenarios);
-    });
-    dom.scenarioGrid.appendChild(card);
   }
 }
 
@@ -795,7 +748,7 @@ function renderSaves(saves) {
     const info = el('div');
     info.append(
       el('strong', '', s.name),
-      el('div', 'tile-sub', `${s.gender === 'female' ? 'Tiên Tử' : 'Đạo Hữu'} · ${s.realmNameVi || 'Phàm Nhân'} · Đời ${s.generation || 1} · ${formatInt(Math.round(Number(s.liquidCash) || 0))} quan · ${s.gameDate || ''}${s.startCityNameVi ? ` · ${s.startCityNameVi}` : ''}`)
+      el('div', 'tile-sub', `${s.gender === 'female' ? 'Tiên Tử' : 'Đạo Hữu'} · ${s.realmNameVi || 'Phàm Nhân'} · Đời ${s.generation || 1} · ${formatInt(Math.round(Number(s.liquidCash) || 0))} linh thạch · ${s.gameDate || ''}${s.startCityNameVi ? ` · ${s.startCityNameVi}` : ''}`)
     );
 
     const actions = el('div', 'action-btn-group');
@@ -854,7 +807,7 @@ async function enterCampaign(loader) {
     updateHud(hud);
     const mapScene = await Api.getMap();
     mapCanvas.render(mapScene);
-    mapCanvas.fitView();
+    mapCanvas.showHome();
     toast(`Chào mừng ${hud.playerName} đến ${hud.currentCityName}.`);
   } catch (err) {
     dom.titleError.textContent = err.message;
@@ -866,8 +819,6 @@ async function enterCampaign(loader) {
 }
 
 function bindUi() {
-  document.getElementById('btn-theme').addEventListener('click', toggleTheme);
-  dom.titleThemeBtn.addEventListener('click', toggleTheme);
   if (dom.localModeBadge) {
     dom.localModeBadge.textContent = Api.mode === 'server'
       ? 'Server Mode · /api/*'
@@ -907,6 +858,10 @@ function bindUi() {
   document.getElementById('btn-zoom-in').addEventListener('click', () => mapCanvas.zoomBy(1.22));
   document.getElementById('btn-zoom-out').addEventListener('click', () => mapCanvas.zoomBy(1 / 1.22));
   document.getElementById('btn-zoom-reset').addEventListener('click', () => mapCanvas.fitView());
+  document.getElementById('btn-toggle-events').addEventListener('click', (e) => {
+    const active = mapCanvas.toggleEvents();
+    e.currentTarget.classList.toggle('is-active', active);
+  });
   document.getElementById('btn-toggle-factions').addEventListener('click', (e) => {
     const active = mapCanvas.toggleFactions();
     e.currentTarget.classList.toggle('is-active', active);
@@ -931,9 +886,17 @@ function bindUi() {
     const active = mapCanvas.toggleFog();
     e.currentTarget.classList.toggle('is-active', active);
   });
+  const setHeroCollapsed = (collapsed) => {
+    dom.topHud?.classList.toggle('is-collapsed', collapsed);
+    if (dom.btnToggleHeroCard) {
+      dom.btnToggleHeroCard.textContent = collapsed ? '▸' : '▾';
+      dom.btnToggleHeroCard.setAttribute('aria-expanded', String(!collapsed));
+    }
+    mapCanvas.invalidateLayout();
+  };
+  setHeroCollapsed(isCompactLayout());
   dom.btnToggleHeroCard?.addEventListener('click', () => {
-    const collapsed = dom.topHud?.classList.toggle('is-collapsed');
-    if (dom.btnToggleHeroCard) dom.btnToggleHeroCard.textContent = collapsed ? '▸' : '▾';
+    setHeroCollapsed(!dom.topHud?.classList.contains('is-collapsed'));
   });
   dom.btnSeclude?.addEventListener('click', () => {
     const pool = state.hud?.cultivation?.experiencePoints ?? 100;
@@ -959,6 +922,7 @@ function bindUi() {
   const setHintHidden = (hidden, persist = false) => {
     dom.starterHintCard?.classList.toggle('hidden', hidden);
     dom.btnHintReopen?.classList.toggle('hidden', !hidden);
+    mapCanvas.invalidateLayout();
     if (persist) {
       try { localStorage.setItem('simt.web.hintDismissed', hidden ? '1' : '0'); } catch { /* ignore */ }
     }
@@ -984,10 +948,11 @@ function bindUi() {
   });
   document.getElementById('map-region-select').addEventListener('change', (e) => {
     mapCanvas.focusRegion(e.currentTarget.value);
+    e.currentTarget.value = '';
   });
   document.getElementById('btn-map-home').addEventListener('click', () => {
     closeDrawer();
-    mapCanvas.fitView();
+    mapCanvas.showHome();
   });
 
   document.getElementById('btn-stroll').addEventListener('click', triggerStroll);
@@ -1010,17 +975,6 @@ function bindUi() {
   });
 
   dom.drawerSearch.addEventListener('input', () => debouncedSearch(dom.drawerSearch.value));
-  dom.btnModeVisual.addEventListener('click', () => {
-    dom.btnModeVisual.classList.add('is-active');
-    dom.btnModeTable.classList.remove('is-active');
-    screenRenderer.setViewMode('visual');
-  });
-  dom.btnModeTable.addEventListener('click', () => {
-    dom.btnModeTable.classList.add('is-active');
-    dom.btnModeVisual.classList.remove('is-active');
-    screenRenderer.setViewMode('table');
-  });
-
   if (dom.genderToggle) {
     dom.genderToggle.querySelectorAll('.gender-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1035,7 +989,7 @@ function bindUi() {
   }
 
   dom.startNewBtn.addEventListener('click', () =>
-    enterCampaign(() => Api.createSave(dom.playerNameInput.value.trim(), state.selectedScenario, state.selectedGender))
+    enterCampaign(() => Api.createSave(dom.playerNameInput.value.trim(), DEFAULT_SCENARIO, state.selectedGender))
   );
 
   document.addEventListener('keydown', (e) => {
@@ -1077,9 +1031,6 @@ function bindUi() {
 }
 
 async function boot() {
-  let savedTheme = 'paper';
-  try { savedTheme = localStorage.getItem(THEME_KEY) || 'paper'; } catch { /* ignore */ }
-  applyTheme(savedTheme);
   bindUi();
 
   try {
@@ -1088,7 +1039,7 @@ async function boot() {
       updateHud(hud);
       const mapScene = await Api.getMap();
       mapCanvas.render(mapScene);
-      mapCanvas.fitView();
+      mapCanvas.showHome();
     } else {
       await loadTitleScreen();
       setGameChromeVisible(false);

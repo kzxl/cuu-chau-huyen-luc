@@ -17,8 +17,11 @@ const REQUIRED_PUBLIC_FILES = [
   'js/local-store.js',
   'js/map-canvas.js',
   'js/map-engine.js',
+  'js/map-geography.js',
+  'js/map-events.js',
   'js/screen-renderer.js',
   'styles/app.css',
+  'styles/mobile.css',
   'styles/tokens.css'
 ];
 

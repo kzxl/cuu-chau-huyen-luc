@@ -17,6 +17,7 @@ import { formatDateShort } from './core/clock.js';
 import { CULTIVATION_TIERS } from './core/world-data.js';
 import { SimError } from './core/state.js';
 import { SimEngine, getScenariosDto, getStaticWorldAtlas } from './modules/engine.js';
+import { runExclusive } from './client-lock.js';
 import { createSaveStore } from './storage.js';
 
 const CLIENT_COOKIE = 'simt_cid';
@@ -132,7 +133,7 @@ function snapshotMeta(snapshot) {
     generation: snapshot.cultivation?.generation || 1,
     liquidCash: snapshot.ledger?.liquid || 0,
     gameDate: dateText,
-    lastPlayedUtc: new Date().toISOString(),
+    lastPlayedUtc: snapshot.meta.lastPlayedUtc || new Date().toISOString(),
     modules: ['pure-js-xuanhuan']
   };
 }
@@ -141,10 +142,8 @@ async function loadActiveEngine(store) {
   const activeId = await store.getActiveId();
   if (!activeId) return null;
   const snapshot = await store.get(activeId);
-  if (!snapshot) {
-    await store.setActiveId(null);
-    return null;
-  }
+  // Reads run outside the client lock, so a missing save is reported, not repaired here.
+  if (!snapshot) return null;
   return { activeId, engine: SimEngine.fromSnapshot(snapshot) };
 }
 
@@ -164,9 +163,13 @@ async function saveEngine(store, campaignId, engine) {
 }
 
 async function listSavesDto(store) {
-  const activeId = await store.getActiveId();
-  const items = await store.list();
-  return items.map((m) => ({
+  const { activeId, items } = await store.readIndex();
+  // The index is written at most once a minute during play; the saves hold the current values.
+  const current = await Promise.all(items.map(async (item) => {
+    const snapshot = await store.get(item.campaignId);
+    return snapshot ? { ...item, ...snapshotMeta(snapshot) } : item;
+  }));
+  return current.map((m) => ({
     campaignId: m.campaignId,
     name: m.name,
     gender: m.gender || 'male',
@@ -326,7 +329,7 @@ const apiRouter = createRouter()
   });
 
 export default {
-  async fetch(request, env = {}, _ctx = null) {
+  async fetch(request, env = {}, ctx = null) {
     const url = new URL(request.url);
 
     if (url.pathname.startsWith('/api/')) {
@@ -338,7 +341,15 @@ export default {
         if (!match) {
           response = errorResponse('not_found', `Không tìm thấy API '${url.pathname}'.`, 404);
         } else {
-          response = await match.handler({ request, url, env, store, params: match.params });
+          const handle = () => match.handler({ request, url, env, store, params: match.params });
+          if (request.method === 'GET') {
+            response = await handle();
+          } else {
+            const pending = runExclusive(clientId, handle);
+            // Finish the save and release the lock even if the client disconnects.
+            ctx?.waitUntil?.(pending.catch(() => {}));
+            response = await pending;
+          }
         }
       } catch (err) {
         if (err instanceof HttpError) {

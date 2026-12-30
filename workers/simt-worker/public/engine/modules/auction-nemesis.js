@@ -213,21 +213,21 @@ function refreshAuctionView(state, session) {
   const intBid = Math.round(lot.currentBid * 1.2);
   session.subtitleVi = `Kiện ${idx + 1}/${lots.length}: ${lot.nameVi} · ${findCity(sim.auction.cityId)?.nameVi ?? ''}`;
   session.metrics = [
-    { label: 'Giá hiện tại', value: `${lot.currentBid} quan`, tone: 'Warning' },
+    { label: 'Giá hiện tại', value: `${lot.currentBid} linh thạch`, tone: 'Warning' },
     { label: 'Dẫn đầu', value: lot.highestBidderNameVi, tone: lot.highestBidderType === 'player' ? 'Positive' : 'Neutral' },
-    { label: 'Túi hiện có', value: `${state.ledger?.liquid ?? 0} quan`, tone: 'Neutral' }
+    { label: 'Túi hiện có', value: `${state.ledger?.liquid ?? 0} linh thạch`, tone: 'Neutral' }
   ];
   session.narrativeVi = `${lot.nameVi}: ${lot.descVi} — Đối thủ: ${(lot.bidders || []).map((b) => `${b.nameVi} (${b.realmNameVi})`).join(' · ')}.`;
   if (lot.highestBidderType === 'player') {
     session.choices = [
-      { commandId: 'auction:next', label: `Chốt mua (${lot.currentBid} quan)`, desc: `Thanh toán & nhận ngay ${lot.nameVi}!`, tone: 'Primary', screenId: 'trade.bazaar' },
-      { commandId: 'auction:pass', label: 'Nhường kiện này', desc: 'Bỏ qua để giữ ngân lượng cho kiện sau.', tone: 'Secondary', screenId: 'trade.bazaar' }
+      { commandId: 'auction:next', label: `Chốt mua (${lot.currentBid} linh thạch)`, desc: `Thanh toán & nhận ngay ${lot.nameVi}!`, tone: 'Primary', screenId: 'trade.bazaar' },
+      { commandId: 'auction:pass', label: 'Nhường kiện này', desc: 'Bỏ qua để giữ linh thạch cho kiện sau.', tone: 'Secondary', screenId: 'trade.bazaar' }
     ];
   } else {
     session.choices = [
-      { commandId: 'auction:bid:small', label: `Trả giá (${smallBid} quan)`, desc: 'Tăng +15% giá hiện tại.', tone: 'Primary', screenId: 'trade.bazaar' },
-      { commandId: 'auction:bid:large', label: `Đấu mạnh (${largeBid} quan)`, desc: 'Tăng +35% để át vía đối thủ.', tone: 'Primary', screenId: 'trade.bazaar' },
-      { commandId: 'auction:bid:intimidate', label: `Uy áp (${intBid} quan)`, desc: 'Lấy cảnh giới/danh vọng ép NPC (+18 oán hận đối thủ).', tone: 'Danger', screenId: 'trade.bazaar' },
+      { commandId: 'auction:bid:small', label: `Trả giá (${smallBid} linh thạch)`, desc: 'Tăng +15% giá hiện tại.', tone: 'Primary', screenId: 'trade.bazaar' },
+      { commandId: 'auction:bid:large', label: `Đấu mạnh (${largeBid} linh thạch)`, desc: 'Tăng +35% để át vía đối thủ.', tone: 'Primary', screenId: 'trade.bazaar' },
+      { commandId: 'auction:bid:intimidate', label: `Uy áp (${intBid} linh thạch)`, desc: 'Lấy cảnh giới/danh vọng ép NPC (+18 oán hận đối thủ).', tone: 'Danger', screenId: 'trade.bazaar' },
       { commandId: 'auction:pass', label: 'Bỏ qua kiện này', desc: 'Chuyển sang kiện tiếp theo / rời hội.', tone: 'Secondary', screenId: 'trade.bazaar' }
     ];
   }
@@ -288,9 +288,9 @@ export function startAmbushSession(state, attackerNpcId, treasureValue = 300, re
     if (f > bestFavor) { bestFavor = f; rescueNpc = h; }
   }
   const choices = [
-    { commandId: 'ambush:act:fight', label: 'Nghênh Chiến Trực Diện', desc: `Đọ chiến lực với ${npc.nameVi} (${dyn?.realmNameVi}). Thắng cướp +180 quan!`, tone: 'Danger', screenId: 'trade.bazaar' },
+    { commandId: 'ambush:act:fight', label: 'Nghênh Chiến Trực Diện', desc: `Đọ chiến lực với ${npc.nameVi} (${dyn?.realmNameVi}). Thắng cướp +180 linh thạch!`, tone: 'Danger', screenId: 'trade.bazaar' },
     { commandId: 'ambush:act:flee', label: hasWard ? 'Đốt Hộ Mạch Phù Độn Chạy' : 'Vận Khí Độn Tẩu', desc: hasWard ? 'Dùng 1 Hộ Mạch Phù thoát an toàn 100%.' : 'Hao 20 khí & 18 thể lực để thoát thân.', tone: 'Secondary', screenId: 'trade.bazaar' },
-    { commandId: 'ambush:act:bribe', label: `Nộp ${bribe} quan mua lộ`, desc: 'Phá tài tiêu tai, giữ nguyên bảo vật.', tone: 'Secondary', screenId: 'trade.bazaar' }
+    { commandId: 'ambush:act:bribe', label: `Nộp ${bribe} linh thạch mua lộ`, desc: 'Phá tài tiêu tai, giữ nguyên bảo vật.', tone: 'Secondary', screenId: 'trade.bazaar' }
   ];
   if (rescueNpc) {
     choices.unshift({
@@ -373,13 +373,13 @@ export function actAuction(state, action, subArg = '') {
       const st = sim.npcStates?.[outbidNpc] ?? sim.npcStates?.[String(outbidNpc)];
       if (st) {
         if (!Array.isArray(st.memories)) st.memories = [];
-        st.memories.push({ dayIndex: state.clock?.dayIndex ?? 0, tag: 'auction_outbid', textVi: `Bị hớt tay trên ${lot.nameVi} với giá ${lot.currentBid} quan.` });
+        st.memories.push({ dayIndex: state.clock?.dayIndex ?? 0, tag: 'auction_outbid', textVi: `Bị hớt tay trên ${lot.nameVi} với giá ${lot.currentBid} linh thạch.` });
         if (st.memories.length > 5) st.memories.splice(0, st.memories.length - 5);
       }
     }
     sim.auction.wonLots.push({ code: lot.code, nameVi: lot.nameVi, price: lot.currentBid, outbidNpcId: outbidNpc });
-    logChronicle(state, `Đoạt bảo ${lot.nameVi}`, `Chiến thắng ở Hội Đấu Giá với giá ${lot.currentBid} quan!`, sim.auction.cityId);
-    pushSessionBeat(session, { step: session.step, phaseVi: `Chốt Giá`, actorVi: 'Chủ Trì Đấu Giá', tone: 'epic', textVi: `Búa gỗ gõ xuống! ${lot.nameVi} thuộc về ngươi.`, deltaVi: `-${lot.currentBid} quan` });
+    logChronicle(state, `Đoạt bảo ${lot.nameVi}`, `Chiến thắng ở Hội Đấu Giá với giá ${lot.currentBid} linh thạch!`, sim.auction.cityId);
+    pushSessionBeat(session, { step: session.step, phaseVi: `Chốt Giá`, actorVi: 'Chủ Trì Đấu Giá', tone: 'epic', textVi: `Búa gỗ gõ xuống! ${lot.nameVi} thuộc về ngươi.`, deltaVi: `-${lot.currentBid} linh thạch` });
     return advanceAuctionOrAmbush(state, sim, session);
   }
 
@@ -388,7 +388,7 @@ export function actAuction(state, action, subArg = '') {
     const mult = mode === 'large' ? 1.35 : mode === 'intimidate' ? 1.2 : 1.15;
     const bid = Math.round(lot.currentBid * mult);
     if ((state.ledger?.liquid ?? 0) < bid) {
-      throw new SimError('ledger.insufficient', `Cần ${bid} quan trong túi để trả giá kiện ${lot.nameVi}.`);
+      throw new SimError('ledger.insufficient', `Cần ${bid} linh thạch trong túi để trả giá kiện ${lot.nameVi}.`);
     }
     const prevNpcId = lot.highestBidderNpcId;
     lot.currentBid = bid;
@@ -398,7 +398,7 @@ export function actAuction(state, action, subArg = '') {
 
     if (mode === 'intimidate' && prevNpcId) {
       adjustNpcGrudge(state, prevNpcId, 18, `bị uy áp khi tranh ${lot.nameVi}`);
-      pushSessionBeat(session, { step: session.step, phaseVi: `Uy Áp`, actorVi: 'Ngươi', tone: 'danger', textVi: `Phóng sát khí áp đảo khán phòng khi hô giá ${bid} quan! Đối thủ biến sắc lùi bước.`, deltaVi: '+18 Oán hận' });
+      pushSessionBeat(session, { step: session.step, phaseVi: `Uy Áp`, actorVi: 'Ngươi', tone: 'danger', textVi: `Phóng sát khí áp đảo khán phòng khi hô giá ${bid} linh thạch! Đối thủ biến sắc lùi bước.`, deltaVi: '+18 Oán hận' });
     } else {
       const challenger = (lot.bidders || []).find((b) => {
         const pressure = mode === 'large' ? 0.85 : 1.0;
@@ -410,13 +410,13 @@ export function actAuction(state, action, subArg = '') {
         lot.highestBidderType = 'npc';
         lot.highestBidderNpcId = challenger.npcId;
         lot.highestBidderNameVi = challenger.nameVi;
-        pushSessionBeat(session, { step: session.step, phaseVi: `Tranh Giá`, actorVi: challenger.nameVi, tone: 'warn', textVi: `Vừa hô ${bid} quan, ${challenger.nameVi} lập tức giơ bài đè lại!`, deltaVi: `${npcBid} quan` });
+        pushSessionBeat(session, { step: session.step, phaseVi: `Tranh Giá`, actorVi: challenger.nameVi, tone: 'warn', textVi: `Vừa hô ${bid} linh thạch, ${challenger.nameVi} lập tức giơ bài đè lại!`, deltaVi: `${npcBid} linh thạch` });
       } else {
-        pushSessionBeat(session, { step: session.step, phaseVi: `Dẫn Đầu`, actorVi: 'Ngươi', tone: 'positive', textVi: `Mức giá ${bid} quan khiến cả khán phòng im bặt — có thể chốt mua ngay!`, deltaVi: `${bid} quan` });
+        pushSessionBeat(session, { step: session.step, phaseVi: `Dẫn Đầu`, actorVi: 'Ngươi', tone: 'positive', textVi: `Mức giá ${bid} linh thạch khiến cả khán phòng im bặt — có thể chốt mua ngay!`, deltaVi: `${bid} linh thạch` });
       }
     }
     refreshAuctionView(state, session);
-    return { message: lot.highestBidderType === 'player' ? `Bạn đang dẫn đầu giá ${lot.currentBid} quan!` : `${lot.highestBidderNameVi} vừa nâng giá lên ${lot.currentBid} quan.`, daysAdvanced: 0 };
+    return { message: lot.highestBidderType === 'player' ? `Bạn đang dẫn đầu giá ${lot.currentBid} linh thạch!` : `${lot.highestBidderNameVi} vừa nâng giá lên ${lot.currentBid} linh thạch.`, daysAdvanced: 0 };
   }
 
   throw new SimError('auction.invalid', `Hành động đấu giá không hợp lệ: ${action}`);
@@ -463,7 +463,7 @@ export function actAmbush(state, choiceKey) {
     const bribe = Math.max(40, Math.min(state.ledger?.liquid ?? 0, Math.round((session.treasureValue || 300) * 0.2)));
     if (bribe > 0) chargeLiquid(state, bribe, 'AMBUSH.BRIBE', `Mua đường thoát khỏi ${session.attackerNameVi}`, 'world');
     state.activeSession = null;
-    return { message: `Nộp ${bribe} quan mua đường, ${session.attackerNameVi} hừ lạnh rời đi.`, daysAdvanced: 0 };
+    return { message: `Nộp ${bribe} linh thạch mua đường, ${session.attackerNameVi} hừ lạnh rời đi.`, daysAdvanced: 0 };
   }
 
   if (key === 'fight') {
@@ -473,14 +473,14 @@ export function actAmbush(state, choiceKey) {
       payLiquid(state, 180, 'AMBUSH.LOOT', `Phản sát đẩy lui ${session.attackerNameVi}`, 'world');
       state.player.fame = Math.min(99999, (state.player.fame || 0) + 25);
       adjustNpcGrudge(state, session.attackerNpcId, 15, 'bị đánh bại trong trận phục kích');
-      logChronicle(state, `Phá phục kích ${session.attackerNameVi}`, `Giữ trọn bảo vật, thu 180 quan chiến lợi phẩm.`);
-      return { message: `Đại thắng ${session.attackerNameVi} (${myPower} vs ${session.attackerPower})! Giữ bảo vật, thu +180 quan & +25 Danh vọng!`, daysAdvanced: 1 };
+      logChronicle(state, `Phá phục kích ${session.attackerNameVi}`, `Giữ trọn bảo vật, thu 180 linh thạch chiến lợi phẩm.`);
+      return { message: `Đại thắng ${session.attackerNameVi} (${myPower} vs ${session.attackerPower})! Giữ bảo vật, thu +180 linh thạch & +25 Danh vọng!`, daysAdvanced: 1 };
     }
     const loss = Math.min(300, Math.round((state.ledger?.liquid ?? 0) * 0.2));
     if (loss > 0) chargeLiquid(state, loss, 'AMBUSH.LOSS', `Bị ${session.attackerNameVi} ép cướp lộ phí`, 'world');
     state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + 22);
     state.player.stamina = Math.max(0, (state.player.stamina || 0) - 20);
-    return { message: `Bị ${session.attackerNameVi} đánh lui (${myPower} vs ${session.attackerPower})! Mất ${loss} quan, mệt +22.`, daysAdvanced: 1 };
+    return { message: `Bị ${session.attackerNameVi} đánh lui (${myPower} vs ${session.attackerPower})! Mất ${loss} linh thạch, mệt +22.`, daysAdvanced: 1 };
   }
 
   throw new SimError('ambush.choice', `Lựa chọn phục kích không hợp lệ: ${key}`);
@@ -497,12 +497,12 @@ export function duelNemesis(state, npcIdRaw) {
     payLiquid(state, 200, 'NEMESIS.WIN', `Hóa giải ân oán bằng kiếm với ${npc.nameVi}`, 'world');
     state.player.fame = Math.min(99999, (state.player.fame || 0) + 25);
     adjustNpcGrudge(state, npc.id, -35);
-    return { message: `Chiến thắng Tử Địch ${npc.nameVi} (${myPower} vs ${foePower})! +200 quan, +25 Danh vọng, oán hận -35!`, daysAdvanced: 1 };
+    return { message: `Chiến thắng Tử Địch ${npc.nameVi} (${myPower} vs ${foePower})! +200 linh thạch, +25 Danh vọng, oán hận -35!`, daysAdvanced: 1 };
   }
   const fine = Math.min(120, state.ledger?.liquid ?? 0);
   if (fine > 0) chargeLiquid(state, fine, 'NEMESIS.LOSS', `Thất thế trước Tử Địch ${npc.nameVi}`, 'world');
   state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + 18);
-  return { message: `Thất thế trước ${npc.nameVi} (${myPower} vs ${foePower}). Mất ${fine} quan, mệt +18.`, daysAdvanced: 1 };
+  return { message: `Thất thế trước ${npc.nameVi} (${myPower} vs ${foePower}). Mất ${fine} linh thạch, mệt +18.`, daysAdvanced: 1 };
 }
 
 export function appeaseNemesis(state, npcIdRaw) {
@@ -510,7 +510,7 @@ export function appeaseNemesis(state, npcIdRaw) {
   if (!npc) throw new SimError('npc.not_found', 'Không tìm thấy danh sĩ.');
   chargeLiquid(state, 250, 'NEMESIS.APPEASE', `Lễ tạ hóa giải oán hận với ${npc.nameVi}`, 'society');
   const after = adjustNpcGrudge(state, npc.id, -40);
-  return { message: `Đã dâng lễ 250 quan hóa giải ân oán với ${npc.nameVi} (oán hận còn ${after}/100).`, daysAdvanced: 0 };
+  return { message: `Đã dâng lễ 250 linh thạch hóa giải ân oán với ${npc.nameVi} (oán hận còn ${after}/100).`, daysAdvanced: 0 };
 }
 
 export function renderAuctionSection(state) {
@@ -535,11 +535,11 @@ export function renderAuctionSection(state) {
   }
   const city = findCity(auction.cityId);
   const curCity = state.player?.currentCityId ?? 1;
-  const feeText = curCity === auction.cityId ? 'Tại thành · Miễn phí' : `Từ xa · ${PROXY_FEE} quan`;
+  const feeText = curCity === auction.cityId ? 'Tại thành · Miễn phí' : `Từ xa · ${PROXY_FEE} linh thạch`;
   const rows = (auction.lots || []).map((lot, idx) => ({
     cells: [
       `Kiện ${idx + 1}: ${lot.nameVi}`,
-      `${lot.currentBid} quan`,
+      `${lot.currentBid} linh thạch`,
       lot.resolved ? `Đã chốt: ${lot.winnerNameVi}` : `Dẫn đầu: ${lot.highestBidderNameVi}`
     ],
     commands: !lot.resolved && idx === (auction.lots.findIndex((l) => !l.resolved))

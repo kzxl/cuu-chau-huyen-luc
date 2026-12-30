@@ -1,35 +1,26 @@
 // Pure Web/ES2022 save store powered by @kzxl/zerojs/storage.
-// Supports Cloudflare KV binding (env.SIMT_SAVES) with an isolated per-client in-memory fallback.
+// Supports Cloudflare KV binding (env.SIMT_SAVES) with a bounded per-client in-memory fallback.
+// Callers that read, change, and write a save must do so inside `runExclusive` (client-lock.js).
 
-import { KeyedMutex } from '@kzxl/zerojs/async';
-import { createDocumentStore, createKvBackend, createMemoryBackend } from '@kzxl/zerojs/storage';
+import { createDocumentStore, createKvBackend } from '@kzxl/zerojs/storage';
+import { createMemorySaves } from './memory-saves.js';
 
-const MEMORY_BACKENDS = new Map();
-const clientMutex = new KeyedMutex();
+const memorySaves = createMemorySaves();
 
 function sanitizeClientId(raw) {
   const cleaned = String(raw ?? '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
   return cleaned.length >= 6 ? cleaned.slice(0, 48) : 'default';
 }
 
-function getMemoryBackend(clientId) {
-  const key = sanitizeClientId(clientId);
-  let backend = MEMORY_BACKENDS.get(key);
-  if (!backend) {
-    backend = createMemoryBackend();
-    MEMORY_BACKENDS.set(key, backend);
-  }
-  return backend;
-}
-
+// Cash and game date change on nearly every command, so comparing them would write the index each
+// time. They are left out: within the coalescing window the index may lag, and the save list reads
+// those two fields from the saves themselves.
 function summaryEqual(prev, next) {
   return prev.name === next.name
     && (prev.gender || 'male') === (next.gender || 'male')
     && (prev.startCityNameVi || '') === (next.startCityNameVi || '')
     && (prev.realmNameVi || 'Phàm Nhân') === (next.realmNameVi || 'Phàm Nhân')
-    && (prev.generation || 1) === (next.generation || 1)
-    && (prev.liquidCash ?? 0) === (next.liquidCash ?? 0)
-    && prev.gameDate === next.gameDate;
+    && (prev.generation || 1) === (next.generation || 1);
 }
 
 function normalizeMeta(campaignId, meta = {}) {
@@ -50,7 +41,7 @@ function normalizeMeta(campaignId, meta = {}) {
 export function createSaveStore(env, clientId = 'default') {
   const cid = sanitizeClientId(clientId);
   const kv = env?.SIMT_SAVES && typeof env.SIMT_SAVES.get === 'function' ? env.SIMT_SAVES : null;
-  const backend = kv ? createKvBackend(kv) : getMemoryBackend(cid);
+  const backend = kv ? createKvBackend(kv) : memorySaves.backendFor(cid);
   const docStore = createDocumentStore({
     backend,
     indexKey: `simt:${cid}:index`,
@@ -58,14 +49,13 @@ export function createSaveStore(env, clientId = 'default') {
     idField: 'campaignId',
     timestampField: 'lastPlayedUtc',
     coalesceMs: kv ? 60_000 : 0,
-    summaryEqual,
-    lock: clientMutex,
-    lockKey: cid
+    summaryEqual
   });
 
   return {
     mode: backend.mode,
     clientId: cid,
+    readIndex: () => docStore.readIndex(),
     list: () => docStore.list(),
     get: (campaignId) => docStore.get(campaignId),
     async put(campaignId, snapshotOrJson, meta, options = {}) {
@@ -78,5 +68,5 @@ export function createSaveStore(env, clientId = 'default') {
 }
 
 export function clearMemoryStores() {
-  MEMORY_BACKENDS.clear();
+  memorySaves.clear();
 }

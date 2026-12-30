@@ -154,7 +154,7 @@ export function tickAbodeAndEventsDays(state, days) {
     logChronicle(
       state,
       kind === 'alchemy' ? 'Đại Hội Đấu Đan khai mạc' : 'Cửu Châu Luận Kiếm khai mạc',
-      `Tổ chức tại ${findCity(cityId)?.nameVi ?? ''} trong 12 ngày! Quán quân nhận 450 quan, +80 EXP hội & +60 Danh.`,
+      `Tổ chức tại ${findCity(cityId)?.nameVi ?? ''} trong 12 ngày! Quán quân nhận 450 linh thạch, +80 EXP hội & +60 Danh.`,
       cityId
     );
   }
@@ -176,7 +176,7 @@ export function foundAbode(state) {
   state.abode.facilities = { spiritArray: 1, herbGarden: 0, pillRoom: 0, wardArray: 0 };
   state.abode.lastTickDay = state.clock?.dayIndex ?? 0;
   logChronicle(state, 'Khai lập Động Phủ', `Chính thức dựng ${state.abode.nameVi}.`);
-  return { message: `Khai lập ${state.abode.nameVi} thành công (-${ABODE_FOUND_FEE} quan)! Tụ Linh Trận cấp 1 đã vận hành.`, daysAdvanced: 0 };
+  return { message: `Khai lập ${state.abode.nameVi} thành công (-${ABODE_FOUND_FEE} linh thạch)! Tụ Linh Trận cấp 1 đã vận hành.`, daysAdvanced: 0 };
 }
 
 export function upgradeAbodeFacility(state, key) {
@@ -199,7 +199,7 @@ export function upgradeAbodeFacility(state, key) {
   state.abode.level = Math.max(1, Math.round(
     (state.abode.facilities.spiritArray + state.abode.facilities.herbGarden + state.abode.facilities.pillRoom + state.abode.facilities.wardArray) / 2
   ));
-  return { message: `Nâng cấp ${meta.nameVi} lên cấp ${nextLv} (-${fee} quan, -${matNeed} ${meta.matNameVi})!`, daysAdvanced: 0 };
+  return { message: `Nâng cấp ${meta.nameVi} lên cấp ${nextLv} (-${fee} linh thạch, -${matNeed} ${meta.matNameVi})!`, daysAdvanced: 0 };
 }
 
 export function assignRetainerToAbode(state, npcIdRaw) {
@@ -274,7 +274,7 @@ export function completeCommission(state, idRaw) {
   state.player.fame = Math.min(99999, (state.player.fame || 0) + job.rewardFame);
   state.commissions.splice(idx, 1);
   return {
-    message: `Giao ủy thác ${job.titleVi}! Nhận +${job.rewardCash} quan, +${job.rewardFame} Danh vọng${gXp ? `, +${gXp} EXP công hội` : ''}!`,
+    message: `Giao ủy thác ${job.titleVi}! Nhận +${job.rewardCash} linh thạch, +${job.rewardFame} Danh vọng${gXp ? `, +${gXp} EXP công hội` : ''}!`,
     daysAdvanced: 0
   };
 }
@@ -442,14 +442,14 @@ export function actTournament(state, moveRaw) {
     state.social.affinity[session.rivalNpcId] = Math.min(100, (state.social.affinity[session.rivalNpcId] || 0) + 15);
     state.tournament.lastWinnerVi = state.player?.name || 'Đạo Hữu';
     state.tournament.lastResultVi = `Quán quân (${session.titleVi})`;
-    logChronicle(state, `Quán quân ${session.titleVi}`, `Vượt qua ${session.rivalNameVi}! Nhận 450 quan, +60 Danh & +${gXp} EXP hội.`);
-    return { message: `Quán quân ${session.titleVi}! Đánh bại ${session.rivalNameVi}, nhận +450 quan, +60 Danh vọng, +1 bảo vật & +15 hảo cảm!`, daysAdvanced: 1 };
+    logChronicle(state, `Quán quân ${session.titleVi}`, `Vượt qua ${session.rivalNameVi}! Nhận 450 linh thạch, +60 Danh & +${gXp} EXP hội.`);
+    return { message: `Quán quân ${session.titleVi}! Đánh bại ${session.rivalNameVi}, nhận +450 linh thạch, +60 Danh vọng, +1 bảo vật & +15 hảo cảm!`, daysAdvanced: 1 };
   }
   payLiquid(state, 120, 'TOURNAMENT.PARTICIPATE', `Khuyến khích ${session.titleVi}`, 'world');
   state.player.fame = Math.min(99999, (state.player.fame || 0) + 15);
   state.tournament.lastWinnerVi = session.rivalNameVi;
   state.tournament.lastResultVi = `Á quân sau ${session.rivalNameVi}`;
-  return { message: `Á quân ${session.titleVi} (thua sát nút ${session.rivalNameVi}). Nhận +120 quan & +15 Danh vọng.`, daysAdvanced: 1 };
+  return { message: `Á quân ${session.titleVi} (thua sát nút ${session.rivalNameVi}). Nhận +120 linh thạch & +15 Danh vọng.`, daysAdvanced: 1 };
 }
 
 export function renderAbodeAndCommissionSections(state) {
@@ -459,8 +459,8 @@ export function renderAbodeAndCommissionSections(state) {
   if (!abode.founded) {
     const canFound = (state.cultivation?.realmTier ?? 0) >= 1;
     abodeRows.push({
-      cells: ['Chưa khai lập Động Phủ', 'Cần Luyện Khí (bậc 1)', `${ABODE_FOUND_FEE} quan`],
-      commands: canFound ? [{ id: 'abode:found', label: 'Khai Lập Động Phủ', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: `${ABODE_FOUND_FEE} quan` }] : [],
+      cells: ['Chưa khai lập Động Phủ', 'Cần Luyện Khí (bậc 1)', `${ABODE_FOUND_FEE} linh thạch`],
+      commands: canFound ? [{ id: 'abode:found', label: 'Khai Lập Động Phủ', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: `${ABODE_FOUND_FEE} linh thạch` }] : [],
       title: 'Khai lập Động Phủ cá nhân',
       details: [{ label: 'Lợi ích', value: 'Tụ Linh Trận, Dược Viên, Đan Phòng & Hộ Sơn Đại Trận tích lũy thụ động mỗi ngày.' }],
       rarityHint: 'epic',
@@ -487,7 +487,7 @@ export function renderAbodeAndCommissionSections(state) {
       abodeRows.push({
         cells: [meta.nameVi, `Cấp ${lv}/${MAX_FACILITY_LV}`, meta.descVi],
         commands: lv < MAX_FACILITY_LV
-          ? [{ id: `abode:upgrade:${key}`, label: `Nâng cấp ${nextLv}`, kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${200 * nextLv}q + 2 ${meta.matNameVi}` }]
+          ? [{ id: `abode:upgrade:${key}`, label: `Nâng cấp ${nextLv}`, kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${200 * nextLv} linh thạch + 2 ${meta.matNameVi}` }]
           : [],
         title: meta.nameVi,
         details: [{ label: 'Hiệu quả', value: meta.descVi }],
@@ -524,11 +524,11 @@ export function renderAbodeAndCommissionSections(state) {
         job.titleVi,
         guild?.nameVi ?? '',
         `${have}/${job.qty} ${item?.nameVi ?? ''}`,
-        `+${job.rewardCash}q · +${job.rewardXp} EXP`
+        `+${job.rewardCash} linh thạch · +${job.rewardXp} EXP`
       ],
       commands: cmds,
       title: job.titleVi,
-      details: [{ label: 'Thưởng', value: `${job.rewardCash} quan, ${job.rewardXp} EXP công hội, +${job.rewardFame} danh vọng.` }],
+      details: [{ label: 'Thưởng', value: `${job.rewardCash} linh thạch, ${job.rewardXp} EXP công hội, +${job.rewardFame} danh vọng.` }],
       rarityHint: 'rare',
       isMuted: false
     };
@@ -564,7 +564,7 @@ export function renderTournamentSection(state) {
     heading: `${title} · ${findCity(t.cityId)?.nameVi ?? ''} (Đang mở)`,
     columns: ['Đại hội', 'Hạn chót', 'Phần thưởng quán quân'],
     rows: [{
-      cells: [title, `Còn ${Math.max(0, t.endDay - dayNow)} ngày`, '450 quan · +80 EXP hội · +60 Danh'],
+      cells: [title, `Còn ${Math.max(0, t.endDay - dayNow)} ngày`, '450 linh thạch · +80 EXP hội · +60 Danh'],
       commands: t.participated
         ? []
         : [{ id: 'tournament:enter', label: 'Đăng Đài Tranh Tài', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '3 vòng' }],

@@ -48,7 +48,7 @@ test('Stroll merchant offer uses offer/leave cleanly and returns updated map', a
     locationName: 'Đông Thị',
     cityId: state.player.currentCityId,
     offers: [{ itemId: 1, itemName: 'Gạo Linh Điền', quantity: 2, unitPrice: 10, marketPrice: 12 }],
-    choices: [{ key: 'offer:1', label: 'Mua', description: '', costSummary: '20 quan', isRecommended: true }]
+    choices: [{ key: 'offer:1', label: 'Mua', description: '', costSummary: '20 linh thạch', isRecommended: true }]
   };
 
   const bought = engine.resolveStrollChoice('offer', '1');
@@ -203,9 +203,9 @@ test('Exploit guards: chat cooldown, train_root exertion, playerStall no arbitra
   const bagRow = stall.sections[1].rows[0];
   assert.ok(bagRow && bagRow.details[1].value.includes('giá thu mua'));
 
-  // Player bank exposes all 50 settlements for branch expansion
+  // Player bank exposes all 113 settlements for branch expansion
   const bank = await (await worker.fetch(req('/api/screens/market.player_bank'))).json();
-  assert.equal(bank.sections[0].rows.length, 60);
+  assert.equal(bank.sections[0].rows.length, 113);
 });
 
 test('100% Xuanhuan lore sync: zero Three Kingdoms names in catalogs', () => {

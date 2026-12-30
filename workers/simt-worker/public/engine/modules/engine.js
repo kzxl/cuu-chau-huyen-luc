@@ -114,7 +114,7 @@ const NAV_GROUPS = [
     subtitle: 'Huyền cảnh & lôi đài trừ yêu',
     defaultScreenId: 'world.realms',
     screens: [
-      navScreen('world.realms', 'Huyền Cảnh', 'Danh mục 24 bí cảnh & tọa thiền'),
+      navScreen('world.realms', 'Huyền Cảnh', 'Danh mục bí cảnh & tọa thiền'),
       navScreen('military.arena', 'Trừ Yêu', 'Khiêu chiến yêu vương & nhận thưởng'),
     ],
   },
@@ -405,7 +405,7 @@ export class SimEngine {
         if (!tradedDone) hintVi = 'Bấm [Phường Thị] để mua bán chuyến hàng đầu tiên và nhận thêm Lịch luyện.';
         else if (!mysticDone) hintVi = 'Bấm [Bế quan] để tích lũy Tu Vi, hoặc mở một Huyền Cảnh / Liệt Phùng trên bản đồ.';
         else if (!socialOrArenaDone) hintVi = 'Mở [Nhân Duyên] gặp gỡ danh sĩ hoặc nhận lời mời tương tác để kết ân tình.';
-        else if (!completed) hintVi = 'Đủ 3 bước Đạo Lộ Tân Thủ! Mở [Đạo Thân → Nhật Trình] để nhận thưởng 150 quan.';
+        else if (!completed) hintVi = 'Đủ 3 bước Đạo Lộ Tân Thủ! Mở [Đạo Thân → Nhật Trình] để nhận thưởng 150 linh thạch.';
         else if (expPool < 20) hintVi = 'Lịch luyện sắp cạn khiến bế quan chậm! Hãy du hành tới vùng sương mù, dọn Liệt Phùng hoặc giao thương.';
         else hintVi = 'Chọn thành trên bản đồ để mở đường đi, khám phá vùng sương mù và nâng cấp Động Phủ.';
         return { doneCount, completed, canClaim: doneCount >= 3 && !completed, hintVi };
@@ -476,7 +476,7 @@ export class SimEngine {
       return previewExpansionCommand(this.state, id, commandId, quantity);
     }
     if (CHARACTER_RENDERERS[id]) return previewCharacterPowerCommand(this.state, id, commandId, quantity);
-    if (id === 'world.map') return `Lệnh ${commandId} đi theo lộ trình và thiên tượng. Thể lực cùng ngân lượng sẽ bị trừ khi rời thành.`;
+    if (id === 'world.map') return `Lệnh ${commandId} đi theo lộ trình và thiên tượng. Thể lực cùng linh thạch sẽ bị trừ khi rời thành.`;
     throw new SimError('screen.not_found', `Không có màn ${id}.`);
   }
 
