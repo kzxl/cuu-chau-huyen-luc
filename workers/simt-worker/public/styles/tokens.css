@@ -1,0 +1,244 @@
+@font-face {
+  font-family: 'Noto Serif';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/assets/scenes/fonts/NotoSerif-Regular.woff2') format('woff2'),
+       url('/assets/scenes/fonts/NotoSerif-Regular-Latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Noto Serif';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/assets/scenes/fonts/NotoSerif-Bold.woff2') format('woff2'),
+       url('/assets/scenes/fonts/NotoSerif-Bold-Latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Be Vietnam Pro';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/assets/scenes/fonts/BeVietnamPro-Regular.woff2') format('woff2'),
+       url('/assets/scenes/fonts/BeVietnamPro-Regular-Latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Be Vietnam Pro';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/assets/scenes/fonts/BeVietnamPro-SemiBold.woff2') format('woff2'),
+       url('/assets/scenes/fonts/BeVietnamPro-SemiBold-Latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Ma Shan Zheng';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/assets/scenes/fonts/MaShanZheng-Regular.woff2') format('woff2');
+}
+
+:root,
+[data-theme="paper"] {
+  color-scheme: light;
+  --font-display: 'Noto Serif', Georgia, serif;
+  --font-body: 'Be Vietnam Pro', 'Segoe UI', sans-serif;
+  --font-brush: 'Ma Shan Zheng', 'Noto Serif', serif;
+
+  /* Xuan Paper & Ink Wash (Tuyên Chỉ Thủy Mặc) */
+  --bg-canvas: #dcd4c2;
+  --surface: #f2ece0;
+  --surface-elevated: #f6f1e7;
+  --surface-sunk: #e5ddcc;
+  --surface-hover: #ebe3d2;
+  --backdrop: rgba(34, 27, 20, 0.34);
+
+  --border: #bfb49d;
+  --border-strong: #8d7f66;
+  --border-subtle: #d8cfbc;
+
+  --ink: #231d17;
+  --ink-secondary: #4e4439;
+  --ink-muted: #685c4d;
+
+  /* Semantic accents */
+  --seal: #8b2620;
+  --seal-hover: #a12e27;
+  --seal-soft: rgba(139, 38, 32, 0.10);
+  --seal-border: #a9443d;
+  --seal-ink: #faf4e8;
+
+  --jade: #2e5f47;
+  --jade-soft: rgba(46, 95, 71, 0.12);
+  --amber: #82520e;
+  --amber-soft: rgba(130, 82, 14, 0.12);
+  --gold: #8d6b2d;
+
+  /* Rarity / tile tints */
+  --tier-common: #9c9282;
+  --tier-uncommon: #3b6d54;
+  --tier-rare: #2c5b82;
+  --tier-epic: #6c437b;
+  --tier-legendary: #9c6a17;
+
+  /* Xuanhuan element tokens (WCAG AA on paper) */
+  --mystic-gold: #8c6213;
+  --mystic-gold-soft: rgba(140, 98, 19, 0.14);
+  --mystic-jade: #246149;
+  --mystic-jade-soft: rgba(36, 97, 73, 0.14);
+  --mystic-azure: #1f547a;
+  --mystic-azure-soft: rgba(31, 84, 122, 0.14);
+  --mystic-violet: #623c7d;
+  --mystic-violet-soft: rgba(98, 60, 125, 0.14);
+  --mystic-crimson: #962720;
+  --mystic-crimson-soft: rgba(150, 39, 32, 0.14);
+
+  /* Expanded scroll parchment & outer ink-wash terrain */
+  --scroll-bg: #d9cfb8;
+  --scroll-edge: #c8bba0;
+  --scroll-sea: rgba(68, 92, 102, 0.18);
+  --scroll-wave: rgba(52, 71, 79, 0.30);
+  --scroll-mountain-dark: #4c584e;
+  --scroll-mountain-mid: #6e7e6c;
+  --scroll-mountain-light: #9ca795;
+  --scroll-ice: rgba(132, 168, 191, 0.24);
+  --scroll-mist: rgba(246, 241, 231, 0.56);
+  --scroll-stamp: rgba(139, 38, 32, 0.28);
+  --scroll-calligraphy: rgba(52, 43, 33, 0.34);
+
+  /* Map styling */
+  --map-filter: saturate(0.76) brightness(0.97) contrast(0.98) sepia(0.08);
+  --map-wash: rgba(235, 229, 214, 0.18);
+  --route-stroke: rgba(74, 59, 43, 0.56);
+  --route-danger: #8b2620;
+
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --shadow-sheet: 0 12px 32px rgba(0, 0, 0, 0.16);
+  --shadow-card: 0 4px 14px rgba(0, 0, 0, 0.10);
+  --elevation-pin: 0 1px 4px rgba(0, 0, 0, 0.20);
+}
+
+[data-theme="lacquer"] {
+  color-scheme: dark;
+
+  /* Warm Lacquer & Silk (Sơn Mài Tối) */
+  --bg-canvas: #14100c;
+  --surface: #1e1712;
+  --surface-elevated: #261d16;
+  --surface-sunk: #17120e;
+  --surface-hover: #2f241b;
+  --backdrop: rgba(8, 6, 4, 0.62);
+
+  --border: #433426;
+  --border-strong: #6d563c;
+  --border-subtle: #2f241b;
+
+  --ink: #efe4cd;
+  --ink-secondary: #cbbba0;
+  --ink-muted: #a69578;
+
+  --seal: #b53a28;
+  --seal-hover: #cb4834;
+  --seal-soft: rgba(181, 58, 40, 0.22);
+  --seal-border: #d05e4c;
+  --seal-ink: #faf2e4;
+
+  --jade: #68b08a;
+  --jade-soft: rgba(104, 176, 138, 0.16);
+  --amber: #e2ad54;
+  --amber-soft: rgba(226, 173, 84, 0.16);
+  --gold: #c9a664;
+
+  --tier-common: #847763;
+  --tier-uncommon: #5da681;
+  --tier-rare: #6ba0d4;
+  --tier-epic: #b389c9;
+  --tier-legendary: #e2b25a;
+
+  /* Xuanhuan element tokens (WCAG AA on lacquer) */
+  --mystic-gold: #e2b25a;
+  --mystic-gold-soft: rgba(226, 178, 90, 0.16);
+  --mystic-jade: #66b892;
+  --mystic-jade-soft: rgba(102, 184, 146, 0.16);
+  --mystic-azure: #6fa9de;
+  --mystic-azure-soft: rgba(111, 169, 222, 0.16);
+  --mystic-violet: #be94d9;
+  --mystic-violet-soft: rgba(190, 148, 217, 0.16);
+  --mystic-crimson: #e06d5e;
+  --mystic-crimson-soft: rgba(224, 109, 94, 0.18);
+
+  /* Expanded scroll parchment & outer ink-wash terrain (lacquer) */
+  --scroll-bg: #17120d;
+  --scroll-edge: #100c09;
+  --scroll-sea: rgba(52, 82, 102, 0.28);
+  --scroll-wave: rgba(145, 178, 198, 0.20);
+  --scroll-mountain-dark: #2c3531;
+  --scroll-mountain-mid: #414d46;
+  --scroll-mountain-light: #5c685e;
+  --scroll-ice: rgba(102, 145, 176, 0.22);
+  --scroll-mist: rgba(201, 166, 100, 0.08);
+  --scroll-stamp: rgba(208, 94, 76, 0.30);
+  --scroll-calligraphy: rgba(226, 196, 138, 0.24);
+
+  --map-filter: saturate(0.72) brightness(0.72) contrast(1.06) sepia(0.22);
+  --map-wash: rgba(20, 16, 12, 0.30);
+  --route-stroke: rgba(201, 166, 100, 0.50);
+  --route-danger: #e06a58;
+
+  --shadow-sheet: 0 18px 42px rgba(0, 0, 0, 0.56);
+  --shadow-card: 0 6px 18px rgba(0, 0, 0, 0.36);
+  --elevation-pin: 0 2px 6px rgba(0, 0, 0, 0.42);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-canvas);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: 2px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

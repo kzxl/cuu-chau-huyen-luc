@@ -1,0 +1,111 @@
+// Non-destructive asset verifier & browser Local-First engine mirror for SimT Worker.
+// The C# branch (src/SimT.*) is frozen; this script NEVER deletes public/.
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const workerRoot = path.resolve(__dirname, '..');
+const repoRoot = path.resolve(workerRoot, '..', '..');
+const publicDir = path.join(workerRoot, 'public');
+
+const REQUIRED_PUBLIC_FILES = [
+  'index.html',
+  'js/app.js',
+  'js/api.js',
+  'js/local-store.js',
+  'js/map-canvas.js',
+  'js/map-engine.js',
+  'js/screen-renderer.js',
+  'styles/app.css',
+  'styles/tokens.css'
+];
+
+const ZEROJS_VENDOR_MODS = ['math', 'text', 'rng', 'result', 'graph'];
+
+async function exists(filePath) {
+  try {
+    await fs.access(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function copyIfChanged(src, dst) {
+  await fs.mkdir(path.dirname(dst), { recursive: true });
+  const srcBuf = await fs.readFile(src);
+  if (await exists(dst)) {
+    const dstBuf = await fs.readFile(dst);
+    if (srcBuf.equals(dstBuf)) return false;
+  }
+  await fs.writeFile(dst, srcBuf);
+  return true;
+}
+
+const missing = [];
+for (const rel of REQUIRED_PUBLIC_FILES) {
+  const full = path.join(publicDir, rel);
+  if (!(await exists(full))) missing.push(rel);
+}
+
+if (missing.length > 0) {
+  console.error(`Missing required standalone public assets: ${missing.join(', ')}`);
+  process.exit(1);
+}
+
+// 1. Mirror ZeroJs browser-pure modules into public/engine/vendor/zerojs/
+const zeroJsRoots = [
+  path.join(workerRoot, 'node_modules', '@kzxl', 'zerojs', 'src'),
+  path.resolve(workerRoot, '..', '..', '..', 'ZeroUniverse', 'ZeroJs', 'src')
+];
+let zeroJsRoot = null;
+for (const candidate of zeroJsRoots) {
+  if (await exists(path.join(candidate, 'math', 'index.js'))) {
+    zeroJsRoot = candidate;
+    break;
+  }
+}
+if (!zeroJsRoot) {
+  console.error('Could not locate @kzxl/zerojs/src for browser engine mirror.');
+  process.exit(1);
+}
+
+let syncedVendor = 0;
+for (const mod of ZEROJS_VENDOR_MODS) {
+  const src = path.join(zeroJsRoot, mod, 'index.js');
+  const dst = path.join(publicDir, 'engine', 'vendor', 'zerojs', `${mod}.js`);
+  if (await copyIfChanged(src, dst)) syncedVendor += 1;
+}
+
+// 2. Mirror pure-JS core and modules into public/engine/
+let syncedEngine = 0;
+for (const sub of ['core', 'modules']) {
+  const srcDir = path.join(workerRoot, 'src', sub);
+  const dstDir = path.join(publicDir, 'engine', sub);
+  await fs.mkdir(dstDir, { recursive: true });
+  for (const name of await fs.readdir(srcDir)) {
+    if (!name.endsWith('.js')) continue;
+    const changed = await copyIfChanged(path.join(srcDir, name), path.join(dstDir, name));
+    if (changed) syncedEngine += 1;
+  }
+}
+
+// 3. Ensure self-hosted .woff2 fonts exist in public/assets/scenes/fonts/ without overwriting existing files.
+const fontsSrc = path.join(repoRoot, 'assets', 'scenes', 'fonts');
+const fontsDst = path.join(publicDir, 'assets', 'scenes', 'fonts');
+await fs.mkdir(fontsDst, { recursive: true });
+let copiedFonts = 0;
+
+if (await exists(fontsSrc)) {
+  for (const name of await fs.readdir(fontsSrc)) {
+    if (!name.endsWith('.woff2')) continue;
+    const dstPath = path.join(fontsDst, name);
+    if (!(await exists(dstPath))) {
+      await fs.copyFile(path.join(fontsSrc, name), dstPath);
+      copiedFonts += 1;
+    }
+  }
+}
+
+console.log(`Verified standalone worker assets in ${publicDir} (${copiedFonts} missing font(s) restored, ${syncedVendor} vendor file(s) updated, ${syncedEngine} engine file(s) updated).`);
