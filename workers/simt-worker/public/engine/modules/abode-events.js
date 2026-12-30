@@ -1,0 +1,610 @@
+/** Package C: Cave Abode, Guild Commissions & 3-Round Alchemy/Martial Grand Tournament. */
+import { createRng } from '../core/rng.js';
+import { formatDateShort } from '../core/clock.js';
+import { chargeLiquid, payLiquid } from '../core/ledger.js';
+import {
+  SimError,
+  ensureAbodeAndEventsState,
+  ensureCultivationState,
+  ensureGuildAndFavorState,
+  ensureInteractiveState,
+  ensureWorldSimState,
+  syncSubStage
+} from '../core/state.js';
+import { CULTIVATION_TIERS, MYSTIC_REALMS, findCity } from '../core/world-data.js';
+import { HERO_NPCS } from './character-data.js';
+import { findItem } from './economy-data.js';
+import { awardGuildXp, findGuild, getGuildRank } from './guilds.js';
+import { pushSessionBeat } from './event-beats.js';
+import { computeCombatBreakdown } from './character-power.js';
+import { ensureNpcStates, getNpcDynamicState } from './world-sim.js';
+
+const ABODE_FOUND_FEE = 600;
+const MAX_FACILITY_LV = 3;
+const MAX_ASSIGNED_RETAINERS = 2;
+
+const FACILITY_META = {
+  spiritArray: { nameVi: 'Tụ Linh Trận', matId: 13, matNameVi: 'Linh Thiết', descVi: '+8 Tu Vi & +4 linh khí/ngày/cấp · +4 Đạo tâm độ kiếp/cấp.' },
+  herbGarden: { nameVi: 'Linh Dược Viên', matId: 5, matNameVi: 'Dược Thảo', descVi: '+1 Dược Thảo mỗi 4 ngày/cấp (tích trữ chờ thu hoạch).' },
+  pillRoom: { nameVi: 'Địa Hỏa Đan Phòng', matId: 13, matNameVi: 'Linh Thiết', descVi: '-6% phí luyện & +10% tỷ lệ ra thêm thành phẩm/cấp.' },
+  wardArray: { nameVi: 'Hộ Sơn Đại Trận', matId: 13, matNameVi: 'Linh Thiết', descVi: '-25% xác suất bị phục kích sau Đấu Giá & +5 thủ lực/cấp.' }
+};
+
+const COMMISSION_TEMPLATES = [
+  { guildCode: 'alchemist_guild', titleVi: 'Cung cấp Linh Đan', itemId: 20, qty: 2, rewardCash: 260, rewardXp: 45, rewardFame: 15 },
+  { guildCode: 'alchemist_guild', titleVi: 'Dâng Thanh Tâm Đan', itemId: 25, qty: 1, rewardCash: 290, rewardXp: 50, rewardFame: 18 },
+  { guildCode: 'forger_guild', titleVi: 'Rèn Kiếm Phôi tinh luyện', itemId: 16, qty: 1, rewardCash: 310, rewardXp: 48, rewardFame: 18 },
+  { guildCode: 'forger_guild', titleVi: 'Giao Hộ Mạch Phù', itemId: 28, qty: 1, rewardCash: 280, rewardXp: 45, rewardFame: 15 },
+  { guildCode: 'gatherer_guild', titleVi: 'Thu mua Dược Thảo', itemId: 5, qty: 4, rewardCash: 220, rewardXp: 42, rewardFame: 12 },
+  { guildCode: 'gatherer_guild', titleVi: 'Khai thác Thiết Khoáng', itemId: 13, qty: 3, rewardCash: 240, rewardXp: 44, rewardFame: 14 },
+  { guildCode: 'formation_guild', titleVi: 'Tiếp nhận Trầm Hương', itemId: 8, qty: 2, rewardCash: 270, rewardXp: 45, rewardFame: 15 },
+  { guildCode: 'formation_guild', titleVi: 'Sưu tầm Ngọc Thạch', itemId: 15, qty: 1, rewardCash: 320, rewardXp: 50, rewardFame: 20 }
+];
+
+function roll(state, min, max) {
+  const rng = createRng((state.rngState ?? 1) >>> 0 || 1);
+  const val = rng.nextInt(min, max);
+  state.rngState = rng.getSeed();
+  return val;
+}
+
+function qtyAt(state, cityId, itemId) {
+  const bag = state.bag?.[cityId];
+  if (!bag) return 0;
+  return Math.max(0, bag[itemId] ?? bag[String(itemId)] ?? 0);
+}
+
+function addBagItem(state, cityId, itemId, delta) {
+  if (!state.bag) state.bag = {};
+  if (!state.bag[cityId]) state.bag[cityId] = {};
+  const next = qtyAt(state, cityId, itemId) + delta;
+  if (next < 0) throw new SimError('bag.insufficient', 'Không đủ vật phẩm trong hành trang.');
+  if (next === 0) {
+    delete state.bag[cityId][itemId];
+    delete state.bag[cityId][String(itemId)];
+  } else {
+    state.bag[cityId][itemId] = next;
+  }
+}
+
+function logChronicle(state, title, narrative, cityId = null) {
+  if (!Array.isArray(state.chronicle)) state.chronicle = [];
+  const cid = cityId ?? state.player?.currentCityId ?? 1;
+  state.chronicle.push({
+    dayIndex: state.clock?.dayIndex ?? 0,
+    dateShort: formatDateShort(state.clock),
+    title,
+    narrative,
+    cityId: cid,
+    nameVi: findCity(cid)?.nameVi ?? ''
+  });
+  if (state.chronicle.length > 120) state.chronicle.splice(0, state.chronicle.length - 120);
+}
+
+function refreshCommissions(state, dayIndex) {
+  ensureAbodeAndEventsState(state);
+  const keepActive = state.commissions.filter((c) => c.status === 'active');
+  const fresh = [...keepActive];
+  const usedGuilds = new Set(keepActive.map((c) => c.guildCode));
+  let idx = Math.abs(dayIndex) % COMMISSION_TEMPLATES.length;
+  let guard = 0;
+  while (fresh.length < 3 && guard < 16) {
+    const tpl = COMMISSION_TEMPLATES[idx % COMMISSION_TEMPLATES.length];
+    idx += 1;
+    guard += 1;
+    if (usedGuilds.has(tpl.guildCode) && guard < 8) continue;
+    usedGuilds.add(tpl.guildCode);
+    fresh.push({
+      id: state.nextCommissionId++,
+      guildCode: tpl.guildCode,
+      titleVi: tpl.titleVi,
+      itemId: tpl.itemId,
+      qty: tpl.qty,
+      rewardCash: tpl.rewardCash,
+      rewardXp: tpl.rewardXp,
+      rewardFame: tpl.rewardFame,
+      status: 'open'
+    });
+  }
+  state.commissions = fresh;
+  state.lastCommissionRefreshDay = dayIndex;
+}
+
+export function tickAbodeAndEventsDays(state, days) {
+  ensureAbodeAndEventsState(state);
+  const span = Math.max(0, Math.trunc(Number(days) || 0));
+  const dayNow = state.clock?.dayIndex ?? 0;
+
+  if (!state.commissions.length || dayNow - (state.lastCommissionRefreshDay ?? -999) >= 15) {
+    refreshCommissions(state, dayNow);
+  }
+
+  // Passive Cave Abode yield
+  const abode = state.abode;
+  if (abode.founded && span > 0) {
+    const anchorsRealm = MYSTIC_REALMS.some((r) => r.anchorCitadelId === abode.cityId);
+    const leyMult = anchorsRealm ? 1.25 : 1.0;
+    const retainerMult = 1 + (abode.assignedRetainerIds?.length ?? 0) * 0.4;
+    const mult = leyMult * retainerMult;
+    const spiritLv = Math.max(0, Math.trunc(abode.facilities.spiritArray || 0));
+    const gardenLv = Math.max(0, Math.trunc(abode.facilities.herbGarden || 0));
+    abode.storedExp = Math.min(800, Math.round((abode.storedExp || 0) + spiritLv * 8 * span * mult));
+    abode.storedQi = Math.min(300, Math.round((abode.storedQi || 0) + spiritLv * 4 * span * mult));
+    if (gardenLv > 0) {
+      const prevCarry = abode.gardenDayCarry || 0;
+      const totalDays = prevCarry + span;
+      const ticks = Math.floor(totalDays / 4);
+      abode.gardenDayCarry = totalDays % 4;
+      if (ticks > 0) {
+        abode.storedHerbs = Math.min(60, (abode.storedHerbs || 0) + Math.round(gardenLv * ticks * retainerMult));
+      }
+    }
+    abode.lastTickDay = dayNow;
+  }
+
+  // Grand Tournament lifecycle
+  const t = state.tournament;
+  if (t.active) {
+    if (dayNow > (t.endDay ?? 0)) {
+      t.active = false;
+      t.nextDay = dayNow + 45;
+    }
+  } else if (dayNow >= (t.nextDay ?? 20)) {
+    const nextId = (t.id || 0) + 1;
+    const kind = nextId % 2 === 1 ? 'alchemy' : 'martial';
+    const cities = [1, 15, 13, 12, 9];
+    const cityId = cities[(nextId - 1) % cities.length];
+    t.active = true;
+    t.id = nextId;
+    t.kind = kind;
+    t.cityId = cityId;
+    t.startDay = dayNow;
+    t.endDay = dayNow + 12;
+    t.nextDay = dayNow + 45;
+    t.participated = false;
+    logChronicle(
+      state,
+      kind === 'alchemy' ? 'Đại Hội Đấu Đan khai mạc' : 'Cửu Châu Luận Kiếm khai mạc',
+      `Tổ chức tại ${findCity(cityId)?.nameVi ?? ''} trong 12 ngày! Quán quân nhận 450 quan, +80 EXP hội & +60 Danh.`,
+      cityId
+    );
+  }
+}
+
+export function foundAbode(state) {
+  ensureAbodeAndEventsState(state);
+  if (state.abode.founded) throw new SimError('abode.exists', 'Đạo hữu đã khai lập Động Phủ.');
+  if ((state.cultivation?.realmTier ?? 0) < 1) {
+    throw new SimError('abode.realm', 'Cần đạt cảnh giới Luyện Khí (bậc 1) để khai lập Động Phủ cá nhân.');
+  }
+  const cityId = state.player?.currentCityId ?? 1;
+  const city = findCity(cityId);
+  chargeLiquid(state, ABODE_FOUND_FEE, 'ABODE.FOUND', `Khai lập Động Phủ tại ${city?.nameVi ?? ''}`, 'economy');
+  state.abode.founded = true;
+  state.abode.cityId = cityId;
+  state.abode.nameVi = `${city?.nameVi ?? 'Vân'} Động Phủ`;
+  state.abode.level = 1;
+  state.abode.facilities = { spiritArray: 1, herbGarden: 0, pillRoom: 0, wardArray: 0 };
+  state.abode.lastTickDay = state.clock?.dayIndex ?? 0;
+  logChronicle(state, 'Khai lập Động Phủ', `Chính thức dựng ${state.abode.nameVi}.`);
+  return { message: `Khai lập ${state.abode.nameVi} thành công (-${ABODE_FOUND_FEE} quan)! Tụ Linh Trận cấp 1 đã vận hành.`, daysAdvanced: 0 };
+}
+
+export function upgradeAbodeFacility(state, key) {
+  ensureAbodeAndEventsState(state);
+  if (!state.abode.founded) throw new SimError('abode.none', 'Hãy khai lập Động Phủ trước.');
+  const meta = FACILITY_META[key];
+  if (!meta) throw new SimError('abode.facility', `Không rõ công trình Động Phủ '${key}'.`);
+  const curLv = Math.max(0, Math.trunc(state.abode.facilities[key] || 0));
+  if (curLv >= MAX_FACILITY_LV) throw new SimError('abode.max', `${meta.nameVi} đã đạt cấp tối đa ${MAX_FACILITY_LV}.`);
+  const nextLv = curLv + 1;
+  const fee = 200 * nextLv;
+  const matNeed = 2;
+  const cityId = state.player?.currentCityId ?? 1;
+  if (qtyAt(state, cityId, meta.matId) < matNeed) {
+    throw new SimError('abode.material', `Cần ${matNeed} ${meta.matNameVi} tại thành hiện tại để nâng cấp ${meta.nameVi}.`);
+  }
+  chargeLiquid(state, fee, 'ABODE.UPGRADE', `Nâng cấp ${meta.nameVi} lên cấp ${nextLv}`, 'economy');
+  addBagItem(state, cityId, meta.matId, -matNeed);
+  state.abode.facilities[key] = nextLv;
+  state.abode.level = Math.max(1, Math.round(
+    (state.abode.facilities.spiritArray + state.abode.facilities.herbGarden + state.abode.facilities.pillRoom + state.abode.facilities.wardArray) / 2
+  ));
+  return { message: `Nâng cấp ${meta.nameVi} lên cấp ${nextLv} (-${fee} quan, -${matNeed} ${meta.matNameVi})!`, daysAdvanced: 0 };
+}
+
+export function assignRetainerToAbode(state, npcIdRaw) {
+  ensureAbodeAndEventsState(state);
+  if (!state.abode.founded) throw new SimError('abode.none', 'Hãy khai lập Động Phủ trước.');
+  const npcId = Number(npcIdRaw);
+  const retainer = (state.social?.retainers || []).find((r) => Number(r.npcId) === npcId);
+  if (!retainer) throw new SimError('abode.not_retainer', 'Danh sĩ này chưa phải môn đồ của bạn.');
+  if (state.abode.assignedRetainerIds.includes(npcId)) {
+    throw new SimError('abode.already_assigned', `${retainer.nameVi} đã đang trấn giữ Động Phủ.`);
+  }
+  if (state.abode.assignedRetainerIds.length >= MAX_ASSIGNED_RETAINERS) {
+    throw new SimError('abode.full', `Tối đa ${MAX_ASSIGNED_RETAINERS} môn đồ trấn giữ Động Phủ.`);
+  }
+  state.abode.assignedRetainerIds.push(npcId);
+  return { message: `Đã giao ${retainer.nameVi} trấn giữ Động Phủ (+40% sản lượng thụ động)!`, daysAdvanced: 0 };
+}
+
+export function unassignRetainerFromAbode(state, npcIdRaw) {
+  ensureAbodeAndEventsState(state);
+  const npcId = Number(npcIdRaw);
+  state.abode.assignedRetainerIds = (state.abode.assignedRetainerIds || []).filter((id) => id !== npcId);
+  return { message: 'Đã rút môn đồ khỏi vị trí trấn giữ Động Phủ.', daysAdvanced: 0 };
+}
+
+export function collectAbodeYield(state) {
+  ensureAbodeAndEventsState(state);
+  if (!state.abode.founded) throw new SimError('abode.none', 'Chưa khai lập Động Phủ.');
+  const abode = state.abode;
+  const exp = Math.trunc(abode.storedExp || 0);
+  const qi = Math.trunc(abode.storedQi || 0);
+  const herbs = Math.trunc(abode.storedHerbs || 0);
+  if (exp <= 0 && qi <= 0 && herbs <= 0) {
+    throw new SimError('abode.empty', 'Động Phủ chưa tích tụ thêm linh khí hay linh thảo để thu hoạch.');
+  }
+  const c = ensureCultivationState(state);
+  c.cultivationExp = Math.min(2500, (c.cultivationExp || 0) + exp);
+  syncSubStage(state, CULTIVATION_TIERS);
+  const tier = CULTIVATION_TIERS.find((t) => t.tier === c.realmTier) ?? CULTIVATION_TIERS[0];
+  c.spiritQi = Math.min(tier.maxQi + Math.max(0, c.maxQiBonus || 0), (c.spiritQi || 0) + qi);
+  if (herbs > 0) addBagItem(state, state.player?.currentCityId ?? abode.cityId ?? 1, 5, herbs);
+  abode.storedExp = 0;
+  abode.storedQi = 0;
+  abode.storedHerbs = 0;
+  return { message: `Thu hoạch Động Phủ: +${exp} Tu Vi, +${qi} linh khí${herbs > 0 ? `, +${herbs} Dược Thảo` : ''}!`, daysAdvanced: 0 };
+}
+
+export function acceptCommission(state, idRaw) {
+  ensureAbodeAndEventsState(state);
+  const job = state.commissions.find((c) => String(c.id) === String(idRaw));
+  if (!job) throw new SimError('commission.not_found', 'Không tìm thấy ủy thác công hội.');
+  if (job.status !== 'open') throw new SimError('commission.taken', 'Ủy thác này đã được tiếp nhận.');
+  job.status = 'active';
+  return { message: `Đã tiếp nhận ủy thác: ${job.titleVi} (${job.qty} ${findItem(job.itemId)?.nameVi}).`, daysAdvanced: 0 };
+}
+
+export function completeCommission(state, idRaw) {
+  ensureAbodeAndEventsState(state);
+  ensureGuildAndFavorState(state);
+  const idx = state.commissions.findIndex((c) => String(c.id) === String(idRaw));
+  if (idx < 0) throw new SimError('commission.not_found', 'Không tìm thấy ủy thác công hội.');
+  const job = state.commissions[idx];
+  if (job.status === 'done') throw new SimError('commission.done', 'Ủy thác này đã hoàn thành.');
+  const cityId = state.player?.currentCityId ?? 1;
+  const item = findItem(job.itemId);
+  if (qtyAt(state, cityId, job.itemId) < job.qty) {
+    throw new SimError('bag.insufficient', `Thiếu ${item?.nameVi ?? job.itemId} (cần ${job.qty}).`);
+  }
+  addBagItem(state, cityId, job.itemId, -job.qty);
+  payLiquid(state, job.rewardCash, 'GUILD.COMMISSION', `Hoàn tất ủy thác ${job.titleVi}`, 'economy');
+  const gXp = awardGuildXp(state, job.guildCode, job.rewardXp);
+  state.player.fame = Math.min(99999, (state.player.fame || 0) + job.rewardFame);
+  state.commissions.splice(idx, 1);
+  return {
+    message: `Giao ủy thác ${job.titleVi}! Nhận +${job.rewardCash} quan, +${job.rewardFame} Danh vọng${gXp ? `, +${gXp} EXP công hội` : ''}!`,
+    daysAdvanced: 0
+  };
+}
+
+function refreshTournamentView(state, session) {
+  if (session.mode === 'alchemy') {
+    session.subtitleVi = `Vòng ${session.step}/3 · Đấu Đan Đại Hội (đối thủ: ${session.rivalNameVi})`;
+    session.metrics = [
+      { label: 'Dược Lực', value: String(session.potency), tone: 'Positive' },
+      { label: 'Ổn Định Lô', value: `${session.stability}%`, tone: session.stability <= 25 ? 'Danger' : 'Positive' },
+      { label: 'Điểm Đối Thủ', value: String(session.rivalScore), tone: 'Warning' }
+    ];
+    session.choices = [
+      { commandId: 'tournament:act:gentle_fire', label: 'Văn Hỏa Ổn Đỉnh', desc: '+18 Dược Lực · +16 Ổn Định.', tone: 'Secondary', screenId: 'world.chronicle' },
+      { commandId: 'tournament:act:fierce_fire', label: 'Võ Hỏa Thúc Dược', desc: '+32 Dược Lực (+8 nếu Đan/Khí Tu) · -18 Ổn Định.', tone: 'Danger', screenId: 'world.chronicle' },
+      { commandId: 'tournament:act:qi_infuse', label: 'Linh Khí Ngưng Đan', desc: 'Tốn 12 linh khí: +28 Dược Lực · +8 Ổn Định.', tone: 'Primary', screenId: 'world.chronicle' }
+    ];
+  } else {
+    session.subtitleVi = `Hiệp ${session.step}/3 · Cửu Châu Luận Kiếm (${session.rivalNameVi})`;
+    session.metrics = [
+      { label: 'Sinh lực bạn', value: String(session.playerHp), tone: 'Positive' },
+      { label: `Sinh lực ${session.rivalNameVi}`, value: String(session.rivalHp), tone: 'Warning' },
+      { label: 'Chiến lực', value: String(session.playerPower), tone: 'Neutral' }
+    ];
+    session.choices = [
+      { commandId: 'tournament:act:sword_strike', label: 'Kiếm Khí Xung Thiên', desc: 'Khắc chế Trận Pháp · Bị Thể Phách chặn.', tone: 'Primary', screenId: 'world.chronicle' },
+      { commandId: 'tournament:act:formation_counter', label: 'Trận Pháp Hóa Giải', desc: 'Khắc chế Thể Phách · Bị Kiếm Khí phá.', tone: 'Secondary', screenId: 'world.chronicle' },
+      { commandId: 'tournament:act:body_guard', label: 'Thể Phách Ngạnh Kháng', desc: 'Khắc chế Kiếm Khí · Bị Trận Pháp giam.', tone: 'Secondary', screenId: 'world.chronicle' }
+    ];
+  }
+}
+
+export function enterTournament(state) {
+  ensureAbodeAndEventsState(state);
+  ensureInteractiveState(state);
+  const t = state.tournament;
+  if (!t.active) throw new SimError('tournament.inactive', 'Hiện chưa có Đại Hội nào đang diễn ra.');
+  if (t.participated) throw new SimError('tournament.done', 'Đạo hữu đã tham dự kỳ Đại Hội này.');
+  if (state.activeSession) throw new SimError('session.active', `Hãy hoàn tất '${state.activeSession.titleVi}' trước.`);
+  const sim = ensureWorldSimState(state);
+  ensureNpcStates(sim);
+  const rival = HERO_NPCS[(t.id * 5) % HERO_NPCS.length];
+  const dyn = getNpcDynamicState(state, rival.id);
+  const session = t.kind === 'alchemy'
+    ? {
+      kind: 'tournament',
+      mode: 'alchemy',
+      titleVi: 'Đại Hội Đấu Đan',
+      step: 1,
+      totalSteps: 3,
+      potency: 20,
+      stability: 60,
+      rivalNpcId: rival.id,
+      rivalNameVi: rival.nameVi,
+      rivalScore: 68 + (dyn?.realmTier || 1) * 7,
+      narrativeVi: `Khai hỏa luyện đan trước ${rival.nameVi}! Giữ độ ổn định > 0 qua 3 vòng để luyện tuyệt phẩm đan.`,
+      log: [],
+      beats: [],
+      metrics: [],
+      choices: []
+    }
+    : {
+      kind: 'tournament',
+      mode: 'martial',
+      titleVi: 'Cửu Châu Luận Kiếm',
+      step: 1,
+      totalSteps: 3,
+      playerHp: 100,
+      rivalHp: 100,
+      playerPower: computeCombatBreakdown(state).total,
+      rivalPower: 55 + (dyn?.realmTier || 1) * 16 + Math.round((rival.stats?.war || 60) * 0.4),
+      rivalNpcId: rival.id,
+      rivalNameVi: rival.nameVi,
+      narrativeVi: `Lên đài luận kiếm với ${rival.nameVi} (${dyn?.realmNameVi})! 3 hiệp tương khắc Kiếm – Trận – Thể.`,
+      log: [],
+      beats: [],
+      metrics: [],
+      choices: []
+    };
+  pushSessionBeat(session, {
+    step: 1,
+    phaseVi: 'Khai Màn',
+    actorVi: rival.nameVi,
+    tone: 'info',
+    textVi: t.kind === 'alchemy'
+      ? `Chào sân Đấu Đan cùng ${rival.nameVi} (${dyn?.realmNameVi}). Khói dược thảo cuộn quanh đan đỉnh!`
+      : `Lên đài luận kiếm đối mặt ${rival.nameVi} (${dyn?.realmNameVi}). Khán giả reo hò dậy sóng!`,
+    deltaVi: '3 vòng định cao thấp'
+  });
+  refreshTournamentView(state, session);
+  state.activeSession = session;
+  return { message: `Bước lên khán đài ${session.titleVi}!`, daysAdvanced: 0 };
+}
+
+export function actTournament(state, moveRaw) {
+  const session = state.activeSession;
+  if (!session || session.kind !== 'tournament') throw new SimError('tournament.none', 'Không có trận Đại Hội nào đang mở.');
+  const move = String(moveRaw || '').trim();
+  const c = ensureCultivationState(state);
+
+  if (session.mode === 'alchemy') {
+    const guildRank = getGuildRank(state, 'alchemist_guild');
+    if (move === 'gentle_fire') {
+      session.potency += 18;
+      session.stability = Math.min(100, session.stability + 16);
+      pushSessionBeat(session, { step: session.step, phaseVi: `Vòng ${session.step}`, actorVi: 'Ngươi', tone: 'positive', textVi: 'Thu nhỏ ngọn lửa giữ văn hỏa ôn nhuận, hương đan dịu dàng lan tỏa.', deltaVi: '+18 Dược · +16 Ổn' });
+    } else if (move === 'fierce_fire') {
+      const bonus = (c.daoPath === 'alchemy' || c.daoPath === 'forging' || guildRank >= 2) ? 8 : 0;
+      session.potency += 32 + bonus;
+      session.stability -= 18;
+      pushSessionBeat(session, { step: session.step, phaseVi: `Vòng ${session.step}`, actorVi: 'Ngươi', tone: 'warn', textVi: 'Thúc võ hỏa rực cháy nung chảy dược chất thần tốc!', deltaVi: `+${32 + bonus} Dược · -18 Ổn` });
+    } else if (move === 'qi_infuse') {
+      const spend = Math.min(12, c.spiritQi || 0);
+      c.spiritQi = Math.max(0, (c.spiritQi || 0) - spend);
+      const gain = spend >= 12 ? 28 : 14;
+      session.potency += gain;
+      session.stability = Math.min(100, session.stability + 8);
+      pushSessionBeat(session, { step: session.step, phaseVi: `Vòng ${session.step}`, actorVi: 'Ngươi', tone: 'epic', textVi: `Rót ${spend} linh khí hóa đan vân lấp lánh quanh đỉnh.`, deltaVi: `+${gain} Dược · +8 Ổn` });
+    } else {
+      throw new SimError('tournament.move', `Nước đi đấu đan không hợp lệ: ${move}`);
+    }
+    if (session.stability <= 0) {
+      session.stability = 0;
+      session.potency = Math.max(0, session.potency - 25);
+      pushSessionBeat(session, { step: session.step, phaseVi: 'Chấn Lô', actorVi: 'Đan Đỉnh', tone: 'danger', textVi: 'Lô đan chấn nổ! Tro dược văng khắp đài.', deltaVi: '-25 Dược Lực' });
+    }
+  } else {
+    const moves = ['sword_strike', 'formation_counter', 'body_guard'];
+    if (!moves.includes(move)) throw new SimError('tournament.move', `Chiêu thức luận kiếm không hợp lệ: ${move}`);
+    const rivalMove = moves[roll(state, 0, 2)];
+    const beats = { sword_strike: 'formation_counter', formation_counter: 'body_guard', body_guard: 'sword_strike' };
+    const ratio = Math.max(0.6, Math.min(1.6, session.playerPower / Math.max(30, session.rivalPower)));
+    const pDmg = Math.round((beats[move] === rivalMove ? 42 : move === rivalMove ? 26 : 16) * ratio);
+    const rDmg = Math.round((beats[rivalMove] === move ? 38 : move === rivalMove ? 24 : 14) / ratio);
+    session.rivalHp = Math.max(0, session.rivalHp - pDmg);
+    session.playerHp = Math.max(0, session.playerHp - rDmg);
+    pushSessionBeat(session, {
+      step: session.step,
+      phaseVi: `Hiệp ${session.step}`,
+      actorVi: pDmg >= rDmg ? 'Ngươi chiếm ưu' : session.rivalNameVi,
+      tone: pDmg >= rDmg ? 'positive' : 'warn',
+      textVi: `Chiêu thức giao nhau vang rền võ đài (${move} vs ${rivalMove}).`,
+      deltaVi: `Gây ${pDmg} · Nhận ${rDmg}`
+    });
+  }
+
+  if (session.step < 3) {
+    session.step += 1;
+    refreshTournamentView(state, session);
+    return { message: `Hết hiệp ${session.step - 1}, tiến sang hiệp ${session.step}!`, daysAdvanced: 0 };
+  }
+
+  // Conclude tournament
+  const won = session.mode === 'alchemy'
+    ? session.potency >= session.rivalScore
+    : session.playerHp >= session.rivalHp;
+  state.tournament.participated = true;
+  state.activeSession = null;
+  if (won) {
+    payLiquid(state, 450, 'TOURNAMENT.WIN', `Quán quân ${session.titleVi}`, 'world');
+    state.player.fame = Math.min(99999, (state.player.fame || 0) + 60);
+    const gCode = session.mode === 'alchemy' ? 'alchemist_guild' : 'forger_guild';
+    const gXp = awardGuildXp(state, gCode, 80);
+    addBagItem(state, state.player?.currentCityId ?? 1, session.mode === 'alchemy' ? 25 : 28, 1);
+    state.social.affinity[session.rivalNpcId] = Math.min(100, (state.social.affinity[session.rivalNpcId] || 0) + 15);
+    state.tournament.lastWinnerVi = state.player?.name || 'Đạo Hữu';
+    state.tournament.lastResultVi = `Quán quân (${session.titleVi})`;
+    logChronicle(state, `Quán quân ${session.titleVi}`, `Vượt qua ${session.rivalNameVi}! Nhận 450 quan, +60 Danh & +${gXp} EXP hội.`);
+    return { message: `Quán quân ${session.titleVi}! Đánh bại ${session.rivalNameVi}, nhận +450 quan, +60 Danh vọng, +1 bảo vật & +15 hảo cảm!`, daysAdvanced: 1 };
+  }
+  payLiquid(state, 120, 'TOURNAMENT.PARTICIPATE', `Khuyến khích ${session.titleVi}`, 'world');
+  state.player.fame = Math.min(99999, (state.player.fame || 0) + 15);
+  state.tournament.lastWinnerVi = session.rivalNameVi;
+  state.tournament.lastResultVi = `Á quân sau ${session.rivalNameVi}`;
+  return { message: `Á quân ${session.titleVi} (thua sát nút ${session.rivalNameVi}). Nhận +120 quan & +15 Danh vọng.`, daysAdvanced: 1 };
+}
+
+export function renderAbodeAndCommissionSections(state) {
+  ensureAbodeAndEventsState(state);
+  const abode = state.abode;
+  const abodeRows = [];
+  if (!abode.founded) {
+    const canFound = (state.cultivation?.realmTier ?? 0) >= 1;
+    abodeRows.push({
+      cells: ['Chưa khai lập Động Phủ', 'Cần Luyện Khí (bậc 1)', `${ABODE_FOUND_FEE} quan`],
+      commands: canFound ? [{ id: 'abode:found', label: 'Khai Lập Động Phủ', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: `${ABODE_FOUND_FEE} quan` }] : [],
+      title: 'Khai lập Động Phủ cá nhân',
+      details: [{ label: 'Lợi ích', value: 'Tụ Linh Trận, Dược Viên, Đan Phòng & Hộ Sơn Đại Trận tích lũy thụ động mỗi ngày.' }],
+      rarityHint: 'epic',
+      isMuted: !canFound
+    });
+  } else {
+    const hasLoot = (abode.storedExp || 0) > 0 || (abode.storedQi || 0) > 0 || (abode.storedHerbs || 0) > 0;
+    abodeRows.push({
+      cells: [
+        `${abode.nameVi} (${findCity(abode.cityId)?.nameVi ?? ''})`,
+        `Chờ thu: ${abode.storedExp} Tu Vi · ${abode.storedQi} Khí · ${abode.storedHerbs} Thảo`,
+        `Môn đồ trấn: ${(abode.assignedRetainerIds || []).length}/${MAX_ASSIGNED_RETAINERS}`
+      ],
+      commands: hasLoot ? [{ id: 'abode:collect', label: 'Thu Hoạch Động Phủ', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: 'Miễn phí' }] : [],
+      title: abode.nameVi,
+      details: [{ label: 'Hiệu suất', value: 'Mỗi môn đồ trấn giữ tăng +40% sản lượng thụ động.' }],
+      rarityHint: 'legendary',
+      isMuted: false,
+      focusCityId: abode.cityId
+    });
+    for (const [key, meta] of Object.entries(FACILITY_META)) {
+      const lv = Math.max(0, Math.trunc(abode.facilities[key] || 0));
+      const nextLv = lv + 1;
+      abodeRows.push({
+        cells: [meta.nameVi, `Cấp ${lv}/${MAX_FACILITY_LV}`, meta.descVi],
+        commands: lv < MAX_FACILITY_LV
+          ? [{ id: `abode:upgrade:${key}`, label: `Nâng cấp ${nextLv}`, kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${200 * nextLv}q + 2 ${meta.matNameVi}` }]
+          : [],
+        title: meta.nameVi,
+        details: [{ label: 'Hiệu quả', value: meta.descVi }],
+        rarityHint: lv >= 2 ? 'rare' : 'common',
+        isMuted: false
+      });
+    }
+    for (const r of (state.social?.retainers || [])) {
+      const assigned = (abode.assignedRetainerIds || []).includes(Number(r.npcId));
+      abodeRows.push({
+        cells: [`Môn đồ: ${r.nameVi}`, assigned ? 'Đang trấn giữ (+40%)' : 'Chưa giao việc', r.titleVi],
+        commands: [assigned
+          ? { id: `abode:unassign:${r.npcId}`, label: 'Rút khỏi Động Phủ', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: 'Miễn phí' }
+          : { id: `abode:assign:${r.npcId}`, label: 'Giao trấn giữ', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '+40% sản lượng' }],
+        title: r.nameVi,
+        details: [],
+        rarityHint: assigned ? 'epic' : 'common',
+        isMuted: false
+      });
+    }
+  }
+
+  const commRows = (state.commissions || []).map((job) => {
+    const guild = findGuild(job.guildCode);
+    const item = findItem(job.itemId);
+    const have = qtyAt(state, state.player?.currentCityId ?? 1, job.itemId);
+    const cmds = [];
+    if (job.status === 'open') {
+      cmds.push({ id: `commission:accept:${job.id}`, label: 'Nhận ủy thác', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: 'Miễn phí' });
+    }
+    cmds.push({ id: `commission:complete:${job.id}`, label: 'Giao hàng', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: `${job.qty} ${item?.nameVi}` });
+    return {
+      cells: [
+        job.titleVi,
+        guild?.nameVi ?? '',
+        `${have}/${job.qty} ${item?.nameVi ?? ''}`,
+        `+${job.rewardCash}q · +${job.rewardXp} EXP`
+      ],
+      commands: cmds,
+      title: job.titleVi,
+      details: [{ label: 'Thưởng', value: `${job.rewardCash} quan, ${job.rewardXp} EXP công hội, +${job.rewardFame} danh vọng.` }],
+      rarityHint: 'rare',
+      isMuted: false
+    };
+  });
+
+  return [
+    { heading: 'Động Phủ Cá Nhân', columns: ['Công trình', 'Tích tụ / Cấp', 'Hiệu quả'], rows: abodeRows, viewMode: 'DefaultTable' },
+    { heading: 'Ủy Thác Công Hội', columns: ['Nhiệm vụ', 'Công hội', 'Yêu cầu', 'Phần thưởng'], rows: commRows, viewMode: 'DefaultTable' }
+  ];
+}
+
+export function renderTournamentSection(state) {
+  ensureAbodeAndEventsState(state);
+  const t = state.tournament;
+  const dayNow = state.clock?.dayIndex ?? 0;
+  const title = t.kind === 'alchemy' ? 'Đại Hội Đấu Đan' : 'Cửu Châu Luận Kiếm';
+  if (!t.active) {
+    const left = Math.max(0, (t.nextDay ?? dayNow + 20) - dayNow);
+    return {
+      heading: 'Đại Hội Đấu Đan / Luận Kiếm',
+      columns: ['Trạng thái', 'Kỳ tới', 'Kết quả gần nhất'],
+      rows: [{
+        cells: ['Chưa khai mạc', `Còn ${left} ngày`, t.lastResultVi || 'Chưa có'],
+        commands: [],
+        title: 'Lịch Đại Hội Cửu Châu',
+        details: [{ label: 'Thể thức', value: '3 vòng tương tác: Đấu Đan (Văn Hỏa / Võ Hỏa / Linh Khí) hoặc Luận Kiếm (Kiếm / Trận / Thể).' }],
+        isMuted: true
+      }],
+      viewMode: 'DefaultTable'
+    };
+  }
+  return {
+    heading: `${title} · ${findCity(t.cityId)?.nameVi ?? ''} (Đang mở)`,
+    columns: ['Đại hội', 'Hạn chót', 'Phần thưởng quán quân'],
+    rows: [{
+      cells: [title, `Còn ${Math.max(0, t.endDay - dayNow)} ngày`, '450 quan · +80 EXP hội · +60 Danh'],
+      commands: t.participated
+        ? []
+        : [{ id: 'tournament:enter', label: 'Đăng Đài Tranh Tài', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '3 vòng' }],
+      title,
+      details: [{ label: 'Địa điểm', value: findCity(t.cityId)?.nameVi ?? '' }],
+      rarityHint: 'legendary',
+      isMuted: Boolean(t.participated),
+      focusCityId: t.cityId
+    }],
+    viewMode: 'DefaultTable'
+  };
+}
+
+export function executeAbodeEventCommand(state, commandId) {
+  const parts = String(commandId || '').split(':');
+  if (parts[0] === 'abode') {
+    if (parts[1] === 'found') return foundAbode(state);
+    if (parts[1] === 'upgrade') return upgradeAbodeFacility(state, parts[2]);
+    if (parts[1] === 'assign') return assignRetainerToAbode(state, parts[2]);
+    if (parts[1] === 'unassign') return unassignRetainerFromAbode(state, parts[2]);
+    if (parts[1] === 'collect') return collectAbodeYield(state);
+  }
+  if (parts[0] === 'commission') {
+    if (parts[1] === 'accept') return acceptCommission(state, parts[2]);
+    if (parts[1] === 'complete') return completeCommission(state, parts[2]);
+  }
+  if (parts[0] === 'tournament') {
+    if (parts[1] === 'enter') return enterTournament(state);
+    if (parts[1] === 'act') return actTournament(state, parts[2]);
+  }
+  throw new SimError('abode.unknown', `Lệnh Động Phủ/Đại Hội không hợp lệ: ${commandId}`);
+}

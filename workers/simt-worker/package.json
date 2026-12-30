@@ -1,0 +1,19 @@
+{
+  "name": "simt-huyen-huyen-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-dependency pure-JS Xuanhuan core and Cloudflare Workers web game (Cửu Châu Huyền Lục · SimT).",
+  "scripts": {
+    "sync-assets": "node scripts/sync-assets.mjs",
+    "dev": "node src/dev-server.js",
+    "test": "node --test tests/*.test.mjs",
+    "deploy": "node scripts/sync-assets.mjs && npx wrangler deploy"
+  },
+  "dependencies": {
+    "@kzxl/zerojs": "file:../../../ZeroUniverse/ZeroJs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
