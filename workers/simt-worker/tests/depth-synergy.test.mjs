@@ -205,7 +205,7 @@ test('Exploit guards: chat cooldown, train_root exertion, playerStall no arbitra
 
   // Player bank exposes all 50 settlements for branch expansion
   const bank = await (await worker.fetch(req('/api/screens/market.player_bank'))).json();
-  assert.equal(bank.sections[0].rows.length, 50);
+  assert.equal(bank.sections[0].rows.length, 60);
 });
 
 test('100% Xuanhuan lore sync: zero Three Kingdoms names in catalogs', () => {

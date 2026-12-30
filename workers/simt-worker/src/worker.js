@@ -29,16 +29,20 @@ const createSaveSchema = v.object({
 const commandSchema = v.object({
   screenId: v.string({ min: 1 }),
   commandId: v.string({ min: 1 }),
-  quantity: v.optional(v.nullable(v.number()))
+  quantity: v.optional(v.nullable(v.number())),
+  includeMap: v.optional(v.boolean(), true)
 });
 
 const advanceSchema = v.object({
-  days: v.optional(v.number(), 1)
+  days: v.optional(v.number(), 1),
+  includeMap: v.optional(v.boolean(), true),
+  activeScreenId: v.optional(v.nullable(v.string()))
 });
 
 const strollChoiceSchema = v.object({
   choiceKey: v.string({ min: 1 }),
-  param: v.optional(v.nullable(v.union([v.string(), v.number()])))
+  param: v.optional(v.nullable(v.union([v.string(), v.number()]))),
+  includeMap: v.optional(v.boolean(), true)
 });
 
 function emptyHud() {
@@ -146,10 +150,10 @@ async function requireActiveEngine(store) {
 }
 
 async function saveEngine(store, campaignId, engine) {
-  const snapshot = engine.serialize();
-  snapshot.meta.lastPlayedUtc = new Date().toISOString();
-  await store.put(campaignId, snapshot, snapshotMeta(snapshot));
-  await store.setActiveId(campaignId);
+  if (engine.state?.meta) {
+    engine.state.meta.lastPlayedUtc = new Date().toISOString();
+  }
+  await store.put(campaignId, engine.toJson(), snapshotMeta(engine.state), { setActive: true });
 }
 
 async function listSavesDto(store) {
@@ -252,7 +256,9 @@ const apiRouter = createRouter()
   .post('/api/commands', async ({ request, store }) => {
     const body = validateBody(commandSchema, await readObjectBody(request));
     const { activeId, engine } = await requireActiveEngine(store);
-    const result = engine.executeCommand(body.screenId, body.commandId, body.quantity ?? null);
+    const result = engine.executeCommand(body.screenId, body.commandId, body.quantity ?? null, {
+      includeMap: body.includeMap !== false
+    });
     if (result.ok) {
       await saveEngine(store, activeId, engine);
     }
@@ -261,26 +267,38 @@ const apiRouter = createRouter()
   .post('/api/advance', async ({ request, store }) => {
     const body = validateBody(advanceSchema, await readObjectBody(request));
     const { activeId, engine } = await requireActiveEngine(store);
-    const result = engine.advanceDays(Number(body.days ?? 1));
+    const result = engine.advanceDays(Number(body.days ?? 1), {
+      includeMap: body.includeMap !== false,
+      activeScreenId: body.activeScreenId || null
+    });
     await saveEngine(store, activeId, engine);
     return jsonResponse(result);
   })
-  .post('/api/rest', async ({ store }) => {
+  .post('/api/rest', async ({ request, store }) => {
+    const raw = await readObjectBody(request);
+    const body = raw && typeof raw === 'object' ? raw : {};
     const { activeId, engine } = await requireActiveEngine(store);
-    const result = engine.rest();
+    const result = engine.rest({
+      includeMap: body.includeMap !== false,
+      activeScreenId: typeof body.activeScreenId === 'string' && body.activeScreenId ? body.activeScreenId : null
+    });
     await saveEngine(store, activeId, engine);
     return jsonResponse(result);
   })
-  .post('/api/stroll', async ({ store }) => {
+  .post('/api/stroll', async ({ request, store }) => {
+    const raw = await readObjectBody(request);
+    const body = raw && typeof raw === 'object' ? raw : {};
     const { activeId, engine } = await requireActiveEngine(store);
-    const outcome = engine.stroll();
+    const outcome = engine.stroll({ includeMap: body.includeMap !== false });
     await saveEngine(store, activeId, engine);
     return jsonResponse(outcome);
   })
   .post('/api/stroll/choice', async ({ request, store }) => {
     const body = validateBody(strollChoiceSchema, await readObjectBody(request));
     const { activeId, engine } = await requireActiveEngine(store);
-    const outcome = engine.resolveStrollChoice(body.choiceKey, body.param ?? null);
+    const outcome = engine.resolveStrollChoice(body.choiceKey, body.param ?? null, {
+      includeMap: body.includeMap !== false
+    });
     await saveEngine(store, activeId, engine);
     return jsonResponse(outcome);
   });

@@ -2,7 +2,7 @@ import { createRng } from '../core/rng.js';
 import { addDays, formatDateLong, formatDateShort, fromDayIndex, getSeason, toDayIndex } from '../core/clock.js';
 import { chargeLiquid, payLiquid, transferToSafe, withdrawFromSafe } from '../core/ledger.js';
 import { SimError, ensureCultivationState, syncSubStage } from '../core/state.js';
-import { CITIES, CULTIVATION_TIERS, ROUTES, findCity, findShortestPath } from '../core/world-data.js';
+import { CITIES, CULTIVATION_TIERS, ROUTES, findCity, findShortestPath, getConnectedCityIds } from '../core/world-data.js';
 import { findHero } from './character-data.js';
 import { ITEMS, RECIPES, SEEDS, findItem } from './economy-data.js';
 import { awardGuildXp, getGuildRank } from './guilds.js';
@@ -334,7 +334,7 @@ export function renderMarketScreen(state) {
 
 export function getBestExportHint(state, fromCityId, item) {
   const localBuy = getCityItemPrice(state, fromCityId, item).buyPrice;
-  const connected = new Set(ROUTES.filter((route) => route.fromId === fromCityId || route.toId === fromCityId).map((route) => route.fromId === fromCityId ? route.toId : route.fromId));
+  const connected = getConnectedCityIds(fromCityId);
   let best = null;
   for (const destCityId of connected) {
     const destSell = getCityItemPrice(state, destCityId, item).sellPrice;
@@ -352,6 +352,57 @@ export function getCityBestTradeHint(state, cityId) {
     if (hint && (!best || hint.marginPct > best.marginPct)) best = { ...hint, itemName: item.nameVi };
   }
   return best ? `Bán ${best.itemName} tới ${best.destCityNameVi} (+${best.marginPct}%)` : '';
+}
+
+export function buildCityBestTradeHintsMap(state) {
+  const itemCount = ITEMS.length;
+  const buyTable = new Map();
+  const sellTable = new Map();
+  for (const city of CITIES) {
+    const buys = new Array(itemCount);
+    const sells = new Array(itemCount);
+    for (let i = 0; i < itemCount; i += 1) {
+      const p = getCityItemPrice(state, city.id, ITEMS[i]);
+      buys[i] = p.buyPrice;
+      sells[i] = p.sellPrice;
+    }
+    buyTable.set(city.id, buys);
+    sellTable.set(city.id, sells);
+  }
+  const hints = new Map();
+  for (const city of CITIES) {
+    const connected = getConnectedCityIds(city.id);
+    if (connected.length === 0) {
+      hints.set(city.id, '');
+      continue;
+    }
+    const localBuys = buyTable.get(city.id);
+    let bestMargin = 0;
+    let bestItemName = '';
+    let bestDestName = '';
+    for (let i = 0; i < itemCount; i += 1) {
+      const denom = Math.max(1, localBuys[i]);
+      let itemBestMargin = 0;
+      let itemBestDestName = '';
+      for (let j = 0; j < connected.length; j += 1) {
+        const destId = connected[j];
+        const destSell = sellTable.get(destId)?.[i];
+        if (destSell == null) continue;
+        const marginPct = Math.round(((destSell - localBuys[i]) / denom) * 100);
+        if (marginPct > 0 && marginPct > itemBestMargin) {
+          itemBestMargin = marginPct;
+          itemBestDestName = findCity(destId)?.nameVi || String(destId);
+        }
+      }
+      if (itemBestMargin > 0 && itemBestMargin > bestMargin) {
+        bestMargin = itemBestMargin;
+        bestItemName = ITEMS[i].nameVi;
+        bestDestName = itemBestDestName;
+      }
+    }
+    hints.set(city.id, bestMargin > 0 ? `Bán ${bestItemName} tới ${bestDestName} (+${bestMargin}%)` : '');
+  }
+  return hints;
 }
 
 function warehouseOf(state, cityId, create) {
@@ -749,6 +800,8 @@ function commandPlan(state, screenId, commandId, quantity) {
       return { text: `Mua ${qty} ${item.nameVi} tại ${city.nameVi}, ${price.buyPrice} quan mỗi đơn vị, tổng ${total} quan, tốn 2 ngày.`, apply: () => {
         sink(state, total, 'market.buy', `Mua ${qty} ${item.nameVi}`);
         addQty(state, city.id, item.id, qty);
+        const cBuy = ensureCultivationState(state);
+        cBuy.experiencePoints = Math.min(100, (cBuy.experiencePoints ?? 100) + 6);
         advanceClock(state, 2);
         return { message: `Đã mua ${qty} ${item.nameVi}, trừ ${total} quan.`, daysAdvanced: 2 };
       } };
@@ -760,6 +813,8 @@ function commandPlan(state, screenId, commandId, quantity) {
       return { text: `Bán ${qty} ${item.nameVi} cho chợ ${city.nameVi}, thu ${total} quan, tốn 2 ngày. Cùng quầy này giá bán thấp hơn giá mua.`, apply: () => {
         addQty(state, city.id, item.id, -qty);
         source(state, total, 'market.sell', `Bán ${qty} ${item.nameVi}`);
+        const cSell = ensureCultivationState(state);
+        cSell.experiencePoints = Math.min(100, (cSell.experiencePoints ?? 100) + 6);
         let merchantNote = '';
         if (state.cultivation?.daoPath === 'merchant') {
           const expGain = Math.min(12, Math.max(1, Math.floor(total / 35)));

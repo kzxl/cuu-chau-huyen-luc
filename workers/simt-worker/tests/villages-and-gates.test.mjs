@@ -33,8 +33,8 @@ test('6 Starter Villages distribute spawns randomly across seeds while staying d
   assert.equal(a.state.player.honorificVi, 'Tiên Tử');
 });
 
-test('World catalog expands to 50 settlements, 36 items, 16 recipes, and village regional gathering works', () => {
-  assert.equal(CITIES.length, 50);
+test('World catalog expands to 60 settlements, 36 items, 16 recipes, and village regional gathering works', () => {
+  assert.equal(CITIES.length, 60);
   assert.equal(ITEMS.length, 36);
   assert.equal(RECIPES.length, 16);
   assert.ok(GATE_RANKS.E && GATE_RANKS.S);
@@ -96,7 +96,7 @@ test('Worker API /api/map returns gates[] and village tier metadata', async () =
   const mapRes = await worker.fetch(req('/api/map'), {});
   assert.equal(mapRes.status, 200);
   const map = await mapRes.json();
-  assert.equal(map.cities.length, 50);
+  assert.equal(map.cities.length, 60);
   assert.ok(map.cities.some((c) => c.tier === 'village' && c.isStarterVillage));
   assert.ok(Array.isArray(map.gates) && map.gates.length >= 5);
   assert.ok(map.gates[0].rank && map.gates[0].daysRemaining > 0);

@@ -26,6 +26,7 @@ const state = {
   selectedGender: 'male',
   activeGroupId: null,
   activeScreenId: null,
+  mapDirty: false,
   busy: false
 };
 
@@ -118,16 +119,19 @@ const screenRenderer = new ScreenRenderer({
     dom.drawerSearch.value = '';
     screenRenderer.setQuery('');
   },
-  onFocusCity: (cityId) => {
-    closeDrawer();
+  onFocusCity: async (cityId) => {
+    await closeDrawer({ skipFlush: true });
+    await flushMapIfDirty();
     mapCanvas.focusCity(cityId);
   },
-  onFocusRealm: (realmCode) => {
-    closeDrawer();
+  onFocusRealm: async (realmCode) => {
+    await closeDrawer({ skipFlush: true });
+    await flushMapIfDirty();
     mapCanvas.focusRealm(realmCode);
   },
-  onFocusGate: (gateId) => {
-    closeDrawer();
+  onFocusGate: async (gateId) => {
+    await closeDrawer({ skipFlush: true });
+    await flushMapIfDirty();
     mapCanvas.focusGate(gateId);
   }
 });
@@ -242,6 +246,22 @@ function openGroup(group) {
   openScreen(group.defaultScreenId);
 }
 
+function syncMapPause() {
+  const modalOpen = Boolean(dom.modalBackdrop && !dom.modalBackdrop.classList.contains('hidden'));
+  mapCanvas.setPaused(Boolean(state.activeScreenId) || modalOpen);
+}
+
+async function flushMapIfDirty() {
+  if (!state.mapDirty) return;
+  try {
+    const mapScene = await Api.getMap();
+    state.mapDirty = false;
+    mapCanvas.render(mapScene);
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
 async function openScreen(screenId, { filterChip = 'all' } = {}) {
   if (screenId === 'world.map') {
     closeDrawer();
@@ -255,6 +275,7 @@ async function openScreen(screenId, { filterChip = 'all' } = {}) {
   renderBottomDock(groups);
 
   dom.drawerBackdrop.classList.remove('hidden');
+  syncMapPause();
   dom.drawerSubtabs.innerHTML = '';
   if (owner) {
     for (const s of owner.screens) {
@@ -287,20 +308,28 @@ async function openScreen(screenId, { filterChip = 'all' } = {}) {
   }
 }
 
-function closeDrawer() {
+function closeDrawer({ skipFlush = false } = {}) {
   state.activeScreenId = null;
   state.activeGroupId = null;
   dom.drawerBackdrop.classList.add('hidden');
   renderBottomDock(state.hud?.navGroups || []);
+  syncMapPause();
+  if (!skipFlush) flushMapIfDirty();
 }
 
 async function executeCommand(screenId, commandId, qty) {
   if (state.busy) return;
   state.busy = true;
+  const includeMap = !(state.activeScreenId && screenId !== 'world.map');
   try {
-    const res = await Api.executeCommand(screenId, commandId, qty);
+    const res = await Api.executeCommand(screenId, commandId, qty, { includeMap });
     if (res.state) updateHud(res.state);
-    if (res.map) mapCanvas.render(res.map);
+    if (res.map) {
+      state.mapDirty = false;
+      mapCanvas.render(res.map);
+    } else if (!includeMap) {
+      state.mapDirty = true;
+    }
 
     if (res.screen && state.activeScreenId === screenId) {
       dom.drawerTitle.textContent = res.screen.title;
@@ -329,12 +358,21 @@ async function executeCommand(screenId, commandId, qty) {
 async function advanceTime(days) {
   if (state.busy) return;
   state.busy = true;
+  const activeScreenId = state.activeScreenId;
+  const includeMap = !activeScreenId;
   try {
-    const res = await Api.advance(days);
+    const res = await Api.advance(days, { includeMap, activeScreenId });
     if (res.state) updateHud(res.state);
-    if (res.map) mapCanvas.render(res.map);
-    if (state.activeScreenId) {
-      const screen = await Api.getScreen(state.activeScreenId);
+    if (res.map) {
+      state.mapDirty = false;
+      mapCanvas.render(res.map);
+    } else if (!includeMap) {
+      state.mapDirty = true;
+    }
+    if (activeScreenId) {
+      const screen = res.screen && res.screen.screenId === activeScreenId
+        ? res.screen
+        : await Api.getScreen(activeScreenId);
       dom.drawerTitle.textContent = screen.title;
       dom.drawerStatus.textContent = screen.statusLine || '';
       screenRenderer.render(screen, { keepSelection: true });
@@ -354,12 +392,21 @@ async function advanceTime(days) {
 async function restDay() {
   if (state.busy) return;
   state.busy = true;
+  const activeScreenId = state.activeScreenId;
+  const includeMap = !activeScreenId;
   try {
-    const res = await Api.rest();
+    const res = await Api.rest({ includeMap, activeScreenId });
     if (res.state) updateHud(res.state);
-    if (res.map) mapCanvas.render(res.map);
-    if (state.activeScreenId) {
-      const screen = await Api.getScreen(state.activeScreenId);
+    if (res.map) {
+      state.mapDirty = false;
+      mapCanvas.render(res.map);
+    } else if (!includeMap) {
+      state.mapDirty = true;
+    }
+    if (activeScreenId) {
+      const screen = res.screen && res.screen.screenId === activeScreenId
+        ? res.screen
+        : await Api.getScreen(activeScreenId);
       dom.drawerTitle.textContent = screen.title;
       dom.drawerStatus.textContent = screen.statusLine || '';
       screenRenderer.render(screen, { keepSelection: true });
@@ -394,11 +441,13 @@ function showModal(title, subtitle, bodyNodes) {
   dom.modalBody.innerHTML = '';
   for (const node of bodyNodes) dom.modalBody.appendChild(node);
   dom.modalBackdrop.classList.remove('hidden');
+  syncMapPause();
 }
 
 function closeModal() {
   dom.modalBackdrop.classList.add('hidden');
   if (dom.modalCard) delete dom.modalCard.dataset.sessionKind;
+  syncMapPause();
 }
 
 function renderVkttFeed(beats, fallbackLogs = []) {
@@ -834,6 +883,10 @@ function bindUi() {
   });
   document.getElementById('btn-toggle-travellers').addEventListener('click', (e) => {
     const active = mapCanvas.toggleTravellers();
+    e.currentTarget.classList.toggle('is-active', active);
+  });
+  document.getElementById('btn-toggle-routes')?.addEventListener('click', (e) => {
+    const active = mapCanvas.toggleRoutes();
     e.currentTarget.classList.toggle('is-active', active);
   });
   const layersBtn = document.getElementById('btn-map-layers');

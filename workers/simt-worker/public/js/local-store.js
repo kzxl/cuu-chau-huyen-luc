@@ -150,22 +150,47 @@ export function createLocalApi({ SimEngine, getScenariosDto, storage = null } = 
     }
   }
 
-  function saveSnapshot(campaignId, snapshot, fallbackMeta = {}) {
-    safeSet(`${SAVE_KEY_PREFIX}${campaignId}`, JSON.stringify(snapshot));
+  function saveSnapshot(campaignId, snapshotOrJson, fallbackMeta = {}, options = {}) {
+    const json = typeof snapshotOrJson === 'string' ? snapshotOrJson : JSON.stringify(snapshotOrJson);
+    const snapshotObj = options.snapshotObj || (typeof snapshotOrJson === 'string' ? null : snapshotOrJson);
+    safeSet(`${SAVE_KEY_PREFIX}${campaignId}`, json);
     const index = readIndex();
-    const entry = snapshotMeta(campaignId, snapshot, fallbackMeta);
+    const entry = snapshotMeta(campaignId, snapshotObj || JSON.parse(json), fallbackMeta);
+    const setActive = options.setActive !== undefined ? Boolean(options.setActive) : activeId === campaignId;
     const pos = index.items.findIndex((item) => item.campaignId === campaignId);
-    if (pos >= 0) index.items[pos] = entry;
-    else index.items.unshift(entry);
-    if (activeId === campaignId) index.activeId = campaignId;
+    const activeUnchanged = !setActive || index.activeId === campaignId;
+    if (pos >= 0) {
+      const prev = index.items[pos];
+      const summaryUnchanged = prev.name === entry.name
+        && (prev.gender || 'male') === entry.gender
+        && (prev.startCityNameVi || '') === entry.startCityNameVi
+        && (prev.realmNameVi || 'Phàm Nhân') === entry.realmNameVi
+        && (prev.generation || 1) === entry.generation
+        && (prev.liquidCash ?? 0) === entry.liquidCash
+        && prev.gameDate === entry.gameDate;
+      const prevMs = Date.parse(prev.lastPlayedUtc || '');
+      const nextMs = Date.parse(entry.lastPlayedUtc || '');
+      const recentEnough = Number.isFinite(prevMs) && Number.isFinite(nextMs) && nextMs >= prevMs && (nextMs - prevMs) < 60_000;
+      if (summaryUnchanged && activeUnchanged && recentEnough) {
+        return entry;
+      }
+      index.items[pos] = entry;
+    } else {
+      index.items.unshift(entry);
+    }
+    if (setActive) index.activeId = campaignId;
     writeIndex(index);
     return entry;
   }
 
   function persistActive() {
     if (!activeEngine || !activeId) return;
+    if (typeof activeEngine.toJson === 'function' && activeEngine.state) {
+      saveSnapshot(activeId, activeEngine.toJson(), {}, { snapshotObj: activeEngine.state, setActive: true });
+      return;
+    }
     const snap = activeEngine.serialize();
-    saveSnapshot(activeId, snap);
+    saveSnapshot(activeId, snap, {}, { snapshotObj: snap, setActive: true });
   }
 
   function requireActive() {
@@ -216,7 +241,7 @@ export function createLocalApi({ SimEngine, getScenariosDto, storage = null } = 
       });
       activeId = campaignId;
       activeEngine = engine;
-      saveSnapshot(campaignId, engine.serialize());
+      persistActive();
       return engine.getHudState();
     },
 
@@ -291,32 +316,32 @@ export function createLocalApi({ SimEngine, getScenariosDto, storage = null } = 
       return { ok: true, preview };
     },
 
-    async executeCommand(screenId, commandId, quantity = null) {
-      const res = requireActive().executeCommand(screenId, commandId, quantity);
+    async executeCommand(screenId, commandId, quantity = null, options = {}) {
+      const res = requireActive().executeCommand(screenId, commandId, quantity, options);
       persistActive();
       return res;
     },
 
-    async advance(days = 1) {
-      const res = requireActive().advanceDays(days);
+    async advance(days = 1, options = {}) {
+      const res = requireActive().advanceDays(days, options);
       persistActive();
       return res;
     },
 
-    async rest() {
-      const res = requireActive().rest();
+    async rest(options = {}) {
+      const res = requireActive().rest(options);
       persistActive();
       return res;
     },
 
-    async stroll() {
-      const res = requireActive().stroll();
+    async stroll(options = {}) {
+      const res = requireActive().stroll(options);
       persistActive();
       return res;
     },
 
-    async resolveStrollChoice(choiceKey, param = null) {
-      const res = requireActive().resolveStrollChoice(choiceKey, param);
+    async resolveStrollChoice(choiceKey, param = null, options = {}) {
+      const res = requireActive().resolveStrollChoice(choiceKey, param, options);
       persistActive();
       return res;
     },

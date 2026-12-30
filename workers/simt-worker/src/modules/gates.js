@@ -326,6 +326,7 @@ function settleGateRewards(state, sim, session, clearedBoss, extraNote = '') {
   if (clearedBoss) {
     sim.gates = sim.gates.filter((g) => g.id !== session.gateId);
     state.player.fame = Math.min(99999, (state.player.fame || 0) + 15 * session.danger);
+    c.experiencePoints = Math.min(100, (c.experiencePoints ?? 100) + 22);
     awardGuildXp(state, 'forger_guild', 25);
     awardGuildXp(state, 'gatherer_guild', 25);
     recordKarmaAction(state, { virtueDelta: 6, delayDays: 6, reasonVi: `Dọn sạch ${session.titleVi}` });

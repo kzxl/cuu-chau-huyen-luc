@@ -15,8 +15,15 @@
     }
   }
   </script>
-  <link rel="stylesheet" href="/styles/tokens.css?v=8" />
-  <link rel="stylesheet" href="/styles/app.css?v=8" />
+  <link rel="modulepreload" href="/js/app.js?v=10" />
+  <link rel="modulepreload" href="/js/api.js" />
+  <link rel="modulepreload" href="/js/local-store.js" />
+  <link rel="modulepreload" href="/js/map-canvas.js" />
+  <link rel="modulepreload" href="/js/map-engine.js" />
+  <link rel="modulepreload" href="/js/screen-renderer.js" />
+  <link rel="modulepreload" href="/engine/modules/engine.js" />
+  <link rel="stylesheet" href="/styles/tokens.css?v=10" />
+  <link rel="stylesheet" href="/styles/app.css?v=10" />
 </head>
 <body>
   <main id="app-shell" class="app-shell" aria-label="Cửu Châu Huyền Lục">
@@ -104,6 +111,7 @@
               <button type="button" id="btn-toggle-leylines" class="map-chip-toggle is-active" title="Bật/tắt long mạch linh khí">Linh mạch</button>
               <button type="button" id="btn-toggle-mystic" class="map-chip-toggle is-active" title="Bật/tắt huyền cảnh">Huyền cảnh</button>
               <button type="button" id="btn-toggle-travellers" class="map-chip-toggle is-active" title="Bật/tắt hành giả, thương đoàn & quân binh">Hành giả</button>
+              <button type="button" id="btn-toggle-routes" class="map-chip-toggle" title="Hiện toàn bộ mạng lưới đường đi (mặc định chỉ hiện khi chọn thành)">Đường đi</button>
               <div class="map-legend-grid">
                 <div class="map-legend-item"><span class="legend-glyph is-gold">拍</span><span>Đấu giá</span></div>
                 <div class="map-legend-item"><span class="legend-glyph is-jade">會</span><span>Đại hội</span></div>
@@ -252,6 +260,6 @@
   <!-- Toast Notifications -->
   <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
-  <script type="module" src="/js/app.js?v=8"></script>
+  <script type="module" src="/js/app.js?v=10"></script>
 </body>
 </html>

@@ -146,6 +146,9 @@ function renderCultivationHub(state) {
     });
 
   const commands = [
+    { id: 'mystic:seclude:7', label: 'Bế Quan 7 ngày', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: 'Lịch luyện' },
+    { id: 'mystic:seclude:15', label: 'Bế Quan 15 ngày', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: 'Lịch luyện' },
+    { id: 'mystic:seclude:30', label: 'Bế Quan 30 ngày', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: 'Lịch luyện' },
     { id: 'mystic:purify', label: 'Tẩy Tủy Củng Cố', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: '2 ngày' },
   ];
   if (canBreakthrough) {
@@ -353,7 +356,7 @@ function renderCultivationHub(state) {
       { label: 'Cảnh giới', value: `${tier.nameVi}`, hint: `${subStageName} · ${root.expMult.toFixed(2)}×`, tone: canBreakthrough ? 'Positive' : 'Neutral' },
       { label: 'Thọ nguyên', value: `${life.ageYears}/${life.maxYears}`, hint: `Còn ${life.remainingYears} năm · Thế hệ ${life.generation}`, tone: life.remainingYears <= 15 ? 'Warning' : 'Positive' },
       { label: 'Căn cơ / Ngộ đạo', value: `${c.foundation}%`, hint: `Ngộ đạo: ${c.daoInsights} · Độc: ${c.pillToxicity}`, tone: c.foundation >= 80 && c.pillToxicity < 40 ? 'Positive' : 'Warning' },
-      { label: 'Linh khí / Tâm ma', value: `${qi}/${maxQi}`, hint: `Tâm ma: ${c.heartDemon}`, tone: c.heartDemon >= 35 ? 'Warning' : 'Neutral' },
+      { label: 'Linh khí / Tâm ma', value: `${qi}/${maxQi}`, hint: `Tâm ma: ${c.heartDemon} · Lịch luyện ${c.experiencePoints ?? 100}/100`, tone: c.heartDemon >= 35 ? 'Warning' : 'Neutral' },
     ],
     alerts: canBreakthrough
       ? [{ message: `Tu Vi đã viên mãn! Dự kiến độ kiếp đạt [${forecast.projectedQuality}].`, level: 'Info', screenId: 'self.cultivation' }]

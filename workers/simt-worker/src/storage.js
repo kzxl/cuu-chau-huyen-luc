@@ -54,9 +54,11 @@ export function createSaveStore(env, clientId = 'default') {
       async get(campaignId) {
         return await kv.get(saveKey(campaignId), 'json');
       },
-      async put(campaignId, snapshot, meta) {
+      async put(campaignId, snapshotOrJson, meta, options = {}) {
+        const json = typeof snapshotOrJson === 'string' ? snapshotOrJson : JSON.stringify(snapshotOrJson);
+        const setActive = Boolean(options?.setActive);
         return withClientLock(cid, async () => {
-          await kv.put(saveKey(campaignId), JSON.stringify(snapshot));
+          await kv.put(saveKey(campaignId), json);
           const index = await readIndex();
           const entry = {
             campaignId,
@@ -71,8 +73,27 @@ export function createSaveStore(env, clientId = 'default') {
             modules: meta.modules ?? ['pure-js-xuanhuan']
           };
           const pos = index.items.findIndex((x) => x.campaignId === campaignId);
-          if (pos >= 0) index.items[pos] = entry;
-          else index.items.unshift(entry);
+          const activeUnchanged = !setActive || index.activeId === campaignId;
+          if (pos >= 0) {
+            const prev = index.items[pos];
+            const summaryUnchanged = prev.name === entry.name
+              && (prev.gender || 'male') === entry.gender
+              && (prev.startCityNameVi || '') === entry.startCityNameVi
+              && (prev.realmNameVi || 'Phàm Nhân') === entry.realmNameVi
+              && (prev.generation || 1) === entry.generation
+              && (prev.liquidCash ?? 0) === entry.liquidCash
+              && prev.gameDate === entry.gameDate;
+            const prevMs = Date.parse(prev.lastPlayedUtc || '');
+            const nextMs = Date.parse(entry.lastPlayedUtc || '');
+            const recentEnough = Number.isFinite(prevMs) && Number.isFinite(nextMs) && nextMs >= prevMs && (nextMs - prevMs) < 60_000;
+            if (summaryUnchanged && activeUnchanged && recentEnough) {
+              return;
+            }
+            index.items[pos] = entry;
+          } else {
+            index.items.unshift(entry);
+          }
+          if (setActive) index.activeId = campaignId;
           await writeIndex(index);
         });
       },
@@ -110,9 +131,10 @@ export function createSaveStore(env, clientId = 'default') {
       const record = bucket.saves.get(campaignId);
       return record ? JSON.parse(record.json) : null;
     },
-    async put(campaignId, snapshot, meta) {
+    async put(campaignId, snapshotOrJson, meta, options = {}) {
+      const json = typeof snapshotOrJson === 'string' ? snapshotOrJson : JSON.stringify(snapshotOrJson);
       bucket.saves.set(campaignId, {
-        json: JSON.stringify(snapshot),
+        json,
         meta: {
           campaignId,
           name: meta.name,
@@ -126,6 +148,7 @@ export function createSaveStore(env, clientId = 'default') {
           modules: meta.modules ?? ['pure-js-xuanhuan']
         }
       });
+      if (options?.setActive) bucket.activeId = campaignId;
     },
     async delete(campaignId) {
       bucket.saves.delete(campaignId);

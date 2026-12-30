@@ -88,16 +88,30 @@ export class MapCanvas {
     this.selectedRealmCode = null;
     this.selectedGateId = null;
     this.inspectorDismissed = false;
+    this.topStack = document.querySelector('.hud-top-stack');
+    this.bottomStack = document.querySelector('.hud-bottom-stack');
+    this.controlsEl = document.getElementById('map-controls');
 
     this.engine = new MapEngine({
       viewport,
       canvas,
       getVisibleBounds: () => this.getVisibleBounds(),
       onSelectCity: (cityId) => {
+        if (cityId == null) {
+          this.inspectorDismissed = true;
+          this.selectedCityId = null;
+          this.selectedRealmCode = null;
+          this.selectedGateId = null;
+          this.engine.routeFocusActive = false;
+          this.engine.setSelection(null, null, null);
+          this.inspector?.classList.add('hidden');
+          return;
+        }
         this.inspectorDismissed = false;
         this.selectedRealmCode = null;
         this.selectedGateId = null;
         this.selectedCityId = cityId;
+        this.engine.routeFocusActive = true;
         this.engine.setSelection(this.selectedCityId, this.selectedRealmCode, null);
         this.renderInspector();
       },
@@ -141,9 +155,9 @@ export class MapCanvas {
 
   getVisibleBounds() {
     const rect = this.viewport.getBoundingClientRect();
-    const topStack = document.querySelector('.hud-top-stack');
-    const bottomStack = document.querySelector('.hud-bottom-stack');
-    const controls = document.getElementById('map-controls');
+    const topStack = this.topStack;
+    const bottomStack = this.bottomStack;
+    const controls = this.controlsEl;
     const topH = topStack && !topStack.classList.contains('hidden') ? topStack.getBoundingClientRect().height + 16 : 24;
     const bottomH = bottomStack && !bottomStack.classList.contains('hidden') ? bottomStack.getBoundingClientRect().height + 16 : 24;
     const leftW = controls && !controls.classList.contains('hidden') ? controls.getBoundingClientRect().width + 20 : 16;
@@ -159,6 +173,10 @@ export class MapCanvas {
       centerShiftX: (leftW - rightW) / 2,
       centerShiftY: (topH - bottomH) / 2,
     };
+  }
+
+  setPaused(paused) {
+    this.engine.setPaused(paused);
   }
 
   fitView(instant = false) {
@@ -213,6 +231,7 @@ export class MapCanvas {
     this.selectedRealmCode = null;
     this.selectedCityId = target.id;
     this.inspectorDismissed = false;
+    this.engine.routeFocusActive = true;
     this.engine.setSelection(this.selectedCityId, this.selectedRealmCode);
     this.engine.focusWorld(target.x + this.offsetX, target.y + this.offsetY, Math.max(1.15, this.scale));
     this.renderInspector();
@@ -263,6 +282,20 @@ export class MapCanvas {
     this.engine.showTravellers = !this.engine.showTravellers;
     this.engine.requestRender();
     return this.engine.showTravellers;
+  }
+
+  toggleRoutes() {
+    this.engine.showAllRoutes = !this.engine.showAllRoutes;
+    this.engine.requestRender();
+    return this.engine.showAllRoutes;
+  }
+
+  toggleFog() {
+    this.engine.showFogOfWar = !this.engine.showFogOfWar;
+    this.engine.fogCacheKey = '';
+    this.engine.factionCacheKey = '';
+    this.engine.requestRender();
+    return this.engine.showFogOfWar;
   }
 
   render(scene) {
@@ -449,12 +482,14 @@ export class MapCanvas {
     }
 
     box.appendChild(inner);
+    this.engine.invalidateBounds();
   }
 
   renderInspector() {
     const box = this.inspector;
     if (!this.scene || this.inspectorDismissed) {
       box.classList.add('hidden');
+      this.engine.invalidateBounds();
       return;
     }
 
@@ -462,6 +497,7 @@ export class MapCanvas {
       const gate = (this.scene.gates || []).find((g) => Number(g.id) === Number(this.selectedGateId));
       if (gate) {
         this.renderGateInspector(box, gate);
+        this.engine.invalidateBounds();
         return;
       }
       this.selectedGateId = null;
@@ -471,6 +507,7 @@ export class MapCanvas {
       const realm = (this.scene.mystic?.realms || []).find((r) => r.code === this.selectedRealmCode);
       if (realm) {
         this.renderRealmInspector(box, realm);
+        this.engine.invalidateBounds();
         return;
       }
       this.selectedRealmCode = null;
@@ -480,10 +517,12 @@ export class MapCanvas {
       || this.scene.cities.find((c) => c.id === this.scene.currentCityId);
     if (!city) {
       box.classList.add('hidden');
+      this.engine.invalidateBounds();
       return;
     }
 
     this.renderCityInspector(box, city);
+    this.engine.invalidateBounds();
   }
 
   buildCloseBtn() {
@@ -494,6 +533,7 @@ export class MapCanvas {
     closeBtn.addEventListener('click', () => {
       this.inspectorDismissed = true;
       this.inspector.classList.add('hidden');
+      this.engine.invalidateBounds();
       this.fitView();
     });
     return closeBtn;

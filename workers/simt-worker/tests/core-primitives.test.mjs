@@ -48,7 +48,7 @@ test('world catalogs have required counts, unique lore, and connected routes', (
   assert.equal(WORLD_CANVAS.height, 1880);
   assert.equal(SCENARIOS.length, 4);
   assert.equal(FACTIONS.length, 8);
-  assert.equal(CITIES.length, 50);
+  assert.equal(CITIES.length, 60);
   assert.equal(STARTER_VILLAGE_IDS.length, 6);
   assert.equal(MYSTIC_REALMS.length, 24);
   assert.equal(LEY_LINES.length, 8);
@@ -72,7 +72,7 @@ test('campaign state is serializable and seeded from its scenario', () => {
   assert.equal(state.bag[state.player.currentCityId][1], 5);
   assert.equal(state.farms.length, 2);
   assert.equal(state.worldSim.rivals.length, 6);
-  assert.equal(Object.keys(state.worldSim.cityOwners).length, 50);
+  assert.equal(Object.keys(state.worldSim.cityOwners).length, 60);
   assert.doesNotThrow(() => JSON.stringify(state));
 });
 

@@ -39,11 +39,14 @@ function createLocalAssets(rootDir) {
       try {
         const data = await fs.readFile(fullPath);
         const ext = path.extname(fullPath).toLowerCase();
+        const cacheControl = ext === '.woff2'
+          ? 'public, max-age=31536000, immutable'
+          : 'no-cache';
         return new Response(data, {
           status: 200,
           headers: {
             'Content-Type': MIME[ext] || 'application/octet-stream',
-            'Cache-Control': 'no-cache'
+            'Cache-Control': cacheControl
           }
         });
       } catch {

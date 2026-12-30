@@ -73,7 +73,7 @@ test('Full Worker API lifecycle: saves CRUD, HUD, map mystic overlay, all 17 scr
   assert.equal((await (await worker.fetch(req('/api/saves'))).json()).length, 1);
 
   const map = await (await worker.fetch(req('/api/map'))).json();
-  assert.equal(map.cities.length, 50);
+  assert.equal(map.cities.length, 60);
   assert.equal(map.mystic.canvasWidth, 2800);
   assert.equal(map.mystic.canvasHeight, 1880);
   assert.equal(map.mystic.realms.length, 24);

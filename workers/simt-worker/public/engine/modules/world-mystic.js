@@ -15,6 +15,7 @@ import {
   findCity,
   findFaction,
   findMysticRealm,
+  findRoute,
   findShortestPath,
   getCelestialPhenomenon,
   getCityFactionForScenario
@@ -22,7 +23,7 @@ import {
 import { ensureCultivationState, ensureWorldSimState, syncSubStage } from '../core/state.js';
 import { HERO_NPCS, SUB_STAGE_NAMES, getSpiritRootTier } from './character-data.js';
 import { ITEMS, findItem } from './economy-data.js';
-import { getCityBestTradeHint, getCityItemPrice, tickEconomyDays } from './economy.js';
+import { buildCityBestTradeHintsMap, getCityItemPrice, tickEconomyDays } from './economy.js';
 import { awardGuildXp, getGuildRank } from './guilds.js';
 import { buildMapTravellers, getActiveRouteHazard, getCityOwnerFaction, recordKarmaAction } from './world-sim.js';
 
@@ -281,9 +282,15 @@ function hazardFor(state, fromId, toId) {
   return hazard;
 }
 
-function edgeDanger(state, fromId, toId) {
-  const route = ROUTES.find((link) => (link.fromId === fromId && link.toId === toId) || (link.fromId === toId && link.toId === fromId));
-  const hazard = hazardFor(state, fromId, toId);
+function routeEdgeKey(a, b) {
+  const na = Number(a);
+  const nb = Number(b);
+  return na < nb ? `${na}-${nb}` : `${nb}-${na}`;
+}
+
+function edgeDanger(state, fromId, toId, hazardMap = null) {
+  const route = findRoute(fromId, toId);
+  const hazard = hazardMap ? (hazardMap.get(routeEdgeKey(fromId, toId)) ?? null) : hazardFor(state, fromId, toId);
   return clamp((route?.danger ?? 1) + (hazard?.dangerDelta || 0), 1, 5);
 }
 
@@ -298,25 +305,29 @@ function modeProfile(modeKey, baseDays) {
   return { modeKey: 'walk', nameVi: 'Bộ hành', noteVi: 'Không tốn tiền · Mang 40 đv', actualDays: baseDays, fee: 0, rations: baseDays, fatigue: baseDays * 7, carryCapacity: 40 };
 }
 
-function travelQuote(state, fromId, toId, modeKey) {
-  const path = findShortestPath(fromId, toId);
-  const reasons = [];
+function evaluatePathHazards(state, path, hazardMap = null) {
+  let blockedReasonVi = '';
   let danger = 0;
   if (path.pathNodeIds.length < 2 || path.baseDays <= 0) {
-    reasons.push('Không có đường bộ thông thương đến thành này.');
+    blockedReasonVi = 'Không có đường bộ thông thương đến thành này.';
   } else {
     for (let index = 0; index < path.pathNodeIds.length - 1; index += 1) {
       const from = path.pathNodeIds[index];
       const to = path.pathNodeIds[index + 1];
-      const hazard = hazardFor(state, from, to);
-      if (hazard?.blocked || hazard?.isBlocked) reasons.push(hazard.reasonVi || hazard.blockedReasonVi || 'Con đường đang bị phong ấn.');
-      danger = Math.max(danger, edgeDanger(state, from, to));
+      const hazard = hazardMap ? (hazardMap.get(routeEdgeKey(from, to)) ?? null) : hazardFor(state, from, to);
+      if (!blockedReasonVi && (hazard?.blocked || hazard?.isBlocked)) {
+        blockedReasonVi = hazard.reasonVi || hazard.blockedReasonVi || 'Con đường đang bị phong ấn.';
+      }
+      const d = edgeDanger(state, from, to, hazardMap);
+      if (d > danger) danger = d;
     }
     if (!danger) danger = path.danger || 1;
   }
-  const blockedReasonVi = reasons[0] || '';
+  return { danger, blockedReasonVi };
+}
+
+function buildQuoteFromPath(modeKey, path, danger, blockedReasonVi, hasWarhorse) {
   const profile = modeProfile(modeKey, blockedReasonVi ? 0 : path.baseDays);
-  const hasWarhorse = qtyAt(state, fromId, 7) > 0;
   if (!blockedReasonVi && hasWarhorse) {
     profile.actualDays = Math.max(1, Math.floor(profile.actualDays * 0.8));
     profile.carryCapacity += 15;
@@ -342,6 +353,13 @@ function travelQuote(state, fromId, toId, modeKey) {
     danger,
     blockedReasonVi
   };
+}
+
+function travelQuote(state, fromId, toId, modeKey, hazardMap = null) {
+  const path = findShortestPath(fromId, toId);
+  const { danger, blockedReasonVi } = evaluatePathHazards(state, path, hazardMap);
+  const hasWarhorse = qtyAt(state, fromId, 7) > 0;
+  return buildQuoteFromPath(modeKey, path, danger, blockedReasonVi, hasWarhorse);
 }
 
 function moveLuggage(state, fromId, toId, capacity) {
@@ -441,13 +459,29 @@ export function buildMapScene(state, recommendation = null) {
       });
     }
   }
+  const hazardMap = new Map();
+  for (const route of ROUTES) {
+    const h = hazardFor(state, route.fromId, route.toId);
+    if (h) hazardMap.set(routeEdgeKey(route.fromId, route.toId), h);
+  }
+  const tradeHints = buildCityBestTradeHintsMap(state);
+  const hasWarhorse = qtyAt(state, city.id, 7) > 0;
+  const bagRoot = state.bag;
   const cities = CITIES.map((entry) => {
     const faction = getCityOwnerFaction(state, entry.id) || getCityFactionForScenario(state.meta?.scenarioCode, entry.id) || findFaction(entry.factionId);
     if (faction) counts.set(faction.id, (counts.get(faction.id) || 0) + 1);
-    const stored = bagEntries(state, entry.id);
-    const quotes = entry.id === city.id
-      ? []
-      : ['walk', 'horse', 'caravan'].map((modeKey) => travelQuote(state, city.id, entry.id, modeKey));
+    const bagObj = bagRoot?.[entry.id];
+    const stored = bagObj && Object.keys(bagObj).length > 0 ? bagEntries(state, entry.id) : [];
+    let quotes = [];
+    if (entry.id !== city.id) {
+      const path = findShortestPath(city.id, entry.id);
+      const { danger, blockedReasonVi } = evaluatePathHazards(state, path, hazardMap);
+      quotes = [
+        buildQuoteFromPath('walk', path, danger, blockedReasonVi, hasWarhorse),
+        buildQuoteFromPath('horse', path, danger, blockedReasonVi, hasWarhorse),
+        buildQuoteFromPath('caravan', path, danger, blockedReasonVi, hasWarhorse)
+      ];
+    }
     const shock = state.cityMarketShocks?.[entry.id] ?? state.cityMarketShocks?.[String(entry.id)];
     const activeShock = shock && typeof shock === 'object' && (shock.expiresDay == null || shock.expiresDay > dayNow) ? shock : null;
     const spyEntry = sim.spies?.[entry.id] ?? sim.spies?.[String(entry.id)];
@@ -466,7 +500,7 @@ export function buildMapScene(state, recommendation = null) {
       primarySpecialtyVi: entry.primarySpecialtyVi,
       secondarySpecialtyVi: entry.secondarySpecialtyVi,
       quotes,
-      storedItemsSummaryVi: summaryVi(stored),
+      storedItemsSummaryVi: stored.length > 0 ? summaryVi(stored) : '',
       factionId: faction?.id ?? 0,
       factionNameVi: faction?.nameVi ?? '',
       factionColor: faction?.color ?? '',
@@ -476,7 +510,7 @@ export function buildMapScene(state, recommendation = null) {
       marketShockVi: activeShock ? String(activeShock.reasonVi || '') : '',
       marketShockDelta: activeShock ? Number(activeShock.factorPermilleDelta || 0) : 0,
       spyLevel: spyEntry && typeof spyEntry === 'object' ? Math.max(0, Math.trunc(Number(spyEntry.level) || 0)) : 0,
-      bestTradeHintVi: getCityBestTradeHint(state, entry.id),
+      bestTradeHintVi: tradeHints.get(entry.id) ?? '',
       tier: entry.tier || 'citadel',
       isStarterVillage: Boolean(entry.isStarterVillage),
       resourceNamesVi: (entry.resourceNodes || []).map((id) => findItem(id)?.nameVi).filter(Boolean)
@@ -496,13 +530,13 @@ export function buildMapScene(state, recommendation = null) {
     recommendation: recommendation ?? `Từ ${city.nameVi}, chọn một thành để xem lộ trình, phí và sản vật trước khi lên đường.`,
     cities,
     routes: ROUTES.map((route) => {
-      const hazard = hazardFor(state, route.fromId, route.toId);
+      const hazard = hazardMap.get(routeEdgeKey(route.fromId, route.toId)) ?? null;
       const blocked = Boolean(hazard?.blocked || hazard?.isBlocked);
       return {
         fromId: route.fromId,
         toId: route.toId,
         days: route.days,
-        danger: edgeDanger(state, route.fromId, route.toId),
+        danger: clamp((route.danger ?? 1) + (hazard?.dangerDelta || 0), 1, 5),
         kind: route.kind || 'land',
         blockedReasonVi: blocked ? (hazard.reasonVi || hazard.blockedReasonVi || 'Con đường đang bị phong ấn.') : ''
       };

@@ -48,19 +48,46 @@ const serverApi = {
       method: 'POST',
       body: JSON.stringify({ commandId, quantity })
     }),
-  executeCommand: (screenId, commandId, quantity = null) =>
+  executeCommand: (screenId, commandId, quantity = null, options = {}) =>
     serverRequest('/api/commands', {
       method: 'POST',
-      body: JSON.stringify({ screenId, commandId, quantity })
+      body: JSON.stringify({
+        screenId,
+        commandId,
+        quantity,
+        includeMap: options?.includeMap !== false
+      })
     }),
-  advance: (days = 1) =>
-    serverRequest('/api/advance', { method: 'POST', body: JSON.stringify({ days }) }),
-  rest: () => serverRequest('/api/rest', { method: 'POST' }),
-  stroll: () => serverRequest('/api/stroll', { method: 'POST' }),
-  resolveStrollChoice: (choiceKey, param = null) =>
+  advance: (days = 1, options = {}) =>
+    serverRequest('/api/advance', {
+      method: 'POST',
+      body: JSON.stringify({
+        days,
+        includeMap: options?.includeMap !== false,
+        activeScreenId: options?.activeScreenId || null
+      })
+    }),
+  rest: (options = {}) =>
+    serverRequest('/api/rest', {
+      method: 'POST',
+      body: JSON.stringify({
+        includeMap: options?.includeMap !== false,
+        activeScreenId: options?.activeScreenId || null
+      })
+    }),
+  stroll: (options = {}) =>
+    serverRequest('/api/stroll', {
+      method: 'POST',
+      body: JSON.stringify({ includeMap: options?.includeMap !== false })
+    }),
+  resolveStrollChoice: (choiceKey, param = null, options = {}) =>
     serverRequest('/api/stroll/choice', {
       method: 'POST',
-      body: JSON.stringify({ choiceKey, param })
+      body: JSON.stringify({
+        choiceKey,
+        param,
+        includeMap: options?.includeMap !== false
+      })
     }),
   exportSave: async () => {
     throw new Error('Xuất file trực tiếp chỉ hỗ trợ ở chế độ Local-First.');
@@ -113,11 +140,11 @@ export const Api = {
   getMap: () => call('getMap'),
   getScreen: (screenId) => call('getScreen', screenId),
   previewCommand: (screenId, commandId, quantity) => call('previewCommand', screenId, commandId, quantity),
-  executeCommand: (screenId, commandId, quantity = null) => call('executeCommand', screenId, commandId, quantity),
-  advance: (days = 1) => call('advance', days),
-  rest: () => call('rest'),
-  stroll: () => call('stroll'),
-  resolveStrollChoice: (choiceKey, param = null) => call('resolveStrollChoice', choiceKey, param),
+  executeCommand: (screenId, commandId, quantity = null, options = {}) => call('executeCommand', screenId, commandId, quantity, options),
+  advance: (days = 1, options = {}) => call('advance', days, options),
+  rest: (options = {}) => call('rest', options),
+  stroll: (options = {}) => call('stroll', options),
+  resolveStrollChoice: (choiceKey, param = null, options = {}) => call('resolveStrollChoice', choiceKey, param, options),
   exportSave: (campaignId = null) => call('exportSave', campaignId),
   importSave: (rawText) => call('importSave', rawText)
 };

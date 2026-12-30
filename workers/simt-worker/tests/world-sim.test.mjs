@@ -26,7 +26,7 @@ test('Living world simulates wars, rivals, travellers, rumors, and all 14 canoni
   }
 
   const initialMap = await (await worker.fetch(req('/api/map'))).json();
-  assert.equal(initialMap.cities.length, 50);
+  assert.equal(initialMap.cities.length, 60);
   assert.equal(initialMap.mystic.realms.length, 24);
   assert.equal(initialMap.mystic.leyLines.length, 8);
   assert.equal(initialMap.mystic.originOffsetX, 960);
