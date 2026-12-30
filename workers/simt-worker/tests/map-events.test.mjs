@@ -24,10 +24,11 @@ test('Map events: urgent ones come first, one per place, each at a known city', 
 test('Map events: letters that name a place reach the scene, compact map included', () => {
   const engine = SimEngine.createNew({ campaignId: 'letters', name: 'A', scenarioCode: '184', seed: 7 });
   const today = engine.state.clock.dayIndex;
+  engine.state.social.affinity[1] = 10;
   engine.state.worldSim.npcProposals = [
-    { id: 1, kind: 'rescue_sos', titleVi: 'Cầu viện', cityId: 5, expiresDay: today + 2 },
-    { id: 2, kind: 'trade_offer', titleVi: 'Gạ mua', cityId: 6, expiresDay: today + 2 },
-    { id: 3, kind: 'spar_challenge', titleVi: 'Hết hạn', cityId: 7, expiresDay: today - 1 }
+    { id: 1, kind: 'rescue_sos', npcId: 1, titleVi: 'Cầu viện', cityId: 5, expiresDay: today + 2 },
+    { id: 2, kind: 'trade_offer', npcId: 1, titleVi: 'Gạ mua', cityId: 6, expiresDay: today + 2 },
+    { id: 3, kind: 'spar_challenge', npcId: 1, titleVi: 'Hết hạn', cityId: 7, expiresDay: today - 1 }
   ];
   for (const options of [{}, { compact: true }]) {
     assert.deepEqual(engine.getMapScene(null, options).signals.letters, [{ id: 1, titleVi: 'Cầu viện', cityId: 5, daysRemaining: 2 }]);

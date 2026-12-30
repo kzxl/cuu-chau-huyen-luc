@@ -5,6 +5,7 @@ import { chargeLiquid, payLiquid } from '../core/ledger.js';
 import { SimError, ensureGuildAndFavorState, ensureWorldSimState } from '../core/state.js';
 import { DAO_PATHS, HERO_NPCS, SUB_STAGE_NAMES, findHero } from './character-data.js';
 import { awardGuildXp } from './guilds.js';
+import { scaleFatigueGain } from './constitutions.js';
 
 const MAX_TICK_DAYS = 366;
 const MAX_WARS = 3;
@@ -463,7 +464,7 @@ function freshRumor(state, world, rng, dayIndex) {
     cityId: city.id,
     kind: 'price',
     titleVi: `Cơ hội giá tại ${city.nameVi}`,
-    bodyVi: `${city.primarySpecialtyVi} ở ${city.nameVi} đang lệch nhịp vì thương đoàn đổi hướng. Ai tới sớm còn kịp chênh lệch.`,
+    bodyVi: `${city.primarySpecialtyVi} ở ${city.nameVi} đang lệch nhịp vì linh chu đổi đường bay. Ai tới sớm còn kịp mua rẻ bán đắt.`,
     impactHint: 'Xem chợ trước khi phiên tan.',
     expiresDay
   });
@@ -633,7 +634,7 @@ export function adjustNpcGrudge(state, npcId, delta, reasonVi = '') {
       dayIndex: currentDay(state),
       dateShort: dateShort(currentDay(state)),
       title: `Kết Tử Địch: ${npc.nameVi}`,
-      narrative: `${npc.nameVi} ghi hận sâu nặng (${after}/100)${reasonVi ? `: ${reasonVi}` : ''}. Đề phòng bị phục kích trên thương lộ!`,
+      narrative: `${npc.nameVi} ghi hận sâu nặng (${after}/100)${reasonVi ? `: ${reasonVi}` : ''}. Đề phòng bị phục kích trên linh lộ!`,
       cityId: int(world.npcLocations?.[npc.id], npc.cityId || 1),
       nameVi: cityName(int(world.npcLocations?.[npc.id], npc.cityId || 1))
     });
@@ -845,7 +846,7 @@ export function helpNpcBreakthrough(state, npcIdRaw) {
     throw new SimError('npc.stamina', 'Cần tối thiểu 15 thể lực để hộ pháp độ kiếp.');
   }
   state.player.stamina = Math.max(0, (state.player.stamina || 0) - 15);
-  state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + 8);
+  state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + scaleFatigueGain(state, 8));
   st.realmTier = Math.min(5, int(st.realmTier, 1) + 1);
   st.subStage = 0;
   st.exp = 0;
@@ -886,7 +887,7 @@ export function supportGrandCalamity(state, modeRaw) {
   if (mode === 'fight') {
     if ((state.player?.stamina ?? 0) < 18) throw new SimError('calamity.stamina', 'Cần 18 thể lực để xung trận trừ kiếp.');
     state.player.stamina = Math.max(0, (state.player.stamina || 0) - 18);
-    state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + 12);
+    state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + scaleFatigueGain(state, 12));
     contrib = 35;
     note = 'Trực tiếp trảm yêu tuyến đầu';
   } else if (mode === 'supply') {
@@ -1053,7 +1054,7 @@ export function buildMapTravellers(state) {
     pushTraveller(travellers, {
       id: `rival:${rivalId}`,
       kind: 'rival',
-      labelVi: `${rival.nameVi || 'Thương thủ'} · ${rival.guildVi || 'thương hội'}`,
+      labelVi: `${rival.nameVi || 'Thương hội'} · ${rival.guildVi || 'linh lộ'}`,
       fromId: rival.cityId,
       toId: rival.targetCityId,
       progress: rival.progress,
@@ -1071,7 +1072,7 @@ export function buildMapTravellers(state) {
     pushTraveller(travellers, {
       id: `caravan:${cid}`,
       kind: 'caravan',
-      labelVi: `Thương đoàn ${cid}`.trim(),
+      labelVi: `Linh chu ${cid}`.trim(),
       fromId: caravan.fromCityId,
       toId: caravan.toCityId,
       progress: (dayIndex - depart) / span,
@@ -1245,7 +1246,7 @@ export function renderEspionageScreen(state) {
 
   const rivalRows = world.rivals.map((rival) => row(
     [rival.nameVi, rival.guildVi, `${int(rival.cash, 0)} linh thạch`, String(int(rival.fame, 0))],
-    [command(`sabotage_rival:${rival.id}`, 'Phá thương lộ', 'Secondary', `${SABOTAGE_COST} linh thạch`)],
+    [command(`sabotage_rival:${rival.id}`, 'Cắt linh lộ', 'Secondary', `${SABOTAGE_COST} linh thạch`)],
     {
       title: rival.nameVi,
       details: [detail('Đang ở', cityName(rival.cityId)), detail('Hướng', cityName(rival.targetCityId))],
@@ -1266,7 +1267,7 @@ export function renderEspionageScreen(state) {
     const spy = spyOf(world, cityId);
     const frontier = cityId >= 21;
     const isWar = (world.wars || []).some((w) => int(w.targetCityId, 0) === cityId);
-    const tagLabel = isWar ? 'Mặt trận' : frontier ? 'Biên viễn' : cityId === here ? 'Thành hiện tại' : 'Thương lộ';
+    const tagLabel = isWar ? 'Mặt trận' : frontier ? 'Biên viễn' : cityId === here ? 'Thành hiện tại' : 'Linh lộ';
     return row(
       [
         cityName(cityId),
@@ -1323,7 +1324,7 @@ export function renderEspionageScreen(state) {
       ? `Đại Kiếp ${world.grandCalamity.titleVi} đang hoành hành! Hãy ra tay cứu viện ngay.`
       : world.wars.length
         ? 'Chiến sự đang đốt giá quân nhu. Mua tin, cài thám, hoặc tiếp tế một mặt trận trước khi đường bị khóa.'
-        : 'Bát hoang chưa nổi lửa lớn. Gom tin đồn và cài mắt ở biên viễn trước khi thương thủ chiếm nhịp.',
+        : 'Bát hoang chưa nổi lửa lớn. Gom tin đồn và cài mắt ở biên viễn trước khi thương hội chiếm linh lộ.',
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',
@@ -1339,7 +1340,7 @@ export function renderEspionageScreen(state) {
       section('Đại Kiếp Toàn Cõi', ['Đại kiếp', 'Tại', 'Tiến độ', 'Hạn chót'], calamityRows),
       section('Tin Đồn & Cơ Mật', ['Nguồn', 'Nơi', 'Nội dung', 'Hạn'], [...letterRows, ...rumorRows]),
       section('Chiến Sự Bát Hoang', ['Mặt trận', 'Công', 'Thủ', 'Ngày giải'], warRows),
-      section('Thương Thủ Đối Địch', ['Thương thủ', 'Hội', 'Linh thạch', 'Danh'], rivalRows),
+      section('Thương Hội Tranh Linh Lộ', ['Đối thủ', 'Hội', 'Linh thạch', 'Danh'], rivalRows),
       section('Mạng Lưới Mật Thám', ['Thành', 'Cấp', 'Ngày cài', 'Việc'], spyRows)
     ]
   };
@@ -1456,11 +1457,11 @@ function deploySpy(state, world, cityId, qty) {
 
 function sabotageRival(state, world, rivalId, qty) {
   const rival = findRival(world, rivalId);
-  if (!rival) throw new SimError('espionage.rival', 'Không thấy thương thủ này trên lộ.');
+  if (!rival) throw new SimError('espionage.rival', 'Không thấy thương hội này trên linh lộ.');
   const spyLevel = spyOf(world, rival.cityId).level;
   const hasStrongSpy = spyLevel >= 2;
   const unitCost = hasStrongSpy ? Math.round(SABOTAGE_COST * 0.5) : SABOTAGE_COST;
-  chargeLiquid(state, unitCost * qty, 'ESPIONAGE.SABOTAGE', `Phá thương lộ của ${rival.nameVi}`, 'society');
+  chargeLiquid(state, unitCost * qty, 'ESPIONAGE.SABOTAGE', `Cắt linh lộ của ${rival.nameVi}`, 'society');
   const dayIndex = currentDay(state);
   const mult = hasStrongSpy ? 1.5 : 1;
   const cashCut = Math.round((80 + ((dayIndex + int(rival.id, 1) * 19) % 201)) * qty * mult);
@@ -1579,8 +1580,8 @@ export function previewEspionageCommand(state, commandId, quantity = 1) {
   }
   if (name === 'sabotage_rival') {
     const rival = findRival(world, arg);
-    if (!rival) return 'Không thấy thương thủ này.';
-    return `Phá thương lộ của ${rival.nameVi}, tốn ${SABOTAGE_COST * qty} linh thạch, gieo ác nghiệp.`;
+    if (!rival) return 'Không thấy thương hội này.';
+    return `Cắt linh lộ của ${rival.nameVi}, tốn ${SABOTAGE_COST * qty} linh thạch, gieo ác nghiệp.`;
   }
   if (name === 'aid_war') {
     const war = findWar(world, arg);

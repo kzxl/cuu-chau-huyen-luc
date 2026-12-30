@@ -9,7 +9,7 @@ import { HOME_SHIFT } from '../src/core/world-regions.js';
 import { ITEMS } from '../src/modules/economy-data.js';
 import { SimEngine, getStaticWorldAtlas } from '../src/modules/engine.js';
 import { hydrateCompactMap } from '../public/js/api.js';
-import { HOME_SHIFT as GEOGRAPHY_HOME_SHIFT, buildGeography } from '../public/js/map-geography.js';
+import { HOME_SHIFT as GEOGRAPHY_HOME_SHIFT, boundsOf, buildGeography, clipRing } from '../public/js/map-geography.js';
 
 const HOME_COUNT = 60;
 const HOME_FACTIONS = 8;
@@ -33,7 +33,7 @@ test('World ids are contiguous, codes are unique and every reference resolves', 
   }
   assert.equal(CONTINENTS.length, 11);
   assert.equal(new Set(CONTINENTS.map((c) => c.code)).size, CONTINENTS.length);
-  assert.equal(WONDERS.length, 24);
+  assert.equal(WONDERS.length, 28);
   assert.equal(new Set(WONDERS.map((w) => w.code)).size, WONDERS.length);
   assert.equal(new Set(WONDERS.map((w) => w.cityId)).size, WONDERS.length, 'A city owns at most one wonder');
 
@@ -65,7 +65,7 @@ test('Every city is reachable and journeys between home cities never leave the h
 test('citiesNear and realmsNear stay on the continent of the given city', () => {
   assert.deepEqual(ids(citiesNear(1)), range(1, HOME_COUNT));
   assert.deepEqual(ids(realmsNear(1)), range(1, 24));
-  assert.deepEqual(ids(citiesNear(61)), range(61, 64));
+  assert.deepEqual(ids(citiesNear(61)), [...range(61, 64), 114]);
   for (const city of CITIES) {
     const near = citiesNear(city.id);
     assert.ok(near.includes(city), `City ${city.id} is missing from its own continent`);
@@ -261,4 +261,20 @@ test('No text shown to the player uses the old currency word "quan"', () => {
     }
   }
   assert.deepEqual([...found], []);
+});
+
+test('Coast clipping keeps the land inside a tile and drops rings that miss it', () => {
+  const ring = [[0, 0], [10, 0], [10, 10], [0, 10]];
+  assert.deepEqual(boundsOf(ring), { x0: 0, y0: 0, x1: 10, y1: 10 });
+
+  const clipped = clipRing(ring, { x0: 4, y0: 4, x1: 12, y1: 12 });
+  assert.ok(clipped.length >= 4);
+  for (const [x, y] of clipped) {
+    assert.ok(x >= 4 && x <= 10 && y >= 4 && y <= 10, `${x},${y}`);
+  }
+  assert.ok(clipped.some(([x, y]) => x === 10 && y === 10));
+  assert.ok(clipped.some(([x, y]) => x === 4 && y === 4));
+
+  assert.deepEqual(clipRing(ring, { x0: 20, y0: 20, x1: 30, y1: 30 }), []);
+  assert.deepEqual(clipRing(ring, { x0: -1, y0: -1, x1: 11, y1: 11 }), ring);
 });

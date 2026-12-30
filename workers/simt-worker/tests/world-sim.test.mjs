@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/worker.js';
 import { clearMemoryStores } from '../src/storage.js';
+import { CITIES, MYSTIC_REALMS } from '../src/core/world-data.js';
 
 function req(urlPath, method = 'GET', body = null, clientId = 'world_sim_01') {
   const headers = { 'X-SimT-Client': clientId };
@@ -26,8 +27,8 @@ test('Living world simulates wars, rivals, travellers, rumors, and all 14 canoni
   }
 
   const initialMap = await (await worker.fetch(req('/api/map'))).json();
-  assert.equal(initialMap.cities.length, 113);
-  assert.equal(initialMap.mystic.realms.length, 40);
+  assert.equal(initialMap.cities.length, CITIES.length);
+  assert.equal(initialMap.mystic.realms.length, MYSTIC_REALMS.length);
   assert.equal(initialMap.mystic.leyLines.length, 13);
   assert.equal(initialMap.mystic.originOffsetX, 3260);
   assert.equal(initialMap.mystic.originOffsetY, 1340);
