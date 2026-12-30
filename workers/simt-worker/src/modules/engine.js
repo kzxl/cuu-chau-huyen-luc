@@ -1,6 +1,8 @@
 import { addDays, formatDateLong, formatDateShort, getEraTitle, getSeason, getSolarTerm, toDayIndex } from '../core/clock.js';
+import { migrateSaveCodes } from '../core/code-migrate.js';
 import { buildFinancialReport } from '../core/ledger.js';
 import { SimError, createCampaignState, ensureCultivationState, ensureWorldSimState, getEffectiveLifespan } from '../core/state.js';
+import { ensurePlayerConstitution } from './constitutions.js';
 import { CITIES, CULTIVATION_TIERS, SCENARIOS, findCity, getCelestialPhenomenon } from '../core/world-data.js';
 import { SUB_STAGE_NAMES, findDaoPath } from './character-data.js';
 import { SEEDS } from './economy-data.js';
@@ -31,6 +33,7 @@ import {
   renderSocialNetworkScreen,
   tickWorldEvents,
 } from './character-power.js';
+import { certainFind } from './stroll-lore/index.js';
 import { buildMapScene, executeWorldCommand, getStaticWorldAtlas, resolveStrollChoice, triggerStroll } from './world-mystic.js';
 export { getStaticWorldAtlas };
 import { executeEspionageCommand, previewEspionageCommand, renderEspionageScreen, tickLivingWorld } from './world-sim.js';
@@ -39,15 +42,18 @@ import { tickGuildDays } from './guilds.js';
 import { executeAdventureCommand, previewAdventureCommand, tickLifespanDays } from './adventures.js';
 import { executeAuctionCommand, tickAuctionDays } from './auction-nemesis.js';
 import { executeAbodeEventCommand, tickAbodeAndEventsDays } from './abode-events.js';
-import { ensureInitialGates, executeGateCommand, tickGateDays } from './gates.js';
+import { ensureInitialGates, executeGateCommand, gateGrade, tickGateDays } from './gates.js';
 import {
   checkProactiveCityEncounter,
   ensureInitialProposal,
   executeNpcInteractionCommand,
   previewNpcInteractionCommand,
+  reconcileNpcOutreach,
   tickNpcInteractions,
 } from './npc-interactions.js';
 import { finalizeSessionSnapshot } from './event-beats.js';
+import { executeNpcChatCommand, previewNpcChatCommand } from './npc-dialogue.js';
+import { executeSkillEquipCommand, previewSkillEquipCommand } from './combat-skills.js';
 import { HUB_SCREEN_IDS, executeHubCommand, previewHubCommand, renderHubScreen } from './hub-screens.js';
 import { getReputationTitle } from './character-data.js';
 
@@ -82,19 +88,19 @@ const NAV_GROUPS = [
     defaultScreenId: 'self.cultivation',
     screens: [
       navScreen('self.cultivation', 'Tu Luyện', 'Cảnh giới, mệnh cách & đan dược'),
-      navScreen('self.inventory', 'Hành Trang', 'Túi đồ hiện tại & vạn vật phổ'),
+      navScreen('self.inventory', 'Hành Trang', 'Túi đồ hiện tại'),
       navScreen('self.journal', 'Nhật Trình', 'Sinh hoạt thành thị & nghiệp lực'),
     ],
   },
   {
     id: 'group.trade',
-    title: 'Thương Nghiệp',
-    subtitle: 'Phường thị, sản nghiệp & ngân khố',
-    defaultScreenId: 'trade.bazaar',
+    title: 'Cơ Nghiệp',
+    subtitle: 'Động phủ, bách nghệ & phường thị',
+    defaultScreenId: 'trade.estate',
     screens: [
-      navScreen('trade.bazaar', 'Phường Thị', 'Chợ thành, sạp tư gia & kho bãi'),
-      navScreen('trade.estate', 'Sản Nghiệp', 'Công hội, thu thập, linh điền & luyện đan'),
-      navScreen('trade.treasury', 'Ngân Khố', 'Sổ cái, tiền trang & linh ngân'),
+      navScreen('trade.estate', 'Động Phủ', 'Động phủ, linh mạch, linh điền & khố tàng'),
+      navScreen('trade.crafts', 'Bách Nghệ', 'Luyện chế, ủy thác, thu thập & công hội'),
+      navScreen('trade.bazaar', 'Phường Thị', 'Mua bán, đấu giá, bày sạp & linh chu'),
     ],
   },
   {
@@ -132,7 +138,7 @@ const NAV_GROUPS = [
 ];
 
 function computeBadges(state) {
-  const sim = ensureWorldSimState(state);
+  const sim = reconcileNpcOutreach(state);
   const tierIdx = state.cultivation?.realmTier ?? 0;
   const tier = CULTIVATION_TIERS.find((item) => item.tier === tierIdx) ?? CULTIVATION_TIERS[0];
   const canBreakthrough = tier.tier < 5 && (state.cultivation?.cultivationExp ?? 0) >= tier.expMax;
@@ -203,7 +209,7 @@ function renderWorldMapScreen(state) {
   const urgentGate = (sim.gates || []).find((g) => g.isRedGate || ((g.expiresDay ?? (state.clock?.dayIndex ?? 0)) - (state.clock?.dayIndex ?? 0)) <= 3);
   if (urgentGate) {
     const left = Math.max(0, (urgentGate.expiresDay ?? 0) - (state.clock?.dayIndex ?? 0));
-    alerts.push({ message: `Liệt Phùng khẩn: ${urgentGate.titleVi} (cấp ${urgentGate.rank}, còn ${left} ngày)!`, level: 'Warning', screenId: 'world.realms' });
+    alerts.push({ message: `Liệt Phùng khẩn: ${urgentGate.titleVi} (${gateGrade(urgentGate.rank).rankVi}, còn ${left} ngày)!`, level: 'Warning', screenId: 'world.realms' });
   }
   const sky = getCelestialPhenomenon(state.clock.dayIndex ?? 0);
   alerts.push({ message: sky.summaryVi ?? sky.nameVi, level: 'Info', screenId: 'world.map' });
@@ -230,7 +236,7 @@ function renderWorldMapScreen(state) {
 
 function hudAlerts(state) {
   const alerts = [];
-  const sim = ensureWorldSimState(state);
+  const sim = reconcileNpcOutreach(state);
   const tierIdx = state.cultivation?.realmTier ?? 0;
   const tier = CULTIVATION_TIERS.find((item) => item.tier === tierIdx) ?? CULTIVATION_TIERS[0];
   if (tier.tier < 5 && (state.cultivation?.cultivationExp ?? 0) >= tier.expMax) {
@@ -279,10 +285,14 @@ function hudAlerts(state) {
   if (state.pendingStroll) {
     alerts.push({ message: 'Một duyên dạo phố còn treo, chưa chọn xong.', level: 'Info', screenId: 'self.journal' });
   }
+  const find = certainFind(state, findCity(state.player.currentCityId));
+  if (find) {
+    alerts.push({ message: `Có điều lạ ngay tại ${findCity(state.player.currentCityId).nameVi}. Hãy Du ngoạn một vòng.`, level: 'Info', screenId: 'world.chronicle' });
+  }
   const urgentGate = (sim.gates || []).find((g) => g.isRedGate || ((g.expiresDay ?? (state.clock?.dayIndex ?? 0)) - (state.clock?.dayIndex ?? 0)) <= 3);
   if (urgentGate) {
     const left = Math.max(0, (urgentGate.expiresDay ?? 0) - (state.clock?.dayIndex ?? 0));
-    alerts.push({ message: `Liệt Phùng khẩn: ${urgentGate.titleVi} (cấp ${urgentGate.rank}, còn ${left} ngày)!`, level: 'Warning', screenId: 'world.realms' });
+    alerts.push({ message: `Liệt Phùng khẩn: ${urgentGate.titleVi} (${gateGrade(urgentGate.rank).rankVi}, còn ${left} ngày)!`, level: 'Warning', screenId: 'world.realms' });
   }
   const sky = getCelestialPhenomenon(state.clock.dayIndex ?? 0);
   alerts.push({ message: `${sky.nameVi}: ${sky.bonusSummaryVi ?? sky.summaryVi ?? ''}`.trim(), level: 'Info', screenId: 'world.realms' });
@@ -314,6 +324,8 @@ export class SimEngine {
 
   static createNew({ campaignId, name, scenarioCode, seed, gender = 'male', startCityId = null } = {}) {
     const state = createCampaignState({ campaignId, name, scenarioCode, seed, gender, startCityId });
+    state.meta.seed = seed;
+    ensurePlayerConstitution(state);
     ensureInitialGates(state);
     ensureInitialProposal(state);
     return new SimEngine(state);
@@ -321,7 +333,9 @@ export class SimEngine {
 
   static fromSnapshot(snapshot) {
     if (!snapshot || typeof snapshot !== 'object') throw new SimError('state.invalid', 'Ảnh chiến dịch không hợp lệ.');
-    return new SimEngine(JSON.parse(JSON.stringify(snapshot)));
+    const state = JSON.parse(JSON.stringify(snapshot));
+    migrateSaveCodes(state);
+    return new SimEngine(state);
   }
 
   serialize() {
@@ -333,6 +347,7 @@ export class SimEngine {
   }
 
   getHudState() {
+    reconcileNpcOutreach(this.state);
     const state = this.state;
     const city = findCity(state.player.currentCityId);
     const season = getSeason(state.clock.month);
@@ -402,11 +417,11 @@ export class SimEngine {
         const completed = Boolean(state.starterRewardClaimed);
         const expPool = Math.trunc(state.cultivation?.experiencePoints ?? 100);
         let hintVi = '';
-        if (!tradedDone) hintVi = 'Bấm [Phường Thị] để mua bán chuyến hàng đầu tiên và nhận thêm Lịch luyện.';
-        else if (!mysticDone) hintVi = 'Bấm [Bế quan] để tích lũy Tu Vi, hoặc mở một Huyền Cảnh / Liệt Phùng trên bản đồ.';
+        if (!mysticDone) hintVi = 'Bấm [Bế quan] để tích lũy Tu Vi, hoặc mở một Huyền Cảnh / Liệt Phùng trên bản đồ.';
+        else if (!tradedDone) hintVi = 'Bấm [Phường Thị] để mua bán chuyến hàng đầu tiên và nhận thêm Lịch luyện.';
         else if (!socialOrArenaDone) hintVi = 'Mở [Nhân Duyên] gặp gỡ danh sĩ hoặc nhận lời mời tương tác để kết ân tình.';
         else if (!completed) hintVi = 'Đủ 3 bước Đạo Lộ Tân Thủ! Mở [Đạo Thân → Nhật Trình] để nhận thưởng 150 linh thạch.';
-        else if (expPool < 20) hintVi = 'Lịch luyện sắp cạn khiến bế quan chậm! Hãy du hành tới vùng sương mù, dọn Liệt Phùng hoặc giao thương.';
+        else if (expPool < 20) hintVi = 'Lịch luyện sắp cạn khiến bế quan chậm! Hãy du hành tới vùng sương mù, phong ấn Liệt Phùng hoặc giao thương.';
         else hintVi = 'Chọn thành trên bản đồ để mở đường đi, khám phá vùng sương mù và nâng cấp Động Phủ.';
         return { doneCount, completed, canClaim: doneCount >= 3 && !completed, hintVi };
       })(),
@@ -434,10 +449,13 @@ export class SimEngine {
   }
 
   getMapScene(recommendation = null, options = {}) {
+    reconcileNpcOutreach(this.state);
     return buildMapScene(this.state, recommendation, options);
   }
 
   getScreen(screenId) {
+    ensurePlayerConstitution(this.state);
+    reconcileNpcOutreach(this.state);
     const id = String(screenId ?? '').trim();
     if (id === 'world.map') return renderWorldMapScreen(this.state);
     if (HUB_SCREEN_IDS.has(id)) return renderHubScreen(this.state, id);
@@ -459,7 +477,9 @@ export class SimEngine {
   previewCommand(screenId, commandId, quantity = 1) {
     const id = String(screenId ?? '').trim();
     const verb = String(commandId ?? '').split(':')[0];
-    if (verb === 'gate') return 'Tiến vào Liệt Phùng Bí Cảnh (3 tầng, rơi Yêu Hạch & có thể gặp Song Trọng Bí Cảnh).';
+    if (verb === 'gate') return 'Tiến vào Liệt Phùng (3 tầng, trảm Yêu Vương lấy Yêu Hạch, có thể gặp Cảnh Trung Cảnh).';
+    if (verb === 'equip_skill' || verb === 'unequip_skill') return previewSkillEquipCommand(this.state, commandId);
+    if (verb === 'npc_chat') return previewNpcChatCommand(this.state, commandId);
     if (['npc_prop', 'npc_coop', 'npc_rescue', 'npc_spar', 'npc_enc', 'npc_stall'].includes(verb)) {
       return previewNpcInteractionCommand(this.state, commandId, quantity);
     }
@@ -485,6 +505,7 @@ export class SimEngine {
     const mapOpts = options?.mapMode === 'compact' ? { compact: true, quotesKey: options?.quotesKey || null } : null;
     const before = this.state.clock?.dayIndex ?? 0;
     const prevSession = this.state.activeSession ? JSON.parse(JSON.stringify(this.state.activeSession)) : null;
+    const prevSessionJson = prevSession ? JSON.stringify(prevSession) : null;
     try {
       const result = this.#dispatch(screenId, commandId, quantity);
       const settled = this.#applyElapsed(before, result?.daysAdvanced ?? 0, false);
@@ -499,8 +520,17 @@ export class SimEngine {
           tone: result?.verdictTone ?? 'positive',
         })
         : null;
+      const sessionUpdated = Boolean(this.state.activeSession)
+        && (!prevSessionJson || JSON.stringify(this.state.activeSession) !== prevSessionJson);
       this.#touch();
-      return { ...this.#ok(result?.message ?? '', settled, screenId, includeMap, mapOpts), completedSession };
+      return {
+        ...this.#ok(result?.message ?? '', settled, screenId, includeMap, mapOpts),
+        completedSession,
+        sessionUpdated,
+        clash: result?.clash ?? null,
+        dialogue: result?.dialogue ?? null,
+        newMessages: result?.newMessages ?? null,
+      };
     } catch (error) {
       if (!isDomainError(error)) throw error;
       return this.#fail(error, screenId, includeMap, mapOpts);
@@ -581,6 +611,8 @@ export class SimEngine {
     const id = String(screenId ?? '').trim();
     const verb = String(commandId ?? '').split(':')[0];
     if (verb === 'gate') return executeGateCommand(this.state, commandId);
+    if (verb === 'equip_skill' || verb === 'unequip_skill') return executeSkillEquipCommand(this.state, commandId);
+    if (verb === 'npc_chat') return executeNpcChatCommand(this.state, commandId);
     if (['npc_prop', 'npc_coop', 'npc_rescue', 'npc_spar', 'npc_enc', 'npc_stall'].includes(verb)) {
       return executeNpcInteractionCommand(this.state, commandId, quantity ?? 1);
     }
@@ -653,6 +685,10 @@ export class SimEngine {
       daysAdvanced: 0,
       report: null,
       session: this.state.activeSession || null,
+      sessionUpdated: false,
+      clash: null,
+      dialogue: null,
+      newMessages: null,
       state: this.getHudState(),
       screen: this.#screenOrNull(screenId),
       map: includeMap ? this.#mapOrNull(mapOpts) : null,

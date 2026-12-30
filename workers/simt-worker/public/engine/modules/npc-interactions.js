@@ -18,9 +18,11 @@ import {
   getNpcRelations
 } from './character-data.js';
 import { findItem } from './economy-data.js';
+import { scaleFatigueGain } from './constitutions.js';
 import { awardGuildXp } from './guilds.js';
 import { computeCombatBreakdown } from './character-power.js';
 import { adjustNpcGrudge, ensureNpcStates, getNpcDynamicState } from './world-sim.js';
+import { gateGrade } from './gates.js';
 import { pushSessionBeat } from './event-beats.js';
 
 const MAX_PROPOSALS = 4;
@@ -175,6 +177,47 @@ function npcCityOf(sim, npc) {
   return npc.cityId || 1;
 }
 
+function bookValue(book, npcId) {
+  if (!book || typeof book !== 'object') return 0;
+  return int(book[npcId] ?? book[String(npcId)], 0);
+}
+
+function npcIsFamiliar(state, npcId) {
+  const id = int(npcId, 0);
+  if (id <= 0) return false;
+  if (bookValue(state.social?.affinity, id) > 0 || bookValue(state.social?.favors, id) > 0) return true;
+  if ((state.social?.retainers || []).some((r) => int(r?.npcId, 0) === id)) return true;
+  const sim = state.worldSim;
+  if (int(sim?.lineage?.spouseNpcId, 0) === id) return true;
+  const dyn = getNpcDynamicState(state, id);
+  return Boolean(dyn?.isNemesis);
+}
+
+/** A letter or request may come from someone already known, or from someone standing in the player's city. */
+export function npcMayReachPlayer(state, npcId) {
+  const npc = findHero(int(npcId, 0));
+  if (!npc) return false;
+  if (npcIsFamiliar(state, npc.id)) return true;
+  const sim = ensureWorldSimState(state);
+  return npcCityOf(sim, npc) === int(state.player?.currentCityId, 1);
+}
+
+/** Drop outreach that a stranger in another city should never have sent, including leftovers from older saves. */
+export function reconcileNpcOutreach(state) {
+  const sim = ensureWorldSimState(state);
+  if (!Array.isArray(sim.npcProposals)) sim.npcProposals = [];
+  if (!Array.isArray(sim.letters)) sim.letters = [];
+  sim.npcProposals = sim.npcProposals.filter((p) => npcMayReachPlayer(state, p?.npcId));
+  sim.letters = sim.letters.filter((letter) => !letter?.senderNpcId || npcMayReachPlayer(state, letter.senderNpcId));
+  return sim;
+}
+
+function reachableHeroes(state, sim, usedNpcs) {
+  const eligible = HERO_NPCS.filter((h) => npcMayReachPlayer(state, h.id));
+  const unused = eligible.filter((h) => !usedNpcs.has(h.id));
+  return unused.length > 0 ? unused : eligible;
+}
+
 function pickTradeItem(state, cityId) {
   const priorityIds = [36, 35, 34, 33, 32, 31, 30, 29, 25, 12, 10, 5, 2, 1];
   for (const id of priorityIds) {
@@ -200,8 +243,8 @@ function spawnProposal(state, sim, preferredKind = null) {
     kind = available.length > 0 ? available[roll(state, 0, available.length - 1)] : candidates[roll(state, 0, candidates.length - 1)];
   }
 
-  const npcPool = HERO_NPCS.filter((h) => !usedNpcs.has(h.id));
-  const sourcePool = npcPool.length > 0 ? npcPool : HERO_NPCS;
+  const sourcePool = reachableHeroes(state, sim, usedNpcs);
+  if (sourcePool.length === 0) return null;
   const npc = sourcePool[roll(state, 0, sourcePool.length - 1)];
   const persona = getNpcPersona(npc.id);
   const npcLoc = npcCityOf(sim, npc);
@@ -219,11 +262,12 @@ function spawnProposal(state, sim, preferredKind = null) {
       gateId: gate.id,
       gateTitleVi: gate.titleVi,
       gateRank: gate.rank,
+      gateRankVi: gateGrade(gate.rank).rankVi,
       createdDay: dayNow,
       expiresDay: dayNow + ttl,
-      titleVi: `Rủ tổ đội: ${gate.titleVi} [${gate.rank}]`,
-      bodyVi: `${npc.nameVi} (${persona.labelVi}) phát truyền âm: "${gate.titleVi} đang rò yêu khí gần ${findCity(gate.anchorCityId)?.nameVi ?? ''}. Đạo hữu có dám đồng hành phá cổng chia chiến lợi phẩm?"`,
-      rewardHintVi: 'Yêu Hạch + 60% thưởng cổng +18 Hảo cảm'
+      titleVi: `Mời đồng hành: ${gate.titleVi} (${gateGrade(gate.rank).rankVi})`,
+      bodyVi: `${npc.nameVi} (${persona.labelVi}) phát truyền âm: "${gate.titleVi} đang rò yêu khí gần ${findCity(gate.anchorCityId)?.nameVi ?? ''}. Đạo hữu có dám đồng hành phong ấn, cùng chia chiến lợi phẩm?"`,
+      rewardHintVi: 'Yêu Hạch, 65% thưởng liệt phùng, +18 Hảo cảm'
     };
   }
 
@@ -245,7 +289,7 @@ function spawnProposal(state, sim, preferredKind = null) {
   }
 
   if (kind === 'spar_challenge') {
-    const martialPool = HERO_NPCS.filter((h) => !usedNpcs.has(h.id) && ['martial', 'proud', 'righteous'].includes(getNpcPersona(h.id).code));
+    const martialPool = sourcePool.filter((h) => ['martial', 'proud', 'righteous'].includes(getNpcPersona(h.id).code));
     const challenger = martialPool.length > 0 ? martialPool[roll(state, 0, martialPool.length - 1)] : npc;
     const cPersona = getNpcPersona(challenger.id);
     return {
@@ -296,22 +340,24 @@ function spawnProposal(state, sim, preferredKind = null) {
 }
 
 export function ensureInitialProposal(state) {
-  const sim = ensureWorldSimState(state);
+  const sim = reconcileNpcOutreach(state);
   ensureNpcStates(sim);
-  if (!Array.isArray(sim.npcProposals)) sim.npcProposals = [];
   if (sim.npcProposals.length === 0) {
     const firstKind = (sim.gates || []).length > 0 ? 'gate_coop' : 'trade_offer';
-    sim.npcProposals.push(spawnProposal(state, sim, firstKind));
+    const first = spawnProposal(state, sim, firstKind);
+    if (first) sim.npcProposals.push(first);
     const second = spawnProposal(state, sim, 'trade_offer');
-    sim.npcProposals.push(second);
-    pushWorldFeed(state, {
-      kind: 'proposal',
-      cityId: second.cityId,
-      npcId: second.npcId,
-      titleVi: `${second.npcNameVi} gửi lời mời`,
-      bodyVi: second.titleVi,
-      tone: 'info'
-    });
+    if (second) {
+      sim.npcProposals.push(second);
+      pushWorldFeed(state, {
+        kind: 'proposal',
+        cityId: second.cityId,
+        npcId: second.npcId,
+        titleVi: `${second.npcNameVi} gửi lời mời`,
+        bodyVi: second.titleVi,
+        tone: 'info'
+      });
+    }
   }
   return sim.npcProposals;
 }
@@ -319,12 +365,11 @@ export function ensureInitialProposal(state) {
 export function tickNpcInteractions(state, days) {
   const span = Math.max(0, int(days, 0));
   if (span <= 0) return;
-  const sim = ensureWorldSimState(state);
+  const sim = reconcileNpcOutreach(state);
   ensureNpcStates(sim);
   const dayNow = state.clock?.dayIndex ?? 0;
   const gateIds = new Set((sim.gates || []).map((g) => g.id));
 
-  if (!Array.isArray(sim.npcProposals)) sim.npcProposals = [];
   sim.npcProposals = sim.npcProposals.filter((p) => {
     if (int(p.expiresDay, dayNow) < dayNow) return false;
     if (p.kind === 'gate_coop' && !gateIds.has(p.gateId)) return false;
@@ -336,6 +381,7 @@ export function tickNpcInteractions(state, days) {
   for (let i = 0; i < spawns; i += 1) {
     if (roll(state, 1, 100) <= 65 || sim.npcProposals.length === 0) {
       const prop = spawnProposal(state, sim);
+      if (!prop) break;
       sim.npcProposals.push(prop);
       pushWorldFeed(state, {
         kind: 'proposal',
@@ -390,15 +436,17 @@ function startCoopSession(state, prop) {
   const sim = ensureWorldSimState(state);
   const gate = (sim.gates || []).find((g) => g.id === prop.gateId);
   const meta = GATE_RANKS[prop.gateRank] ?? GATE_RANKS.E;
+  const { rankVi } = gateGrade(prop.gateRank);
   const session = {
     kind: 'npc_coop',
-    titleVi: `Tổ Đội Phá Cổng · ${prop.gateTitleVi}`,
-    subtitleVi: `Đồng hành cùng ${prop.npcNameVi} · Hạng ${prop.gateRank}`,
+    titleVi: `Đồng Hành Phong Ấn · ${prop.gateTitleVi}`,
+    subtitleVi: `Đồng hành cùng ${prop.npcNameVi} · ${rankVi}`,
     step: 1,
     totalSteps: 3,
     proposalId: prop.id,
     gateId: prop.gateId,
     gateRank: prop.gateRank,
+    gateRankVi: rankVi,
     gateTitleVi: prop.gateTitleVi,
     anchorCityId: prop.cityId,
     npcId: prop.npcId,
@@ -419,11 +467,11 @@ function startCoopSession(state, prop) {
   };
   pushSessionBeat(session, {
     step: 1,
-    phaseVi: 'Hồi 1 · Nhập Cổng',
+    phaseVi: 'Hồi 1 · Qua Khe Nứt',
     actorVi: prop.npcNameVi,
     tone: 'info',
     textVi: `"Đạo hữu đúng hẹn lắm! Trận nhãn nằm ở tầng thứ ba, theo sát ta!"`,
-    deltaVi: 'Tổ đội khai chiến'
+    deltaVi: 'Song hành khai chiến'
   });
   refreshCoopChoices(session);
   state.activeSession = session;
@@ -432,7 +480,7 @@ function startCoopSession(state, prop) {
 
 function actCoopSession(state, action) {
   const session = state.activeSession;
-  if (!session || session.kind !== 'npc_coop') throw new SimError('npc.no_session', 'Hiện không có phiên tổ đội phá cổng.');
+  if (!session || session.kind !== 'npc_coop') throw new SimError('npc.no_session', 'Hiện không có chuyến đồng hành phong ấn liệt phùng nào.');
   const sim = ensureWorldSimState(state);
   const npc = findHero(session.npcId);
 
@@ -499,10 +547,10 @@ function actCoopSession(state, action) {
         cityId: session.anchorCityId,
         npcId: session.npcId,
         titleVi: `Hợp kích phá ${session.gateTitleVi}`,
-        bodyVi: `${state.player.name} cùng ${session.npcNameVi} quét sạch Liệt Phùng hạng ${session.gateRank}!`,
+        bodyVi: `${state.player.name} cùng ${session.npcNameVi} quét sạch Liệt Phùng ${gateGrade(session.gateRank).rankVi}!`,
         tone: 'epic'
       });
-      logChronicle(state, `Hợp kích phá ${session.gateTitleVi}`, `Cùng ${session.npcNameVi} thanh trừ cổng hạng ${session.gateRank}.`, session.anchorCityId);
+      logChronicle(state, `Hợp kích phá ${session.gateTitleVi}`, `Cùng ${session.npcNameVi} phong ấn liệt phùng ${gateGrade(session.gateRank).rankVi}.`, session.anchorCityId);
       state.activeSession = null;
       return {
         message: `Thắng lợi rực rỡ! Cùng ${session.npcNameVi} phá tan ${session.gateTitleVi}, nhận ${session.rewardCash} linh thạch, +${session.rewardExp} Tu Vi, 1 ${findItem(session.coreItemId)?.nameVi ?? 'Yêu Hạch'}, +18 Hảo Cảm & +15 Ân Tình!`,
@@ -511,7 +559,7 @@ function actCoopSession(state, action) {
         daysAdvanced: 1
       };
     }
-    state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + 18);
+    state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + scaleFatigueGain(state, 18));
     adjustAffinity(state, session.npcId, 6);
     state.activeSession = null;
     return {
@@ -640,7 +688,7 @@ function actRescueSession(state, action) {
     }
     adjustAffinity(state, session.npcId, 8);
     adjustFavor(state, session.npcId, 12);
-    state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + 15);
+    state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + scaleFatigueGain(state, 15));
     state.activeSession = null;
     return {
       message: `${session.npcNameVi} nhờ bạn cầm chân mà tự thoát thân được, dù cả hai đều bị thương nhẹ. (+12 Ân Tình, +8 Hảo Cảm)`,
@@ -960,7 +1008,7 @@ function actCityEncounter(state, action) {
         rewardVi = '+22 Danh · -22 Oán Hận';
         verdictTone = 'positive';
       } else {
-        state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + 18);
+        state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + scaleFatigueGain(state, 18));
         adjustNpcGrudge(state, npcId, -8, 'Hai bên đều bị thương');
         message = `Giao thủ kịch liệt bất phân thắng bại, tiêu hao sinh lực (+18 mệt, -8 Oán Hận).`;
         rewardVi = '+18 mệt · -8 Oán Hận';
@@ -973,7 +1021,7 @@ function actCityEncounter(state, action) {
         rewardVi = '-18 Oán Hận';
       } else {
         adjustNpcGrudge(state, npcId, 5, 'Uy danh chưa đủ trấn áp');
-        state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + 8);
+        state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + scaleFatigueGain(state, 8));
         message = `Uy danh chưa đủ, ${npcName} cười khẩy bỏ đi (+5 Oán Hận, +8 mệt).`;
         rewardVi = '+5 Oán Hận';
         verdictTone = 'warn';
@@ -1143,7 +1191,7 @@ export function previewNpcInteractionCommand(state, commandId, quantity = 1) {
     if (action === 'haggle') return 'Mặc cả thêm +15% giá (phụ thuộc Mị lực và tính cách danh sĩ).';
     if (action === 'decline') return 'Từ chối lời mời (danh sĩ kiêu ngạo/âm hiểm có thể tăng nhẹ oán hận).';
   }
-  if (verb === 'npc_coop') return 'Hành động trong phiên tổ đội phá Liệt Phùng cùng danh sĩ.';
+  if (verb === 'npc_coop') return 'Ra chiêu cùng danh sĩ trong Liệt Phùng.';
   if (verb === 'npc_rescue') return 'Hành động phá vây giải cứu danh sĩ (+40 Ân Tình khi thành công).';
   if (verb === 'npc_spar') return 'Chọn thế chiêu trong trận luận đạo 3 hiệp.';
   if (verb === 'npc_enc') {
@@ -1174,7 +1222,7 @@ export function executeNpcInteractionCommand(state, commandId, quantity = 1) {
 // --- Screen Section Renderers ---
 
 export function renderNpcProposalsSection(state) {
-  const sim = ensureWorldSimState(state);
+  const sim = reconcileNpcOutreach(state);
   const dayNow = state.clock?.dayIndex ?? 0;
   const proposals = (sim.npcProposals || []).filter((p) => int(p.expiresDay, dayNow) >= dayNow);
   const rows = proposals.length > 0
@@ -1187,7 +1235,7 @@ export function renderNpcProposalsSection(state) {
           cmds.push({ id: `npc_prop:haggle:${p.id}`, label: 'Mặc cả', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: '±15%' });
         }
       } else {
-        cmds.push({ id: `npc_prop:accept:${p.id}`, label: p.kind === 'gate_coop' ? 'Nhận tổ đội' : p.kind === 'rescue_sos' ? 'Ứng cứu ngay' : 'Nhận chiến thư', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '3 hồi' });
+        cmds.push({ id: `npc_prop:accept:${p.id}`, label: p.kind === 'gate_coop' ? 'Nhận lời' : p.kind === 'rescue_sos' ? 'Ứng cứu ngay' : 'Nhận chiến thư', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '3 hồi' });
       }
       cmds.push({ id: `npc_prop:decline:${p.id}`, label: 'Từ chối', kind: 'Ghost', requiresQuantity: false, hasPreview: true, cost: 'Đóng' });
       return {
@@ -1209,7 +1257,7 @@ export function renderNpcProposalsSection(state) {
       cells: ['—', 'Chưa có lời mời chủ động nào', '—', '—'],
       commands: [],
       title: 'Tạm yên ắng',
-      details: [{ label: 'Gợi ý', value: 'Qua ngày hoặc du ngoạn để danh sĩ gửi truyền âm mới.' }],
+      details: [{ label: 'Gợi ý', value: 'Chỉ danh sĩ đã quen, hoặc đang ở cùng thành, mới gửi truyền âm.' }],
       tags: ['proposal'],
       isMuted: true
     }];

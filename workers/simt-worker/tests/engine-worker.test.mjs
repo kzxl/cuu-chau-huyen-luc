@@ -9,6 +9,7 @@ import { createCampaignState } from '../src/core/state.js';
 import { getCityItemPrice } from '../src/modules/economy.js';
 import { buildMapTravellers } from '../src/modules/world-sim.js';
 import { findItem } from '../src/modules/economy-data.js';
+import { CITIES, MYSTIC_REALMS } from '../src/core/world-data.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const srcRoot = path.resolve(__dirname, '..', 'src');
@@ -73,10 +74,10 @@ test('Full Worker API lifecycle: saves CRUD, HUD, map mystic overlay, all 17 scr
   assert.equal((await (await worker.fetch(req('/api/saves'))).json()).length, 1);
 
   const map = await (await worker.fetch(req('/api/map'))).json();
-  assert.equal(map.cities.length, 113);
+  assert.equal(map.cities.length, CITIES.length);
   assert.equal(map.mystic.canvasWidth, 7200);
   assert.equal(map.mystic.canvasHeight, 4200);
-  assert.equal(map.mystic.realms.length, 40);
+  assert.equal(map.mystic.realms.length, MYSTIC_REALMS.length);
   assert.equal(map.mystic.leyLines.length, 13);
   assert.ok(Array.isArray(map.travellers) && map.travellers.length > 0);
 
@@ -117,7 +118,7 @@ test('Gameplay loop: mystic meditate -> breakthrough -> teleport, market, arena,
   for (let i = 0; i < 4; i++) {
     const res = await (await worker.fetch(req('/api/commands', 'POST', {
       screenId: 'world.map',
-      commandId: 'mystic:meditate:zhongnan_grotto'
+      commandId: 'mystic:meditate:southern_ridge_grotto'
     }))).json();
     assert.equal(res.ok, true, res.message);
     lastMap = res.map;
@@ -230,12 +231,13 @@ test('Standardized 5-pillar / 14-screen IA, hub commands, and legacy screen alia
   assert.ok(bazaar.sections.length >= 3);
 
   const realms = await (await worker.fetch(req('/api/screens/world.realms'))).json();
-  const realmSec = realms.sections.find((s) => s.rows.length === 40);
-  assert.ok(realmSec, 'Expected 40 mythic realms section');
-  assert.ok(Array.isArray(realms.filterChips) && realms.filterChips.length === 6);
+  const realmRows = realms.sections.flatMap((s) => s.rows).filter((r) => r.focusRealmCode);
+  assert.equal(realmRows.length, MYSTIC_REALMS.length, `Expected all ${MYSTIC_REALMS.length} mythic realms`);
+  assert.ok(Array.isArray(realms.filterChips) && realms.filterChips.length === 5);
 
   const heroes = await (await worker.fetch(req('/api/screens/social.heroes'))).json();
-  assert.equal(heroes.sections[0].rows.length, 20);
+  assert.equal(heroes.sections[0].rows.filter((row) => String(row.key).startsWith('hero:')).length, 20);
+  assert.ok(heroes.sections[0].rows.length >= 20);
   assert.ok(Array.isArray(heroes.filterChips) && heroes.filterChips.length === 6);
 
   // Hub command execution
@@ -245,7 +247,7 @@ test('Standardized 5-pillar / 14-screen IA, hub commands, and legacy screen alia
   assert.equal(openStall.ok, true, openStall.message);
   const listStall = await (await worker.fetch(req('/api/commands', 'POST', { screenId: 'trade.bazaar', commandId: 'list:1', quantity: 1 }))).json();
   assert.equal(listStall.ok, true, listStall.message);
-  const med = await (await worker.fetch(req('/api/commands', 'POST', { screenId: 'world.realms', commandId: 'mystic:meditate:zhongnan_grotto' }))).json();
+  const med = await (await worker.fetch(req('/api/commands', 'POST', { screenId: 'world.realms', commandId: 'mystic:meditate:southern_ridge_grotto' }))).json();
   assert.equal(med.ok, true, med.message);
   const chat = await (await worker.fetch(req('/api/commands', 'POST', { screenId: 'social.heroes', commandId: 'chat:1' }))).json();
   assert.equal(chat.ok, true, chat.message);

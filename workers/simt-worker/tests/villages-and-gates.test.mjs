@@ -17,6 +17,42 @@ function req(urlPath, method = 'GET', body = null, clientId = 'vg_test_01') {
   return new Request(`https://simt.workers.dev${urlPath}`, { method, headers, body: payload });
 }
 
+test('gate attack returns a clash for the fight screen', () => {
+  const e = SimEngine.createNew({ campaignId: 'gate_clash', scenarioCode: '184', seed: 88, startCityId: 45 });
+  e.state.player.stamina = 120;
+  e.state.cultivation.spiritQi = 40;
+  const gate = e.state.worldSim.gates.find((g) => g.anchorCityId === 45 && g.rank === 'E') || e.state.worldSim.gates[0];
+  assert.equal(e.executeCommand('world.realms', `gate:enter:${gate.id}`).ok, true);
+
+  const retreatProbe = SimEngine.createNew({ campaignId: 'gate_clash_retreat', scenarioCode: '184', seed: 88, startCityId: 45 });
+  retreatProbe.state.player.stamina = 120;
+  const retreatGate = retreatProbe.state.worldSim.gates.find((g) => g.anchorCityId === 45 && g.rank === 'E') || retreatProbe.state.worldSim.gates[0];
+  assert.equal(retreatProbe.executeCommand('world.realms', `gate:enter:${retreatGate.id}`).ok, true);
+  if (!retreatProbe.state.activeSession.isRedGate) {
+    const left = retreatProbe.executeCommand('world.realms', 'gate:act:retreat');
+    assert.equal(left.ok, true, left.message);
+    assert.equal(left.clash, null);
+  }
+
+  const strike = e.executeCommand('world.realms', 'gate:act:advance');
+  assert.equal(strike.ok, true, strike.message);
+  assert.equal(strike.clash?.kind, 'gate');
+  assert.equal(strike.clash.action, 'advance');
+  assert.equal(strike.clash.floor, 1);
+  assert.equal(typeof strike.clash.win, 'boolean');
+  assert.ok(strike.clash.playerPower > 0);
+  assert.ok(strike.clash.enemyPower > 0);
+  assert.ok(strike.clash.playerName);
+  assert.ok(strike.clash.enemyName);
+
+  if (e.state.activeSession?.kind === 'gate' && e.state.activeSession.step <= 3) {
+    const skill = e.executeCommand('world.realms', 'gate:act:skill');
+    assert.equal(skill.ok, true, skill.message);
+    assert.equal(skill.clash?.action, 'skill');
+    assert.equal(skill.clash.skill, true);
+  }
+});
+
 test('6 Starter Villages distribute spawns randomly across seeds while staying deterministic per seed', () => {
   const seen = new Set();
   for (let seed = 1; seed <= 40; seed += 1) {
@@ -33,9 +69,9 @@ test('6 Starter Villages distribute spawns randomly across seeds while staying d
   assert.equal(a.state.player.honorificVi, 'Tiên Tử');
 });
 
-test('World catalog holds 113 settlements, 36 items, 16 recipes, and village regional gathering works', () => {
-  assert.equal(CITIES.length, 113);
-  assert.equal(ITEMS.length, 36);
+test('World catalog holds every settlement, 38 items, 16 recipes, and village regional gathering works', () => {
+  assert.equal(CITIES.length, 132);
+  assert.equal(ITEMS.length, 38);
   assert.equal(RECIPES.length, 16);
   assert.ok(GATE_RANKS.E && GATE_RANKS.S);
 
@@ -96,7 +132,7 @@ test('Worker API /api/map returns gates[] and village tier metadata', async () =
   const mapRes = await worker.fetch(req('/api/map'), {});
   assert.equal(mapRes.status, 200);
   const map = await mapRes.json();
-  assert.equal(map.cities.length, 113);
+  assert.equal(map.cities.length, CITIES.length);
   assert.ok(map.cities.some((c) => c.tier === 'village' && c.isStarterVillage));
   assert.ok(Array.isArray(map.gates) && map.gates.length >= 5);
   assert.ok(map.gates[0].rank && map.gates[0].daysRemaining > 0);

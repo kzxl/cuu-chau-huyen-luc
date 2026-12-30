@@ -1,4 +1,4 @@
-/** Solo Leveling-style dynamic Rift Gates (Rank E..S, Red Gate, Double Dungeon, Dungeon Break & NPC Clears). */
+/** Liệt Phùng: rifts that open near cities, can be sealed by the player or an NPC, and flood the city with beasts when left alone. */
 import { createRng } from '../core/rng.js';
 import { addDays, formatDateShort, toDayIndex } from '../core/clock.js';
 import { payLiquid } from '../core/ledger.js';
@@ -14,14 +14,38 @@ import { clampFinite as clamp, logChronicle } from '../core/state-utils.js';
 import { HERO_NPCS } from './character-data.js';
 import { findItem } from './economy-data.js';
 import { awardGuildXp } from './guilds.js';
-import { computeCombatBreakdown } from './character-power.js';
+import { applyDaoCombatTechnique, computeCombatBreakdown, daoCombatTechnique, formatDaoCombatNote, scaleDaoCombatFatigue } from './character-power.js';
+import { buildCombatClash, selectCombatSkill } from './combat-skills.js';
+import { scaleFatigueGain } from './constitutions.js';
 import { ensureNpcStates, recordKarmaAction } from './world-sim.js';
 import { pushSessionBeat } from './event-beats.js';
 
 const MIN_GATES = 5;
 const MAX_GATES = 7;
 const WARD_TALISMAN_ID = 28;
+const URGENT_DAYS = 3;
 const RANK_ORDER = ['E', 'D', 'C', 'B', 'A', 'S'];
+/** Player-facing grades. The codes E..S stay in saves and in the API. */
+const GRADE_NAMES = { E: 'Phàm giai', D: 'Hoàng giai', C: 'Huyền giai', B: 'Địa giai', A: 'Thiên giai', S: 'Tiên giai' };
+export const GATE_GRADES = Object.fromEntries(RANK_ORDER.map((rank) => {
+  const realmTier = GATE_RANKS[rank].minRealmTier;
+  const realmVi = CULTIVATION_TIERS.find((t) => t.tier === realmTier).nameVi;
+  return [rank, { rank, rankVi: GRADE_NAMES[rank], realmTier, realmVi, titleVi: `${GRADE_NAMES[rank]}, hợp ${realmVi}` }];
+}));
+
+export function gateGrade(rank) {
+  return GATE_GRADES[rank] ?? GATE_GRADES.E;
+}
+
+/** How a gate compares with the player's realm. */
+export function gateFit(rank, playerTier) {
+  const gap = gateGrade(rank).realmTier - playerTier;
+  if (gap <= 0) return { code: 'fit', text: 'Vừa sức', tone: 'good' };
+  return gap === 1
+    ? { code: 'stretch', text: 'Hơi quá sức', tone: 'warn' }
+    : { code: 'beyond', text: 'Quá sức', tone: 'danger' };
+}
+
 const GATE_ELEMENTS = ['jade', 'azure', 'violet', 'gold', 'crimson'];
 
 const GATE_NAME_POOL = {
@@ -91,6 +115,7 @@ function spawnSingleGate(state, sim, { rank = 'E', anchorCityId = null, forceRed
   const pool = GATE_NAME_POOL[meta.rank] ?? GATE_NAME_POOL.E;
   const baseName = pool[roll(state, 0, pool.length - 1)];
   const isRedGate = forceRed || (['C', 'B', 'A', 'S'].includes(meta.rank) && roll(state, 1, 100) <= 14);
+  const rankVi = gateGrade(meta.rank).rankVi;
   const hasDoubleDungeon = forceDouble || roll(state, 1, 100) <= 16;
 
   const gate = {
@@ -98,7 +123,7 @@ function spawnSingleGate(state, sim, { rank = 'E', anchorCityId = null, forceRed
     rank: meta.rank,
     minRealmTier: meta.minRealmTier,
     danger: meta.danger,
-    titleVi: isRedGate ? `[Huyết] ${baseName}` : baseName,
+    titleVi: isRedGate ? `Huyết Môn · ${baseName}` : baseName,
     anchorCityId: anchor.id,
     anchorCityNameVi: anchor.nameVi,
     x: position.x,
@@ -109,8 +134,8 @@ function spawnSingleGate(state, sim, { rank = 'E', anchorCityId = null, forceRed
     hasDoubleDungeon,
     element: isRedGate ? 'crimson' : GATE_ELEMENTS[roll(state, 0, GATE_ELEMENTS.length - 1)],
     loreVi: isRedGate
-      ? `Huyết Môn cấp ${meta.rank} khóa chặt lối thoát gần ${anchor.nameVi}. Phải hạ Yêu Vương hoặc dùng Hộ Mạch Phù phá không!`
-      : `Liệt phùng không gian cấp ${meta.rank} nứt mở gần ${anchor.nameVi}. Dọn sạch trước hạn kẻo xảy ra Bạo Động Yêu Triều!`,
+      ? `Huyết Môn ${rankVi} khóa chặt lối thoát gần ${anchor.nameVi}. Phải hạ Yêu Vương hoặc dùng Hộ Mạch Phù phá không!`
+      : `Liệt phùng ${rankVi} nứt ra gần ${anchor.nameVi}. Không phong ấn kịp hạn, yêu triều sẽ tràn ra ngoài!`,
     cleared: false
   };
   sim.gates.push(gate);
@@ -151,7 +176,7 @@ export function tickGateDays(state, days) {
   ensureNpcStates(sim);
   const dayNow = state.clock?.dayIndex ?? 0;
 
-  // 1. Check Dungeon Break (expired gates)
+  // 1. Expired gates let the beasts out
   const survivors = [];
   for (const g of sim.gates) {
     if (g.cleared) continue;
@@ -162,13 +187,13 @@ export function tickGateDays(state, days) {
       if (!state.cityMarketShocks) state.cityMarketShocks = {};
       state.cityMarketShocks[g.anchorCityId] = {
         factorPermilleDelta: 140,
-        reasonVi: `Bạo động Liệt Phùng cấp ${g.rank} (${g.titleVi})`,
+        reasonVi: `Yêu triều từ ${g.titleVi} (${gateGrade(g.rank).rankVi})`,
         expiresDay: dayNow + 8
       };
       logChronicle(
         state,
-        `BẠO ĐỘNG CỔNG CẤP ${g.rank}`,
-        `${g.titleVi} gần ${g.anchorCityNameVi} không ai dọn kịp, yêu triều tràn ra! Giá vật tư tăng mạnh 8 ngày.`,
+        `Yêu triều tràn khỏi ${g.titleVi}`,
+        `Liệt phùng ${gateGrade(g.rank).rankVi} gần ${g.anchorCityNameVi} không ai phong ấn kịp, yêu triều tràn ra! Giá vật tư tăng mạnh 8 ngày.`,
         g.anchorCityId
       );
       if (!Array.isArray(sim.worldFeed)) sim.worldFeed = [];
@@ -181,8 +206,8 @@ export function tickGateDays(state, days) {
         kind: 'gate_break',
         cityId: g.anchorCityId,
         npcId: 0,
-        titleVi: `Bạo động cổng ${g.rank} tại ${g.anchorCityNameVi}`,
-        bodyVi: `${g.titleVi} quá hạn phát sinh yêu triều, giá vật tư tăng vọt.`,
+        titleVi: `Yêu triều tràn tới ${g.anchorCityNameVi}`,
+        bodyVi: `${g.titleVi} (${gateGrade(g.rank).rankVi}) quá hạn không ai phong ấn, giá vật tư tăng vọt.`,
         tone: 'danger'
       });
       if (sim.worldFeed.length > 24) sim.worldFeed.splice(0, sim.worldFeed.length - 24);
@@ -206,8 +231,8 @@ export function tickGateDays(state, days) {
         if (st) st.exp = (st.exp || 0) + 20;
         logChronicle(
           state,
-          `${candidate.nameVi} dọn Cổng Cấp ${g.rank}`,
-          `${candidate.nameVi} đã tiêu diệt Yêu Vương bên trong ${g.titleVi} gần ${g.anchorCityNameVi}.`,
+          `${candidate.nameVi} phong ấn ${g.titleVi}`,
+          `${candidate.nameVi} đã trảm Yêu Vương trong liệt phùng ${gateGrade(g.rank).rankVi} gần ${g.anchorCityNameVi}.`,
           g.anchorCityId
         );
         if (!Array.isArray(sim.worldFeed)) sim.worldFeed = [];
@@ -220,8 +245,8 @@ export function tickGateDays(state, days) {
           kind: 'gate_clear_npc',
           cityId: g.anchorCityId,
           npcId: candidate.id,
-          titleVi: `${candidate.nameVi} dọn ${g.titleVi}`,
-          bodyVi: `Tiêu diệt Yêu Vương cấp ${g.rank} gần ${g.anchorCityNameVi}.`,
+          titleVi: `${candidate.nameVi} phong ấn ${g.titleVi}`,
+          bodyVi: `Trảm Yêu Vương ${gateGrade(g.rank).rankVi} gần ${g.anchorCityNameVi}.`,
           tone: 'positive'
         });
         if (sim.worldFeed.length > 24) sim.worldFeed.splice(0, sim.worldFeed.length - 24);
@@ -241,13 +266,18 @@ export function tickGateDays(state, days) {
   }
 }
 
+function gateFoeName(session) {
+  return session.step >= 3 ? 'Yêu Vương' : 'Yêu vật';
+}
+
 function refreshGateView(state, session) {
   const cityId = state.player?.currentCityId ?? 1;
   const hasWard = qtyAt(state, cityId, WARD_TALISMAN_ID) > 0;
   const power = computeCombatBreakdown(state).total;
+  session.rankVi = gateGrade(session.rank).rankVi;
 
   if (session.step === 4) {
-    session.subtitleVi = 'Song Trọng Bí Cảnh · Tế Đàn Cổ Thần';
+    session.subtitleVi = 'Cảnh Trung Cảnh · Tế Đàn Cổ Thần';
     session.metrics = [
       { label: 'Chiến lợi phẩm', value: `${session.loot.cash} linh thạch`, tone: 'Positive' },
       { label: 'Tu Vi gom', value: `+${session.loot.exp}`, tone: 'Positive' },
@@ -255,16 +285,16 @@ function refreshGateView(state, session) {
     ];
     session.choices = [
       { commandId: 'gate:act:altar_accept', label: 'Tiếp nhận Khảo Nghiệm', desc: 'Tốn 15 thể lực & +12 mệt -> +2 Ngộ đạo, kỳ bảo hiếm, cơ hội +1 bậc Linh Căn!', tone: 'Primary', screenId: 'world.realms' },
-      { commandId: 'gate:act:altar_leave', label: 'Đóng Cổng Rút Lui', desc: 'Giữ trọn 100% chiến lợi phẩm Yêu Vương an toàn.', tone: 'Secondary', screenId: 'world.realms' }
+      { commandId: 'gate:act:altar_leave', label: 'Phong Ấn Rời Đi', desc: 'Giữ trọn 100% chiến lợi phẩm Yêu Vương an toàn.', tone: 'Secondary', screenId: 'world.realms' }
     ];
     return;
   }
 
-  const floorLabels = ['', 'Tầng 1: Cửa Khẩu Yêu Huyệt', 'Tầng 2: Hành Lang Liệt Phùng', 'Tầng 3: Yêu Vương Đàn Chủ'];
-  session.subtitleVi = `${floorLabels[session.step] || ''} · Cấp ${session.rank}${session.isRedGate ? ' (Huyết Môn)' : ''}`;
+  const floorLabels = ['', 'Tầng 1: Cửa Động Yêu Huyệt', 'Tầng 2: Hành Lang Liệt Phùng', 'Tầng 3: Yêu Vương Đàn Chủ'];
+  session.subtitleVi = `${floorLabels[session.step] || ''} · ${session.rankVi}${session.isRedGate ? ' (Huyết Môn)' : ''}`;
   session.metrics = [
     { label: 'Chiến lực bạn', value: String(power), tone: power >= session.threat ? 'Positive' : 'Warning' },
-    { label: 'Uy áp Cổng', value: String(session.threat), tone: 'Warning' },
+    { label: 'Uy áp yêu khí', value: String(session.threat), tone: 'Warning' },
     { label: 'Thưởng tạm giữ', value: `${session.loot.cash} linh thạch`, tone: 'Positive' }
   ];
   const choices = [
@@ -283,7 +313,7 @@ function refreshGateView(state, session) {
   choices.push({
     commandId: 'gate:act:retreat',
     label: session.isRedGate ? 'Rút Lui (Bị Phong Ấn)' : 'Thu Bảo Rút Lui',
-    desc: session.isRedGate ? 'Huyết Môn đã khóa lối ra! Cần thắng Yêu Vương hoặc dùng Hộ Mạch Phù.' : 'Giữ 50% thưởng hiện tại và rời cổng.',
+    desc: session.isRedGate ? 'Huyết Môn đã khóa lối ra! Cần thắng Yêu Vương hoặc dùng Hộ Mạch Phù.' : 'Giữ 50% thưởng hiện tại và rời liệt phùng.',
     tone: 'Danger',
     screenId: 'world.realms'
   });
@@ -308,19 +338,19 @@ function settleGateRewards(state, sim, session, clearedBoss, extraNote = '') {
     c.experiencePoints = Math.min(100, (c.experiencePoints ?? 100) + 22);
     awardGuildXp(state, 'forger_guild', 25);
     awardGuildXp(state, 'gatherer_guild', 25);
-    recordKarmaAction(state, { virtueDelta: 6, delayDays: 6, reasonVi: `Dọn sạch ${session.titleVi}` });
+    recordKarmaAction(state, { virtueDelta: 6, delayDays: 6, reasonVi: `Phong ấn ${session.titleVi}` });
   }
   advanceClockLocal(state, 1);
   state.activeSession = null;
   const itemText = loot.items.map((it) => `${it.qty} ${findItem(it.id)?.nameVi || `#${it.id}`}`).join(', ');
   logChronicle(
     state,
-    clearedBoss ? `Chinh phục ${session.titleVi}` : `Rời ${session.titleVi}`,
+    clearedBoss ? `Phong ấn ${session.titleVi}` : `Rời ${session.titleVi}`,
     `Thu +${Math.round(loot.cash)} linh thạch, +${Math.round(loot.exp)} Tu Vi${itemText ? `, ${itemText}` : ''}.${extraNote ? ` ${extraNote}` : ''}`,
     session.anchorCityId
   );
   return {
-    message: `${clearedBoss ? `Đã dọn sạch ${session.titleVi}!` : `Đã rút khỏi ${session.titleVi}.`} +${Math.round(loot.cash)} linh thạch, +${Math.round(loot.exp)} Tu Vi${itemText ? `, ${itemText}` : ''}.${extraNote ? ` ${extraNote}` : ''}`,
+    message: `${clearedBoss ? `Đã phong ấn ${session.titleVi}!` : `Đã rút khỏi ${session.titleVi}.`} +${Math.round(loot.cash)} linh thạch, +${Math.round(loot.exp)} Tu Vi${itemText ? `, ${itemText}` : ''}.${extraNote ? ` ${extraNote}` : ''}`,
     daysAdvanced: 1
   };
 }
@@ -332,11 +362,12 @@ export function enterGate(state, gateIdRaw) {
   }
   const sim = ensureWorldSimState(state);
   const gate = sim.gates.find((g) => String(g.id) === String(gateIdRaw));
-  if (!gate) throw new SimError('gate.not_found', 'Liệt phùng này đã đóng hoặc được danh sĩ khác dọn sạch.');
-  if ((state.player?.fatigue ?? 0) >= 92) throw new SimError('gate.fatigue', 'Mệt ≥92%, hãy nghỉ trước khi vào Cổng.');
+  if (!gate) throw new SimError('gate.not_found', 'Liệt phùng này đã khép hoặc được danh sĩ khác phong ấn.');
+  if ((state.player?.fatigue ?? 0) >= 92) throw new SimError('gate.fatigue', 'Mệt ≥92%, hãy nghỉ trước khi vào Liệt Phùng.');
   if ((state.player?.stamina ?? 0) < 12) throw new SimError('gate.stamina', 'Cần tối thiểu 12 thể lực để tiến vào Liệt Phùng.');
 
   const meta = gateMeta(gate.rank);
+  const { rankVi } = gateGrade(gate.rank);
   const cashMult = gate.isRedGate ? 1.6 : 1.0;
   const expMult = gate.isRedGate ? 1.5 : 1.0;
   const session = {
@@ -347,6 +378,7 @@ export function enterGate(state, gateIdRaw) {
     totalSteps: 3,
     gateId: gate.id,
     rank: gate.rank,
+    rankVi,
     danger: gate.danger,
     isRedGate: Boolean(gate.isRedGate),
     hasDoubleDungeon: Boolean(gate.hasDoubleDungeon),
@@ -361,8 +393,8 @@ export function enterGate(state, gateIdRaw) {
     baseCash: Math.round(meta.baseCash * cashMult),
     baseExp: Math.round(meta.baseExp * expMult),
     narrativeVi: gate.isRedGate
-      ? `Vừa bước qua khe nứt, cổng đỏ sầm đóng kín sau lưng! Huyết Môn cấp ${gate.rank} không cho đường lui!`
-      : `Tiến vào ${gate.titleVi} (Cấp ${gate.rank}). Yêu khí cuồn cuộn trước mặt — hạ Yêu Vương ở tầng 3 để đóng cổng!`,
+      ? `Vừa bước qua, khe nứt đỏ rực như máu rồi khép kín sau lưng! Huyết Môn ${rankVi} không cho đường lui!`
+      : `Tiến vào ${gate.titleVi} (${rankVi}). Yêu khí cuồn cuộn trước mặt — hạ Yêu Vương ở tầng 3 để phong ấn khe nứt!`,
     log: [],
     beats: [],
     metrics: [],
@@ -370,13 +402,13 @@ export function enterGate(state, gateIdRaw) {
   };
   pushSessionBeat(session, {
     step: 1,
-    phaseVi: gate.isRedGate ? 'Huyết Môn' : 'Nhập Cổng',
+    phaseVi: gate.isRedGate ? 'Huyết Môn' : 'Qua Khe Nứt',
     actorVi: gate.titleVi,
     tone: gate.isRedGate ? 'danger' : 'info',
     textVi: gate.isRedGate
-      ? `Cổng đỏ đóng sập sau lưng! Đường lui bị phong ấn hoàn toàn trong ${gate.titleVi}.`
+      ? `Huyết quang khép kín khe nứt sau lưng! Đường lui bị phong ấn hoàn toàn trong ${gate.titleVi}.`
       : `Vượt khe nứt vào ${gate.titleVi} gần ${gate.anchorCityNameVi}. Tiếng yêu gào vọng từ sâu bên trong.`,
-    deltaVi: `Cấp ${gate.rank} · Uy áp ${session.threat}`
+    deltaVi: `${rankVi} · Uy áp ${session.threat}`
   });
   refreshGateView(state, session);
   state.activeSession = session;
@@ -395,7 +427,7 @@ export function actGate(state, choiceKeyRaw) {
   if (session.step === 4) {
     if (key === 'altar_accept') {
       state.player.stamina = Math.max(0, (state.player.stamina || 0) - 15);
-      state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + 12);
+      state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + scaleFatigueGain(state, 12));
       c.daoInsights = clamp((c.daoInsights || 0) + 2, 0, 99);
       const giftId = roll(state, 0, 1) === 0 ? 18 : 24;
       session.loot.items.push({ id: giftId, qty: 1 });
@@ -404,7 +436,7 @@ export function actGate(state, choiceKeyRaw) {
         c.rootGrade += 1;
         rootNote = ' · Linh căn tiến hóa +1 bậc!';
       }
-      return settleGateRewards(state, sim, session, true, `Khảo nghiệm Song Trọng Bí Cảnh: +2 Ngộ đạo, +1 ${findItem(giftId)?.nameVi}${rootNote}`);
+      return settleGateRewards(state, sim, session, true, `Khảo nghiệm Cảnh Trung Cảnh: +2 Ngộ đạo, +1 ${findItem(giftId)?.nameVi}${rootNote}`);
     }
     return settleGateRewards(state, sim, session, true, 'An toàn rút lui khỏi Tế Đàn Cổ Thần.');
   }
@@ -449,17 +481,47 @@ export function actGate(state, choiceKeyRaw) {
     throw new SimError('gate.choice', `Lựa chọn không hợp lệ: ${key}`);
   }
 
-  const myPower = computeCombatBreakdown(state).total + powerBonus + roll(state, 1, 20);
-  const threshold = session.threat + (session.step - 1) * 8;
+  // Same Dao-path technique as the arena, applied on combat clashes without extra RNG.
+  const daoEffect = (!guaranteed && (key === 'advance' || key === 'skill')) ? applyDaoCombatTechnique(state) : null;
+  const autoSkill = (!guaranteed && (key === 'advance' || key === 'skill'))
+    ? selectCombatSkill(state, {
+      contextKey: `gate:${session.gateId}`,
+      floor: session.step,
+      preferredDaoTech: daoEffect ?? daoCombatTechnique(state),
+      allowAuto: true,
+    })
+    : null;
+  const autoSkillBonus = autoSkill?.source === 'equipped_skill' ? (autoSkill.powerBonus ?? 0) : 0;
+  const daoNote = formatDaoCombatNote(daoEffect)
+    + (autoSkillBonus > 0 ? ` · Tự tung ${autoSkill.nameVi} (+${autoSkillBonus} lực)` : '');
+  const myPower = computeCombatBreakdown(state).total + powerBonus + (daoEffect?.powerDelta ?? 0) + autoSkillBonus + roll(state, 1, 20);
+  const threshold = Math.max(1, session.threat + (session.step - 1) * 8 + (daoEffect?.threatDelta ?? 0));
   const win = guaranteed || myPower >= threshold;
+  const clash = key === 'ward' ? null : buildCombatClash(state, {
+    kind: 'gate',
+    action: key,
+    isSkillAction: key === 'skill',
+    floor: session.step,
+    titleVi: session.titleVi,
+    stanceLabelVi: key === 'skill' ? 'Ngự Khí Tuyệt Sát' : 'Tiến Công Trực Diện',
+    enemyName: gateFoeName(session),
+    enemyGlyph: session.step >= 3 ? '王' : '妖',
+    playerPower: myPower,
+    enemyPower: threshold,
+    win,
+    daoEffect,
+    autoSkill,
+  });
+  const withClash = (result) => (clash ? { ...result, clash } : result);
 
   if (!win) {
-    state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + 18);
+    const failFatigue = scaleDaoCombatFatigue(18, daoEffect, false);
+    state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + scaleFatigueGain(state, failFatigue));
     state.player.stamina = Math.max(0, (state.player.stamina || 0) - 16);
     if (session.step === 3 && !session.isRedGate) {
       session.loot.cash = Math.round(session.loot.cash * 0.45);
       session.loot.exp = Math.round(session.loot.exp * 0.45);
-      return settleGateRewards(state, sim, session, false, `Bị Yêu Vương đẩy lui (${myPower} vs ${threshold}).`);
+      return withClash(settleGateRewards(state, sim, session, false, `Bị Yêu Vương đẩy lui (${myPower} vs ${threshold}).${daoNote}`));
     }
     pushSessionBeat(session, {
       step: session.step,
@@ -467,19 +529,19 @@ export function actGate(state, choiceKeyRaw) {
       actorVi: session.step === 3 ? 'Yêu Vương' : 'Yêu Vật',
       tone: 'danger',
       textVi: `Bị sát khí tầng ${session.step} đánh trúng, khí huyết chấn động mạnh.`,
-      deltaVi: `${myPower} vs ${threshold} · +18 mệt`
+      deltaVi: `${myPower} vs ${threshold} · +${failFatigue} mệt${daoNote}`
     });
     if (session.step < 3) {
       session.step += 1;
       session.narrativeVi = `Vết thương rát buốt nhưng ngươi đã đột phá sang tầng ${session.step}!`;
       refreshGateView(state, session);
-      return { message: `Chịu phản kích ở tầng ${session.step - 1}, gắng tiến sang tầng ${session.step}!`, daysAdvanced: 0 };
+      return withClash({ message: `Chịu phản kích ở tầng ${session.step - 1}, gắng tiến sang tầng ${session.step}!${daoNote}`, daysAdvanced: 0 });
     }
-    return settleGateRewards(state, sim, session, false, 'Thất bại trước Yêu Vương Huyết Môn, bị hất văng ra ngoài!');
+    return withClash(settleGateRewards(state, sim, session, false, `Thất bại trước Yêu Vương Huyết Môn, bị hất văng ra ngoài!${daoNote}`));
   }
 
   // Floor victory!
-  session.loot.cash += Math.round(session.baseCash * 0.25);
+  session.loot.cash += Math.round(session.baseCash * 0.25 * (daoEffect?.extraCashMult ?? 1));
   session.loot.exp += Math.round(session.baseExp * 0.25);
   if (session.step < 3) {
     pushSessionBeat(session, {
@@ -487,15 +549,15 @@ export function actGate(state, choiceKeyRaw) {
       phaseVi: `Tầng ${session.step} · Phá Trận`,
       actorVi: 'Ngươi',
       tone: 'positive',
-      textVi: `Dọn sạch yêu vật tầng ${session.step}, tiếp tục tiến sâu vào lõi Liệt Phùng.`,
-      deltaVi: guaranteed ? 'Phù ấn' : `${myPower} vs ${threshold}`
+      textVi: `Quét sạch yêu vật tầng ${session.step}, tiếp tục tiến sâu vào lõi Liệt Phùng.`,
+      deltaVi: guaranteed ? 'Phù ấn' : `${myPower} vs ${threshold}${daoNote}`
     });
     session.step += 1;
     session.narrativeVi = session.step === 3
-      ? `Chạm trán Yêu Vương Đàn Chủ của ${session.titleVi}! Trảm hạ nó để đóng cổng!`
+      ? `Chạm trán Yêu Vương Đàn Chủ của ${session.titleVi}! Trảm hạ nó để phong ấn khe nứt!`
       : `Tiến sâu vào Hành Lang Liệt Phùng. Uy áp yêu khí đậm đặc hơn!`;
     refreshGateView(state, session);
-    return { message: `Vượt tầng ${session.step - 1}, tiến sang tầng ${session.step}!`, daysAdvanced: 0 };
+    return withClash({ message: `Vượt tầng ${session.step - 1}, tiến sang tầng ${session.step}!${daoNote}`, daysAdvanced: 0 });
   }
 
   // Boss defeated!
@@ -509,57 +571,70 @@ export function actGate(state, choiceKeyRaw) {
   if (session.hasDoubleDungeon) {
     session.step = 4;
     session.totalSteps = 4;
-    session.narrativeVi = 'Tường đá nứt toác phía sau Yêu Vương — một Tế Đàn Cổ Thần hiện ra! Đây là Song Trọng Bí Cảnh cực hiếm!';
+    session.narrativeVi = 'Tường đá nứt toác phía sau Yêu Vương — một Tế Đàn Cổ Thần hiện ra! Đây là Cảnh Trung Cảnh cực hiếm!';
     pushSessionBeat(session, {
       step: 3,
-      phaseVi: 'Dị Biến · Song Trọng',
+      phaseVi: 'Dị Biến · Cảnh Trung Cảnh',
       actorVi: 'Tế Đàn Cổ Thần',
       tone: 'epic',
       textVi: 'Vách đá sau lưng Yêu Vương vỡ toác, để lộ Tế Đàn Cổ Thần ẩn chứa khảo nghiệm thượng cổ!',
-      deltaVi: `+${coreQty} ${findItem(session.coreItemId)?.nameVi}`
+      deltaVi: `+${coreQty} ${findItem(session.coreItemId)?.nameVi}${daoNote}`
     });
     refreshGateView(state, session);
-    return { message: 'Hạ gục Yêu Vương! Bất ngờ phát hiện Song Trọng Bí Cảnh!', daysAdvanced: 0 };
+    return withClash({ message: `Hạ gục Yêu Vương! Bất ngờ phát hiện Cảnh Trung Cảnh!${daoNote}`, daysAdvanced: 0 });
   }
 
-  return settleGateRewards(state, sim, session, true, `Thu ${coreQty} ${findItem(session.coreItemId)?.nameVi}!`);
+  return withClash(settleGateRewards(state, sim, session, true, `Thu ${coreQty} ${findItem(session.coreItemId)?.nameVi}!${daoNote}`));
 }
 
+/** Open gates: red ones first, then by days left; among equals the ones within the player's strength. */
 export function renderGatesSection(state) {
   const sim = ensureWorldSimState(state);
   ensureInitialGates(state);
   const dayNow = state.clock?.dayIndex ?? 0;
   const tier = state.cultivation?.realmTier ?? 0;
-  const rows = sim.gates.map((g) => {
+  const daysLeft = (g) => Math.max(0, (g.expiresDay ?? dayNow) - dayNow);
+  const gates = [...sim.gates].sort((a, b) => Number(Boolean(b.isRedGate)) - Number(Boolean(a.isRedGate))
+    || daysLeft(a) - daysLeft(b)
+    || gateGrade(a.rank).realmTier - gateGrade(b.rank).realmTier
+    || a.id - b.id);
+  const rows = gates.map((g) => {
     const meta = gateMeta(g.rank);
-    const left = Math.max(0, (g.expiresDay ?? dayNow) - dayNow);
-    const ready = tier >= (g.minRealmTier ?? 0);
+    const grade = gateGrade(g.rank);
+    const fit = gateFit(g.rank, tier);
+    const left = daysLeft(g);
+    const title = g.titleVi.replace('[Huyết] ', 'Huyết Môn · '); // saves made before the rename
+    const core = findItem(meta.coreItemId)?.nameVi || 'Yêu Hạch';
     return {
+      key: `gate:${g.id}`,
       cells: [
-        `${g.titleVi} (Cấp ${g.rank})`,
+        title,
+        grade.titleVi,
         g.anchorCityNameVi,
-        left <= 3 ? `KHẨN: ${left} ngày` : `Còn ${left} ngày`,
-        `${meta.baseCash} linh thạch · ${findItem(meta.coreItemId)?.nameVi || 'Yêu Hạch'}`
+        left <= URGENT_DAYS ? `Gấp: còn ${left} ngày` : `Còn ${left} ngày`,
+        `${Math.round(meta.baseCash * (g.isRedGate ? 1.6 : 1))} linh thạch`
       ],
-      commands: [{ id: `gate:enter:${g.id}`, label: 'Vào Cổng', kind: g.isRedGate ? 'Danger' : 'Primary', requiresQuantity: false, hasPreview: true, cost: `Cấp ${g.rank}` }],
-      title: g.titleVi,
+      commands: [{ id: `gate:enter:${g.id}`, label: 'Tiến vào', kind: fit.code === 'fit' ? 'Primary' : 'Secondary', requiresQuantity: false, hasPreview: true, cost: null }],
+      title,
+      flag: { text: fit.text, tone: fit.tone },
       details: [
-        { label: 'Xếp hạng', value: meta.titleVi },
-        { label: 'Mô tả', value: g.loreVi },
-        { label: 'Biến dị', value: g.isRedGate ? 'Huyết Môn (khóa đường lui)' : g.hasDoubleDungeon ? 'Bí ẩn (có thể chứa cơ duyên kép)' : 'Liệt phùng thường' }
+        { label: 'Yêu hạch', value: `${g.isRedGate ? 2 : 1} ${core}` },
+        { label: 'Dị tượng', value: g.isRedGate ? 'Huyết Môn, vào rồi không có đường lui' : g.hasDoubleDungeon ? 'Khí tức lạ, có thể ẩn cơ duyên kép' : 'Không có' },
+        { label: 'Mô tả', value: g.loreVi }
       ],
       rarityHint: g.rank === 'S' || g.isRedGate ? 'legendary' : g.rank === 'A' || g.rank === 'B' ? 'epic' : g.rank === 'C' ? 'rare' : 'uncommon',
       isMuted: false,
       focusCityId: g.anchorCityId,
       focusGateId: g.id,
-      tags: ['gate', ...(ready ? ['ready'] : [])],
-      progress: { value: Math.max(0, meta.durationDays - left), max: Math.max(1, meta.durationDays), label: 'Áp lực bạo động' }
+      tags: ['gate'],
+      progress: { value: Math.max(0, meta.durationDays - left), max: Math.max(1, meta.durationDays), label: 'Yêu triều tích tụ (ngày)' }
     };
   });
   return {
-    heading: `Liệt Phùng Bí Cảnh Đang Mở (${sim.gates.length})`,
-    columns: ['Cổng / Cấp', 'Gần Thành', 'Hạn Bạo Động', 'Phần Thưởng'],
+    heading: 'Liệt phùng đang mở',
+    columns: ['Liệt phùng', 'Phẩm giai', 'Gần thành', 'Thời hạn', 'Thưởng'],
     rows,
+    emptyText: 'Thiên hạ tạm yên, chưa có liệt phùng nào mở.',
     viewMode: 'DefaultTable'
   };
 }

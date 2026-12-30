@@ -85,11 +85,16 @@ test('Living NPC 2.0: personas, relations, ripple, 2-way proposals, VKTT multi-b
   const rel1 = getNpcRelations(1);
   assert.ok(rel1.allyIds.length >= 1 && rel1.rivalIds.length >= 1);
 
-  // Ensure initial proposals exist on Day 1
-  assert.ok(state.worldSim.npcProposals.length >= 2);
+  // Day 1 requests, if any, come only from a familiar NPC or one in the same city.
   const letters = engine.getScreen('social.letters');
   assert.ok(letters.filterChips.some((c) => c.key === 'proposal'));
   assert.match(letters.sections[0].heading, /Đề Nghị Chủ Động/);
+  for (const proposal of state.worldSim.npcProposals) {
+    const here = state.worldSim.npcLocations[proposal.npcId] === state.player.currentCityId
+      || (HERO_NPCS.find((h) => h.id === proposal.npcId)?.cityId === state.player.currentCityId);
+    const known = (state.social.affinity[proposal.npcId] || 0) > 0 || (state.social.favors?.[proposal.npcId] || 0) > 0;
+    assert.ok(here || known, `${proposal.npcNameVi} should not petition a stranger in another city`);
+  }
 
   // Verify Ally/Rival Ripple & NPC Memory
   const allyId = rel1.allyIds[0];
@@ -103,6 +108,9 @@ test('Living NPC 2.0: personas, relations, ripple, 2-way proposals, VKTT multi-b
 
   // Force all 3 interactive proposal types and play through VKTT multi-beat sessions
   const gate = state.worldSim.gates[0];
+  state.social.affinity[1] = 12;
+  state.social.affinity[2] = 12;
+  state.social.affinity[4] = 12;
   state.worldSim.npcProposals.push(
     {
       id: 9001, kind: 'gate_coop', npcId: 1, npcNameVi: HERO_NPCS[0].nameVi, personaLabelVi: 'Chính Trực',
@@ -193,10 +201,12 @@ test('Living NPC 2.0: personas, relations, ripple, 2-way proposals, VKTT multi-b
 
   // Heroes screen exposes persona, relations & memory in details
   const heroes = engine.getScreen('social.heroes');
-  assert.equal(heroes.sections[0].rows.length, 20);
-  assert.ok(heroes.sections[0].rows[0].details.some((d) => d.label === 'Tính cách'));
-  assert.ok(heroes.sections[0].rows[0].details.some((d) => d.label === 'Quan hệ'));
-  assert.ok(heroes.sections[0].rows[0].details.some((d) => d.label === 'Trí nhớ gần nhất'));
+  assert.equal(heroes.sections[0].rows.filter((row) => String(row.key).startsWith('hero:')).length, 20);
+  const heroRow = heroes.sections[0].rows.find((row) => String(row.key).startsWith('hero:'));
+  assert.ok(heroRow.details.some((d) => d.label === 'Tính cách'));
+  assert.ok(heroRow.details.some((d) => d.label === 'Quan hệ'));
+  assert.ok(heroRow.details.some((d) => d.label === 'Trí nhớ gần nhất'));
+  assert.ok(heroRow.details.some((d) => d.label === 'Thể chất'));
 
   // Passive Nemesis encounter check does not throw
   assert.doesNotThrow(() => checkProactiveCityEncounter(state, { trigger: 'day' }));
@@ -219,7 +229,7 @@ test('VKTT beats populate across Gate, Tribulation, Delve, Auction, Tournament, 
   e.executeCommand('world.realms', 'gate:act:retreat');
 
   // Delve beats
-  const dStart = e.executeCommand('world.realms', 'delve:start:zhongnan_grotto');
+  const dStart = e.executeCommand('world.realms', 'delve:start:southern_ridge_grotto');
   assert.equal(dStart.ok, true, dStart.message);
   assert.ok(dStart.session.beats.length >= 1);
   const dEnd = e.executeCommand('world.realms', 'delve:act:retreat');
