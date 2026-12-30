@@ -3,15 +3,30 @@
  * Powered by @kzxl/zerojs math, rng, and geom primitives; crisp at any zoom/DPR.
  */
 import { clamp } from '@kzxl/zerojs/math';
-import { createMulberry32 } from '@kzxl/zerojs/rng';
 import { createCamera2D, lerp, sampleCatmullRom } from '@kzxl/zerojs/geom';
+import { isCompactLayout } from './dom-utils.js';
+import { POINTER_RADIUS, collectMapEvents, layoutPointers } from './map-events.js';
+import { CONTINENT_LABELS, HOME_SHIFT, LANDMARKS, REGION_LABELS, buildGeography, isInside, makePatchNoise, mulberry32 } from './map-geography.js';
 
-const DEFAULT_W = 2800;
-const DEFAULT_H = 1880;
-const DEFAULT_OX = 960;
-const DEFAULT_OY = 580;
-const MIN_ZOOM = 0.22;
+export const DEFAULT_W = 7200;
+export const DEFAULT_H = 4200;
+export const DEFAULT_OX = 960 + HOME_SHIFT.x;
+export const DEFAULT_OY = 580 + HOME_SHIFT.y;
+const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 3.8;
+const TILE_WORLD = 800;
+const TILE_SCALES = [0.5, 1, 2];
+// Below this zoom the map names whole continents, above it regions and seas.
+const CONTINENT_LABEL_ZOOM = 0.3;
+const TOUCH_HIT_RADIUS = 26;
+
+// Phones redraw fewer pixels, less often: the ambient qi animation otherwise keeps the GPU busy all the time.
+// Canvas memory is 4 bytes per pixel, so the pixel limits below also bound what the map caches hold.
+function renderBudget() {
+  return isCompactLayout()
+    ? { maxDpr: 2, qiFrameMs: 100, overviewPx: 1.5e6, tilePx: 6e6, factionScale: 0.2 }
+    : { maxDpr: 2.5, qiFrameMs: 50, overviewPx: 2.6e6, tilePx: 15e6, factionScale: 0.28 };
+}
 
 const TRAVELLER_GLYPHS = {
   army: '軍',
@@ -21,32 +36,22 @@ const TRAVELLER_GLYPHS = {
   nemesis: '仇',
 };
 
-const REGION_LABELS = [
-  { text: 'CỬU CHÂU', han: '九州', x: 1425, y: 845, size: 36, alpha: 0.48 },
-  { text: 'TÂY VỰC', han: '西域', x: 550, y: 640, size: 28, alpha: 0.46 },
-  { text: 'CÔN LÔN', han: '崑崙', x: 420, y: 415, size: 26, alpha: 0.48 },
-  { text: 'BẮC MINH', han: '北冥', x: 1400, y: 210, size: 28, alpha: 0.46 },
-  { text: 'LÔI VỰC', han: '雷域', x: 2220, y: 175, size: 26, alpha: 0.46 },
-  { text: 'TU LA MẠC', han: '修羅', x: 195, y: 615, size: 26, alpha: 0.46 },
-  { text: 'BỒNG LAI', han: '蓬萊', x: 2220, y: 585, size: 26, alpha: 0.48 },
-  { text: 'ĐÔNG HẢI', han: '東海', x: 2040, y: 1120, size: 30, alpha: 0.42 },
-  { text: 'VIỄN ĐÔNG', han: '遠東', x: 2560, y: 1160, size: 26, alpha: 0.44 },
-  { text: 'THỤC SƠN', han: '蜀山', x: 640, y: 1220, size: 26, alpha: 0.46 },
-  { text: 'NAM HOANG', han: '南荒', x: 1080, y: 1580, size: 28, alpha: 0.46 },
-  { text: 'CỬU U', han: '九幽', x: 1360, y: 1775, size: 26, alpha: 0.46 },
-];
-
-function mulberry32(seed) {
-  const rng = createMulberry32(seed);
-  return () => rng.next();
-}
-
 function tracePolyline(ctx, pts, close = false) {
   if (!pts || pts.length < 2) return;
   ctx.beginPath();
   ctx.moveTo(pts[0][0], pts[0][1]);
   for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i][0], pts[i][1]);
   if (close) ctx.closePath();
+}
+
+function outlinePath(rings) {
+  const path = new Path2D();
+  for (const pts of rings) {
+    path.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i += 1) path.lineTo(pts[i][0], pts[i][1]);
+    path.closePath();
+  }
+  return path;
 }
 
 function parseRgb(colorStr) {
@@ -80,45 +85,6 @@ function withAlpha(colorStr, alpha) {
   return `rgba(${Math.round(rgb[0])}, ${Math.round(rgb[1])}, ${Math.round(rgb[2])}, ${clamp(alpha, 0, 1).toFixed(3)})`;
 }
 
-function fractalizePolyline(pts, seed, rough = 12, iterations = 2) {
-  if (!pts || pts.length < 2) return pts || [];
-  let cur = pts.slice();
-  const rng = mulberry32(seed);
-  let amp = rough;
-  for (let it = 0; it < iterations; it += 1) {
-    const next = [cur[0]];
-    for (let i = 0; i < cur.length - 1; i += 1) {
-      const a = cur[i];
-      const b = cur[i + 1];
-      const dx = b[0] - a[0];
-      const dy = b[1] - a[1];
-      const len = Math.hypot(dx, dy);
-      if (len > 4) {
-        const nx = -dy / len;
-        const ny = dx / len;
-        const disp = (rng() - 0.5) * amp * Math.min(1, len / 28);
-        next.push([(a[0] + b[0]) * 0.5 + nx * disp, (a[1] + b[1]) * 0.5 + ny * disp]);
-      }
-      next.push(b);
-    }
-    cur = next;
-    amp *= 0.52;
-  }
-  return cur;
-}
-
-function makeIsland(cx, cy, rx, ry, seed, lobes = 14) {
-  const rng = mulberry32(seed);
-  const raw = [];
-  for (let i = 0; i < lobes; i += 1) {
-    const ang = (i / lobes) * Math.PI * 2;
-    const jitter = 0.72 + rng() * 0.46;
-    raw.push([cx + Math.cos(ang) * rx * jitter, cy + Math.sin(ang) * ry * jitter]);
-  }
-  const smooth = sampleCatmullRom([...raw, raw[0], raw[1]], 4);
-  return fractalizePolyline(smooth, seed + 777, Math.min(rx, ry) * 0.14, 1);
-}
-
 function traceRoundedRect(ctx, x, y, w, h, r) {
   const rad = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
@@ -134,209 +100,57 @@ function traceRoundedRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function inferPeakStyle(x, y, W, H) {
-  const nx = x / Math.max(1, W);
-  const ny = y / Math.max(1, H);
-  if (ny < 0.25 || (nx < 0.30 && ny < 0.30)) return 'snow';
-  if ((nx > 0.62 && ny > 0.72) || (nx < 0.14 && ny < 0.42)) return 'volcanic';
-  if ((ny > 0.56 && nx < 0.55) || (nx > 0.72 && ny < 0.46)) return 'jade';
-  return 'ink';
-}
-
-function makeMountainRange(anchors, seed, baseSpread, peakHeight, density, W = DEFAULT_W, H = DEFAULT_H) {
-  const rng = mulberry32(seed);
-  const spine = sampleCatmullRom(anchors, density);
-  const peaks = [];
-  for (let i = 0; i < spine.length; i += 1) {
-    const [x, y] = spine[i];
-    const edgeFade = Math.sin((i / Math.max(1, spine.length - 1)) * Math.PI);
-    const scale = 0.48 + edgeFade * 0.62;
-    const h = peakHeight * scale * (0.65 + rng() * 0.62);
-    const w = baseSpread * scale * (0.72 + rng() * 0.56);
-    const ox = (rng() - 0.5) * baseSpread * 0.65;
-    const oy = (rng() - 0.5) * baseSpread * 0.5;
-    const skew = (rng() - 0.5) * w * 0.28;
-    const layer = rng() < 0.35 ? 0 : rng() < 0.72 ? 1 : 2;
-    const px = x + ox;
-    const py = y + oy;
-    peaks.push({
-      x: px,
-      y: py,
-      w,
-      h,
-      skew,
-      layer,
-      ridgeOffset: (rng() - 0.5) * 0.18,
-      style: inferPeakStyle(px, py, W, H),
-    });
-  }
-  peaks.sort((a, b) => a.layer - b.layer || a.y - b.y);
-  return peaks;
-}
-
-function buildGeography(W, H) {
-  const sx = (v) => (v / 2800) * W;
-  const sy = (v) => (v / 1880) * H;
-  const p = (x, y) => [sx(x), sy(y)];
-
-  // Smooth mainland eastern/southern coastline defining the expanded ocean
-  const coastControl = [
-    p(2070, -40), p(2080, 180), p(2040, 360), p(1990, 490), p(1850, 540),
-    p(1720, 585), p(1695, 670), p(1765, 725), p(1725, 805), p(1750, 875),
-    p(1805, 945), p(1770, 1065), p(1710, 1210), p(1645, 1345), p(1590, 1445),
-    p(1470, 1475), p(1355, 1420), p(1285, 1305), p(1235, 1290), p(1185, 1365),
-    p(1165, 1510), p(1120, 1920),
-  ];
-  const coastSpline = fractalizePolyline(sampleCatmullRom(coastControl, 6), 8811, sx(22), 2);
-  const seaPolygon = [
-    ...coastSpline,
-    [W + 80, H + 80],
-    [W + 80, -80],
-    p(2070, -40),
-  ];
-
-  // 9 Mythic archipelagos & islands across East & Far East Sea
-  const islands = [
-    { name: 'Phương Trượng', pts: makeIsland(sx(2400), sy(340), sx(98), sy(58), 101), ridge: makeMountainRange([p(2340, 350), p(2405, 325), p(2460, 348)], 201, sx(28), sy(30), 3) },
-    { name: 'Phù Tang', pts: makeIsland(sx(2300), sy(520), sx(88), sy(54), 102), ridge: makeMountainRange([p(2245, 528), p(2305, 505), p(2355, 530)], 202, sx(24), sy(28), 3) },
-    { name: 'Bồng Lai', pts: makeIsland(sx(2220), sy(660), sx(122), sy(66), 103), ridge: makeMountainRange([p(2145, 670), p(2218, 640), p(2295, 668)], 203, sx(30), sy(36), 4) },
-    { name: 'Chu Sơn', pts: makeIsland(sx(2020), sy(840), sx(84), sy(52), 104), ridge: makeMountainRange([p(1975, 848), p(2022, 828), p(2068, 846)], 204, sx(24), sy(26), 3) },
-    { name: 'Doanh Châu', pts: makeIsland(sx(2320), sy(960), sx(104), sy(58), 105), ridge: makeMountainRange([p(2255, 968), p(2320, 942), p(2385, 966)], 205, sx(28), sy(32), 4) },
-    { name: 'Lưu Cầu', pts: makeIsland(sx(2140), sy(1320), sx(98), sy(56), 106), ridge: makeMountainRange([p(2080, 1328), p(2142, 1305), p(2198, 1326)], 206, sx(24), sy(26), 3) },
-    { name: 'Quỳnh Châu', pts: makeIsland(sx(1620), sy(1570), sx(98), sy(56), 107), ridge: makeMountainRange([p(1565, 1578), p(1620, 1555), p(1678, 1576)], 207, sx(24), sy(30), 3) },
-    { name: 'San Hô Đảo', pts: makeIsland(sx(2580), sy(1160), sx(110), sy(64), 108), ridge: makeMountainRange([p(2515, 1168), p(2580, 1142), p(2645, 1168)], 208, sx(26), sy(30), 3) },
-    { name: 'Bích Lạc Đảo', pts: makeIsland(sx(2640), sy(940), sx(92), sy(56), 109), ridge: makeMountainRange([p(2590, 948), p(2640, 922), p(2690, 946)], 209, sx(24), sy(28), 3) },
-  ];
-
-  // 4 Great Lakes & Spirit Marshes
-  const lakes = [
-    { name: 'Vân Mộng Trạch', pts: makeIsland(sx(1395), sy(975), sx(56), sy(36), 601, 10) },
-    { name: 'Thái Hồ', pts: makeIsland(sx(1620), sy(915), sx(44), sy(28), 602, 10) },
-    { name: 'Thanh Hải', pts: makeIsland(sx(645), sy(785), sx(52), sy(30), 603, 10) },
-    { name: 'Cửu U Minh Đàm', pts: makeIsland(sx(1285), sy(1735), sx(64), sy(34), 604, 10) },
-  ];
-
-  // 8 major rivers aligned to the 44-city coordinates (+160, +100 shift)
-  const rivers = [
-    { name: 'Hoàng Hà', width: 3.6, labelAt: 4, pts: sampleCatmullRom([p(950, 720), p(1093, 695), p(1200, 660), p(1293, 786), p(1406, 796), p(1472, 756), p(1542, 732), p(1730, 708)], 10) },
-    { name: 'Trường Giang', width: 4.1, labelAt: 4, pts: sampleCatmullRom([p(930, 1060), p(1138, 962), p(1270, 982), p(1398, 962), p(1462, 976), p(1555, 936), p(1616, 904), p(1795, 890)], 10) },
-    { name: 'Hán Thủy', width: 2.4, labelAt: 2, pts: sampleCatmullRom([p(1195, 850), p(1238, 874), p(1325, 892), p(1397, 905), p(1453, 969)], 8) },
-    { name: 'Hoài Hà', width: 2.2, pts: sampleCatmullRom([p(1414, 872), p(1480, 882), p(1548, 888), p(1628, 852), p(1742, 842)], 8) },
-    { name: 'Vị Thủy', width: 2.1, pts: sampleCatmullRom([p(1020, 818), p(1150, 825), p(1293, 822), p(1362, 806)], 7) },
-    { name: 'Lạc Thủy', width: 1.8, pts: sampleCatmullRom([p(1330, 848), p(1406, 820), p(1455, 800)], 6) },
-    { name: 'Châu Giang', width: 2.6, labelAt: 3, pts: sampleCatmullRom([p(800, 1320), p(970, 1285), p(1120, 1235), p(1205, 1185), p(1380, 1285), p(1520, 1392), p(1615, 1440)], 9) },
-    { name: 'Linh Tuyền Hà', width: 2.0, labelAt: 2, pts: sampleCatmullRom([p(400, 540), p(590, 525), p(770, 570), p(1000, 660)], 7) },
-  ];
-
-  // Layered shan-shui mountain ranges
-  const mountains = [
-    ...makeMountainRange([p(240, 720), p(370, 615), p(525, 665), p(720, 595), p(900, 685)], 301, sx(44), sy(50), 5),
-    ...makeMountainRange([p(255, 390), p(385, 285), p(545, 265), p(720, 320)], 302, sx(46), sy(54), 5),
-    ...makeMountainRange([p(340, 1060), p(490, 995), p(630, 1055), p(790, 1095)], 303, sx(38), sy(46), 4),
-    ...makeMountainRange([p(580, 1210), p(770, 1155), p(955, 1120), p(1115, 1060)], 304, sx(36), sy(42), 4),
-    ...makeMountainRange([p(1080, 895), p(1195, 915), p(1290, 870)], 305, sx(30), sy(36), 4),
-    ...makeMountainRange([p(1380, 695), p(1450, 620), p(1525, 595)], 306, sx(28), sy(34), 4),
-    ...makeMountainRange([p(1605, 750), p(1665, 775), p(1698, 805)], 307, sx(24), sy(30), 3),
-    ...makeMountainRange([p(970, 310), p(1170, 255), p(1385, 230), p(1635, 245), p(1875, 300)], 308, sx(44), sy(46), 4),
-    ...makeMountainRange([p(700, 1485), p(900, 1420), p(1100, 1465), p(1300, 1525), p(1470, 1510)], 309, sx(40), sy(46), 4),
-    ...makeMountainRange([p(1765, 1520), p(1875, 1465), p(1980, 1525)], 310, sx(36), sy(44), 4),
-    ...makeMountainRange([p(1980, 210), p(2160, 145), p(2350, 175)], 311, sx(34), sy(40), 4),
-    ...makeMountainRange([p(110, 440), p(205, 535), p(155, 680)], 312, sx(30), sy(36), 3),
-  ];
-
-  // Sacred forests & bamboo groves
-  const rngForest = mulberry32(707);
-  const forests = [];
-  const forestCenters = [
-    [920, 1460, 140], [1920, 520, 110], [320, 1420, 120], [790, 1480, 110], [1160, 1600, 120],
-  ];
-  for (const [fx, fy, fr] of forestCenters) {
-    for (let i = 0; i < 16; i += 1) {
-      const a = rngForest() * Math.PI * 2;
-      const d = Math.sqrt(rngForest()) * fr;
-      forests.push({ x: sx(fx + Math.cos(a) * d), y: sy(fy + Math.sin(a) * d * 0.6), r: sx(7 + rngForest() * 6) });
+/** Soft banks of cloud for unexplored land: dense in places, thin enough elsewhere to hint at the coast below. */
+function buildClouds(color) {
+  const w = 240;
+  const h = 140;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  const image = ctx.createImageData(w, h);
+  const [red, green, blue] = parseRgb(color) ?? [240, 234, 220];
+  const noise = makePatchNoise(515);
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const n = noise(x / 34, y / 22) * 0.55 + noise(x / 13 + 7, y / 9 + 3) * 0.3 + noise(x / 5 + 2, y / 4) * 0.15;
+      const i = (y * w + x) * 4;
+      image.data[i] = red;
+      image.data[i + 1] = green;
+      image.data[i + 2] = blue;
+      image.data[i + 3] = 255 * clamp(0.3 + (n - 0.38) * 1.7, 0.3, 0.86);
     }
   }
-
-  // Desert dunes (Tây Vực & Tu La Mạc & Bạch Hổ Mạc)
-  const rngDune = mulberry32(404);
-  const dunes = [];
-  for (let i = 0; i < 32; i += 1) {
-    const x = sx(100 + rngDune() * 680);
-    const y = sy(380 + rngDune() * 680);
-    const len = sx(30 + rngDune() * 48);
-    dunes.push({ x, y, len, h: sy(6 + rngDune() * 8) });
-  }
-
-  // Ink ocean waves
-  const waves = [];
-  const rngWave = mulberry32(505);
-  for (let i = 0; i < 38; i += 1) {
-    const x = sx(1820 + rngWave() * 860);
-    const y = sy(90 + rngWave() * 1700);
-    waves.push({ x, y, span: sx(22 + rngWave() * 16) });
-  }
-
-  // Big Dipper + Tử Vi star constellation in the north
-  const dipper = [
-    p(1200, 195), p(1285, 186), p(1360, 212), p(1435, 234),
-    p(1498, 274), p(1598, 254), p(1692, 212),
-  ];
-
-  return { coastSpline, seaPolygon, islands, lakes, rivers, mountains, forests, dunes, waves, dipper };
+  ctx.putImageData(image, 0, 0);
+  return canvas;
 }
 
-function buildGrainPattern(ctx, isDark) {
+function buildGrainPattern(ctx) {
   const size = 128;
   const tile = document.createElement('canvas');
   tile.width = size;
   tile.height = size;
   const tctx = tile.getContext('2d');
-  const rng = mulberry32(isDark ? 9901 : 1990);
+  const rng = mulberry32(1990);
   for (let i = 0; i < 620; i += 1) {
     const x = rng() * size;
     const y = rng() * size;
     const w = 1 + rng() * 1.8;
-    const a = isDark ? 0.025 + rng() * 0.035 : 0.02 + rng() * 0.035;
-    tctx.fillStyle = isDark ? `rgba(226, 196, 138, ${a})` : `rgba(82, 65, 44, ${a})`;
+    const a = 0.02 + rng() * 0.035;
+    tctx.fillStyle = `rgba(82, 65, 44, ${a})`;
     tctx.fillRect(x, y, w, 1);
   }
   return ctx.createPattern(tile, 'repeat');
 }
 
-const LANDMARKS = [
-  { name: 'Thiên Sơn Tuyết Đỉnh', glyph: '峰', x: 350, y: 270 },
-  { name: 'Nguyệt Nha Linh Tuyền', glyph: '湖', x: 430, y: 520 },
-  { name: 'Kiếm Các Vân Hải', glyph: '峰', x: 1120, y: 890 },
-  { name: 'Đào Hoa Cổ Viên', glyph: '林', x: 1520, y: 660 },
-  { name: 'Xích Bích Hỏa Nhai', glyph: '峰', x: 1460, y: 990 },
-  { name: 'Thái Hồ Thủy Quốc', glyph: '湖', x: 1620, y: 910 },
-  { name: 'Hàn Uyên Cổ Kính', glyph: '淵', x: 1480, y: 270 },
-  { name: 'Thần Mộc Tuyết Lâm', glyph: '林', x: 1940, y: 400 },
-  { name: 'Bách Thảo U Cốc', glyph: '林', x: 880, y: 1360 },
-  { name: 'Thập Vạn Đằng Sơn', glyph: '峰', x: 1180, y: 1470 },
-  { name: 'Phượng Hoàng Hỏa Đảo', glyph: '島', x: 1640, y: 1560 },
-  { name: 'Bích Lạc Hải Môn', glyph: '淵', x: 2560, y: 960 },
-  { name: 'Côn Lôn Ngọc Trì', glyph: '湖', x: 640, y: 250 },
-  { name: 'Lâu Lan Tàn Khuyết', glyph: '淵', x: 600, y: 690 },
-  { name: 'Hắc Long Tuyết Nhai', glyph: '峰', x: 1760, y: 230 },
-  { name: 'Thanh Khâu Vụ Lâm', glyph: '林', x: 1830, y: 560 },
-  { name: 'Thái Bạch Kiếm Phong', glyph: '峰', x: 410, y: 1080 },
-  { name: 'Vạn Thú Cổ Lâm', glyph: '林', x: 610, y: 1490 },
-  { name: 'Minh Hà Độ Khẩu', glyph: '淵', x: 1460, y: 1690 },
-  { name: 'Xích Vũ Hỏa Lĩnh', glyph: '峰', x: 1880, y: 1530 },
-  { name: 'Phương Trượng Tiên Sơn', glyph: '島', x: 2400, y: 340 },
-  { name: 'Lôi Trì Thiên Đỉnh', glyph: '淵', x: 2220, y: 170 },
-  { name: 'Quy Khư Hải Nhãn', glyph: '淵', x: 2240, y: 1260 },
-  { name: 'Bồng Lai Vân Điện', glyph: '島', x: 2220, y: 660 },
-];
-
 export class MapEngine {
-  constructor({ viewport, canvas, getVisibleBounds, onSelectCity, onSelectRealm, onSelectGate, onHover }) {
+  constructor({ viewport, canvas, getVisibleBounds, getObstacles, onSelectEvent, onSelectCity, onSelectRealm, onSelectGate, onHover }) {
     this.viewport = viewport;
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.getVisibleBounds = getVisibleBounds;
+    this.getObstacles = getObstacles;
+    this.onSelectEvent = onSelectEvent;
     this.onSelectCity = onSelectCity;
     this.onSelectRealm = onSelectRealm;
     this.onSelectGate = onSelectGate;
@@ -346,7 +160,8 @@ export class MapEngine {
     this.mapH = DEFAULT_H;
     this.offsetX = DEFAULT_OX;
     this.offsetY = DEFAULT_OY;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    this.budget = renderBudget();
+    this.dpr = Math.min(window.devicePixelRatio || 1, this.budget.maxDpr);
     this.viewW = 1;
     this.viewH = 1;
 
@@ -364,8 +179,9 @@ export class MapEngine {
     this.cam = this.camera.state;
 
     this.scene = null;
-    this.geo = buildGeography(this.mapW, this.mapH);
-    this.geoKey = `${this.mapW}x${this.mapH}`;
+    this.geo = buildGeography();
+    this.geoTiles = new Map();
+    this.geoTilePx = 0;
     this.palette = null;
     this.grain = null;
     this.selectedCityId = null;
@@ -374,6 +190,10 @@ export class MapEngine {
     this.hovered = null;
 
     this.showFactions = true;
+    this.showEvents = true;
+    this.events = [];
+    this.hitPointers = [];
+    this.obstacles = null;
     this.showLeyLines = true;
     this.showMystic = true;
     this.showTravellers = true;
@@ -401,6 +221,7 @@ export class MapEngine {
     this.sampledLeyLines = [];
     this.factionCacheCanvas = null;
     this.factionCacheKey = '';
+    this.factionSig = '';
     this.labelWidthCache = new Map();
     this.cachedBounds = null;
     this.frameCenterShift = null;
@@ -408,6 +229,7 @@ export class MapEngine {
     this.pointers = new Map();
     this.dragMoved = 0;
     this.lastPinchDist = 0;
+    this.lastPinchMid = null;
     this.rafId = 0;
     this.lastTime = 0;
     this.lastQiRenderTs = 0;
@@ -435,7 +257,7 @@ export class MapEngine {
       document.addEventListener('visibilitychange', this.onVisibilityChange);
     }
 
-    this.refreshTheme();
+    this.loadPalette();
     this.handleResize();
     this.bindEvents();
     this.scheduleFrame();
@@ -443,6 +265,7 @@ export class MapEngine {
 
   invalidateBounds() {
     this.cachedBounds = null;
+    this.obstacles = null;
   }
 
   setPaused(paused) {
@@ -477,15 +300,14 @@ export class MapEngine {
     if (hit.kind === 'city') return `c:${hit.data.id}`;
     if (hit.kind === 'realm') return `r:${hit.data.code}`;
     if (hit.kind === 'gate') return `g:${hit.data.id}`;
+    if (hit.kind === 'event') return `e:${hit.data.gateId ?? ''}:${hit.data.cityId}`;
     return `t:${hit.data.labelVi || ''}`;
   }
 
-  refreshTheme() {
+  loadPalette() {
     const cs = getComputedStyle(document.documentElement);
     const v = (name) => cs.getPropertyValue(name).trim();
-    const isDark = document.documentElement.dataset.theme === 'lacquer';
     this.palette = {
-      isDark,
       scrollBg: v('--scroll-bg'),
       scrollEdge: v('--scroll-edge'),
       scrollSea: v('--scroll-sea'),
@@ -523,9 +345,10 @@ export class MapEngine {
       fontBody: v('--font-body') || 'sans-serif',
       fontBrush: v('--font-brush') || 'Georgia, serif',
     };
-    this.grain = buildGrainPattern(this.ctx, isDark);
-    this.geoCacheCanvas = null;
-    this.geoCacheKey = '';
+    this.grain = buildGrainPattern(this.ctx);
+    this.geoOverview = null;
+    this.geoTiles.clear();
+    this.geoTilePx = 0;
     this.factionCacheCanvas = null;
     this.factionCacheKey = '';
     this.labelWidthCache?.clear();
@@ -557,7 +380,8 @@ export class MapEngine {
     this.viewW = Math.max(1, Math.round(rect.width));
     this.viewH = Math.max(1, Math.round(rect.height));
     this.camera.setViewport(this.viewW, this.viewH);
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    this.budget = renderBudget();
+    this.dpr = Math.min(window.devicePixelRatio || 1, this.budget.maxDpr);
     this.canvas.width = Math.round(this.viewW * this.dpr);
     this.canvas.height = Math.round(this.viewH * this.dpr);
     this.canvas.style.width = `${this.viewW}px`;
@@ -582,6 +406,7 @@ export class MapEngine {
       } else if (this.pointers.size === 2) {
         const pts = [...this.pointers.values()];
         this.lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        this.lastPinchMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
       }
       this.canvas.setPointerCapture?.(e.pointerId);
     });
@@ -610,10 +435,11 @@ export class MapEngine {
         if (this.pointers.size === 2) {
           const pts = [...this.pointers.values()];
           const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+          if (this.lastPinchMid) this.camera.panBy(mid.x - this.lastPinchMid.x, mid.y - this.lastPinchMid.y);
+          this.lastPinchMid = mid;
           if (this.lastPinchDist > 8 && dist > 8) {
-            const midX = (pts[0].x + pts[1].x) / 2 - rect.left;
-            const midY = (pts[0].y + pts[1].y) / 2 - rect.top;
-            this.zoomAt(midX, midY, dist / this.lastPinchDist, true);
+            this.zoomAt(mid.x - rect.left, mid.y - rect.top, dist / this.lastPinchDist, true);
           }
           this.lastPinchDist = dist;
           this.dragMoved = 999;
@@ -635,14 +461,21 @@ export class MapEngine {
 
     const endPointer = (e) => {
       if (!this.pointers.has(e.pointerId)) return;
-      const wasTap = this.pointers.size === 1 && this.dragMoved < 6;
+      const isTouch = e.pointerType === 'touch';
+      const wasTap = e.type === 'pointerup' && this.pointers.size === 1 && this.dragMoved < (isTouch ? 10 : 6);
       this.pointers.delete(e.pointerId);
-      if (this.pointers.size < 2) this.lastPinchDist = 0;
+      if (this.pointers.size < 2) {
+        this.lastPinchDist = 0;
+        this.lastPinchMid = null;
+      }
       if (this.pointers.size === 0) this.viewport.classList.remove('is-dragging');
       if (wasTap) {
         const rect = this.canvas.getBoundingClientRect();
-        const hit = this.hitTest(e.clientX - rect.left, e.clientY - rect.top);
-        if (hit?.kind === 'gate') this.onSelectGate?.(hit.data.id);
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        const hit = this.hitTest(sx, sy) || (isTouch ? this.hitTestNearest(sx, sy, TOUCH_HIT_RADIUS) : null);
+        if (hit?.kind === 'event') this.onSelectEvent?.(hit.data);
+        else if (hit?.kind === 'gate') this.onSelectGate?.(hit.data.id);
         else if (hit?.kind === 'realm') this.onSelectRealm?.(hit.data.code);
         else if (hit?.kind === 'city') {
           this.routeFocusActive = true;
@@ -758,17 +591,21 @@ export class MapEngine {
     this.discoveredSet.clear();
     this.frontierSet.clear();
     this.escortCitySet.clear();
+    this.events = collectMapEvents(scene);
     const curId = scene?.currentCityId;
     let fogSig = '';
+    let factionSig = '';
     for (let i = 0; i < cities.length; i += 1) {
       const c = cities[i];
       this.cityById.set(c.id, c);
+      factionSig += `${c.id}:${c.factionColor || ''}:${c.discovered === false ? 0 : 1}|`;
       if (c.discovered !== false || c.id === curId) {
         this.discoveredSet.add(c.id);
         fogSig += `${c.id},`;
       }
     }
     this.fogSig = fogSig;
+    this.factionSig = factionSig;
     for (let i = 0; i < routes.length; i += 1) {
       const r = routes[i];
       const aD = this.discoveredSet.has(r.fromId);
@@ -786,21 +623,12 @@ export class MapEngine {
         return pts.length >= 2 ? { element: line.element, sampled: sampleCatmullRom(pts, 12) } : null;
       })
       .filter(Boolean);
-    this.factionCacheCanvas = null;
-    this.factionCacheKey = '';
     if (scene?.mystic) {
       this.mapW = scene.mystic.canvasWidth || DEFAULT_W;
       this.mapH = scene.mystic.canvasHeight || DEFAULT_H;
       this.camera.setMapSize(this.mapW, this.mapH);
       this.offsetX = scene.mystic.originOffsetX ?? DEFAULT_OX;
       this.offsetY = scene.mystic.originOffsetY ?? DEFAULT_OY;
-    }
-    const key = `${this.mapW}x${this.mapH}`;
-    if (this.geoKey !== key) {
-      this.geo = buildGeography(this.mapW, this.mapH);
-      this.geoKey = key;
-      this.geoCacheCanvas = null;
-      this.geoCacheKey = '';
     }
     this.invalidateBounds();
     this.requestRender();
@@ -814,6 +642,8 @@ export class MapEngine {
   }
 
   hitTest(sx, sy) {
+    const pointer = this.hitPointers.find((e) => Math.hypot(sx - e.sx, sy - e.sy) <= POINTER_RADIUS + 6);
+    if (pointer) return { kind: 'event', data: pointer.event };
     if (this.showMystic) {
       for (let i = this.hitGates.length - 1; i >= 0; i -= 1) {
         const g = this.hitGates[i];
@@ -840,6 +670,27 @@ export class MapEngine {
     return null;
   }
 
+  /** Fingers miss small pins: picks the closest selectable marker within `radius` screen pixels. */
+  hitTestNearest(sx, sy, radius) {
+    let best = null;
+    let bestDist = radius;
+    const consider = (list, kind, key) => {
+      for (let i = 0; i < list.length; i += 1) {
+        const d = Math.hypot(sx - list[i].sx, sy - list[i].sy);
+        if (d < bestDist) {
+          bestDist = d;
+          best = { kind, data: list[i][key] };
+        }
+      }
+    };
+    consider(this.hitCities, 'city', 'city');
+    if (this.showMystic) {
+      consider(this.hitRealms, 'realm', 'realm');
+      consider(this.hitGates, 'gate', 'gate');
+    }
+    return best;
+  }
+
   requestRender() {
     this.dirty = true;
     this.scheduleFrame();
@@ -863,7 +714,7 @@ export class MapEngine {
     if (animateQi) {
       if (this.dirty || animating || !this.lastQiRenderTs) {
         this.qiTime += dt * 0.14;
-      } else if (ts - this.lastQiRenderTs >= 50) {
+      } else if (ts - this.lastQiRenderTs >= this.budget.qiFrameMs) {
         this.qiTime += Math.min(0.1, (ts - this.lastQiRenderTs) / 1000) * 0.14;
         this.dirty = true;
       }
@@ -886,7 +737,7 @@ export class MapEngine {
     this.frameCenterShift = this.computeCenterShift();
     try {
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-      ctx.fillStyle = p.scrollBg;
+      ctx.fillStyle = p.scrollSea;
       ctx.fillRect(0, 0, this.viewW, this.viewH);
 
       // 1. World-space procedural geography & vector layers
@@ -898,7 +749,10 @@ export class MapEngine {
 
       this.drawGeographyCached(ctx, p);
       if (this.scene) {
-        if (this.showFactions) this.drawFactionWashWorld(ctx);
+        if (this.showFactions) {
+          this.drawFactionWashWorld(ctx);
+          this.drawFactionBordersWorld(ctx, p);
+        }
         if (this.showLeyLines) this.drawLeyLinesWorld(ctx, p);
         if (this.showFogOfWar) this.drawFogOfWarWorld(ctx, p);
         this.drawRoutesWorld(ctx, p);
@@ -910,7 +764,9 @@ export class MapEngine {
       this.hitRealms = [];
       this.hitGates = [];
       this.hitTravellers = [];
+      this.hitPointers = [];
       if (this.scene) {
+        this.drawRegionLabelsScreen(ctx, p);
         this.drawRouteDayPills(ctx, p);
         this.drawLandmarksScreen(ctx, p);
         if (this.showTravellers) this.drawTravellersScreen(ctx, p);
@@ -919,322 +775,350 @@ export class MapEngine {
           this.drawGatesScreen(ctx, p);
         }
         this.drawCitiesScreen(ctx, p);
+        this.drawEventPointers(ctx, p);
       }
     } finally {
       this.frameCenterShift = null;
     }
   }
 
+  /**
+   * The world is far too large for one full-size bitmap. A small overview of everything is always
+   * underneath; sharp tiles are painted over it for the part in view, at most a couple per frame.
+   */
   drawGeographyCached(ctx, p) {
     if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
       this.drawGeographyWorld(ctx, p);
       return;
     }
-    const cacheKey = `${this.mapW}x${this.mapH}:${p.isDark ? 'dark' : 'light'}`;
-    if (!this.geoCacheCanvas || this.geoCacheKey !== cacheKey) {
-      const off = document.createElement('canvas');
-      off.width = this.mapW;
-      off.height = this.mapH;
-      const octx = off.getContext('2d');
-      if (octx) {
-        this.drawGeographyWorld(octx, p);
-        this.geoCacheCanvas = off;
-        this.geoCacheKey = cacheKey;
-      } else {
+    const W = this.mapW;
+    const H = this.mapH;
+    if (!this.geoOverview) {
+      const scale = Math.min(1, Math.sqrt(this.budget.overviewPx / (W * H)));
+      const canvas = this.paintGeography(p, { x: 0, y: 0, w: W, h: H }, scale);
+      if (!canvas) {
         this.drawGeographyWorld(ctx, p);
         return;
       }
+      this.geoOverview = { canvas, scale };
     }
-    ctx.drawImage(this.geoCacheCanvas, 0, 0);
+    ctx.drawImage(this.geoOverview.canvas, 0, 0, W, H);
+
+    const pixelsPerUnit = this.cam.zoom * this.dpr;
+    if (pixelsPerUnit <= this.geoOverview.scale * 1.15) return;
+    const a = this.screenToWorld(0, 0);
+    const b = this.screenToWorld(this.viewW, this.viewH);
+    const col0 = clamp(Math.floor(a.wx / TILE_WORLD), 0, Math.ceil(W / TILE_WORLD) - 1);
+    const col1 = clamp(Math.floor(b.wx / TILE_WORLD), 0, Math.ceil(W / TILE_WORLD) - 1);
+    const row0 = clamp(Math.floor(a.wy / TILE_WORLD), 0, Math.ceil(H / TILE_WORLD) - 1);
+    const row1 = clamp(Math.floor(b.wy / TILE_WORLD), 0, Math.ceil(H / TILE_WORLD) - 1);
+    const visible = (col1 - col0 + 1) * (row1 - row0 + 1);
+
+    let scale = 0;
+    for (const candidate of TILE_SCALES) {
+      if (visible * (TILE_WORLD * candidate) ** 2 > this.budget.tilePx) break;
+      scale = candidate;
+      if (candidate >= pixelsPerUnit * 0.8) break;
+    }
+    if (scale <= this.geoOverview.scale) return;
+
+    const started = performance.now();
+    let missing = false;
+    for (let row = row0; row <= row1; row += 1) {
+      for (let col = col0; col <= col1; col += 1) {
+        const key = `${scale}:${col}:${row}`;
+        const rect = {
+          x: col * TILE_WORLD,
+          y: row * TILE_WORLD,
+          w: Math.min(TILE_WORLD, W - col * TILE_WORLD),
+          h: Math.min(TILE_WORLD, H - row * TILE_WORLD),
+        };
+        let tile = this.geoTiles.get(key);
+        if (tile) {
+          this.geoTiles.delete(key);
+        } else if (performance.now() - started < 10) {
+          tile = this.paintGeography(p, rect, scale);
+          if (tile) this.geoTilePx += tile.width * tile.height;
+        }
+        if (!tile) {
+          missing = true;
+          continue;
+        }
+        this.geoTiles.set(key, tile);
+        ctx.drawImage(tile, rect.x, rect.y, rect.w, rect.h);
+      }
+    }
+    // Map keeps insertion order and tiles in use were just re-inserted, so the first ones are the oldest.
+    for (const [key, tile] of this.geoTiles) {
+      if (this.geoTilePx <= this.budget.tilePx) break;
+      this.geoTiles.delete(key);
+      this.geoTilePx -= tile.width * tile.height;
+    }
+    if (missing) this.requestRender();
   }
 
-  drawGeographyWorld(ctx, p) {
+  paintGeography(p, rect, scale) {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(rect.w * scale));
+    canvas.height = Math.max(1, Math.round(rect.h * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.scale(canvas.width / rect.w, canvas.height / rect.h);
+    ctx.translate(-rect.x, -rect.y);
+    this.drawGeographyWorld(ctx, p, rect, scale);
+    return canvas;
+  }
+
+  landPath() {
+    return (this.landPathCache ??= outlinePath([...this.geo.landmasses, ...this.geo.islands.map((isl) => isl.pts)]));
+  }
+
+  rockPath() {
+    return (this.rockPathCache ??= outlinePath(this.geo.rocks));
+  }
+
+  drawGeographyWorld(ctx, p, rect = { x: 0, y: 0, w: this.mapW, h: this.mapH }, scale = 1) {
     const W = this.mapW;
     const H = this.mapH;
     const g = this.geo;
-    const sx = (v) => (v / 2800) * W;
-    const sy = (v) => (v / 1880) * H;
+    const sx = (v) => v + HOME_SHIFT.x;
+    const sy = (v) => v + HOME_SHIFT.y;
+    const near = (x, y, pad) => x > rect.x - pad && x < rect.x + rect.w + pad && y > rect.y - pad && y < rect.y + rect.h + pad;
+    const land = this.landPath();
 
-    // Base parchment rectangle
-    ctx.fillStyle = p.scrollBg;
-    ctx.fillRect(0, 0, W, H);
-
-    // Subtle paper grain pattern
-    if (this.grain) {
-      ctx.fillStyle = this.grain;
-      ctx.fillRect(0, 0, W, H);
+    // Open sea, then shallow-water lines around every coast, then the land on top of them
+    ctx.fillStyle = p.scrollSea;
+    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    for (const [reach, ink] of [[34, 0.16], [14, 0.3]]) {
+      ctx.lineWidth = reach * 2 + 2.6;
+      ctx.strokeStyle = withAlpha(p.azure, ink);
+      ctx.stroke(land);
+      ctx.lineWidth = reach * 2;
+      ctx.strokeStyle = p.scrollSea;
+      ctx.stroke(land);
     }
 
-    // Soft regional painterly washes
-    const northGrad = ctx.createLinearGradient(0, 0, 0, sy(460));
-    northGrad.addColorStop(0, p.ice);
-    northGrad.addColorStop(0.65, withAlpha(p.azure, p.isDark ? 0.08 : 0.06));
-    northGrad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = northGrad;
-    ctx.fillRect(0, 0, W, sy(460));
+    ctx.fillStyle = p.scrollBg;
+    ctx.fill(land);
 
-    const westGrad = ctx.createRadialGradient(sx(320), sy(580), sx(60), sx(320), sy(580), sx(620));
-    westGrad.addColorStop(0, withAlpha(p.gold, p.isDark ? 0.14 : 0.16));
-    westGrad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = westGrad;
-    ctx.fillRect(0, 0, sx(1020), H);
-
-    const heartGrad = ctx.createRadialGradient(sx(1420), sy(840), sx(80), sx(1420), sy(840), sx(480));
-    heartGrad.addColorStop(0, withAlpha(p.jade, p.isDark ? 0.10 : 0.11));
-    heartGrad.addColorStop(0.6, withAlpha(p.gold, p.isDark ? 0.05 : 0.06));
-    heartGrad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = heartGrad;
-    ctx.fillRect(sx(880), sy(360), sx(1080), sy(960));
-
-    const shushanGrad = ctx.createRadialGradient(sx(640), sy(1120), sx(40), sx(640), sy(1120), sx(420));
-    shushanGrad.addColorStop(0, withAlpha(p.jade, p.isDark ? 0.14 : 0.12));
-    shushanGrad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = shushanGrad;
-    ctx.fillRect(sx(120), sy(720), sx(1020), sy(820));
-
-    const southGrad = ctx.createRadialGradient(sx(1080), sy(1460), sx(60), sx(1080), sy(1460), sx(620));
-    southGrad.addColorStop(0, withAlpha(p.jade, p.isDark ? 0.15 : 0.14));
-    southGrad.addColorStop(0.65, withAlpha(p.violet, p.isDark ? 0.08 : 0.05));
-    southGrad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = southGrad;
-    ctx.fillRect(0, sy(900), sx(1840), H - sy(900));
-
-    // Seamless Eastern & Southern ocean with shallow-to-deep bathymetry
+    // Painterly regional washes, kept on land by the clip
     ctx.save();
-    tracePolyline(ctx, g.seaPolygon, true);
-    const seaGrad = ctx.createLinearGradient(sx(1680), 0, W, sy(420));
-    seaGrad.addColorStop(0, withAlpha(p.azure, p.isDark ? 0.18 : 0.16));
-    seaGrad.addColorStop(0.28, p.scrollSea);
-    seaGrad.addColorStop(1, p.isDark ? withAlpha(p.scrollSea, 0.96) : p.scrollSea);
-    ctx.fillStyle = seaGrad;
-    ctx.fill();
+    ctx.clip(land);
+    for (const [x, y, r, col, alpha] of [
+      [sx(320), sy(580), 620, p.gold, 0.16], [sx(1420), sy(840), 480, p.jade, 0.11], [sx(640), sy(1120), 420, p.jade, 0.12], [sx(1080), sy(1460), 620, p.jade, 0.14],
+      [1340, 1960, 560, p.gold, 0.28], [1800, 1860, 300, p.gold, 0.2], [900, 1080, 420, p.jade, 0.13], [1640, 760, 420, p.jade, 0.12],
+      [560, 2900, 420, p.gold, 0.22], [1150, 2960, 420, p.jade, 0.13], [700, 3500, 380, p.crimson, 0.1], [2660, 3260, 420, p.gold, 0.18], [2660, 3240, 260, p.crimson, 0.08],
+      [3640, 3060, 420, p.jade, 0.17], [4140, 3640, 200, p.crimson, 0.16], [6080, 1080, 520, p.jade, 0.11], [5900, 1380, 240, p.crimson, 0.14], [6700, 760, 340, p.violet, 0.09],
+      [6100, 2060, 420, p.jade, 0.17], [6640, 2360, 420, p.jade, 0.2], [6340, 2900, 300, p.gold, 0.1], [5400, 3500, 460, p.crimson, 0.15], [5800, 3300, 260, p.gold, 0.12],
+      [1880 + HOME_SHIFT.x, 1510 + HOME_SHIFT.y, 185, p.crimson, 0.2], [sx(2340), sy(150), 175, p.gold, 0.2], [sx(130), sy(480), 165, p.crimson, 0.24], [sx(1380), sy(1740), 260, p.violet, 0.26],
+    ]) {
+      if (!near(x, y, r)) continue;
+      const grad = ctx.createRadialGradient(x, y, r * 0.1, x, y, r);
+      grad.addColorStop(0, withAlpha(col, alpha * 0.8));
+      grad.addColorStop(1, withAlpha(col, 0));
+      ctx.fillStyle = grad;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    // Ink gathers along the inside of every coast
+    for (const [reach, ink] of [[46, 0.07], [24, 0.09], [9, 0.13]]) {
+      ctx.lineWidth = reach * 2;
+      ctx.strokeStyle = withAlpha(p.inkMuted, ink);
+      ctx.stroke(land);
+    }
+    // Frost on the northern sickle and the land of endless night
+    const frost = ctx.createLinearGradient(0, 160, 0, 900);
+    frost.addColorStop(0, p.ice);
+    frost.addColorStop(1, withAlpha(p.azure, 0));
+    ctx.fillStyle = frost;
+    ctx.fillRect(rect.x, 0, rect.w, 900);
+    if (near(2060, 3900, 480)) {
+      const night = ctx.createRadialGradient(2060, 3900, 60, 2060, 3900, 460);
+      night.addColorStop(0, withAlpha(p.azure, 0.22));
+      night.addColorStop(1, withAlpha(p.azure, 0));
+      ctx.fillStyle = night;
+      ctx.fillRect(1600, 3440, 920, 820);
+    }
     ctx.restore();
 
-    // Shoreline ink contour ripples (4 layered traditional strokes)
-    for (let i = 0; i < 4; i += 1) {
-      ctx.save();
-      ctx.translate(sx(i * 22), 0);
-      tracePolyline(ctx, g.coastSpline);
-      ctx.strokeStyle = i === 0
-        ? withAlpha(p.inkMuted, 0.48)
-        : i === 1
-          ? withAlpha(p.azure, 0.34)
-          : withAlpha(p.scrollWave, 0.56 - i * 0.14);
-      ctx.lineWidth = i === 0 ? 2.4 : i === 1 ? 1.8 : 1.25;
-      ctx.stroke();
-      ctx.restore();
+    if (this.grain) {
+      ctx.fillStyle = this.grain;
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
     }
 
-    // Mythic aura glows (Zhuque Volcano, Guixu Maelstrom, Thunder Pool, Shura Battlefield, Jiuyou River)
-    for (const [cx, cy, r, col] of [
-      [1880, 1510, 185, p.crimson],
-      [2380, 1360, 165, p.azure],
-      [2340, 150, 175, p.gold],
-      [130, 480, 165, p.crimson],
-      [1380, 1760, 180, p.violet],
-    ]) {
-      const rg = ctx.createRadialGradient(sx(cx), sy(cy), sx(12), sx(cx), sy(cy), sx(r));
-      rg.addColorStop(0, withAlpha(col, 0.24));
-      rg.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = rg;
-      ctx.beginPath();
-      ctx.arc(sx(cx), sy(cy), sx(r), 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.strokeStyle = withAlpha(p.inkMuted, 0.62);
+    ctx.lineWidth = Math.max(1.6, 1.4 / scale);
+    ctx.stroke(land);
+    ctx.fillStyle = withAlpha(p.inkMuted, 0.42);
+    ctx.fill(this.rockPath());
 
     // Classical sea wave brush strokes (Thủy Ba Văn)
-    ctx.strokeStyle = withAlpha(p.scrollWave, p.isDark ? 0.65 : 0.72);
+    ctx.strokeStyle = withAlpha(p.scrollWave, 0.72);
     ctx.lineWidth = 1.45;
-    ctx.lineCap = 'round';
     for (const w of g.waves) {
+      if (!near(w.x, w.y, 90)) continue;
       ctx.beginPath();
       ctx.moveTo(w.x, w.y);
       ctx.quadraticCurveTo(w.x + w.span * 0.5, w.y - 7, w.x + w.span, w.y);
       ctx.quadraticCurveTo(w.x + w.span * 1.5, w.y + 7, w.x + w.span * 2, w.y);
-      ctx.stroke();
-      // Delicate secondary crest echo
-      ctx.beginPath();
       ctx.moveTo(w.x + w.span * 0.25, w.y + 6);
       ctx.quadraticCurveTo(w.x + w.span * 0.8, w.y + 2, w.x + w.span * 1.35, w.y + 6);
       ctx.stroke();
     }
 
-    // Mythic islands + shoreline rings + mini-peaks
     for (const isl of g.islands) {
-      tracePolyline(ctx, isl.pts, true);
-      ctx.fillStyle = p.scrollBg;
-      ctx.fill();
-      ctx.strokeStyle = withAlpha(p.jade, 0.52);
-      ctx.lineWidth = 1.8;
-      ctx.stroke();
-      this.drawMountainsBatch(ctx, isl.ridge, p);
+      if (isl.ridge.length && near(isl.ridge[0].x, isl.ridge[0].y, 400)) this.drawMountainsBatch(ctx, isl.ridge, p, near, scale);
     }
 
-    // Whirlpool rings (Dragon Palace & Guixu)
-    for (const [cx, cy, r1, r2] of [[2140, 980, 68, 36], [2220, 1260, 78, 40]]) {
+    // Whirlpool rings (Dragon Palace & Guixu, the sunken kingdom, the ghost triangle)
+    for (const [cx, cy, r1, r2] of [[sx(2140), sy(980), 68, 36], [sx(2220), sy(1260), 78, 40], [250, 1560, 74, 38], [5900, 2640, 60, 30]]) {
+      if (!near(cx, cy, r1 + 4)) continue;
       ctx.save();
       ctx.setLineDash([10, 6]);
       ctx.strokeStyle = withAlpha(p.azure, 0.52);
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(sx(cx), sy(cy), sx(r1), 0, Math.PI * 2);
+      ctx.arc(cx, cy, r1, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.fillStyle = p.ice;
       ctx.beginPath();
-      ctx.arc(sx(cx), sy(cy), sx(r2), 0, Math.PI * 2);
+      ctx.arc(cx, cy, r2, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.restore();
     }
 
     // Great Lakes & Spirit Marshes
-    for (const lake of g.lakes || []) {
+    for (const lake of g.lakes) {
       tracePolyline(ctx, lake.pts, true);
-      ctx.fillStyle = withAlpha(p.azure, p.isDark ? 0.28 : 0.20);
+      ctx.fillStyle = p.scrollSea;
       ctx.fill();
       ctx.strokeStyle = withAlpha(p.azure, 0.48);
       ctx.lineWidth = 1.4;
       ctx.stroke();
     }
 
-    // Sacred Forests & Bamboo Groves
-    ctx.fillStyle = withAlpha(p.jade, p.isDark ? 0.20 : 0.16);
-    ctx.strokeStyle = withAlpha(p.jade, 0.34);
-    ctx.lineWidth = 1;
-    for (const tree of g.forests || []) {
-      ctx.beginPath();
-      ctx.arc(tree.x, tree.y, tree.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
+    this.drawTerrainMarks(ctx, p, near, scale);
 
     // Major rivers (soft outer bed + crisp inner ink current + gleaming center sheen + calligraphy name)
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
     for (const river of g.rivers) {
-      tracePolyline(ctx, river.pts);
-      ctx.strokeStyle = withAlpha(p.azure, 0.22);
-      ctx.lineWidth = river.width * 2.8;
-      ctx.stroke();
-
-      tracePolyline(ctx, river.pts);
-      ctx.strokeStyle = withAlpha(p.azure, 0.56);
-      ctx.lineWidth = river.width;
-      ctx.stroke();
-
-      tracePolyline(ctx, river.pts);
-      ctx.strokeStyle = withAlpha(p.ice, p.isDark ? 0.30 : 0.42);
-      ctx.lineWidth = Math.max(0.8, river.width * 0.32);
-      ctx.stroke();
-
-      if (river.labelAt != null && river.pts[river.labelAt]) {
-        const lp = river.pts[river.labelAt];
-        ctx.save();
+      for (const [col, alpha, width] of [
+        [p.azure, 0.12, river.width * 2.6],
+        [p.azure, 0.4, river.width],
+        [p.ice, 0.3, Math.max(0.8, river.width * 0.32)],
+      ]) {
+        tracePolyline(ctx, river.pts);
+        ctx.strokeStyle = withAlpha(col, alpha);
+        ctx.lineWidth = width;
+        ctx.stroke();
+      }
+      const lp = scale >= 0.5 && river.labelAt != null ? river.pts[river.labelAt] : null;
+      if (lp) {
         ctx.font = `italic 600 12.5px ${p.fontDisplay}`;
         ctx.fillStyle = withAlpha(p.azure, 0.72);
         ctx.textAlign = 'center';
+        ctx.textBaseline = 'alphabetic';
         ctx.fillText(river.name, lp[0], lp[1] - 11);
-        ctx.restore();
       }
     }
 
     // Desert dune lines
-    ctx.strokeStyle = withAlpha(p.gold, 0.34);
+    ctx.strokeStyle = withAlpha(p.gold, 0.4);
     ctx.lineWidth = 1.4;
     for (const d of g.dunes) {
+      if (!near(d.x, d.y, 90)) continue;
       ctx.beginPath();
       ctx.moveTo(d.x, d.y);
       ctx.quadraticCurveTo(d.x + d.len * 0.5, d.y - d.h, d.x + d.len, d.y);
       ctx.stroke();
     }
 
-    // Layered shan-shui ink mountains (with fine brush hatch lines at higher zoom)
-    this.drawMountainsBatch(ctx, g.mountains, p);
+    this.drawMountainsBatch(ctx, g.mountains, p, near, scale);
 
-    // Arcane rings (Starfall Desert & White Tiger Desert)
-    for (const [cx, cy, r, col] of [[480, 240, 52, p.violet], [430, 260, 26, p.violet], [150, 860, 54, p.gold], [210, 900, 28, p.gold]]) {
+    // Arcane rings (Starfall Desert & White Tiger Desert, the Eye of Sand)
+    for (const [cx, cy, r, col] of [
+      [sx(480), sy(240), 52, p.violet], [sx(430), sy(260), 26, p.violet], [sx(150), sy(860), 54, p.gold], [sx(210), sy(900), 28, p.gold],
+      [430, 2980, 46, p.gold], [430, 2980, 30, p.crimson], [430, 2980, 14, p.gold],
+    ]) {
+      if (!near(cx, cy, r + 4)) continue;
       ctx.save();
       ctx.setLineDash([6, 5]);
       ctx.strokeStyle = withAlpha(col, 0.48);
       ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.arc(sx(cx), sy(cy), sx(r), 0, Math.PI * 2);
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
     // Northern Big Dipper constellation
-    ctx.save();
-    ctx.setLineDash([5, 4]);
-    tracePolyline(ctx, g.dipper);
-    ctx.strokeStyle = withAlpha(p.azure, 0.58);
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = p.azure;
-    for (const pt of g.dipper) {
-      ctx.beginPath();
-      ctx.arc(pt[0], pt[1], 3.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-
-    // Calligraphy region labels (fade smoothly when zoomed in close)
-    const labelFade = clamp(1 - (this.cam.zoom - 0.85) / 0.65, 0.14, 1);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    for (const rl of REGION_LABELS) {
+    if (near(g.dipper[3][0], g.dipper[3][1], 320)) {
       ctx.save();
-      ctx.globalAlpha = rl.alpha * labelFade;
-      ctx.fillStyle = p.calligraphy;
-      ctx.font = `400 ${rl.size + 14}px ${p.fontBrush}`;
-      ctx.fillText(rl.han, sx(rl.x), sy(rl.y) - 18);
-      ctx.font = `700 ${Math.max(12, Math.round(rl.size * 0.48))}px ${p.fontDisplay}`;
-      ctx.fillText(rl.text, sx(rl.x), sy(rl.y) + 14);
+      ctx.setLineDash([5, 4]);
+      tracePolyline(ctx, g.dipper);
+      ctx.strokeStyle = withAlpha(p.azure, 0.58);
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = p.azure;
+      for (const pt of g.dipper) {
+        ctx.beginPath();
+        ctx.arc(pt[0], pt[1], 3.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
 
-    // Double classical scroll border with corner ornaments
+    // Double classical scroll border
     ctx.strokeStyle = withAlpha(p.borderStrong, 0.62);
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = 5;
     ctx.strokeRect(20, 20, W - 40, H - 40);
-    ctx.save();
-    ctx.setLineDash([12, 7]);
-    ctx.strokeStyle = withAlpha(p.borderSubtle, 0.85);
-    ctx.lineWidth = 1.3;
-    ctx.strokeRect(32, 32, W - 64, H - 64);
-    ctx.setLineDash([]);
-    ctx.strokeStyle = withAlpha(p.gold, 0.58);
+    ctx.strokeStyle = withAlpha(p.gold, 0.5);
     ctx.lineWidth = 2;
-    const cl = 34;
-    for (const [ox, oy, dx, dy] of [[24, 24, 1, 1], [W - 24, 24, -1, 1], [24, H - 24, 1, -1], [W - 24, H - 24, -1, -1]]) {
-      ctx.beginPath();
-      ctx.moveTo(ox, oy + dy * cl);
-      ctx.lineTo(ox, oy);
-      ctx.lineTo(ox + dx * cl, oy);
-      ctx.stroke();
-      ctx.fillStyle = withAlpha(p.gold, 0.45);
-      ctx.fillRect(ox + dx * 6 - 2, oy + dy * 6 - 2, 4, 4);
-    }
-    ctx.restore();
+    ctx.strokeRect(34, 34, W - 68, H - 68);
 
-    // Bagua compass rose
-    const cx = W - 130;
-    const cy = H - 125;
+    this.drawCompassRose(ctx, p, 4720, 2760, 2, near);
+  }
+
+  /** Thousands of tiny trees and hills, each kind drawn as one path. */
+  drawTerrainMarks(ctx, p, near, scale) {
+    ctx.beginPath();
+    for (const t of this.geo.trees) {
+      if (!near(t.x, t.y, 12)) continue;
+      ctx.moveTo(t.x - t.r * 0.62, t.y);
+      ctx.quadraticCurveTo(t.x - t.r * 0.5, t.y - t.r * 0.9, t.x, t.y - t.r * 1.9);
+      ctx.quadraticCurveTo(t.x + t.r * 0.5, t.y - t.r * 0.9, t.x + t.r * 0.62, t.y);
+      ctx.closePath();
+    }
+    ctx.fillStyle = withAlpha(p.mtDark, 0.34);
+    ctx.fill();
+    ctx.beginPath();
+    for (const k of this.geo.knolls) {
+      if (!near(k.x, k.y, 14)) continue;
+      ctx.moveTo(k.x - k.r, k.y);
+      ctx.quadraticCurveTo(k.x - k.r * 0.3, k.y - k.r * 1.15, k.x + k.r * 0.1, k.y - k.r * 1.1);
+      ctx.quadraticCurveTo(k.x + k.r * 0.5, k.y - k.r * 0.7, k.x + k.r, k.y);
+    }
+    ctx.strokeStyle = withAlpha(p.inkMuted, 0.42);
+    ctx.lineWidth = Math.max(1.1, 0.8 / scale);
+    ctx.stroke();
+  }
+
+  drawCompassRose(ctx, p, x, y, size, near) {
+    if (!near(x, y, 90 * size)) return;
     ctx.save();
-    ctx.translate(cx, cy);
-    ctx.globalAlpha = 0.48;
+    ctx.translate(x, y);
+    ctx.scale(size, size);
+    ctx.globalAlpha = 0.42;
     ctx.strokeStyle = p.borderStrong;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(0, 0, 52, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([5, 4]);
-    ctx.beginPath();
-    ctx.arc(0, 0, 40, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    ctx.lineWidth = 1.2;
+    for (const r of [52, 40]) {
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.beginPath();
     ctx.moveTo(0, -52); ctx.lineTo(0, 52);
     ctx.moveTo(-52, 0); ctx.lineTo(52, 0);
@@ -1250,9 +1134,36 @@ export class MapEngine {
     ctx.restore();
   }
 
-  drawMountainsBatch(ctx, peaks, p) {
-    const showHatch = this.cam.zoom >= 0.82;
+  /** Names of continents (far out) or regions and seas (closer), widely spaced like on an old atlas. */
+  drawRegionLabelsScreen(ctx, p) {
+    const zoom = this.cam.zoom;
+    const far = zoom < CONTINENT_LABEL_ZOOM;
+    const fade = far ? 0.88 : clamp(1.15 - zoom * 0.62, 0.16, 0.6);
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = far ? p.ink : p.inkSecondary;
+    const placed = [];
+    for (const label of far ? CONTINENT_LABELS : REGION_LABELS) {
+      const { sx, sy } = this.worldToScreen(label.x, label.y);
+      if (sx < -200 || sx > this.viewW + 200 || sy < -40 || sy > this.viewH + 40) continue;
+      const size = far ? clamp(70 * zoom, 9.5, 17) : clamp(label.size * 0.95 * zoom, 11, 34);
+      ctx.globalAlpha = fade;
+      ctx.font = `400 ${size}px ${p.fontDisplay}`;
+      if ('letterSpacing' in ctx) ctx.letterSpacing = `${size * (far ? 0.12 : 0.32)}px`;
+      const half = ctx.measureText(label.text).width / 2 + 4;
+      if (placed.some((b) => Math.abs(b.sx - sx) < b.half + half && Math.abs(b.sy - sy) < size + 3)) continue;
+      placed.push({ sx, sy, half });
+      ctx.fillText(label.text, sx, sy);
+    }
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    ctx.restore();
+  }
+
+  drawMountainsBatch(ctx, peaks, p, near, scale) {
+    const showHatch = scale >= 1;
     for (const m of peaks) {
+      if (!near(m.x, m.y, 110)) continue;
       const topX = m.x + m.skew;
       const topY = m.y - m.h;
       const leftX = m.x - m.w;
@@ -1266,7 +1177,7 @@ export class MapEngine {
 
       // Soft mountain-base mist puff
       if (m.layer === 2) {
-        ctx.fillStyle = withAlpha(p.mist || p.surfaceElevated, p.isDark ? 0.10 : 0.26);
+        ctx.fillStyle = withAlpha(p.mist || p.surfaceElevated, 0.26);
         ctx.beginPath();
         ctx.ellipse(m.x, m.y + 2, m.w * 0.92, Math.max(4, m.h * 0.18), 0, 0, Math.PI * 2);
         ctx.fill();
@@ -1298,7 +1209,7 @@ export class MapEngine {
         ctx.lineTo(topX + m.w * 0.04, topY + m.h * 0.26);
         ctx.lineTo(topX + m.w * 0.24, topY + m.h * 0.34);
         ctx.closePath();
-        ctx.fillStyle = withAlpha(p.ice, p.isDark ? 0.65 : 0.78);
+        ctx.fillStyle = withAlpha(p.ice, 0.78);
         ctx.fill();
       }
 
@@ -1330,18 +1241,15 @@ export class MapEngine {
       this.renderFactionWashInto(ctx, cities);
       return;
     }
-    let sig = '';
-    for (let i = 0; i < cities.length; i += 1) {
-      const c = cities[i];
-      sig += `${c.id}:${c.factionColor || ''}|`;
-    }
-    const cacheKey = `${this.mapW}x${this.mapH}:${this.palette.isDark ? 'dark' : 'light'}:${sig}`;
+    const cacheKey = `${this.mapW}x${this.mapH}:${this.showFogOfWar ? 'fog' : 'clear'}:${this.factionSig}`;
     if (!this.factionCacheCanvas || this.factionCacheKey !== cacheKey) {
-      const off = document.createElement('canvas');
-      off.width = this.mapW;
-      off.height = this.mapH;
+      const off = this.factionCacheCanvas || document.createElement('canvas');
+      const scale = this.budget.factionScale;
+      off.width = Math.round(this.mapW * scale);
+      off.height = Math.round(this.mapH * scale);
       const octx = off.getContext('2d');
       if (octx) {
+        octx.scale(scale, scale);
         this.renderFactionWashInto(octx, cities);
         this.factionCacheCanvas = off;
         this.factionCacheKey = cacheKey;
@@ -1350,7 +1258,7 @@ export class MapEngine {
         return;
       }
     }
-    ctx.drawImage(this.factionCacheCanvas, 0, 0);
+    ctx.drawImage(this.factionCacheCanvas, 0, 0, this.mapW, this.mapH);
   }
 
   drawFogOfWarWorld(ctx, p) {
@@ -1358,10 +1266,10 @@ export class MapEngine {
     if (!cities.length) return;
     if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
 
-    const scale = 0.25;
+    const scale = 0.16;
     const fw = Math.max(1, Math.round(this.mapW * scale));
     const fh = Math.max(1, Math.round(this.mapH * scale));
-    const cacheKey = `${fw}x${fh}:${p.isDark ? 'd' : 'l'}:${this.fogSig}`;
+    const cacheKey = `${fw}x${fh}:${this.fogSig}`;
     if (!this.fogCanvas || this.fogCacheKey !== cacheKey) {
       const off = this.fogCanvas || document.createElement('canvas');
       off.width = fw;
@@ -1370,8 +1278,8 @@ export class MapEngine {
       if (!fctx) return;
       fctx.globalCompositeOperation = 'source-over';
       fctx.clearRect(0, 0, fw, fh);
-      fctx.fillStyle = withAlpha(p.scrollBg, p.isDark ? 0.72 : 0.78);
-      fctx.fillRect(0, 0, fw, fh);
+      fctx.imageSmoothingEnabled = true;
+      fctx.drawImage(this.cloudCanvas ??= buildClouds(p.scrollSea), 0, 0, fw, fh);
 
       fctx.globalCompositeOperation = 'destination-out';
       for (const c of cities) {
@@ -1396,8 +1304,62 @@ export class MapEngine {
     ctx.drawImage(this.fogCanvas, 0, 0, this.mapW, this.mapH);
   }
 
+  /** Dashed frontier wherever the lands of two factions meet; rebuilt only when ownership or discovery changes. */
+  drawFactionBordersWorld(ctx, p) {
+    const key = `${this.showFogOfWar}:${this.factionSig}`;
+    if (this.borderKey !== key) {
+      this.borderKey = key;
+      this.borderPath = this.buildFactionBorders();
+    }
+    const zoom = this.cam.zoom;
+    ctx.save();
+    ctx.setLineDash([9 / zoom, 6 / zoom]);
+    ctx.lineWidth = 1.5 / zoom;
+    ctx.strokeStyle = withAlpha(p.crimson, 0.5);
+    ctx.stroke(this.borderPath);
+    ctx.restore();
+  }
+
+  buildFactionBorders() {
+    const reach = 210;
+    const step = 12;
+    const path = new Path2D();
+    const wobble = makePatchNoise(337);
+    const coasts = [...this.geo.landmasses, ...this.geo.islands.map((isl) => isl.pts)];
+    const seats = (this.scene.cities || [])
+      .filter((c) => c.factionColor && !(this.showFogOfWar && c.discovered === false))
+      .map((c) => ({ ...this.cityWorldPos(c), color: c.factionColor }));
+    for (let i = 0; i < seats.length; i += 1) {
+      for (let j = i + 1; j < seats.length; j += 1) {
+        const a = seats[i];
+        const b = seats[j];
+        const gap = Math.hypot(b.wx - a.wx, b.wy - a.wy);
+        if (a.color === b.color || gap < 1 || gap >= reach * 2) continue;
+        const half = Math.sqrt(reach * reach - (gap * gap) / 4);
+        const ux = -(b.wy - a.wy) / gap;
+        const uy = (b.wx - a.wx) / gap;
+        let drawing = false;
+        for (let t = -half; t <= half; t += step) {
+          const x = (a.wx + b.wx) / 2 + ux * t;
+          const y = (a.wy + b.wy) / 2 + uy * t;
+          const own = Math.hypot(x - a.wx, y - a.wy) - 0.5;
+          const isFrontier = seats.every((c) => c === a || c === b || Math.hypot(x - c.wx, y - c.wy) >= own)
+            && coasts.some((ring) => isInside(ring, x, y));
+          if (isFrontier) {
+            const px = x + (wobble(x / 40, y / 40) - 0.5) * 26;
+            const py = y + (wobble(x / 40 + 20, y / 40 + 20) - 0.5) * 26;
+            if (drawing) path.lineTo(px, py);
+            else path.moveTo(px, py);
+          }
+          drawing = isFrontier;
+        }
+      }
+    }
+    return path;
+  }
+
   renderFactionWashInto(ctx, cities) {
-    const alpha = this.palette.isDark ? 0.13 : 0.09;
+    const alpha = 0.09;
     for (const city of cities) {
       if (!city.factionColor) continue;
       if (this.showFogOfWar && city.discovered === false) continue;
@@ -1414,7 +1376,7 @@ export class MapEngine {
       if (city.tier === 'capital') {
         ctx.save();
         ctx.setLineDash([6, 6]);
-        ctx.strokeStyle = withAlpha(city.factionColor, this.palette.isDark ? 0.24 : 0.20);
+        ctx.strokeStyle = withAlpha(city.factionColor, 0.20);
         ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.arc(wx, wy, r * 0.72, 0, Math.PI * 2);
@@ -1613,6 +1575,7 @@ export class MapEngine {
 
   drawTravellersScreen(ctx, p) {
     const cityById = this.cityById;
+    const far = this.cam.zoom < CONTINENT_LABEL_ZOOM;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (const t of this.scene.travellers || []) {
@@ -1626,7 +1589,7 @@ export class MapEngine {
       if (sx < -30 || sx > this.viewW + 30 || sy < -30 || sy > this.viewH + 30) continue;
 
       const isArmy = t.kind === 'army';
-      const r = isArmy ? 11 : 9.5;
+      const r = far ? 3.5 : isArmy ? 11 : 9.5;
       const col = t.color || (isArmy ? p.seal : t.kind === 'rival' ? p.gold : p.jade);
       ctx.fillStyle = p.surfaceElevated;
       ctx.strokeStyle = col;
@@ -1638,7 +1601,7 @@ export class MapEngine {
 
       ctx.fillStyle = col;
       ctx.font = `400 ${isArmy ? 12 : 10.5}px ${p.fontBrush}`;
-      ctx.fillText(TRAVELLER_GLYPHS[t.kind] || '行', sx, sy + 0.5);
+      if (!far) ctx.fillText(TRAVELLER_GLYPHS[t.kind] || '行', sx, sy + 0.5);
 
       this.hitTravellers.push({ sx, sy, traveller: t });
     }
@@ -1647,6 +1610,7 @@ export class MapEngine {
   drawRealmsScreen(ctx, p) {
     const realms = this.scene.mystic?.realms || [];
     const showLabelGlobal = this.cam.zoom >= 0.55;
+    const far = this.cam.zoom < CONTINENT_LABEL_ZOOM;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
@@ -1658,7 +1622,7 @@ export class MapEngine {
       const isHov = this.hovered?.kind === 'realm' && this.hovered.data.code === realm.code;
       const col = this.elementColor(realm.element);
       const soft = this.elementSoft(realm.element);
-      const r = isSel ? 15 : isHov ? 14 : 12;
+      const r = isSel ? 15 : isHov ? 14 : far ? 5.5 : 12;
 
       ctx.save();
       if (!realm.isUnlocked) ctx.globalAlpha = 0.68;
@@ -1685,11 +1649,13 @@ export class MapEngine {
       ctx.stroke();
       ctx.setLineDash([]);
 
-      ctx.fillStyle = col;
-      ctx.font = `400 ${isSel ? 12.5 : 11}px ${p.fontBrush}`;
-      ctx.fillText((realm.nameHan || '').slice(0, 2), sx, sy + 0.5);
+      if (r > 6) {
+        ctx.fillStyle = col;
+        ctx.font = `400 ${isSel ? 15 : 13}px ${p.fontBrush}`;
+        ctx.fillText((realm.nameHan || '').slice(0, 1), sx, sy + 0.5);
+      }
 
-      if (realm.cooldownDays > 0) {
+      if (realm.cooldownDays > 0 && r > 6) {
         const badge = `${realm.cooldownDays}n`;
         ctx.font = `700 9.5px ${p.fontBody}`;
         ctx.fillStyle = p.surface;
@@ -1722,7 +1688,7 @@ export class MapEngine {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (const lm of LANDMARKS) {
-      const { sx, sy } = this.worldToScreen((lm.x / 2800) * this.mapW, (lm.y / 1880) * this.mapH);
+      const { sx, sy } = this.worldToScreen(lm.x, lm.y);
       if (sx < -60 || sx > this.viewW + 60 || sy < -30 || sy > this.viewH + 30) continue;
       if (lm.glyph) {
         ctx.fillStyle = withAlpha(p.gold, 0.58);
@@ -1792,6 +1758,90 @@ export class MapEngine {
     }
   }
 
+  /** Wonders show through the fog as places to aim for, before their city is discovered. */
+  /** Round "!" markers near the edge that point at events outside the view; tapping one flies there. */
+  drawEventPointers(ctx, p) {
+    if (!this.showEvents || this.events.length === 0) return;
+    const targets = [];
+    for (const event of this.events) {
+      const gate = event.gateId != null ? this.scene.gates.find((g) => g.id === event.gateId) : null;
+      const city = this.cityById.get(event.cityId);
+      if (!gate && !city) continue;
+      const { wx, wy } = gate ? { wx: gate.x, wy: gate.y } : this.cityWorldPos(city);
+      targets.push({ ...this.worldToScreen(wx, wy), event });
+    }
+    this.obstacles ??= this.getObstacles?.() ?? [];
+    const { shiftX, shiftY } = this.getCenterShift();
+    this.hitPointers = layoutPointers(targets, {
+      width: this.viewW,
+      height: this.viewH,
+      center: { x: this.viewW / 2 + shiftX, y: this.viewH / 2 + shiftY },
+      obstacles: this.obstacles,
+    });
+    const tones = { danger: p.routeDanger, gold: p.gold, jade: p.jade, violet: p.violet };
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `700 16px ${p.fontBody}`;
+    for (const { sx, sy, angle, event } of this.hitPointers) {
+      const color = tones[event.tone] || p.seal;
+      const isHovered = this.hovered?.kind === 'event' && this.hovered.data === event;
+      ctx.beginPath();
+      for (const [turn, reach] of [[-0.42, POINTER_RADIUS], [0, POINTER_RADIUS + 8], [0.42, POINTER_RADIUS]]) {
+        ctx.lineTo(sx + Math.cos(angle + turn) * reach, sy + Math.sin(angle + turn) * reach);
+      }
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(sx, sy, POINTER_RADIUS, 0, Math.PI * 2);
+      ctx.fillStyle = isHovered ? color : p.surfaceElevated;
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = isHovered ? p.surfaceElevated : color;
+      ctx.fillText('!', sx, sy + 1);
+    }
+    ctx.restore();
+  }
+
+  drawWonderPins(ctx, p, cities) {
+    const named = this.cam.zoom >= CONTINENT_LABEL_ZOOM;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    for (const c of cities) {
+      if (!c.wonderVi || this.discoveredSet.has(c.id)) continue;
+      const { sx, sy } = this.worldToScreen(c.x + this.offsetX, c.y + this.offsetY);
+      if (sx < -80 || sx > this.viewW + 80 || sy < -30 || sy > this.viewH + 30) continue;
+      const r = named ? 7 : 4.5;
+      ctx.beginPath();
+      for (let i = 0; i < 10; i += 1) {
+        const a = (i * Math.PI) / 5 - Math.PI / 2;
+        const d = i % 2 ? r * 0.45 : r;
+        ctx.lineTo(sx + Math.cos(a) * d, sy + Math.sin(a) * d);
+      }
+      ctx.closePath();
+      ctx.fillStyle = p.gold;
+      ctx.strokeStyle = p.surfaceElevated;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      ctx.fill();
+      if (named) {
+        ctx.font = `700 11px ${p.fontDisplay}`;
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = withAlpha(p.scrollBg, 0.92);
+        ctx.strokeText(c.wonderVi, sx, sy + 16);
+        ctx.fillStyle = p.inkSecondary;
+        ctx.fillText(c.wonderVi, sx, sy + 16);
+      }
+      this.hitCities.push({ sx, sy, box: null, city: c });
+    }
+    ctx.restore();
+  }
+
   drawCitiesScreen(ctx, p) {
     const citiesAll = this.scene.cities || [];
     const discoveredSet = this.discoveredSet;
@@ -1816,6 +1866,8 @@ export class MapEngine {
       return 5;
     };
     cities.sort((a, b) => priority(a) - priority(b) || a.id - b.id);
+
+    if (this.showFogOfWar) this.drawWonderPins(ctx, p, citiesAll);
 
     // Subtle mist pins for frontier undiscovered neighbors
     if (this.showFogOfWar && frontierSet.size > 0) {
@@ -1956,6 +2008,7 @@ export class MapEngine {
       if (isCalamity) sigBadges.push({ glyph: '劫', color: p.routeDanger });
       if (signals.abode && Number(signals.abode.cityId) === city.id) sigBadges.push({ glyph: '府', color: p.violet });
       if (escortCities.has(city.id)) sigBadges.push({ glyph: '渡', color: p.gold });
+      if (signals.letters?.some((l) => Number(l.cityId) === city.id)) sigBadges.push({ glyph: '!', color: p.routeDanger });
       if (sigBadges.length > 0) {
         const bw = 15;
         const gap = 3;
@@ -1985,7 +2038,7 @@ export class MapEngine {
 
         if (isFramed) {
           traceRoundedRect(ctx, box.x, box.y, box.w, box.h, 4);
-          ctx.fillStyle = isCur ? p.seal : withAlpha(p.surface, p.isDark ? 0.92 : 0.96);
+          ctx.fillStyle = isCur ? p.seal : withAlpha(p.surface, 0.96);
           ctx.fill();
           ctx.strokeStyle = p.seal;
           ctx.lineWidth = 1.5;
@@ -2001,7 +2054,7 @@ export class MapEngine {
           ctx.textAlign = 'center';
           ctx.lineWidth = 3.5;
           ctx.lineJoin = 'round';
-          ctx.strokeStyle = withAlpha(p.scrollBg, p.isDark ? 0.88 : 0.92);
+          ctx.strokeStyle = withAlpha(p.scrollBg, 0.92);
           ctx.strokeText(labelTxt, lcx, lcy);
           ctx.fillStyle = city.underSiege ? p.routeDanger : city.tier === 'capital' ? p.ink : p.inkSecondary;
           ctx.fillText(labelTxt, lcx, lcy);

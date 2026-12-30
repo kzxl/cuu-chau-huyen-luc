@@ -1,3 +1,12 @@
+/** Must match the <link media> of /styles/mobile.css in index.html. */
+export const COMPACT_LAYOUT_QUERY = '(max-width: 900px), (max-height: 480px)';
+
+export function isCompactLayout() {
+  return typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia(COMPACT_LAYOUT_QUERY).matches;
+}
+
 export function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -13,4 +22,40 @@ export function leaderRow(label, value) {
     el('span', 'leader-value', value)
   );
   return row;
+}
+
+/** Round face by portrait code; people without a picture (or offline) show the first letter of their name. */
+export function portrait(code, name, className = '') {
+  const node = el('span', `portrait ${className}`.trim());
+  const initial = String(name || '?').trim().charAt(0).toUpperCase();
+  if (!code) {
+    node.textContent = initial;
+    node.setAttribute('aria-hidden', 'true');
+    return node;
+  }
+  const img = document.createElement('img');
+  img.alt = '';
+  img.width = 160;
+  img.height = 160;
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  img.addEventListener('error', () => { node.textContent = initial; });
+  img.src = `/assets/scenes/portraits/${encodeURIComponent(code)}.webp`;
+  node.appendChild(img);
+  return node;
+}
+
+/** Scenic picture by art code; it removes itself if the file cannot be loaded, e.g. offline. */
+export function artFigure(code, captionText = '') {
+  const figure = el('figure', 'art-figure');
+  const img = document.createElement('img');
+  img.alt = '';
+  img.width = 768;
+  img.height = 512;
+  img.decoding = 'async';
+  img.addEventListener('error', () => figure.remove());
+  img.src = `/assets/scenes/art/${encodeURIComponent(code)}.webp`;
+  figure.appendChild(img);
+  if (captionText) figure.appendChild(el('figcaption', '', captionText));
+  return figure;
 }

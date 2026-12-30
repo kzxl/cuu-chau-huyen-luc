@@ -9,7 +9,7 @@ import {
   ensureWorldSimState,
   syncSubStage
 } from '../core/state.js';
-import { CITIES, CULTIVATION_TIERS, GATE_RANKS, findCity } from '../core/world-data.js';
+import { CITIES, CULTIVATION_TIERS, GATE_RANKS, citiesNear, findCity } from '../core/world-data.js';
 import { clampFinite as clamp, logChronicle } from '../core/state-utils.js';
 import {
   HERO_NPCS,
@@ -289,9 +289,9 @@ function spawnProposal(state, sim, preferredKind = null) {
       ? `Gạ mua ${picked.item?.nameVi ?? 'bảo vật'}`
       : `Nhượng lại ${picked.item?.nameVi ?? 'linh đan'} giá mềm`,
     bodyVi: isBuy
-      ? `${npc.nameVi} (${persona.labelVi}) nhìn thấy ${picked.item?.nameVi} trong túi đạo hữu, ra giá ${offerPrice} quan (+30% giá gốc). Có thể mặc cả!`
-      : `${npc.nameVi} (${persona.labelVi}) dư 1 ${picked.item?.nameVi}, muốn nhượng hữu nghị giá ${offerPrice} quan (-20%).`,
-    rewardHintVi: isBuy ? `+${offerPrice} quan & +6 Hảo Cảm` : `Nhận ${picked.item?.nameVi} (-20% giá)`
+      ? `${npc.nameVi} (${persona.labelVi}) nhìn thấy ${picked.item?.nameVi} trong túi đạo hữu, ra giá ${offerPrice} linh thạch (+30% giá gốc). Có thể mặc cả!`
+      : `${npc.nameVi} (${persona.labelVi}) dư 1 ${picked.item?.nameVi}, muốn nhượng hữu nghị giá ${offerPrice} linh thạch (-20%).`,
+    rewardHintVi: isBuy ? `+${offerPrice} linh thạch & +6 Hảo Cảm` : `Nhận ${picked.item?.nameVi} (-20% giá)`
   };
 }
 
@@ -505,8 +505,8 @@ function actCoopSession(state, action) {
       logChronicle(state, `Hợp kích phá ${session.gateTitleVi}`, `Cùng ${session.npcNameVi} thanh trừ cổng hạng ${session.gateRank}.`, session.anchorCityId);
       state.activeSession = null;
       return {
-        message: `Thắng lợi rực rỡ! Cùng ${session.npcNameVi} phá tan ${session.gateTitleVi}, nhận ${session.rewardCash} quan, +${session.rewardExp} Tu Vi, 1 ${findItem(session.coreItemId)?.nameVi ?? 'Yêu Hạch'}, +18 Hảo Cảm & +15 Ân Tình!`,
-        rewardVi: `+${session.rewardCash}q · +${session.rewardExp} TV · +18 Hảo`,
+        message: `Thắng lợi rực rỡ! Cùng ${session.npcNameVi} phá tan ${session.gateTitleVi}, nhận ${session.rewardCash} linh thạch, +${session.rewardExp} Tu Vi, 1 ${findItem(session.coreItemId)?.nameVi ?? 'Yêu Hạch'}, +18 Hảo Cảm & +15 Ân Tình!`,
+        rewardVi: `+${session.rewardCash} linh thạch · +${session.rewardExp} TV · +18 Hảo`,
         verdictTone: 'epic',
         daysAdvanced: 1
       };
@@ -817,7 +817,7 @@ function executeProposalAction(state, propId, action) {
           ? Math.round(prop.offerPrice * 1.15)
           : Math.max(10, Math.round(prop.offerPrice * 0.85));
         return {
-          message: `Mặc cả thành công! ${prop.npcNameVi} (${persona.labelVi}) gật đầu đổi giá thành ${prop.offerPrice} quan.`,
+          message: `Mặc cả thành công! ${prop.npcNameVi} (${persona.labelVi}) gật đầu đổi giá thành ${prop.offerPrice} linh thạch.`,
           daysAdvanced: 0
         };
       }
@@ -825,7 +825,7 @@ function executeProposalAction(state, propId, action) {
         adjustNpcGrudge(state, prop.npcId, 5, 'Mặc cả quá đà');
       }
       return {
-        message: `${prop.npcNameVi} lắc đầu giữ nguyên giá ${prop.offerPrice} quan.`,
+        message: `${prop.npcNameVi} lắc đầu giữ nguyên giá ${prop.offerPrice} linh thạch.`,
         daysAdvanced: 0
       };
     }
@@ -838,17 +838,17 @@ function executeProposalAction(state, propId, action) {
       addBagItem(state, cityId, prop.itemId, -prop.qty);
       payLiquid(state, prop.offerPrice, 'NPC.TRADE_OFFER', `Bán ${prop.itemNameVi} cho ${prop.npcNameVi}`, 'trade');
       adjustAffinity(state, prop.npcId, 6);
-      recordNpcMemory(state, prop.npcId, 'trade', `Mua được ${prop.itemNameVi} với giá ${prop.offerPrice} quan.`);
+      recordNpcMemory(state, prop.npcId, 'trade', `Mua được ${prop.itemNameVi} với giá ${prop.offerPrice} linh thạch.`);
       removeProposal(sim, prop.id);
-      return { message: `Giao dịch xong! Bán ${prop.itemNameVi} cho ${prop.npcNameVi} thu ${prop.offerPrice} quan (+6 Hảo Cảm).`, daysAdvanced: 0 };
+      return { message: `Giao dịch xong! Bán ${prop.itemNameVi} cho ${prop.npcNameVi} thu ${prop.offerPrice} linh thạch (+6 Hảo Cảm).`, daysAdvanced: 0 };
     }
 
     chargeLiquid(state, prop.offerPrice, 'NPC.TRADE_OFFER', `Mua ${prop.itemNameVi} từ ${prop.npcNameVi}`, 'trade');
     addBagItem(state, cityId, prop.itemId, prop.qty);
     adjustAffinity(state, prop.npcId, 6);
-    recordNpcMemory(state, prop.npcId, 'trade', `Nhượng lại ${prop.itemNameVi} hữu nghị giá ${prop.offerPrice} quan.`);
+    recordNpcMemory(state, prop.npcId, 'trade', `Nhượng lại ${prop.itemNameVi} hữu nghị giá ${prop.offerPrice} linh thạch.`);
     removeProposal(sim, prop.id);
-    return { message: `Mua hữu nghị thành công! Nhận ${prop.qty} ${prop.itemNameVi} với giá ${prop.offerPrice} quan (+6 Hảo Cảm).`, daysAdvanced: 0 };
+    return { message: `Mua hữu nghị thành công! Nhận ${prop.qty} ${prop.itemNameVi} với giá ${prop.offerPrice} linh thạch (+6 Hảo Cảm).`, daysAdvanced: 0 };
   }
 
   if (action !== 'accept') {
@@ -885,7 +885,7 @@ export function startCityEncounter(state, npcId, forcedMode = 'auto') {
     choices = [
       { commandId: 'npc_enc:act:fight', label: 'Nghênh Chiến Định Thị Phi', desc: 'Giao thủ giải quyết oán cừu (+Danh vọng, giảm Hận nếu thắng).', tone: 'Danger', screenId: 'social.heroes' },
       { commandId: 'npc_enc:act:aura', label: 'Uy Danh Áp Chế', desc: 'Dùng danh vọng và đạo tâm trấn áp đối thủ.', tone: 'Primary', screenId: 'social.heroes' },
-      { commandId: 'npc_enc:act:bribe', label: 'Lễ Vật Hóa Giải', desc: 'Chi 120 quan dàn xếp mâu thuẫn (-25 Oán Hận).', tone: 'Secondary', screenId: 'social.heroes' }
+      { commandId: 'npc_enc:act:bribe', label: 'Lễ Vật Hóa Giải', desc: 'Chi 120 linh thạch dàn xếp mâu thuẫn (-25 Oán Hận).', tone: 'Secondary', screenId: 'social.heroes' }
     ];
   } else if (mode === 'confidant') {
     introText = `Cố nhân ${hero.nameVi} (${persona.labelVi}) nhận ra ngươi giữa chợ ${cityName}, tươi cười vẫy vào trà lâu trò chuyện.`;
@@ -898,7 +898,7 @@ export function startCityEncounter(state, npcId, forcedMode = 'auto') {
     introText = `Ngươi tình cờ chạm mặt ${hero.nameVi} (${persona.labelVi}) đang xem xét cổ khí và thảo dược tại ${cityName}.`;
     choices = [
       { commandId: 'npc_enc:act:help', label: 'Giúp Thẩm Định Kỳ Vật', desc: 'Kết thiện duyên (+12 Hảo Cảm, +10 Ân Tình).', tone: 'Primary', screenId: 'social.heroes' },
-      { commandId: 'npc_enc:act:swap', label: 'Trao Đổi Đan Dược', desc: 'Chi 80 quan đổi 1 Thanh Tâm Đan (+10 Hảo Cảm).', tone: 'Secondary', screenId: 'social.heroes' },
+      { commandId: 'npc_enc:act:swap', label: 'Trao Đổi Đan Dược', desc: 'Chi 80 linh thạch đổi 1 Thanh Tâm Đan (+10 Hảo Cảm).', tone: 'Secondary', screenId: 'social.heroes' },
       { commandId: 'npc_enc:act:greet', label: 'Chắp Tay Xã Giao', desc: 'Nhẹ nhàng trò chuyện (+6 Hảo Cảm).', tone: 'Secondary', screenId: 'social.heroes' }
     ];
   }
@@ -981,8 +981,8 @@ function actCityEncounter(state, action) {
     } else {
       chargeLiquid(state, 120, 'NPC.APPEASE', `Hòa giải với ${npcName}`, 'social');
       adjustNpcGrudge(state, npcId, -25, 'Nhận lễ vật dàn xếp');
-      message = `Chi 120 quan tặng hậu lễ hóa giải ân oán cùng ${npcName} (-25 Oán Hận).`;
-      rewardVi = '-120q · -25 Oán Hận';
+      message = `Chi 120 linh thạch tặng hậu lễ hóa giải ân oán cùng ${npcName} (-25 Oán Hận).`;
+      rewardVi = '-120 linh thạch · -25 Oán Hận';
     }
     recordNpcMemory(state, npcId, 'encounter_nemesis', message);
   } else if (session.mode === 'confidant') {
@@ -995,7 +995,8 @@ function actCityEncounter(state, action) {
       message = `Đàm đạo thâu canh cùng ${npcName}: +1 Ngộ Đạo, +20 Tu Vi & +5 Hảo Cảm!`;
       rewardVi = '+1 Ngộ Đạo · +20 TV';
     } else if (action === 'rumor') {
-      const targetCity = CITIES[(cityId + roll(state, 1, 8)) % CITIES.length];
+      const nearby = citiesNear(cityId);
+      const targetCity = nearby[(cityId + roll(state, 1, 8)) % nearby.length];
       if (!state.cityMarketShocks) state.cityMarketShocks = {};
       state.cityMarketShocks[targetCity.id] = {
         factorPermilleDelta: 200,
@@ -1024,7 +1025,7 @@ function actCityEncounter(state, action) {
       chargeLiquid(state, 80, 'NPC.SWAP', `Đổi Thanh Tâm Đan từ ${npcName}`, 'social');
       addBagItem(state, cityId, 25, 1);
       adjustAffinity(state, npcId, 10);
-      message = `Chi 80 quan trao đổi 1 Thanh Tâm Đan từ ${npcName} (+10 Hảo Cảm).`;
+      message = `Chi 80 linh thạch trao đổi 1 Thanh Tâm Đan từ ${npcName} (+10 Hảo Cảm).`;
       rewardVi = '+1 Thanh Tâm Đan · +10 Hảo';
     } else {
       adjustAffinity(state, npcId, 6);
@@ -1127,7 +1128,7 @@ function buyFromNpcStall(state, npcId, itemId, quantity = 1) {
     });
   }
   return {
-    message: `Mua ${qty} ${offer.nameVi} từ sạp ${stall.npcNameVi} hết ${totalCost} quan${stall.discountPct > 0 ? ` (giảm ${stall.discountPct}% thân thiết)` : ''} · +3 Hảo Cảm.`,
+    message: `Mua ${qty} ${offer.nameVi} từ sạp ${stall.npcNameVi} hết ${totalCost} linh thạch${stall.discountPct > 0 ? ` (giảm ${stall.discountPct}% thân thiết)` : ''} · +3 Hảo Cảm.`,
     daysAdvanced: 0
   };
 }
@@ -1138,7 +1139,7 @@ export function previewNpcInteractionCommand(state, commandId, quantity = 1) {
   const parts = String(commandId || '').split(':');
   const [verb, action, arg1] = parts;
   if (verb === 'npc_prop') {
-    if (action === 'accept') return 'Chấp nhận lời mời tương tác 2 chiều của danh sĩ (mở diễn biến VKTT).';
+    if (action === 'accept') return 'Chấp nhận lời mời tương tác 2 chiều của danh sĩ.';
     if (action === 'haggle') return 'Mặc cả thêm +15% giá (phụ thuộc Mị lực và tính cách danh sĩ).';
     if (action === 'decline') return 'Từ chối lời mời (danh sĩ kiêu ngạo/âm hiểm có thể tăng nhẹ oán hận).';
   }
@@ -1146,7 +1147,7 @@ export function previewNpcInteractionCommand(state, commandId, quantity = 1) {
   if (verb === 'npc_rescue') return 'Hành động phá vây giải cứu danh sĩ (+40 Ân Tình khi thành công).';
   if (verb === 'npc_spar') return 'Chọn thế chiêu trong trận luận đạo 3 hiệp.';
   if (verb === 'npc_enc') {
-    if (action === 'meet') return `Chủ động gặp gỡ ${findHero(int(arg1, 0))?.nameVi ?? 'danh sĩ'} ngay tại thành (mở diễn biến VKTT).`;
+    if (action === 'meet') return `Chủ động gặp gỡ ${findHero(int(arg1, 0))?.nameVi ?? 'danh sĩ'} ngay tại thành.`;
     return 'Chọn cách ứng xử trong cuộc chạm trán với danh sĩ.';
   }
   if (verb === 'npc_stall') {
@@ -1181,7 +1182,7 @@ export function renderNpcProposalsSection(state) {
       const left = Math.max(0, int(p.expiresDay, dayNow) - dayNow);
       const cmds = [];
       if (p.kind === 'trade_offer') {
-        cmds.push({ id: `npc_prop:accept:${p.id}`, label: p.tradeMode === 'buy' ? 'Đồng ý bán' : 'Mua hữu nghị', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: `${p.offerPrice}q` });
+        cmds.push({ id: `npc_prop:accept:${p.id}`, label: p.tradeMode === 'buy' ? 'Đồng ý bán' : 'Mua hữu nghị', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: `${p.offerPrice} linh thạch` });
         if (!p.haggled) {
           cmds.push({ id: `npc_prop:haggle:${p.id}`, label: 'Mặc cả', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: '±15%' });
         }
@@ -1231,7 +1232,7 @@ export function renderNpcStallSection(state) {
         cells: [
           s.npcNameVi,
           item.nameVi,
-          `${item.unitPrice} quan${item.discountPct > 0 ? ` (-${item.discountPct}%)` : ''}`,
+          `${item.unitPrice} linh thạch${item.discountPct > 0 ? ` (-${item.discountPct}%)` : ''}`,
           item.rarity
         ],
         commands: [{
@@ -1240,7 +1241,7 @@ export function renderNpcStallSection(state) {
           kind: 'Primary',
           requiresQuantity: true,
           hasPreview: true,
-          cost: `${item.unitPrice}q`
+          cost: `${item.unitPrice} linh thạch`
         }],
         title: `${item.nameVi} · Sạp ${s.npcNameVi}`,
         details: [

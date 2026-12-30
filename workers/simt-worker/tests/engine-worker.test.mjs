@@ -73,11 +73,11 @@ test('Full Worker API lifecycle: saves CRUD, HUD, map mystic overlay, all 17 scr
   assert.equal((await (await worker.fetch(req('/api/saves'))).json()).length, 1);
 
   const map = await (await worker.fetch(req('/api/map'))).json();
-  assert.equal(map.cities.length, 60);
-  assert.equal(map.mystic.canvasWidth, 2800);
-  assert.equal(map.mystic.canvasHeight, 1880);
-  assert.equal(map.mystic.realms.length, 24);
-  assert.equal(map.mystic.leyLines.length, 8);
+  assert.equal(map.cities.length, 113);
+  assert.equal(map.mystic.canvasWidth, 7200);
+  assert.equal(map.mystic.canvasHeight, 4200);
+  assert.equal(map.mystic.realms.length, 40);
+  assert.equal(map.mystic.leyLines.length, 13);
   assert.ok(Array.isArray(map.travellers) && map.travellers.length > 0);
 
   // Every registered screen renders cleanly
@@ -230,8 +230,8 @@ test('Standardized 5-pillar / 14-screen IA, hub commands, and legacy screen alia
   assert.ok(bazaar.sections.length >= 3);
 
   const realms = await (await worker.fetch(req('/api/screens/world.realms'))).json();
-  const realmSec = realms.sections.find((s) => s.rows.length === 24);
-  assert.ok(realmSec, 'Expected 24 mythic realms section');
+  const realmSec = realms.sections.find((s) => s.rows.length === 40);
+  assert.ok(realmSec, 'Expected 40 mythic realms section');
   assert.ok(Array.isArray(realms.filterChips) && realms.filterChips.length === 6);
 
   const heroes = await (await worker.fetch(req('/api/screens/social.heroes'))).json();

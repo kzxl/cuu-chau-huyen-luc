@@ -98,7 +98,7 @@ test('4 Guilds support join, XP gain, x1.5 matching path bonus, promotion, and m
   assert.equal(prom.ok, true, prom.message);
   assert.equal(getGuildRank(state, 'alchemist_guild'), 2);
 
-  // Monthly guild stipend pays on day 1 (2*30 + 1*25 = 85 quan)
+  // Monthly guild stipend pays on day 1 (2*30 + 1*25 = 85 linh thạch)
   const cashBefore = state.ledger.liquid;
   engine.advanceDays(30);
   const stipendEntries = state.ledger.entries.filter((e) => e.journalCode === 'GUILD.STIPEND');

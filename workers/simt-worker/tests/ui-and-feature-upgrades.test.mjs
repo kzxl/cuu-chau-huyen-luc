@@ -118,5 +118,8 @@ test('Batch QoL: harvest_all, claim_all_letters, claim_starter_reward, arena odd
   assert.ok(e.getScreen('trade.estate').filterChips.length >= 5);
   assert.ok(e.getScreen('social.heroes').filterChips.length === 6);
   assert.ok(e.getScreen('world.realms').filterChips.length === 6);
-  assert.ok(e.getScreen('world.chronicle').filterChips.length === 4);
+  assert.deepEqual(
+    e.getScreen('world.chronicle').filterChips.map((c) => c.key),
+    ['all', 'wonder', 'tournament', 'ranking', 'chronicle']
+  );
 });

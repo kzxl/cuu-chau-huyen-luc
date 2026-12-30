@@ -44,14 +44,14 @@ test('ledger posts, rejects overdrafts, and reports period totals', () => {
 });
 
 test('world catalogs have required counts, unique lore, and connected routes', () => {
-  assert.equal(WORLD_CANVAS.width, 2800);
-  assert.equal(WORLD_CANVAS.height, 1880);
+  assert.equal(WORLD_CANVAS.width, 7200);
+  assert.equal(WORLD_CANVAS.height, 4200);
   assert.equal(SCENARIOS.length, 4);
-  assert.equal(FACTIONS.length, 8);
-  assert.equal(CITIES.length, 60);
+  assert.equal(FACTIONS.length, 12);
+  assert.equal(CITIES.length, 113);
   assert.equal(STARTER_VILLAGE_IDS.length, 6);
-  assert.equal(MYSTIC_REALMS.length, 24);
-  assert.equal(LEY_LINES.length, 8);
+  assert.equal(MYSTIC_REALMS.length, 40);
+  assert.equal(LEY_LINES.length, 13);
   assert.equal(CULTIVATION_TIERS.length, 6);
   assert.equal(CELESTIAL_PHENOMENA.length, 6);
   assert.equal(findMysticRealm('kunlun_jade_peak').id, 1);
@@ -72,7 +72,7 @@ test('campaign state is serializable and seeded from its scenario', () => {
   assert.equal(state.bag[state.player.currentCityId][1], 5);
   assert.equal(state.farms.length, 2);
   assert.equal(state.worldSim.rivals.length, 6);
-  assert.equal(Object.keys(state.worldSim.cityOwners).length, 60);
+  assert.equal(Object.keys(state.worldSim.cityOwners).length, 113);
   assert.doesNotThrow(() => JSON.stringify(state));
 });
 

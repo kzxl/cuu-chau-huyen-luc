@@ -9,7 +9,7 @@ import {
   ensureWorldSimState,
   syncSubStage
 } from '../core/state.js';
-import { CITIES, CULTIVATION_TIERS, GATE_RANKS, WORLD_CANVAS, findCity } from '../core/world-data.js';
+import { CULTIVATION_TIERS, GATE_RANKS, citiesNear, findCity, gateWorldPosition } from '../core/world-data.js';
 import { clampFinite as clamp, logChronicle } from '../core/state-utils.js';
 import { HERO_NPCS } from './character-data.js';
 import { findItem } from './economy-data.js';
@@ -32,10 +32,6 @@ const GATE_NAME_POOL = {
   A: ['Thần Ma Đoạn Giới', 'Cửu U Ma Môn', 'Lôi Đình Cấm Huyệt', 'Huyết Hải Thần Đàn'],
   S: ['Thái Cổ Hư Không Môn', 'Hỗn Độn Ma Uyên', 'Vạn Kiếp Long Mộ', 'Thiên Đạo Đoạn Mạch']
 };
-
-const GATE_OFFSETS = [
-  [-74, -52], [78, -46], [-66, 62], [72, 58], [0, -82], [90, 8], [-88, 12], [28, 84]
-];
 
 function roll(state, min, max) {
   const rng = createRng((state.rngState ?? 1) >>> 0 || 1);
@@ -86,13 +82,11 @@ function spawnSingleGate(state, sim, { rank = 'E', anchorCityId = null, forceRed
   const id = Math.max(1, Math.trunc(sim.nextGateId || 1));
   sim.nextGateId = id + 1;
 
+  const nearby = citiesNear(state.player?.currentCityId);
   const anchor = (anchorCityId && findCity(anchorCityId))
     ? findCity(anchorCityId)
-    : CITIES[roll(state, 0, CITIES.length - 1)];
-
-  const usedOffsets = GATE_OFFSETS[id % GATE_OFFSETS.length];
-  const wx = clamp(anchor.x + WORLD_CANVAS.offsetX + usedOffsets[0], 100, WORLD_CANVAS.width - 100);
-  const wy = clamp(anchor.y + WORLD_CANVAS.offsetY + usedOffsets[1], 100, WORLD_CANVAS.height - 100);
+    : nearby[roll(state, 0, nearby.length - 1)];
+  const position = gateWorldPosition(anchor.id, id);
 
   const pool = GATE_NAME_POOL[meta.rank] ?? GATE_NAME_POOL.E;
   const baseName = pool[roll(state, 0, pool.length - 1)];
@@ -107,8 +101,8 @@ function spawnSingleGate(state, sim, { rank = 'E', anchorCityId = null, forceRed
     titleVi: isRedGate ? `[Huyết] ${baseName}` : baseName,
     anchorCityId: anchor.id,
     anchorCityNameVi: anchor.nameVi,
-    x: wx,
-    y: wy,
+    x: position.x,
+    y: position.y,
     spawnDay: dayNow,
     expiresDay: dayNow + meta.durationDays,
     isRedGate,
@@ -131,9 +125,10 @@ export function ensureInitialGates(state) {
   spawnSingleGate(state, sim, { rank: 'E', anchorCityId: startId, forceRed: false });
   // Scatter 4 more Gates across E/D/C/B ranks around the continent
   const presets = ['E', 'D', 'C', 'B'];
+  const nearby = citiesNear(startId);
   for (const r of presets) {
-    const candidate = CITIES[roll(state, 0, CITIES.length - 1)];
-    spawnSingleGate(state, sim, { rank: r, anchorCityId: candidate.id === startId ? 1 : candidate.id, forceRed: false });
+    const candidate = nearby[roll(state, 0, nearby.length - 1)];
+    spawnSingleGate(state, sim, { rank: r, anchorCityId: candidate.id === startId ? nearby[0].id : candidate.id, forceRed: false });
   }
   return sim.gates;
 }
@@ -254,7 +249,7 @@ function refreshGateView(state, session) {
   if (session.step === 4) {
     session.subtitleVi = 'Song Trọng Bí Cảnh · Tế Đàn Cổ Thần';
     session.metrics = [
-      { label: 'Chiến lợi phẩm', value: `${session.loot.cash} quan`, tone: 'Positive' },
+      { label: 'Chiến lợi phẩm', value: `${session.loot.cash} linh thạch`, tone: 'Positive' },
       { label: 'Tu Vi gom', value: `+${session.loot.exp}`, tone: 'Positive' },
       { label: 'Bí Ẩn', value: 'Tế Đàn Cổ', tone: 'Warning' }
     ];
@@ -270,7 +265,7 @@ function refreshGateView(state, session) {
   session.metrics = [
     { label: 'Chiến lực bạn', value: String(power), tone: power >= session.threat ? 'Positive' : 'Warning' },
     { label: 'Uy áp Cổng', value: String(session.threat), tone: 'Warning' },
-    { label: 'Thưởng tạm giữ', value: `${session.loot.cash}q`, tone: 'Positive' }
+    { label: 'Thưởng tạm giữ', value: `${session.loot.cash} linh thạch`, tone: 'Positive' }
   ];
   const choices = [
     { commandId: 'gate:act:advance', label: 'Tiến Công Trực Diện', desc: `Đọ chiến lực với yêu vật tầng ${session.step}.`, tone: 'Primary', screenId: 'world.realms' },
@@ -321,11 +316,11 @@ function settleGateRewards(state, sim, session, clearedBoss, extraNote = '') {
   logChronicle(
     state,
     clearedBoss ? `Chinh phục ${session.titleVi}` : `Rời ${session.titleVi}`,
-    `Thu +${Math.round(loot.cash)} quan, +${Math.round(loot.exp)} Tu Vi${itemText ? `, ${itemText}` : ''}.${extraNote ? ` ${extraNote}` : ''}`,
+    `Thu +${Math.round(loot.cash)} linh thạch, +${Math.round(loot.exp)} Tu Vi${itemText ? `, ${itemText}` : ''}.${extraNote ? ` ${extraNote}` : ''}`,
     session.anchorCityId
   );
   return {
-    message: `${clearedBoss ? `Đã dọn sạch ${session.titleVi}!` : `Đã rút khỏi ${session.titleVi}.`} +${Math.round(loot.cash)} quan, +${Math.round(loot.exp)} Tu Vi${itemText ? `, ${itemText}` : ''}.${extraNote ? ` ${extraNote}` : ''}`,
+    message: `${clearedBoss ? `Đã dọn sạch ${session.titleVi}!` : `Đã rút khỏi ${session.titleVi}.`} +${Math.round(loot.cash)} linh thạch, +${Math.round(loot.exp)} Tu Vi${itemText ? `, ${itemText}` : ''}.${extraNote ? ` ${extraNote}` : ''}`,
     daysAdvanced: 1
   };
 }
@@ -544,7 +539,7 @@ export function renderGatesSection(state) {
         `${g.titleVi} (Cấp ${g.rank})`,
         g.anchorCityNameVi,
         left <= 3 ? `KHẨN: ${left} ngày` : `Còn ${left} ngày`,
-        `${meta.baseCash}q · ${findItem(meta.coreItemId)?.nameVi || 'Yêu Hạch'}`
+        `${meta.baseCash} linh thạch · ${findItem(meta.coreItemId)?.nameVi || 'Yêu Hạch'}`
       ],
       commands: [{ id: `gate:enter:${g.id}`, label: 'Vào Cổng', kind: g.isRedGate ? 'Danger' : 'Primary', requiresQuantity: false, hasPreview: true, cost: `Cấp ${g.rank}` }],
       title: g.titleVi,

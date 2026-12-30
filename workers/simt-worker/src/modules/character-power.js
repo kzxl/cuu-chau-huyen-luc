@@ -14,6 +14,7 @@ import {
   DESTINY_PERKS,
   HERO_NPCS,
   REPUTATION_TIERS,
+  SUB_STAGE_NAMES,
   findDaoPath,
   findHero,
   getReputationTitle,
@@ -98,9 +99,9 @@ function section(heading, columns, rows, viewMode = 'DefaultTable') {
   return { heading, columns, rows, viewMode };
 }
 
-function quan(amount) {
+function linhThach(amount) {
   const value = Math.trunc(Number(amount) || 0);
-  return `${formatInt(value)} quan`;
+  return `${formatInt(value)} linh thạch`;
 }
 
 function ensureCharacter(state) {
@@ -164,7 +165,7 @@ function spendStamina(state, amount) {
   state.player.stamina = Math.max(0, Math.trunc((state.player.stamina ?? 0) - amount));
 }
 
-function spendQuan(state, amount, journalCode, description) {
+function spendLinhThach(state, amount, journalCode, description) {
   try {
     chargeLiquid(state, amount, journalCode, description, 'character');
   } catch (error) {
@@ -174,7 +175,7 @@ function spendQuan(state, amount, journalCode, description) {
   }
 }
 
-function earnQuan(state, amount, journalCode, description) {
+function earnLinhThach(state, amount, journalCode, description) {
   if (amount <= 0) return;
   payLiquid(state, amount, journalCode, description, 'character');
 }
@@ -263,10 +264,10 @@ function heroCommands(state, hero) {
   const fee = effectiveRecruitFee(state, hero);
   const commands = [
     command(`chat:${hero.id}`, 'Đàm đạo', 'Secondary', '1 lần/ngày'),
-    command(`gift:${hero.id}`, 'Tặng lễ', 'Secondary', quan(GIFT_FEE)),
+    command(`gift:${hero.id}`, 'Tặng lễ', 'Secondary', linhThach(GIFT_FEE)),
   ];
   if (!isRetained(state, hero.id)) {
-    commands.push(command(`recruit:${hero.id}`, 'Chiêu mộ', 'Primary', quan(fee)));
+    commands.push(command(`recruit:${hero.id}`, 'Chiêu mộ', 'Primary', linhThach(fee)));
   }
   if (!knowsSkill(state, hero.skillCode)) {
     commands.push(command(`learn:${hero.id}`, 'Thỉnh giáo', 'Primary', 'giao tình 40'));
@@ -287,7 +288,7 @@ function heroDetails(state, hero) {
     detail('Tuyệt kỹ', `${hero.skillNameVi} — ${hero.skillDescVi}`),
     detail('Chiến / Thống / Trí / Chính / Mị', `${stats.war} / ${stats.ldr} / ${stats.int} / ${stats.pol} / ${stats.com}`),
     detail('Giao tình', `${affinityOf(state, hero.id)}/100`),
-    detail('Chiêu mộ', quan(effectiveRecruitFee(state, hero))),
+    detail('Chiêu mộ', linhThach(effectiveRecruitFee(state, hero))),
     detail('Tiểu sử', hero.bioVi),
   ];
 }
@@ -446,7 +447,7 @@ export function renderCityHubScreen(state) {
       metric('Thể lực', `${state.player.stamina}/${state.player.maxStamina}`, 'Hồi khi nghỉ', fatigue >= 60 ? 'Warning' : 'Positive'),
       metric('Tu vi', `${state.cultivation.cultivationExp}/${tier.expMax ?? '—'}`, tier.nameVi, 'Neutral'),
       metric('Danh', title.titleVi, `${state.player.fame} danh tiếng`, 'Positive'),
-      metric('Túi', quan(state.ledger?.liquid ?? 0), `${riceName}: ${riceQty}`, 'Neutral'),
+      metric('Túi', linhThach(state.ledger?.liquid ?? 0), `${riceName}: ${riceQty}`, 'Neutral'),
     ],
     alerts,
     sections: [
@@ -487,14 +488,14 @@ export function renderDestinyScreen(state) {
     statusLine: `${state.player.spiritRoot} · ${tier.nameVi}`,
     recommendation: ready
       ? 'Tu vi đã chạm ngưỡng. Hãy tìm bí cảnh trên bản đồ để phá cảnh.'
-      : 'Khai linh căn bằng điểm mệnh, hoặc khổ tu: đủ quan thì tốn ngân lượng, không đủ thì lấy ngày.',
+      : 'Khai linh căn bằng điểm mệnh, hoặc khổ tu: đủ linh thạch thì trả phí, không đủ thì bù bằng ngày công.',
     metrics: [
       metric('Điểm mệnh', state.player.destinyPoints ?? 0, 'Dùng để khai căn', 'Positive'),
       metric('Tu vi', `${state.cultivation.cultivationExp}/${tier.expMax}`, tier.nameVi, 'Neutral'),
       metric('Linh khí', `${state.cultivation.spiritQi}/${tier.maxQi}`, 'Trần theo cảnh giới', 'Neutral'),
       metric('Ý chí', state.player.attributes.wil ?? 0, 'Tăng khi khổ tu', 'Neutral'),
     ],
-    commands: [command('train_root', 'Khổ tu linh căn', 'Primary', `${quan(TRAIN_FEE)} hoặc 2 ngày`)],
+    commands: [command('train_root', 'Khổ tu linh căn', 'Primary', `${linhThach(TRAIN_FEE)} hoặc 2 ngày`)],
     sections: [section('Linh căn và thể chất', ['Căn', 'Giá', 'Trạng thái', 'Hiệu ứng'], rows)],
   });
 }
@@ -535,27 +536,27 @@ export function renderLedgerScreen(state) {
   const rows = recentEntries(state, 40).map((entry) => row([
     entry.dateShort ?? '',
     entry.direction === 'In' ? 'Thu' : 'Chi',
-    quan(entry.amount),
+    linhThach(entry.amount),
     entry.journalCode ?? '',
     entry.description ?? '',
-    quan(entry.balanceAfter ?? 0),
+    linhThach(entry.balanceAfter ?? 0),
   ], [], {
     title: entry.description || entry.journalCode || 'Bút toán',
     details: [
       detail('Chiều', entry.direction === 'In' ? 'Thu' : 'Chi'),
-      detail('Số quan', entry.amount),
+      detail('Số linh thạch', entry.amount),
       detail('Số dư sau', entry.balanceAfter),
     ],
   }));
   return screenDto({
     screenId: 'core.ledger',
     title: 'Sổ Cái',
-    statusLine: report.income === 0 && report.spend === 0 ? 'Ba mươi ngày gần đây sổ còn mỏng.' : `30 ngày: thu ${quan(report.income)}, chi ${quan(report.spend)}.`,
+    statusLine: report.income === 0 && report.spend === 0 ? 'Ba mươi ngày gần đây sổ còn mỏng.' : `30 ngày: thu ${linhThach(report.income)}, chi ${linhThach(report.spend)}.`,
     recommendation: 'Giữ túi và mật khố tách nhau. Tiền thưởng trừ yêu và bổng lộc tông môn đều rơi vào túi.',
     metrics: [
-      metric('Túi', quan(state.ledger?.liquid ?? 0), 'Tiêu được ngay', 'Positive'),
-      metric('Mật khố', quan(state.ledger?.safe ?? 0), 'Gửi ở tiền trang', 'Neutral'),
-      metric('Ròng 30 ngày', quan(report.net), `${report.days} ngày sổ`, report.net >= 0 ? 'Positive' : 'Negative'),
+      metric('Túi', linhThach(state.ledger?.liquid ?? 0), 'Tiêu được ngay', 'Positive'),
+      metric('Mật khố', linhThach(state.ledger?.safe ?? 0), 'Gửi ở tiền trang', 'Neutral'),
+      metric('Ròng 30 ngày', linhThach(report.net), `${report.days} ngày sổ`, report.net >= 0 ? 'Positive' : 'Negative'),
     ],
     sections: [section('Bút toán mới', ['Ngày', 'Chiều', 'Số', 'Mã', 'Diễn giải', 'Số dư'], rows)],
   });
@@ -582,7 +583,7 @@ export function renderNpcDirectoryScreen(state) {
     screenId: 'npc.directory',
     title: 'Danh Sĩ',
     statusLine: `${HERO_NPCS.length} anh hùng còn lưu danh trong bát hoang`,
-    recommendation: 'Đàm đạo tăng giao tình. Tặng lễ tốn 50 quan. Giao tình từ 40 mới thỉnh giáo được tuyệt kỹ.',
+    recommendation: 'Đàm đạo tăng giao tình. Tặng lễ tốn 50 linh thạch. Giao tình từ 40 mới thỉnh giáo được tuyệt kỹ.',
     metrics: [
       metric('Đã chiêu mộ', state.social.retainers.length, 'Cộng vào chiến lực trừ yêu', 'Positive'),
       metric('Tuyệt kỹ', state.social.learnedSkills.length, 'Học từ danh sĩ', 'Neutral'),
@@ -621,7 +622,7 @@ export function renderSocialNetworkScreen(state) {
   const letterRows = (ensureWorldSimState(state).letters || []).map((letter) => row([
     letter.senderNameVi,
     letter.subjectVi,
-    letter.claimed ? 'Đã nhận' : letter.giftCash > 0 ? `+${letter.giftCash} quan` : 'Thư tín',
+    letter.claimed ? 'Đã nhận' : letter.giftCash > 0 ? `+${letter.giftCash} linh thạch` : 'Thư tín',
     String(letter.dayIndex),
   ], letter.claimed ? [] : [{ id: `claim_letter:${letter.id}`, label: 'Nhận thư & quà', kind: 'Primary', requiresQuantity: false, hasPreview: false, cost: null }], {
     title: letter.subjectVi,
@@ -650,11 +651,14 @@ export function renderSocialNetworkScreen(state) {
 export function renderRankingsScreen(state) {
   ensureCharacter(state);
   const selfScore = ATTRIBUTE_KEYS.slice(0, 5).reduce((sum, key) => sum + (state.player.attributes[key] ?? 0), 0);
+  const selfTier = (CULTIVATION_TIERS.find((t) => t.tier === state.cultivation.realmTier) ?? CULTIVATION_TIERS[0]).nameVi;
   const board = HERO_NPCS.map((hero) => {
     const dyn = getNpcDynamicState(state, hero.id);
     const tierBonus = (dyn?.realmTier || 1) * 14 + (dyn?.powerBonus || 0);
     return {
       name: hero.nameVi,
+      portrait: hero.code,
+      note: dyn?.realmNameVi ?? hero.titleVi,
       title: dyn ? `${dyn.realmNameVi} · ${hero.titleVi}` : hero.titleVi,
       faction: findFaction(hero.factionId)?.nameVi ?? '',
       score: hero.stats.war + hero.stats.ldr + hero.stats.int + hero.stats.pol + hero.stats.com + tierBonus,
@@ -664,6 +668,8 @@ export function renderRankingsScreen(state) {
   });
   board.push({
     name: state.player.name || 'Ngươi',
+    portrait: state.player.gender === 'female' ? 'player_female' : 'player_male',
+    note: `${selfTier} · ${SUB_STAGE_NAMES[state.cultivation.subStage] ?? SUB_STAGE_NAMES[0]}`,
     title: syncReputation(state).titleVi,
     faction: findFaction(state.court.sectId)?.nameVi ?? '',
     score: selfScore,
@@ -673,7 +679,9 @@ export function renderRankingsScreen(state) {
   for (const rival of (ensureWorldSimState(state).rivals || [])) {
     board.push({
       name: rival.nameVi,
-      title: `Thương thủ · ${formatInt(Math.round(Number(rival.cash) || 0))} quan`,
+      portrait: null,
+      note: 'Thương thủ',
+      title: `Thương thủ · ${formatInt(Math.round(Number(rival.cash) || 0))} linh thạch`,
       faction: rival.guildVi,
       score: Math.round(rival.fame + rival.cash / 30),
       self: false,
@@ -681,17 +689,25 @@ export function renderRankingsScreen(state) {
     });
   }
   board.sort((left, right) => right.score - left.score || left.name.localeCompare(right.name, 'vi'));
-  const rows = board.map((entry, index) => row([
-    String(index + 1),
-    entry.name,
-    entry.title,
-    entry.faction,
-    String(entry.score),
-  ], [], {
-    title: entry.name,
-    iconHint: entry.element,
-    rarityHint: entry.self ? 'legendary' : index < 3 ? 'epic' : null,
-    details: [detail('Chiến lực danh sách', entry.score), detail('Phe', entry.faction)],
+  const rows = board.map((entry, index) => ({
+    ...row([
+      String(index + 1),
+      entry.name,
+      entry.title,
+      entry.faction,
+      String(entry.score),
+    ], [], {
+      title: entry.name,
+      iconHint: entry.element,
+      rarityHint: entry.self ? 'legendary' : index < 3 ? 'epic' : null,
+      details: [detail('Chiến lực danh sách', entry.score), detail('Phe', entry.faction)],
+    }),
+    key: `rank:${entry.portrait ?? entry.name}`,
+    rank: index + 1,
+    score: entry.score,
+    portrait: entry.portrait,
+    note: entry.note,
+    isSelf: entry.self,
   }));
   return screenDto({
     screenId: 'society.rankings',
@@ -699,7 +715,7 @@ export function renderRankingsScreen(state) {
     statusLine: 'Bảng cộng chiến, thống, trí, chính và mị.',
     recommendation: 'Bảng này là danh, không phải trận. Trừ yêu vẫn tính chiến, cảnh giới và môn đồ.',
     metrics: [metric('Điểm của ngươi', selfScore, state.player.name || 'Lữ khách', 'Positive')],
-    sections: [section('Phong vân bảng', ['Hạng', 'Danh', 'Danh hiệu', 'Phe', 'Điểm'], rows, 'PortraitGrid')],
+    sections: [section('Phong vân bảng', ['Hạng', 'Danh', 'Danh hiệu', 'Phe', 'Điểm'], rows, 'RankingBoard')],
   });
 }
 
@@ -734,13 +750,13 @@ export function renderCourtScreen(state) {
     item.titleVi,
     String(item.fameRequired),
     String(item.meritRequired),
-    item.monthlyStipend ? quan(item.monthlyStipend) : 'không',
+    item.monthlyStipend ? linhThach(item.monthlyStipend) : 'không',
   ], item.rank === (state.court.officeRank ?? 0) + 1 ? [command(`promote:${item.rank}`, 'Thăng chức', 'Primary')] : [], {
     title: item.titleVi,
     isMuted: item.rank > (state.court.officeRank ?? 0),
     rarityHint: item.rank >= 6 ? 'legendary' : item.rank >= 4 ? 'epic' : null,
     details: [
-      detail('Bổng mỗi tháng', quan(item.monthlyStipend)),
+      detail('Bổng mỗi tháng', linhThach(item.monthlyStipend)),
       detail('Yêu cầu cảnh giới', `Bậc ${item.minRealmTier ?? 0}`),
     ],
   }));
@@ -764,7 +780,7 @@ export function renderCourtScreen(state) {
     metrics: [
       metric('Chức', office.titleVi, sect?.nameVi ?? '', 'Positive'),
       metric('Công đức', state.court.merit ?? 0, 'Hầu việc +12', 'Neutral'),
-      metric('Bổng tháng', quan(office.monthlyStipend), 'Phát ngày mùng một', office.monthlyStipend ? 'Positive' : 'Neutral'),
+      metric('Bổng tháng', linhThach(office.monthlyStipend), 'Phát ngày mùng một', office.monthlyStipend ? 'Positive' : 'Neutral'),
     ],
     commands,
     sections: [
@@ -813,7 +829,7 @@ export function renderArenaScreen(state) {
       details: [
         detail('Tích', challenge.loreVi),
         detail('Tỷ lệ ước tính', oddsLine),
-        detail('Thưởng', `${quan(challenge.rewardCash)} · ${challenge.rewardExp} tu vi · ${challenge.rewardFame} danh · ${challenge.rewardQi} linh khí`),
+        detail('Thưởng', `${linhThach(challenge.rewardCash)} · ${challenge.rewardExp} tu vi · ${challenge.rewardFame} danh · ${challenge.rewardQi} linh khí`),
         detail('Chiến thuật', 'Vững (giảm mệt thua) · Cường Công (+10 lực, +6 mệt) · Ngự Khí (20 linh khí đổi bạo phát lực)'),
         detail('Hồi đài', cdLeft > 0 ? `Còn ${cdLeft} ngày` : 'Sẵn sàng'),
       ],
@@ -933,14 +949,14 @@ function grantNpcFavor(state, npcId, kind) {
   }
 
   if (kind === 'fund') {
-    spendQuan(state, 220, 'social.favor_fund', `Tiếp tế linh thạch cho ${hero.nameVi}`);
+    spendLinhThach(state, 220, 'social.favor_fund', `Tiếp tế linh thạch cho ${hero.nameVi}`);
     let gain = 18;
     if (daoPath === 'merchant') gain = Math.round(gain * 1.5);
     const nextFavor = addFavor(state, hero.id, gain);
     setAffinity(state, hero.id, affinityOf(state, hero.id) + 10);
     addFame(state, 5);
-    recordKarmaAction(state, { virtueDelta: 4, reasonVi: `Tiếp tế 220 quan giúp ${hero.nameVi}` });
-    return { message: `Tiếp tế 220 quan cho ${hero.nameVi}! Ân tình +${gain} (${nextFavor}/100), hảo cảm +10.`, daysAdvanced: 0 };
+    recordKarmaAction(state, { virtueDelta: 4, reasonVi: `Tiếp tế 220 linh thạch giúp ${hero.nameVi}` });
+    return { message: `Tiếp tế 220 linh thạch cho ${hero.nameVi}! Ân tình +${gain} (${nextFavor}/100), hảo cảm +10.`, daysAdvanced: 0 };
   }
 
   throw new SimError('favor.invalid', `Không rõ cách kết ân tình '${kind}'.`);
@@ -1001,7 +1017,7 @@ function callNpcFavor(state, rawArg) {
       return { message: `${hero.nameVi} cảm kích ân tình cũ: trung thành +20, hỗ trợ hồi +25 thể lực!`, daysAdvanced: 0 };
     }
     const discFee = Math.round(hero.recruitFee * 0.5);
-    spendQuan(state, discFee, 'social.favor_recruit', `Chiêu mộ ${hero.nameVi} (giảm 50% nhờ ân tình)`);
+    spendLinhThach(state, discFee, 'social.favor_recruit', `Chiêu mộ ${hero.nameVi} (giảm 50% nhờ ân tình)`);
     addFavor(state, hero.id, -30);
     state.social.retainers.push({
       npcId: hero.id,
@@ -1013,7 +1029,7 @@ function callNpcFavor(state, rawArg) {
       loyalty: 85,
     });
     if (affinityOf(state, hero.id) < 50) setAffinity(state, hero.id, 50);
-    return { message: `${hero.nameVi} vì ân tình cũ gia nhập môn tường chỉ với ${quan(discFee)} (trung thành 85)!`, daysAdvanced: 0 };
+    return { message: `${hero.nameVi} vì ân tình cũ gia nhập môn tường chỉ với ${linhThach(discFee)} (trung thành 85)!`, daysAdvanced: 0 };
   }
 
   throw new SimError('favor.invalid_use', `Không rõ cách đòi ân tình '${use}'.`);
@@ -1033,7 +1049,7 @@ function trainRoot(state, quantity) {
   let qi = 3 * qty;
   let fatigue = 5 * qty;
   if ((state.ledger?.liquid ?? 0) >= fee) {
-    spendQuan(state, fee, 'destiny.train', `Khổ tu linh căn ${qty} lượt`);
+    spendLinhThach(state, fee, 'destiny.train', `Khổ tu linh căn ${qty} lượt`);
     exp = Math.round(22 * qty * rootMult);
     qi = 4 * qty;
     fatigue = 3 * qty;
@@ -1050,8 +1066,8 @@ function trainRoot(state, quantity) {
   const paid = (state.ledger?.liquid ?? 0) >= 0 && daysAdvanced === 1 && exp === 22 * qty;
   return {
     message: paid
-      ? `Ngươi bỏ ${quan(fee)} và 1 ngày tĩnh tọa. Tu vi +${exp}, linh khí +${qi}, ý chí và ${extra} cùng tăng.`
-      : `Túi không đủ ${quan(fee)}. Ngươi lấy ${daysAdvanced} ngày khổ tu đổi tu vi +${exp}.`,
+      ? `Ngươi bỏ ${linhThach(fee)} và 1 ngày tĩnh tọa. Tu vi +${exp}, linh khí +${qi}, ý chí và ${extra} cùng tăng.`
+      : `Túi không đủ ${linhThach(fee)}. Ngươi lấy ${daysAdvanced} ngày khổ tu đổi tu vi +${exp}.`,
     daysAdvanced,
   };
 }
@@ -1079,9 +1095,9 @@ function giftHero(state, npcId, quantity) {
   const hero = requireHero(npcId);
   const qty = normalizeQty(quantity);
   const fee = GIFT_FEE * qty;
-  spendQuan(state, fee, 'social.gift', `Tặng lễ ${hero.nameVi}`);
+  spendLinhThach(state, fee, 'social.gift', `Tặng lễ ${hero.nameVi}`);
   const next = setAffinity(state, hero.id, affinityOf(state, hero.id) + 15 * qty);
-  return { message: `Lễ vật trị giá ${quan(fee)} đặt trước ${hero.nameVi}. Giao tình lên ${next}/100.`, daysAdvanced: 0 };
+  return { message: `Lễ vật trị giá ${linhThach(fee)} đặt trước ${hero.nameVi}. Giao tình lên ${next}/100.`, daysAdvanced: 0 };
 }
 
 function recruitHero(state, npcId) {
@@ -1089,7 +1105,7 @@ function recruitHero(state, npcId) {
   if (isRetained(state, hero.id)) throw new SimError('social.already_retained', `${hero.nameVi} đã đứng trong môn tường của ngươi.`);
   assertCanExert(state);
   const fee = effectiveRecruitFee(state, hero);
-  spendQuan(state, fee, 'social.recruit', `Chiêu mộ ${hero.nameVi}`);
+  spendLinhThach(state, fee, 'social.recruit', `Chiêu mộ ${hero.nameVi}`);
   state.social.retainers.push({
     npcId: hero.id,
     code: hero.code,
@@ -1103,7 +1119,7 @@ function recruitHero(state, npcId) {
   addFame(state, 4);
   addFatigue(state, 4);
   chronicleNow(state, `recruit:${hero.id}:${state.clock.dayIndex}`, 'Chiêu mộ', `${hero.nameVi} · ${hero.titleVi} nhận lễ và bước vào môn tường.`);
-  return { message: `${hero.nameVi} nhận ${quan(fee)} và đồng ý đi cùng. Chiến lực nền tăng nhờ năng lực môn đồ.`, daysAdvanced: 1 };
+  return { message: `${hero.nameVi} nhận ${linhThach(fee)} và đồng ý đi cùng. Chiến lực nền tăng nhờ năng lực môn đồ.`, daysAdvanced: 1 };
 }
 
 function learnSkill(state, npcId) {
@@ -1191,8 +1207,8 @@ function promoteOffice(state, rankId) {
   }
   state.court.officeRank = office.rank;
   addFame(state, 5);
-  chronicleNow(state, `promote:${office.rank}:${state.clock.dayIndex}`, 'Thụ phong', `Tông môn phong ${office.titleVi}. Bổng tháng ${quan(office.monthlyStipend)}.`);
-  return { message: `Tông môn phong ngươi làm ${office.titleVi}. Bổng ${quan(office.monthlyStipend)} sẽ về vào ngày mùng một.`, daysAdvanced: 0 };
+  chronicleNow(state, `promote:${office.rank}:${state.clock.dayIndex}`, 'Thụ phong', `Tông môn phong ${office.titleVi}. Bổng tháng ${linhThach(office.monthlyStipend)}.`);
+  return { message: `Tông môn phong ngươi làm ${office.titleVi}. Bổng ${linhThach(office.monthlyStipend)} sẽ về vào ngày mùng một.`, daysAdvanced: 0 };
 }
 
 function fightChallenge(state, rawArg) {
@@ -1248,7 +1264,7 @@ function fightChallenge(state, rawArg) {
   const exp = Math.max(1, Math.round(challenge.rewardExp * factor * (isSword ? 1.15 : 1)));
   const fame = Math.max(1, Math.round(challenge.rewardFame * factor));
   const qi = Math.max(1, Math.round(challenge.rewardQi * factor));
-  earnQuan(state, cash, 'arena.prize', `Thưởng trừ ${challenge.nameVi}`);
+  earnLinhThach(state, cash, 'arena.prize', `Thưởng trừ ${challenge.nameVi}`);
   addProgress(state, exp, qi);
   let swordNote = '';
   if (isSword) {
@@ -1273,7 +1289,7 @@ function fightChallenge(state, rawArg) {
   spendStamina(state, 6);
   if (!repeat) chronicleNow(state, `arena:${challenge.id}`, 'Trừ yêu', `${challenge.nameVi} gục dưới thế ${stanceLabel}. ${challenge.loreVi}`);
   return {
-    message: `[${stanceLabel}] Hạ ${challenge.nameVi}! Chiến lực ${power}/${threat} (quẻ +${roll}). +${quan(cash)}, +${exp} tu vi, +${qi} linh khí, +${fame} danh${destinyNote}${swordNote}. Danh hiệu: ${title.titleVi}.`,
+    message: `[${stanceLabel}] Hạ ${challenge.nameVi}! Chiến lực ${power}/${threat} (quẻ +${roll}). +${linhThach(cash)}, +${exp} tu vi, +${qi} linh khí, +${fame} danh${destinyNote}${swordNote}. Danh hiệu: ${title.titleVi}.`,
     daysAdvanced: 1,
   };
 }
@@ -1318,7 +1334,7 @@ export function previewCharacterPowerCommand(state, screenId, commandId, quantit
     return `Khai ${perk.nameVi}: tốn ${perk.cost} điểm mệnh (đang có ${state.player.destinyPoints ?? 0}). ${perk.effectVi}`;
   }
   if (screen === 'player.destiny' && name === 'train_root') {
-    return `Khổ tu ${qty} lượt: cần ${6 * qty} thể lực. Nếu túi đủ ${quan(TRAIN_FEE * qty)} thì tốn quan và 1 ngày; không đủ thì lấy ${Math.min(6, 2 * qty)} ngày.`;
+    return `Khổ tu ${qty} lượt: cần ${6 * qty} thể lực. Nếu túi đủ ${linhThach(TRAIN_FEE * qty)} thì tốn linh thạch và 1 ngày; không đủ thì lấy ${Math.min(6, 2 * qty)} ngày.`;
   }
   if (screen === 'player.destiny' && name === 'choose_path') {
     const path = findDaoPath(arg);
@@ -1330,11 +1346,11 @@ export function previewCharacterPowerCommand(state, screenId, commandId, quantit
   }
   if ((screen === 'social.network' || screen === 'npc.directory') && name === 'gift') {
     const hero = findHero(arg);
-    return hero ? `Tặng ${hero.nameVi} ${qty} lễ, tốn ${quan(GIFT_FEE * qty)}, giao tình +${15 * qty}.` : 'Không thấy danh sĩ.';
+    return hero ? `Tặng ${hero.nameVi} ${qty} lễ, tốn ${linhThach(GIFT_FEE * qty)}, giao tình +${15 * qty}.` : 'Không thấy danh sĩ.';
   }
   if ((screen === 'social.network' || screen === 'npc.directory') && name === 'recruit') {
     const hero = findHero(arg);
-    return hero ? `Chiêu mộ ${hero.nameVi} tốn ${quan(effectiveRecruitFee(state, hero))} và một ngày. Môn đồ cộng chiến lực theo chỉ số thật.` : 'Không thấy danh sĩ.';
+    return hero ? `Chiêu mộ ${hero.nameVi} tốn ${linhThach(effectiveRecruitFee(state, hero))} và một ngày. Môn đồ cộng chiến lực theo chỉ số thật.` : 'Không thấy danh sĩ.';
   }
   if ((screen === 'social.network' || screen === 'npc.directory') && name === 'learn') {
     const hero = findHero(arg);
@@ -1343,7 +1359,7 @@ export function previewCharacterPowerCommand(state, screenId, commandId, quantit
   }
   if ((screen === 'social.network' || screen === 'npc.directory') && (name === 'favor_pill' || name === 'favor_gear' || name === 'favor_fund')) {
     const hero = findHero(arg);
-    const label = name === 'favor_pill' ? 'tặng 1 đan dược' : name === 'favor_gear' ? 'tặng 1 khí cụ/phù lục' : 'tiếp tế 220 quan';
+    const label = name === 'favor_pill' ? 'tặng 1 đan dược' : name === 'favor_gear' ? 'tặng 1 khí cụ/phù lục' : 'tiếp tế 220 linh thạch';
     return hero ? `Kết ân tình với ${hero.nameVi} bằng cách ${label} (ân tình hiện ${favorOf(state, hero.id)}/100).` : 'Không thấy danh sĩ.';
   }
   if ((screen === 'social.network' || screen === 'npc.directory') && name === 'call_favor') {
@@ -1359,7 +1375,7 @@ export function previewCharacterPowerCommand(state, screenId, commandId, quantit
   if (screen === 'politics.court' && name === 'serve') return 'Hầu việc 2 ngày: +12 công đức, +6 danh tiếng, thêm chút tu vi.';
   if (screen === 'politics.court' && name === 'promote') {
     const office = findOffice(Math.trunc(Number(arg)));
-    return office ? `Thăng ${office.titleVi} cần ${office.fameRequired} danh, ${office.meritRequired} công và cảnh giới bậc ${office.minRealmTier ?? 0}. Bổng tháng ${quan(office.monthlyStipend)}.` : 'Không có phẩm này.';
+    return office ? `Thăng ${office.titleVi} cần ${office.fameRequired} danh, ${office.meritRequired} công và cảnh giới bậc ${office.minRealmTier ?? 0}. Bổng tháng ${linhThach(office.monthlyStipend)}.` : 'Không có phẩm này.';
   }
   if (screen === 'military.arena' && name === 'fight') {
     const [challengeId, stance] = String(arg ?? '').split(':');
@@ -1389,13 +1405,13 @@ export function tickWorldEvents(state, days) {
         state.court.lastStipendMonthKey = monthKey;
         const office = officeOf(state);
         if (office.monthlyStipend > 0) {
-          earnQuan(state, office.monthlyStipend, 'court.stipend', `Bổng lộc ${office.titleVi}`);
+          earnLinhThach(state, office.monthlyStipend, 'court.stipend', `Bổng lộc ${office.titleVi}`);
           pushChronicle(state, {
             id: `stipend:${monthKey}`,
             dayIndex,
             dateShort: formatDateShort(date),
             title: 'Bổng lộc tông môn',
-            narrative: `${office.titleVi} nhận ${quan(office.monthlyStipend)} bổng đầu tháng.`,
+            narrative: `${office.titleVi} nhận ${linhThach(office.monthlyStipend)} bổng đầu tháng.`,
             cityId: state.player.currentCityId,
             nameVi: findCity(state.player.currentCityId)?.nameVi ?? '',
           });

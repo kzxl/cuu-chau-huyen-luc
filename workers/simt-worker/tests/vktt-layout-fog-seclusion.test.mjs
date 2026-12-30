@@ -9,7 +9,7 @@ test('Fog of War starts around starter village (2 hops) and expands on travel & 
   const map0 = e.getMapScene();
   assert.ok(map0.exploration.discoveredCount >= 2);
   assert.ok(map0.exploration.discoveredCount < 60, `Expected partial discovery, got ${map0.exploration.discoveredCount}`);
-  assert.equal(map0.exploration.totalCities, 60);
+  assert.equal(map0.exploration.totalCities, 113);
 
   const cur = map0.cities.find((c) => c.id === map0.currentCityId);
   assert.equal(cur.discovered, true);
@@ -86,7 +86,7 @@ test('HUD exposes cultivation, exploration, and starterGuide; seclusion is deter
   const hud = a.getHudState();
   assert.equal(hud.cultivation.experiencePoints, 100);
   assert.equal(hud.cultivation.maxExperiencePoints, 100);
-  assert.equal(hud.exploration.totalCities, 60);
+  assert.equal(hud.exploration.totalCities, 113);
   assert.ok(hud.starterGuide.hintVi.length > 0);
 
   a.executeCommand('self.cultivation', 'mystic:seclude:7');

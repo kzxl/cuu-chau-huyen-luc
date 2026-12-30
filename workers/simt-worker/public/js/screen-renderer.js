@@ -1,18 +1,138 @@
 import { stripDiacritics } from '@kzxl/zerojs/text';
-import { el, leaderRow } from './dom-utils.js';
-
-const CODEX_VIEW_MODES = new Set([
-  'BazaarTradingDeck',
-  'ItemCodexShowcase',
-  'EstatePouchGrid',
-  'NpcDirectoryDeck',
-  'TacticalWarCamp'
-]);
+import { el, isCompactLayout, leaderRow, portrait } from './dom-utils.js';
 
 function cmdClass(kind) {
   if (kind === 'Primary') return 'btn btn-sm btn-seal';
   if (kind === 'Danger') return 'btn btn-sm btn-danger';
   return 'btn btn-sm';
+}
+
+const QTY_PRESETS = [5, 10, 25];
+
+/** Optional command fields: isMain (the one recommended action), group (label it is filed under, behind "Việc khác"). */
+function planCommands(cmds) {
+  const main = cmds.find((c) => c.isMain) || null;
+  const common = cmds.filter((c) => c !== main && !c.group);
+  const groups = new Map();
+  for (const cmd of cmds) {
+    if (cmd === main || !cmd.group) continue;
+    if (!groups.has(cmd.group)) groups.set(cmd.group, []);
+    groups.get(cmd.group).push(cmd);
+  }
+  return { main, common, groups, isPlanned: Boolean(main) || groups.size > 0 };
+}
+
+function plannedCmdClass(cmd, isMain) {
+  if (isMain) return 'btn btn-sm btn-seal btn-main';
+  if (cmd.kind === 'Danger') return 'btn btn-sm btn-danger';
+  return cmd.kind === 'Ghost' ? 'btn btn-sm btn-ghost' : 'btn btn-sm';
+}
+
+function costLabel(cmd) {
+  return cmd.cost ? `${cmd.label} (${cmd.cost})` : cmd.label;
+}
+
+/** row.progress as a word, a number and a thin bar. */
+function progressBar(data) {
+  const value = Number(data.value) || 0;
+  const max = Number(data.max) || 0;
+  const progress = el('div', 'row-progress-wrap');
+  const meta = el('div', 'row-progress-meta');
+  meta.appendChild(el('span', '', data.label || ''));
+  meta.appendChild(el('span', 'tabular-nums', `${value}/${max}`));
+  const track = el('div', 'row-progress-track');
+  const fill = el('div', 'row-progress-fill');
+  fill.style.transform = `scaleX(${Math.max(0, Math.min(1, max > 0 ? value / max : 0))})`;
+  track.appendChild(fill);
+  progress.append(meta, track);
+  return progress;
+}
+
+function tagChip(data) {
+  return data ? el('span', `row-flag is-${data.tone || 'good'}`, data.text) : null;
+}
+
+function rowFlag(row) {
+  return tagChip(row.flag);
+}
+
+const PIPS = 5;
+
+/** row.progress as five small marks, for places too small for a bar. */
+function pips(data) {
+  const value = Number(data.value) || 0;
+  const filled = Math.ceil((value / (Number(data.max) || 100)) * PIPS);
+  const node = el('span', 'pips');
+  node.setAttribute('role', 'img');
+  node.setAttribute('aria-label', `Giao tình ${value}/${data.max}`);
+  for (let i = 0; i < PIPS; i++) node.appendChild(el('i', i < filled ? 'is-on' : ''));
+  return node;
+}
+
+/** A person in the family tree. */
+function treeNode(person, className = '') {
+  const node = el('div', `tree-node ${className}`.trim());
+  node.append(el('span', 'tree-role', person.role), portrait(person.portrait, person.name), el('span', 'tree-name', person.name));
+  if (person.note) node.appendChild(el('span', 'tree-note', person.note));
+  return node;
+}
+
+/** Optional screen.familyTree: player, spouse beside, heirs and disciples below on a dashed line (no shared blood). */
+function familyTree(tree) {
+  const wrap = el('div', 'family-tree');
+  const couple = el('div', 'tree-couple');
+  couple.appendChild(treeNode(tree.self, 'is-self'));
+  if (tree.spouse) couple.append(el('span', 'tree-bond'), treeNode(tree.spouse));
+  wrap.appendChild(couple);
+  if (tree.below.length > 0) {
+    const below = el('div', 'tree-below');
+    for (const person of tree.below) below.appendChild(treeNode(person));
+    if (tree.hiddenCount > 0) below.appendChild(treeNode({ role: 'Môn đồ', name: `Và ${tree.hiddenCount} người nữa`, portrait: null }, 'is-rest'));
+    wrap.append(below, el('p', 'tree-legend', 'Nét đứt: thu nhận về, không cùng huyết thống.'));
+  } else if (!tree.spouse) {
+    wrap.appendChild(el('p', 'tree-legend', tree.emptyText));
+  }
+  return wrap;
+}
+
+const LONG_DETAIL = 110;
+const MAX_DETAILS = 7;
+
+function isFigure(value) {
+  return /^[-+×]?\d/.test(value);
+}
+
+/** Columns of a row that say something its title does not. */
+function cellFacts(sec, row) {
+  const title = String(row.title || row.cells?.[0] || '');
+  const withoutTitle = (text) => (title && text !== title && text.startsWith(title) ? text.slice(title.length).replace(/^[\s·(]+|\)$/g, '') : text);
+  return (row.cells || [])
+    .map((value, i) => ({ label: sec?.columns?.[i] || '', value: withoutTitle(String(value ?? '').trim()) }))
+    .filter(({ value }) => value && value !== '—' && !(title.includes(value) && !isFigure(value)));
+}
+
+/** Panel facts: the row's own details plus every column they do not repeat; long texts go behind "Xem thêm". */
+function splitDetails(sec, row) {
+  const details = row.details || [];
+  if (details.some((d) => d.isMore)) {
+    return { shown: details.filter((d) => !d.isMore), more: details.filter((d) => d.isMore) };
+  }
+  const known = new Set(details.flatMap((d) => [d.label, String(d.value)]));
+  const facts = cellFacts(sec, row).filter((f) => !known.has(f.label) && !known.has(f.value));
+  const all = [...facts, ...details];
+  const short = all.filter((d) => String(d.value).length <= LONG_DETAIL);
+  const long = all.filter((d) => String(d.value).length > LONG_DETAIL);
+  if (short.length === 0) return { shown: long, more: [] };
+  return { shown: short.slice(0, MAX_DETAILS), more: [...short.slice(MAX_DETAILS), ...long] };
+}
+
+/** Commands safe to run straight from a row. Ones that need a quantity wait for the panel and its stepper. */
+function quickCommands(cmds) {
+  const { main, isPlanned } = planCommands(cmds);
+  if (isPlanned) return main && !main.requiresQuantity ? [main] : [];
+  const direct = cmds.filter((c) => !c.requiresQuantity);
+  if (direct.length <= 2) return direct;
+  return direct.filter((c) => c.kind === 'Primary').slice(0, 1);
 }
 
 export class ScreenRenderer {
@@ -29,7 +149,6 @@ export class ScreenRenderer {
     this.onFocusGate = onFocusGate;
 
     this.screen = null;
-    this.viewMode = 'visual'; // 'visual' | 'table'
     this.query = '';
     this.activeChip = 'all';
     this.selectedRow = null;
@@ -38,6 +157,8 @@ export class ScreenRenderer {
     this.qty = 1;
     this.previewSeq = 0;
     this.rowHaystackCache = new WeakMap();
+    this.openDisclosures = new Map(); // key -> whether the player left it open
+    this.groupBy = null;
   }
 
   setLoading() {
@@ -63,11 +184,6 @@ export class ScreenRenderer {
     this.bodyEl.appendChild(panel);
   }
 
-  setViewMode(mode) {
-    this.viewMode = mode;
-    if (this.screen) this.render(this.screen, { keepSelection: true });
-  }
-
   setQuery(query) {
     this.query = stripDiacritics(query || '').trim().toLowerCase();
     if (this.screen) this.render(this.screen, { keepSelection: true });
@@ -88,12 +204,31 @@ export class ScreenRenderer {
     this.filterChipsEl.classList.remove('hidden');
     this.filterChipsEl.innerHTML = '';
     if (!chips.some((c) => c.key === this.activeChip)) this.activeChip = 'all';
-    for (const chip of chips) {
+    // Chips that carry a count disappear at 0; a lone "all" chip filters nothing.
+    const shown = chips.filter((c) => c.count !== 0 || c.key === this.activeChip);
+    if (shown.length < 2) this.filterChipsEl.classList.add('hidden');
+    for (const chip of shown) {
       const btn = el('button', `filter-chip${this.activeChip === chip.key ? ' is-active' : ''}`, chip.label);
       btn.type = 'button';
       btn.addEventListener('click', () => this.setFilterChip(chip.key));
       this.filterChipsEl.appendChild(btn);
     }
+  }
+
+  /** Native <details> that keeps the player's choice when the same screen renders again. */
+  disclosure(key, label, className = 'more', { isOpen = false, isForced = false } = {}) {
+    const node = el('details', className);
+    const summary = el('summary');
+    summary.append(label);
+    node.appendChild(summary);
+    node.open = isForced || (this.openDisclosures.get(key) ?? isOpen);
+    if (!isForced) node.addEventListener('toggle', () => this.openDisclosures.set(key, node.open));
+    return node;
+  }
+
+  /** 'tap' = a row opens the detail panel (default), 'none' = cards hold everything. */
+  get detailMode() {
+    return this.screen?.detailMode || 'tap';
   }
 
   createLocateBtn(row) {
@@ -115,6 +250,7 @@ export class ScreenRenderer {
   }
 
   render(screen, { keepSelection = false } = {}) {
+    const scrollTop = keepSelection ? this.bodyEl.scrollTop : 0;
     this.screen = screen;
     this.bodyEl.innerHTML = '';
 
@@ -123,6 +259,7 @@ export class ScreenRenderer {
       this.selectedRowIdx = 0;
       this.selectedRow = null;
       this.qty = 1;
+      this.openDisclosures.clear();
     }
 
     if (!screen) {
@@ -158,6 +295,8 @@ export class ScreenRenderer {
       this.bodyEl.appendChild(el('div', cls, alert.message));
     }
 
+    if (screen.familyTree) this.bodyEl.appendChild(familyTree(screen.familyTree));
+
     if (screen.commands && screen.commands.length > 0) {
       const bar = el('div', 'global-cmd-bar');
       for (const cmd of screen.commands) {
@@ -182,6 +321,17 @@ export class ScreenRenderer {
       return;
     }
 
+    // Rows with a key keep the selection even when an action changes their order.
+    if (keepSelection && this.selectedRow?.key) {
+      const { key } = this.selectedRow;
+      this.selectedRowIdx = -1;
+      sections.forEach((sec, sIdx) => (sec.rows || []).forEach((row, rIdx) => {
+        if (row.key === key) [this.selectedSectionIdx, this.selectedRowIdx] = [sIdx, rIdx];
+      }));
+    }
+    const opensOnTap = this.detailMode === 'none' || isCompactLayout();
+    if (opensOnTap && !this.selectedRow) this.selectedRowIdx = -1;
+
     let renderedRowsCount = 0;
     let totalRowsCount = 0;
     let firstVisibleRow = null;
@@ -203,21 +353,16 @@ export class ScreenRenderer {
       totalRowsCount += allRows.length;
       const filteredRows = this.filterRows(allRows);
       renderedRowsCount += filteredRows.length;
+      const isFiltering = Boolean(this.query) || this.activeChip !== 'all';
+      if (filteredRows.length === 0 && (sec.isHiddenWhenEmpty || isFiltering)) return;
 
       const block = el('div', 'section-block');
-      const head = el('div', 'section-heading-row');
-      head.append(
-        el('h3', 'section-heading', sec.heading),
-        el('span', 'section-count', `${filteredRows.length}/${allRows.length} mục`)
-      );
-      block.appendChild(head);
+      if (!sec.isHeadingHidden) block.appendChild(el('h3', 'section-heading', sec.heading));
 
       const targetContainer = isTradeWorkspace ? (sIdx === 0 ? tradeMain : tradeSide) : this.bodyEl;
 
       if (filteredRows.length === 0) {
-        const emptySec = el('div', 'state-panel');
-        emptySec.append(el('p', '', (this.query || this.activeChip !== 'all') ? 'Không có mục nào khớp bộ lọc.' : 'Danh sách hiện đang trống.'));
-        block.appendChild(emptySec);
+        block.appendChild(el('p', 'section-note', sec.emptyText || 'Danh sách hiện đang trống.'));
         targetContainer.appendChild(block);
         return;
       }
@@ -230,15 +375,20 @@ export class ScreenRenderer {
         }
       });
 
-      const useTable = this.viewMode === 'table';
-      const useCodex = !useTable && CODEX_VIEW_MODES.has(sec.viewMode);
-
-      if (useTable) {
-        block.appendChild(this.renderTableSection(sec, filteredRows, sIdx));
-      } else if (useCodex) {
-        block.appendChild(this.renderCodexSection(sec, filteredRows, sIdx));
-      } else {
-        block.appendChild(this.renderCardsSection(sec, filteredRows, sIdx));
+      const renderItems = (items) => {
+        if (sec.groupings) return this.renderRelationSection(sec, items, sIdx, isFiltering);
+        if (sec.viewMode === 'RankingBoard') return this.renderRankingSection(items, sIdx);
+        return this.detailMode === 'none' ? this.renderCardsSection(sec, items, sIdx) : this.renderRowsSection(sec, items, sIdx);
+      };
+      // Rows marked isMore fold away until the player filters or asks for them.
+      const moreRows = isFiltering ? [] : filteredRows.filter((entry) => entry.row.isMore);
+      const mainRows = moreRows.length > 0 ? filteredRows.filter((entry) => !entry.row.isMore) : filteredRows;
+      if (mainRows.length > 0) block.appendChild(renderItems(mainRows));
+      else if (sec.emptyText) block.appendChild(el('p', 'section-note', sec.emptyText));
+      if (moreRows.length > 0) {
+        const more = this.disclosure(`sec:${sIdx}`, `${sec.moreLabel || 'Xem thêm'} (${moreRows.length})`);
+        more.appendChild(renderItems(moreRows));
+        block.appendChild(more);
       }
 
       targetContainer.appendChild(block);
@@ -256,7 +406,16 @@ export class ScreenRenderer {
       this.bodyEl.appendChild(hint);
     }
 
-    if (!selectionValid && firstVisibleRow) {
+    if (totalRowsCount === 0 && screen.emptyText) {
+      const empty = el('div', 'state-panel');
+      empty.append(el('strong', '', 'Chưa có gì ở đây'), el('p', '', screen.emptyText));
+      this.bodyEl.appendChild(empty);
+    }
+
+    if (!selectionValid && opensOnTap) {
+      this.selectedRow = null;
+      this.selectedRowIdx = -1;
+    } else if (!selectionValid && firstVisibleRow) {
       this.selectedRow = firstVisibleRow.row;
       this.selectedSectionIdx = firstVisibleRow.sIdx;
       this.selectedRowIdx = firstVisibleRow.rIdx;
@@ -264,6 +423,7 @@ export class ScreenRenderer {
 
     this.highlightSelection();
     this.renderAppraisalBar();
+    this.bodyEl.scrollTop = scrollTop;
   }
 
   filterRows(rows) {
@@ -281,6 +441,7 @@ export class ScreenRenderer {
       if (haystack === undefined) {
         haystack = stripDiacritics([
           row.title || '',
+          row.subtitle || '',
           ...(row.cells || []),
           ...(row.details || []).map((d) => `${d.label} ${d.value}`)
         ].join(' ')).toLowerCase();
@@ -293,29 +454,151 @@ export class ScreenRenderer {
     return out;
   }
 
-  renderCodexSection(sec, items, sIdx) {
-    const grid = el('div', 'codex-grid');
+  /** The one list style: name and key figures on a compact row, everything else a tap away in the detail panel. */
+  renderRowsSection(sec, items, sIdx) {
+    const list = el('div', 'row-list');
     for (const { row, origIdx } of items) {
-      const tile = el('button', 'codex-tile');
-      tile.type = 'button';
-      tile.dataset.sidx = String(sIdx);
-      tile.dataset.ridx = String(origIdx);
-      if (row.rarityHint) tile.dataset.rarity = String(row.rarityHint).toLowerCase();
-      if (row.isMuted) tile.classList.add('is-muted');
+      const card = el('article', `row-card${row.isMuted ? ' is-muted' : ''}`);
+      card.dataset.sidx = String(sIdx);
+      card.dataset.ridx = String(origIdx);
+      if (row.rarityHint) card.dataset.rarity = String(row.rarityHint).toLowerCase();
 
-      const titleText = row.title || row.cells[0] || '—';
-      const subText = row.cells[1] || '';
-      const priceText = row.cells[2] || '';
+      const open = el('button', 'row-open');
+      open.type = 'button';
+      const title = el('span', 'row-title', row.title || row.cells[0] || '—');
+      const flag = rowFlag(row);
+      if (flag) title.appendChild(flag);
+      open.appendChild(title);
+      const facts = cellFacts(sec, row);
+      if (facts.length > 0) {
+        const line = el('span', 'row-facts');
+        for (const fact of facts) {
+          const item = el('span', 'row-fact');
+          if (isFigure(fact.value)) item.append(el('span', 'row-fact-label', `${fact.label} `));
+          item.append(fact.value);
+          line.appendChild(item);
+        }
+        open.appendChild(line);
+      }
+      card.appendChild(open);
 
-      tile.append(
-        el('div', 'tile-title', titleText),
-        el('div', 'tile-sub', subText),
-        el('div', 'tile-price', priceText)
-      );
-      tile.addEventListener('click', () => this.selectRow(row, sIdx, origIdx));
-      grid.appendChild(tile);
+      const quick = quickCommands(row.commands || []);
+      const locateBtn = quick.length === 0 ? this.createLocateBtn(row) : null;
+      if (quick.length > 0 || locateBtn) {
+        const actions = el('div', 'row-actions');
+        for (const cmd of quick) {
+          const btn = el('button', cmdClass(cmd.kind), cmd.label);
+          btn.type = 'button';
+          if (cmd.cost) btn.appendChild(el('span', 'btn-cost', cmd.cost));
+          btn.addEventListener('click', () => {
+            this.selectRow(row, sIdx, origIdx);
+            this.triggerCommand(cmd);
+          });
+          actions.appendChild(btn);
+        }
+        if (locateBtn) actions.appendChild(locateBtn);
+        card.appendChild(actions);
+      }
+
+      card.addEventListener('click', (e) => {
+        if (!e.target.closest('.row-actions')) this.selectRow(row, sIdx, origIdx);
+      });
+      list.appendChild(card);
     }
-    return grid;
+    return list;
+  }
+
+  /** Optional sec.root and sec.groupings: the player on top, people below in folding branches. */
+  renderRelationSection(sec, items, sIdx, isFiltering) {
+    const map = el('div', 'rel-map');
+    const grouping = sec.groupings.find((g) => g.key === this.groupBy) || sec.groupings[0];
+
+    const root = el('div', 'rel-root');
+    const rootText = el('div', 'rel-text');
+    const rootName = el('div', 'rel-name');
+    rootName.append(el('span', 'self-tag', 'Ta'), sec.root.name);
+    rootText.append(rootName, el('div', 'rel-line', sec.root.note));
+    root.append(portrait(sec.root.portrait, sec.root.name), rootText);
+    const sorter = el('div', 'rel-sort');
+    sorter.setAttribute('role', 'group');
+    sorter.setAttribute('aria-label', 'Xếp theo');
+    sorter.appendChild(el('span', 'rel-sort-label', 'Xếp theo'));
+    for (const option of sec.groupings) {
+      const btn = el('button', `filter-chip${option === grouping ? ' is-active' : ''}`, option.label);
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', String(option === grouping));
+      btn.addEventListener('click', () => {
+        this.groupBy = option.key;
+        this.render(this.screen, { keepSelection: true });
+        this.bodyEl.querySelector('.rel-sort .is-active')?.focus({ preventScroll: true });
+      });
+      sorter.appendChild(btn);
+    }
+    map.append(sorter, root);
+
+    const branches = el('div', 'rel-branches');
+    for (const group of grouping.groups) {
+      const members = items.filter(({ row }) => row.groupKeys?.[grouping.key] === group.key);
+      if (members.length === 0) continue;
+      const label = el('span', 'rel-group-label', group.label);
+      const branch = this.disclosure(`rel:${group.key}`, label, `rel-group is-${group.tone || 'plain'}`, { isOpen: group.isOpen, isForced: isFiltering });
+      if (group.note && !isFiltering) label.after(el('span', 'rel-group-note', group.note));
+      branch.querySelector('summary').appendChild(el('span', 'rel-count', String(members.length)));
+      const cards = el('div', 'rel-cards');
+      for (const { row, origIdx } of members) cards.appendChild(this.personCard(row, sIdx, origIdx));
+      branch.appendChild(cards);
+      const joint = el('div', 'rel-branch'); // carries the connector line
+      joint.appendChild(branch);
+      branches.appendChild(joint);
+    }
+    map.appendChild(branches);
+    return map;
+  }
+
+  personCard(row, sIdx, origIdx) {
+    const card = el('button', 'rel-card');
+    card.type = 'button';
+    card.dataset.sidx = String(sIdx);
+    card.dataset.ridx = String(origIdx);
+    const text = el('span', 'rel-text');
+    const place = el('span', `rel-line${row.isHere ? ' is-here' : ''}`, row.place || '');
+    text.append(el('span', 'rel-name', row.title), row.chip ? place : el('span', 'rel-line', row.subtitle || ''));
+    const foot = el('span', 'rel-foot');
+    if (!row.chip) foot.appendChild(place);
+    for (const chip of [tagChip(row.chip), rowFlag(row)]) if (chip) foot.appendChild(chip);
+    if (row.chip && row.progress) foot.appendChild(pips(row.progress));
+    text.appendChild(foot);
+    card.append(portrait(row.portrait, row.title), text);
+    card.addEventListener('click', () => this.selectRow(row, sIdx, origIdx));
+    return card;
+  }
+
+  /** Rows with rank, score and isSelf: the top three on a podium, the rest on compact lines. */
+  renderRankingSection(items, sIdx) {
+    const board = el('div', 'rank-board');
+    const podium = el('div', 'rank-podium');
+    const list = el('div', 'rank-list');
+    for (const { row, origIdx } of items) {
+      const isTop = row.rank <= 3;
+      const card = el('button', `${isTop ? `rank-top is-rank-${row.rank}` : 'rank-row'}${row.isSelf ? ' is-self' : ''}`);
+      card.type = 'button';
+      card.dataset.sidx = String(sIdx);
+      card.dataset.ridx = String(origIdx);
+      const text = el('span', 'rel-text');
+      const name = el('span', 'rel-name');
+      if (row.isSelf) name.appendChild(el('span', 'self-tag', 'Ta'));
+      name.append(row.title);
+      text.append(name, el('span', 'rel-line', row.note || ''));
+      const place = el('span', 'rank-place', isTop ? ['Đệ Nhất', 'Đệ Nhị', 'Đệ Tam'][row.rank - 1] : String(row.rank));
+      const score = el('span', 'rank-score', String(row.score));
+      if (isTop) score.prepend(el('span', 'rank-score-label', 'Điểm '));
+      card.append(place, portrait(row.portrait, row.title), text, score);
+      card.addEventListener('click', () => this.selectRow(row, sIdx, origIdx));
+      (isTop ? podium : list).appendChild(card);
+    }
+    if (podium.childElementCount > 0) board.appendChild(podium);
+    if (list.childElementCount > 0) board.appendChild(list);
+    return board;
   }
 
   renderCardsSection(sec, items, sIdx) {
@@ -332,30 +615,35 @@ export class ScreenRenderer {
         this.selectRow(row, sIdx, origIdx);
       });
 
-      card.appendChild(el('div', 'paper-card-title', row.title || row.cells[0] || '—'));
+      const title = el('div', 'paper-card-title', row.title || row.cells[0] || '—');
+      const flag = rowFlag(row);
+      if (flag) title.appendChild(flag);
+      // Rows with a subtitle or text read as a short note instead of a list of columns.
+      const isNote = row.subtitle !== undefined || row.text !== undefined;
+      const head = el('div', 'paper-card-head');
+      if (row.portrait !== undefined) head.appendChild(portrait(row.portrait, row.cells[0] || row.title));
+      const names = el('div', 'rel-text');
+      names.appendChild(title);
+      if (row.subtitle) names.appendChild(el('div', 'paper-card-sub', row.subtitle));
+      head.appendChild(names);
+      card.appendChild(head);
+      if (row.text) card.appendChild(el('p', 'paper-card-text', row.text));
+      if (row.note) card.appendChild(el('div', 'paper-card-note', row.note));
 
       const startCol = row.title ? 0 : 1;
-      for (let i = startCol; i < Math.min(row.cells.length, startCol + 4); i++) {
+      for (let i = startCol; !isNote && i < Math.min(row.cells.length, startCol + 4); i++) {
         card.appendChild(leaderRow(cols[i] || `Mục ${i + 1}`, row.cells[i]));
       }
 
       if (row.progress && typeof row.progress === 'object') {
-        const value = Number(row.progress.value) || 0;
-        const max = Number(row.progress.max) || 0;
-        const ratio = Math.max(0, Math.min(1, max > 0 ? value / max : 0));
-        const progress = el('div', 'row-progress-wrap');
-        const meta = el('div', 'row-progress-meta');
-        meta.append(el('span', '', row.progress.label || ''), el('span', 'tabular-nums', `${value}/${max}`));
-        const track = el('div', 'row-progress-track');
-        const fill = el('div', 'row-progress-fill');
-        fill.style.transform = `scaleX(${ratio})`;
-        track.appendChild(fill);
-        progress.append(meta, track);
-        card.appendChild(progress);
+        card.appendChild(progressBar(row.progress));
       }
 
       const locateBtn = this.createLocateBtn(row);
-      if (row.commands?.length > 0 || locateBtn) {
+      const plan = planCommands(row.commands || []);
+      if (plan.isPlanned) {
+        card.appendChild(this.renderPlannedCardActions(row, plan, locateBtn, () => this.selectRow(row, sIdx, origIdx)));
+      } else if (row.commands?.length > 0 || locateBtn) {
         const actions = el('div', 'paper-card-actions');
         if (locateBtn) actions.appendChild(locateBtn);
         for (const cmd of row.commands) {
@@ -375,65 +663,57 @@ export class ScreenRenderer {
     return grid;
   }
 
-  renderTableSection(sec, items, sIdx) {
-    const wrap = el('div', 'table-wrap');
-    const table = el('table', 'ink-table');
-    const thead = el('thead');
-    const hrow = el('tr');
-    for (const col of sec.columns || []) {
-      hrow.appendChild(el('th', '', col));
-    }
-    hrow.appendChild(el('th', '', 'Thao tác'));
-    thead.appendChild(hrow);
-    table.appendChild(thead);
-
-    const tbody = el('tbody');
-    for (const { row, origIdx } of items) {
-      const tr = el('tr');
-      tr.dataset.sidx = String(sIdx);
-      tr.dataset.ridx = String(origIdx);
-      tr.addEventListener('click', (e) => {
-        if (e.target.closest('button')) return;
-        this.selectRow(row, sIdx, origIdx);
+  /** Card buttons: recommended first, common next, grouped ones behind "Việc khác". */
+  renderPlannedCardActions(row, plan, locateBtn, select) {
+    const wrap = el('div', 'paper-card-actions');
+    const add = (parent, cmd, isMain) => {
+      const btn = el('button', plannedCmdClass(cmd, isMain), costLabel(cmd));
+      btn.type = 'button';
+      btn.addEventListener('click', () => {
+        select();
+        this.triggerCommand(cmd);
       });
-
-      const colCount = Math.max((sec.columns || []).length, row.cells.length);
-      for (let i = 0; i < colCount; i++) {
-        const td = el('td', '', row.cells[i] ?? '');
-        if (i === colCount - 1 || /^-?\+?\d/.test(row.cells[i] || '')) td.classList.add('tabular');
-        tr.appendChild(td);
+      parent.appendChild(btn);
+    };
+    if (plan.main) add(wrap, plan.main, true);
+    for (const cmd of plan.common) add(wrap, cmd, false);
+    if (locateBtn) wrap.appendChild(locateBtn);
+    if (plan.groups.size > 0) {
+      const more = this.disclosure(`card:${row.key || row.title}`, 'Việc khác');
+      for (const [label, cmds] of plan.groups) {
+        more.appendChild(el('div', 'cmd-group-label', label));
+        const group = el('div', 'action-btn-group');
+        for (const cmd of cmds) add(group, cmd, false);
+        more.appendChild(group);
       }
-
-      const actionTd = el('td');
-      const group = el('div', 'action-btn-group');
-      group.style.justifyContent = 'flex-start';
-      const locateBtn = this.createLocateBtn(row);
-      if (locateBtn) group.appendChild(locateBtn);
-      for (const cmd of row.commands || []) {
-        const btn = el('button', cmdClass(cmd.kind), cmd.cost ? `${cmd.label} (${cmd.cost})` : cmd.label);
-        btn.type = 'button';
-        btn.addEventListener('click', () => {
-          this.selectRow(row, sIdx, origIdx);
-          this.triggerCommand(cmd);
-        });
-        group.appendChild(btn);
-      }
-      actionTd.appendChild(group);
-      tr.appendChild(actionTd);
-      tbody.appendChild(tr);
+      wrap.appendChild(more);
     }
-
-    table.appendChild(tbody);
-    wrap.appendChild(table);
     return wrap;
   }
 
   selectRow(row, sIdx, rIdx) {
+    if (row !== this.selectedRow) {
+      this.openDisclosures.delete('detail:info');
+      this.openDisclosures.delete('detail:actions');
+      this.qty = 1;
+    }
     this.selectedRow = row;
     this.selectedSectionIdx = sIdx;
     this.selectedRowIdx = rIdx;
     this.highlightSelection();
     this.renderAppraisalBar();
+    this.appraisalEl.scrollTop = 0;
+    // The panel shrinks the list, so bring the tapped tile back into view.
+    if (isCompactLayout()) this.bodyEl.querySelector('.is-selected')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  closeDetail() {
+    const node = this.bodyEl.querySelector('.is-selected');
+    this.selectedRow = null;
+    this.selectedRowIdx = -1;
+    this.highlightSelection();
+    this.renderAppraisalBar();
+    node?.focus?.({ preventScroll: true });
   }
 
   highlightSelection() {
@@ -445,7 +725,7 @@ export class ScreenRenderer {
   renderAppraisalBar() {
     const bar = this.appraisalEl;
     const row = this.selectedRow;
-    if (!row) {
+    if (!row || this.detailMode === 'none') {
       bar.classList.add('hidden');
       return;
     }
@@ -453,22 +733,52 @@ export class ScreenRenderer {
     bar.classList.remove('hidden');
     bar.innerHTML = '';
 
-    const left = el('div');
-    left.appendChild(el('div', 'appraisal-title', row.title || row.cells[0] || 'Chi tiết'));
+    const left = el('div', 'appraisal-info');
+    const title = el('div', 'appraisal-title', row.title || row.cells[0] || 'Chi tiết');
+    const flag = rowFlag(row);
+    if (flag) title.appendChild(flag);
+    const close = el('button', 'btn btn-ghost btn-icon appraisal-close', '✕');
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Đóng chi tiết');
+    close.addEventListener('click', () => this.closeDetail());
+    bar.appendChild(close);
+    const head = el('div', 'appraisal-head');
+    if (row.portrait !== undefined) head.appendChild(portrait(row.portrait, row.title, 'is-large'));
+    const names = el('div', 'rel-text');
+    names.appendChild(title);
+    if (row.subtitle) names.appendChild(el('div', 'appraisal-sub', row.subtitle));
+    // The friendship bar below already says words like "Thân thiết".
+    if (row.chip && row.chip.text !== row.progress?.label) names.appendChild(tagChip(row.chip));
+    head.appendChild(names);
+    left.appendChild(head);
+    if (row.progress) {
+      left.appendChild(progressBar(row.progress));
+      if (row.progress.hint) left.appendChild(el('div', 'appraisal-hint', row.progress.hint));
+    }
 
     const detailsWrap = el('div', 'appraisal-details');
-    const detailItems = (row.details && row.details.length > 0)
-      ? row.details.slice(0, 6)
-      : (row.cells || []).slice(1, 5).map((val, idx) => ({ label: `Thông tin ${idx + 1}`, value: val }));
+    const { shown: detailItems, more: moreDetails } = splitDetails(this.screen.sections?.[this.selectedSectionIdx], row);
     for (const d of detailItems) {
       detailsWrap.appendChild(leaderRow(d.label, d.value));
     }
     left.appendChild(detailsWrap);
 
+    let moreInfo = null;
+    if (moreDetails.length > 0) {
+      moreInfo = this.disclosure('detail:info', 'Xem thêm');
+      const list = el('div', 'more-details');
+      for (const d of moreDetails) list.appendChild(leaderRow(d.label, d.value));
+      moreInfo.appendChild(list);
+    }
+
+    bar.append(left, this.renderDetailActions(row));
+    if (moreInfo) bar.appendChild(moreInfo);
+  }
+
+  renderDetailActions(row) {
     const right = el('div', 'appraisal-actions');
     const cmds = row.commands || [];
-    const needsQty = cmds.some((c) => c.requiresQuantity);
-    const hasPreview = cmds.some((c) => c.hasPreview);
+    const plan = planCommands(cmds);
     const previewEl = el('div', 'preview-line', '');
     const qtyButtons = [];
 
@@ -479,68 +789,95 @@ export class ScreenRenderer {
       return cmd.cost ? `${base} (${cmd.cost})` : base;
     };
 
-    if (needsQty) {
-      const qtyWrap = el('div', 'qty-controls');
-      const minus = el('button', 'btn btn-sm btn-ghost', '−');
-      minus.type = 'button';
-      const input = el('input', 'qty-input');
-      input.type = 'number';
-      input.min = '1';
-      input.max = '9999';
-      input.value = String(this.qty);
-      const plus = el('button', 'btn btn-sm btn-ghost', '+');
-      plus.type = 'button';
-      const x5 = el('button', 'btn btn-sm btn-ghost', '+5');
-      x5.type = 'button';
-      const x10 = el('button', 'btn btn-sm btn-ghost', '+10');
-      x10.type = 'button';
-      const x25 = el('button', 'btn btn-sm btn-ghost', '+25');
-      x25.type = 'button';
+    const cmdButton = (cmd) => {
+      const btn = el('button', plan.isPlanned ? plannedCmdClass(cmd, cmd === plan.main) : cmdClass(cmd.kind), formatCmdLabel(cmd));
+      btn.type = 'button';
+      if (cmd.requiresQuantity) qtyButtons.push({ btn, cmd });
+      if (cmd.hasPreview) {
+        btn.addEventListener('mouseenter', () => this.refreshPreviewCmd(cmd, previewEl));
+        btn.addEventListener('focus', () => this.refreshPreviewCmd(cmd, previewEl));
+      }
+      btn.addEventListener('click', () => this.triggerCommand(cmd));
+      return btn;
+    };
 
-      const updateQty = (next) => {
-        this.qty = Math.max(1, Math.min(9999, Math.round(next || 1)));
-        input.value = String(this.qty);
-        for (const entry of qtyButtons) {
-          entry.btn.textContent = formatCmdLabel(entry.cmd);
-        }
+    const buttonGroup = (list, locateBtn = null) => {
+      const group = el('div', 'action-btn-group');
+      if (locateBtn && !plan.isPlanned) group.appendChild(locateBtn);
+      for (const cmd of list) group.appendChild(cmdButton(cmd));
+      if (locateBtn && plan.isPlanned) group.appendChild(locateBtn);
+      return group;
+    };
+
+    // The stepper stands right next to the commands that use it.
+    const qtyCmds = cmds.filter((c) => c.requiresQuantity);
+    const qtyBlock = () => {
+      const block = el('div', 'qty-action');
+      block.append(this.renderQtyStepper(qtyCmds, () => {
+        for (const entry of qtyButtons) entry.btn.textContent = formatCmdLabel(entry.cmd);
         this.refreshPreview(cmds, previewEl);
-      };
+      }), buttonGroup(qtyCmds));
+      return block;
+    };
 
-      minus.addEventListener('click', () => updateQty(this.qty - 1));
-      plus.addEventListener('click', () => updateQty(this.qty + 1));
-      x5.addEventListener('click', () => updateQty(this.qty + 5));
-      x10.addEventListener('click', () => updateQty(this.qty + 10));
-      x25.addEventListener('click', () => updateQty(this.qty + 25));
-      input.addEventListener('input', () => updateQty(parseInt(input.value, 10)));
-
-      qtyWrap.append(el('span', 'vital-label', 'Số lượng:'), minus, input, plus, x5, x10, x25);
-      right.appendChild(qtyWrap);
-    }
+    const hasPreview = cmds.some((c) => c.hasPreview);
+    const isMainQty = Boolean(plan.main?.requiresQuantity);
+    const locateBtn = this.createLocateBtn(row);
+    if (plan.main && !isMainQty) right.appendChild(buttonGroup([plan.main]));
+    if (qtyCmds.length > 0 && (isMainQty || !plan.isPlanned)) right.appendChild(qtyBlock());
     if (hasPreview) {
       right.appendChild(previewEl);
-      const firstPreviewCmd = cmds.find((cmd) => cmd.hasPreview);
-      this.refreshPreviewCmd(firstPreviewCmd, previewEl);
+      const first = plan.main ?? cmds.find((cmd) => cmd.hasPreview);
+      this.refreshPreviewCmd(first.hasPreview ? first : null, previewEl);
     }
+    if (qtyCmds.length > 0 && plan.isPlanned && !isMainQty) right.appendChild(qtyBlock());
+    const rest = plan.common.filter((c) => !c.requiresQuantity);
+    if (rest.length > 0 || locateBtn) right.appendChild(buttonGroup(rest, locateBtn));
 
-    const locateBtn = this.createLocateBtn(row);
-    if (cmds.length > 0 || locateBtn) {
-      const group = el('div', 'action-btn-group');
-      if (locateBtn) group.appendChild(locateBtn);
-      for (const cmd of cmds) {
-        const btn = el('button', cmdClass(cmd.kind), formatCmdLabel(cmd));
-        btn.type = 'button';
-        if (cmd.requiresQuantity) qtyButtons.push({ btn, cmd });
-        if (cmd.hasPreview) {
-          btn.addEventListener('mouseenter', () => this.refreshPreviewCmd(cmd, previewEl));
-          btn.addEventListener('focus', () => this.refreshPreviewCmd(cmd, previewEl));
-        }
-        btn.addEventListener('click', () => this.triggerCommand(cmd));
-        group.appendChild(btn);
+    if (plan.groups.size > 0) {
+      const more = this.disclosure('detail:actions', 'Việc khác');
+      for (const [label, list] of plan.groups) {
+        more.append(el('div', 'cmd-group-label', label), buttonGroup(list));
       }
-      right.appendChild(group);
+      right.appendChild(more);
     }
+    return right;
+  }
 
-    bar.append(left, right);
+  renderQtyStepper(qtyCmds, onChange) {
+    const max = Math.min(9999, ...qtyCmds.map((c) => Number(c.maxQuantity) || 9999));
+    this.qty = Math.min(this.qty, max);
+    const wrap = el('div', 'qty-controls');
+    const input = el('input', 'qty-input');
+    input.type = 'number';
+    input.min = '1';
+    input.max = String(max);
+    input.value = String(this.qty);
+    input.setAttribute('aria-label', 'Số lượng');
+
+    const updateQty = (next) => {
+      this.qty = Math.max(1, Math.min(max, Math.round(next || 1)));
+      input.value = String(this.qty);
+      onChange();
+    };
+    const stepBtn = (label, ariaLabel, delta) => {
+      const btn = el('button', 'btn btn-sm btn-ghost', label);
+      btn.type = 'button';
+      btn.setAttribute('aria-label', ariaLabel);
+      btn.addEventListener('click', () => updateQty(this.qty + delta));
+      return btn;
+    };
+    // An emptied field stays empty while typing; it falls back to 1 only when left.
+    input.addEventListener('input', () => {
+      if (input.value !== '') updateQty(parseInt(input.value, 10));
+    });
+    input.addEventListener('blur', () => updateQty(parseInt(input.value, 10)));
+
+    wrap.append(el('span', 'vital-label', 'Số lượng:'), stepBtn('−', 'Bớt 1', -1), input, stepBtn('+', 'Thêm 1', 1));
+    for (const step of QTY_PRESETS) {
+      if (step * 2 <= max) wrap.appendChild(stepBtn(`+${step}`, `Thêm ${step}`, step));
+    }
+    return wrap;
   }
 
   async refreshPreview(cmds, targetEl) {

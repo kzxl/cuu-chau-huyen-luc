@@ -1,4 +1,4 @@
-import { CITIES, FACTIONS, MYSTIC_REALMS, ROUTES, findCity, findFaction } from '../core/world-data.js';
+import { CITIES, FACTIONS, ROUTES, citiesNear, findCity, findFaction, realmsNear } from '../core/world-data.js';
 import { createRng } from '../core/rng.js';
 import { formatDateShort } from '../core/clock.js';
 import { chargeLiquid, payLiquid } from '../core/ledger.js';
@@ -413,7 +413,7 @@ function roamHeroes(state, world, rng, dayIndex) {
       senderNpcId: npc.id,
       senderNameVi: npc.nameVi,
       subjectVi: `Thư từ ${cityName(stay)}`,
-      bodyVi: `${npc.nameVi} viết giữa khói loạn: giao tình đã đủ dày nên ta gửi ${giftCash} quan làm lộ phí. Giữ lòng sáng, đừng để sát khí nuốt mất thương căn.`,
+      bodyVi: `${npc.nameVi} viết giữa khói loạn: giao tình đã đủ dày nên ta gửi ${giftCash} linh thạch làm lộ phí. Giữ lòng sáng, đừng để sát khí nuốt mất thương căn.`,
       giftCash,
       claimed: false,
       read: false
@@ -422,7 +422,7 @@ function roamHeroes(state, world, rng, dayIndex) {
   if (world.letters.length > MAX_LETTERS) world.letters.splice(0, world.letters.length - MAX_LETTERS);
 }
 
-function freshRumor(world, rng, dayIndex) {
+function freshRumor(state, world, rng, dayIndex) {
   if (world.rumors.length >= MAX_RUMORS) return;
   const roll = rng.next();
   let kind = roll < 0.34 ? 'war' : roll < 0.67 ? 'price' : 'mystic';
@@ -442,7 +442,8 @@ function freshRumor(world, rng, dayIndex) {
     return;
   }
   if (kind === 'mystic') {
-    const realm = MYSTIC_REALMS[rng.nextInt(0, MYSTIC_REALMS.length - 1)];
+    const realms = realmsNear(playerCityId(state));
+    const realm = realms[rng.nextInt(0, realms.length - 1)];
     const cityId = isCityId(realm.anchorCitadelId) ? realm.anchorCitadelId : 1;
     pushRumor(world, {
       dayIndex,
@@ -455,7 +456,8 @@ function freshRumor(world, rng, dayIndex) {
     });
     return;
   }
-  const city = CITIES[rng.nextInt(0, CITIES.length - 1)];
+  const nearby = citiesNear(playerCityId(state));
+  const city = nearby[rng.nextInt(0, nearby.length - 1)];
   pushRumor(world, {
     dayIndex,
     cityId: city.id,
@@ -488,7 +490,7 @@ function resolveKarma(state, world, dayIndex) {
       dayIndex,
       dateShort: dateShort(dayIndex),
       title: seed.kind === 'sin' ? 'Ác nghiệp gõ cửa' : 'Thiện căn hồi hưởng',
-      narrative: `${seed.reasonVi || 'Việc cũ chưa khép.'} ${cash > 0 ? `Túi thêm ${cash} quan.` : cash < 0 ? 'Ngân lượng khuyết một góc.' : 'Danh tiếng khẽ đổi.'}`,
+      narrative: `${seed.reasonVi || 'Việc cũ chưa khép.'} ${cash > 0 ? `Túi thêm ${cash} linh thạch.` : cash < 0 ? 'Linh thạch khuyết một góc.' : 'Danh tiếng khẽ đổi.'}`,
       cityId: where,
       nameVi: cityName(where)
     });
@@ -664,6 +666,7 @@ function simulateNpcs(state, world, rng, dayIndex) {
     if ((dayIndex + npc.id) % 5 !== 0) continue;
     const st = world.npcStates[npc.id] ?? world.npcStates[String(npc.id)];
     const home = isCityId(npc.cityId) ? npc.cityId : 1;
+    const roamable = citiesNear(home);
     const current = isCityId(world.npcLocations[npc.id]) ? int(world.npcLocations[npc.id], home) : home;
 
     // 1. Goal deduction based on world events & Dao path
@@ -679,13 +682,13 @@ function simulateNpcs(state, world, rng, dayIndex) {
       st.goalTargetId = current;
     } else if (st.daoPath === 'alchemy' || st.daoPath === 'beast') {
       st.goal = 'gather';
-      st.goalTargetId = CITIES[(npc.id * 7 + Math.floor(dayIndex / 15)) % CITIES.length].id;
+      st.goalTargetId = roamable[(npc.id * 7 + Math.floor(dayIndex / 15)) % roamable.length].id;
     } else if (st.daoPath === 'merchant') {
       st.goal = 'trade';
-      st.goalTargetId = CITIES[(npc.id * 11 + Math.floor(dayIndex / 10)) % CITIES.length].id;
+      st.goalTargetId = roamable[(npc.id * 11 + Math.floor(dayIndex / 10)) % roamable.length].id;
     } else if (st.daoPath === 'sword' || st.daoPath === 'body') {
       st.goal = 'hunt';
-      st.goalTargetId = CITIES[(npc.id * 5 + Math.floor(dayIndex / 12)) % CITIES.length].id;
+      st.goalTargetId = roamable[(npc.id * 5 + Math.floor(dayIndex / 12)) % roamable.length].id;
     } else {
       st.goal = 'cultivate';
       st.goalTargetId = home;
@@ -802,7 +805,7 @@ function tickGrandCalamity(state, world, rng, dayIndex) {
   }
   if (dayIndex >= int(world.nextCalamityDay, dayIndex + 60)) {
     const isBeast = rng.next() < 0.5;
-    const pool = CITIES.filter((c) => c.id >= 21);
+    const pool = citiesNear(playerCityId(state)).filter((c) => c.id >= 21);
     const targetCity = pool.length ? pool[rng.nextInt(0, pool.length - 1)] : CITIES[0];
     world.grandCalamity = {
       id: Math.max(1, int(world.nextCalamityId, 1)),
@@ -889,7 +892,7 @@ export function supportGrandCalamity(state, modeRaw) {
   } else if (mode === 'supply') {
     chargeLiquid(state, 180, 'CALAMITY.SUPPLY', `Tiếp tế chống ${cal.titleVi}`, 'world');
     contrib = 30;
-    note = 'Tiếp tế 180 quan quân nhu';
+    note = 'Tiếp tế 180 linh thạch quân nhu';
   } else if (mode === 'ward') {
     const c = state.cultivation || {};
     if ((c.spiritQi || 0) < 20) throw new SimError('calamity.qi', 'Cần 20 linh khí để gia cố đại trận hộ thành.');
@@ -915,12 +918,12 @@ export function supportGrandCalamity(state, modeRaw) {
       dayIndex: currentDay(state),
       dateShort: dateShort(currentDay(state)),
       title: `Đẩy lùi ${cal.titleVi}!`,
-      narrative: `Bạn lập công đầu dẹp yên đại kiếp! Nhận thưởng 500 quan & +80 Danh Vọng!`,
+      narrative: `Bạn lập công đầu dẹp yên đại kiếp! Nhận thưởng 500 linh thạch & +80 Danh Vọng!`,
       cityId: cal.cityId,
       nameVi: cityName(cal.cityId)
     });
     return {
-      message: `${note}! Đẩy lùi hoàn toàn ${cal.titleVi}! Nhận thưởng 500 quan, +80 Danh vọng & +20 Công đức!`,
+      message: `${note}! Đẩy lùi hoàn toàn ${cal.titleVi}! Nhận thưởng 500 linh thạch, +80 Danh vọng & +20 Công đức!`,
       daysAdvanced: 1
     };
   }
@@ -937,7 +940,7 @@ function stepDay(state, world, rng, dayIndex) {
   roamHeroes(state, world, rng, dayIndex);
   simulateNpcs(state, world, rng, dayIndex);
   tickGrandCalamity(state, world, rng, dayIndex);
-  if (world.rumors.length < MAX_RUMORS && rng.next() < 0.34) freshRumor(world, rng, dayIndex);
+  if (world.rumors.length < MAX_RUMORS && rng.next() < 0.34) freshRumor(state, world, rng, dayIndex);
   resolveKarma(state, world, dayIndex);
   scrubWorld(world);
   world.lastSimDay = dayIndex;
@@ -1165,8 +1168,8 @@ function section(heading, columns, rows, viewMode = 'DefaultTable') {
   return { heading, columns, rows, viewMode };
 }
 
-function frontierCityIds() {
-  return CITIES
+function frontierCityIds(state) {
+  return citiesNear(playerCityId(state))
     .filter((city) => city.id >= 21)
     .slice()
     .sort((a, b) => b.dangerLevel - a.dangerLevel || b.priceFactorPermille - a.priceFactorPermille || a.id - b.id)
@@ -1210,17 +1213,17 @@ export function renderEspionageScreen(state) {
     }
   ));
   const letterRows = world.letters.filter((letter) => !letter.claimed).slice(-4).map((letter) => row(
-    ['Thư tín', letter.senderNameVi, letter.subjectVi, `${int(letter.giftCash, 0)} quan`],
-    [command(`claim_letter:${letter.id}`, 'Nhận quà thư', 'Primary', `${int(letter.giftCash, 0)} quan`)],
+    ['Thư tín', letter.senderNameVi, letter.subjectVi, `${int(letter.giftCash, 0)} linh thạch`],
+    [command(`claim_letter:${letter.id}`, 'Nhận quà thư', 'Primary', `${int(letter.giftCash, 0)} linh thạch`)],
     {
       title: letter.subjectVi,
       details: [detail('Lời', letter.bodyVi), detail('Người gửi', findHero(letter.senderNpcId)?.nameVi || letter.senderNameVi)]
     }
   ));
   rumorRows.push(row(
-    ['Tửu lâu', cityName(here), 'Mua một phong cơ mật', `${RUMOR_COST} quan`],
-    [command('buy_rumor', 'Mua tin đồn', 'Primary', `${RUMOR_COST} quan`)],
-    { title: 'Mua cơ mật', details: [detail('Phí', `${RUMOR_COST} quan mỗi phong`)] }
+    ['Tửu lâu', cityName(here), 'Mua một phong cơ mật', `${RUMOR_COST} linh thạch`],
+    [command('buy_rumor', 'Mua tin đồn', 'Primary', `${RUMOR_COST} linh thạch`)],
+    { title: 'Mua cơ mật', details: [detail('Phí', `${RUMOR_COST} linh thạch mỗi phong`)] }
   ));
 
   const warRows = world.wars.length
@@ -1231,7 +1234,7 @@ export function renderEspionageScreen(state) {
         factionName(war.defenderId),
         dateShort(war.resolveDay)
       ],
-      [command(`aid_war:${war.id}`, 'Tiếp tế mặt trận', 'Primary', `${AID_COST} quan`)],
+      [command(`aid_war:${war.id}`, 'Tiếp tế mặt trận', 'Primary', `${AID_COST} linh thạch`)],
       {
         title: `Chiến sự ${war.id}`,
         details: [detail('Thế trận', String(int(war.strength, 0))), detail('Ngày nổ', dateShort(war.startDay))],
@@ -1241,8 +1244,8 @@ export function renderEspionageScreen(state) {
     : [row(['Bát hoang tạm yên', '—', '—', '—'], [], { title: 'Chưa có chiến sự', isMuted: true })];
 
   const rivalRows = world.rivals.map((rival) => row(
-    [rival.nameVi, rival.guildVi, `${int(rival.cash, 0)} quan`, String(int(rival.fame, 0))],
-    [command(`sabotage_rival:${rival.id}`, 'Phá thương lộ', 'Secondary', `${SABOTAGE_COST} quan`)],
+    [rival.nameVi, rival.guildVi, `${int(rival.cash, 0)} linh thạch`, String(int(rival.fame, 0))],
+    [command(`sabotage_rival:${rival.id}`, 'Phá thương lộ', 'Secondary', `${SABOTAGE_COST} linh thạch`)],
     {
       title: rival.nameVi,
       details: [detail('Đang ở', cityName(rival.cityId)), detail('Hướng', cityName(rival.targetCityId))],
@@ -1258,7 +1261,7 @@ export function renderEspionageScreen(state) {
   pushWatch(here);
   for (const war of world.wars || []) pushWatch(war.targetCityId);
   for (const rival of world.rivals || []) pushWatch(rival.cityId);
-  for (const id of frontierCityIds()) pushWatch(id);
+  for (const id of frontierCityIds(state)) pushWatch(id);
   const spyRows = watchIds.map((cityId) => {
     const spy = spyOf(world, cityId);
     const frontier = cityId >= 21;
@@ -1273,7 +1276,7 @@ export function renderEspionageScreen(state) {
       ],
       spy.level >= SPY_MAX_LEVEL
         ? []
-        : [command(`deploy_spy:${cityId}`, 'Cài mật thám', 'Primary', `${SPY_COST} quan`)],
+        : [command(`deploy_spy:${cityId}`, 'Cài mật thám', 'Primary', `${SPY_COST} linh thạch`)],
       {
         title: cityName(cityId),
         isMuted: spy.level >= SPY_MAX_LEVEL,
@@ -1299,13 +1302,13 @@ export function renderEspionageScreen(state) {
       ],
       [
         command('calamity:support:fight', 'Xung Trận', 'Danger', '18 thể lực'),
-        command('calamity:support:supply', 'Tiếp Tế', 'Primary', '180 quan'),
+        command('calamity:support:supply', 'Tiếp Tế', 'Primary', '180 linh thạch'),
         command('calamity:support:ward', 'Gia Cố Trận', 'Secondary', '20 linh khí')
       ],
       {
         title: world.grandCalamity.titleVi,
         rarityHint: 'legendary',
-        details: [detail('Mục tiêu', 'Đạt 100/100 để đẩy lùi đại kiếp, nhận 500 quan & +80 Danh vọng.')],
+        details: [detail('Mục tiêu', 'Đạt 100/100 để đẩy lùi đại kiếp, nhận 500 linh thạch & +80 Danh vọng.')],
         focusCityId: world.grandCalamity.cityId,
         progress: { value: world.grandCalamity.playerContribution || 0, max: 100, label: 'Đẩy lùi đại kiếp' }
       }
@@ -1331,12 +1334,12 @@ export function renderEspionageScreen(state) {
       metric('Nhân quả', balance, `Thiện ${virtue} · Ác ${sin}`, balance >= 0 ? 'Positive' : 'Warning')
     ],
     alerts,
-    commands: [command('buy_rumor', 'Mua tin đồn', 'Primary', `${RUMOR_COST} quan`)],
+    commands: [command('buy_rumor', 'Mua tin đồn', 'Primary', `${RUMOR_COST} linh thạch`)],
     sections: [
       section('Đại Kiếp Toàn Cõi', ['Đại kiếp', 'Tại', 'Tiến độ', 'Hạn chót'], calamityRows),
       section('Tin Đồn & Cơ Mật', ['Nguồn', 'Nơi', 'Nội dung', 'Hạn'], [...letterRows, ...rumorRows]),
       section('Chiến Sự Bát Hoang', ['Mặt trận', 'Công', 'Thủ', 'Ngày giải'], warRows),
-      section('Thương Thủ Đối Địch', ['Thương thủ', 'Hội', 'Ngân', 'Danh'], rivalRows),
+      section('Thương Thủ Đối Địch', ['Thương thủ', 'Hội', 'Linh thạch', 'Danh'], rivalRows),
       section('Mạng Lưới Mật Thám', ['Thành', 'Cấp', 'Ngày cài', 'Việc'], spyRows)
     ]
   };
@@ -1395,7 +1398,8 @@ function buyRumor(state, world, qty) {
         expiresDay: dayIndex + 10
       });
     } else if (kind === 'mystic') {
-      const realm = MYSTIC_REALMS[(dayIndex + index) % MYSTIC_REALMS.length];
+      const realms = realmsNear(here);
+      const realm = realms[(dayIndex + index) % realms.length];
       const cityId = isCityId(realm.anchorCitadelId) ? realm.anchorCitadelId : here;
       pushRumor(world, {
         dayIndex,
@@ -1407,7 +1411,8 @@ function buyRumor(state, world, qty) {
         expiresDay: dayIndex + 10
       });
     } else {
-      const city = CITIES[(here + index) % CITIES.length];
+      const nearby = citiesNear(here);
+      const city = nearby[(here + index) % nearby.length];
       const isBoom = (dayIndex + city.id + index) % 2 === 0;
       const delta = isBoom ? 180 : -150;
       if (!state.cityMarketShocks) state.cityMarketShocks = {};
@@ -1429,7 +1434,7 @@ function buyRumor(state, world, qty) {
       });
     }
   }
-  return { message: `Tửu lâu trao ${count} phong cơ mật. Túi nhẹ ${RUMOR_COST * count} quan.`, daysAdvanced: 0 };
+  return { message: `Tửu lâu trao ${count} phong cơ mật. Túi nhẹ ${RUMOR_COST * count} linh thạch.`, daysAdvanced: 0 };
 }
 
 function deploySpy(state, world, cityId, qty) {
@@ -1444,7 +1449,7 @@ function deploySpy(state, world, cityId, qty) {
   const level = current.level + steps;
   world.spies[int(cityId, 0)] = { level, placedDay: currentDay(state) };
   return {
-    message: `Mật thám cấp ${level} đã nằm trong ${cityName(cityId)}. Phí ${SPY_COST * steps} quan.`,
+    message: `Mật thám cấp ${level} đã nằm trong ${cityName(cityId)}. Phí ${SPY_COST * steps} linh thạch.`,
     daysAdvanced: 1
   };
 }
@@ -1468,7 +1473,7 @@ function sabotageRival(state, world, rivalId, qty) {
     delayDays: 8
   });
   return {
-    message: `${rival.nameVi} mất ${cashCut} quan và ${fameCut} danh. Ác nghiệp đã gieo. Phí ${SABOTAGE_COST * qty} quan.`,
+    message: `${rival.nameVi} mất ${cashCut} linh thạch và ${fameCut} danh. Ác nghiệp đã gieo. Phí ${SABOTAGE_COST * qty} linh thạch.`,
     daysAdvanced: 1
   };
 }
@@ -1498,7 +1503,7 @@ function aidWar(state, world, warId, qty) {
   });
   const sideName = factionName(sideId);
   return {
-    message: `${sideName} nhận tiếp tế, thêm ${troops} quân. Danh tiếng tăng. Phí ${AID_COST * qty} quan.`,
+    message: `${sideName} nhận tiếp tế, thêm ${troops} quân. Danh tiếng tăng. Phí ${AID_COST * qty} linh thạch.`,
     daysAdvanced: 1
   };
 }
@@ -1513,7 +1518,7 @@ function claimLetter(state, world, letterId) {
   if (gift > 0) payLiquid(state, gift, 'ESPIONAGE.LETTER', `Quà thư của ${sender}`, 'society');
   letter.claimed = true;
   letter.read = true;
-  return { message: `Thư của ${sender} đã mở. ${gift > 0 ? `Túi thêm ${gift} quan.` : 'Không có quà kèm theo.'}`, daysAdvanced: 0 };
+  return { message: `Thư của ${sender} đã mở. ${gift > 0 ? `Túi thêm ${gift} linh thạch.` : 'Không có quà kèm theo.'}`, daysAdvanced: 0 };
 }
 
 function claimAllLetters(state, world) {
@@ -1531,7 +1536,7 @@ function claimAllLetters(state, world) {
   if (totalGift > 0) {
     payLiquid(state, totalGift, 'ESPIONAGE.LETTER_ALL', `Nhận quà từ ${unclaimed.length} bức thư`, 'society');
   }
-  return { message: `Đã nhận quà từ ${unclaimed.length} bức thư (${totalGift} quan).`, daysAdvanced: 0 };
+  return { message: `Đã nhận quà từ ${unclaimed.length} bức thư (${totalGift} linh thạch).`, daysAdvanced: 0 };
 }
 
 export function executeEspionageCommand(state, commandId, quantity = 1) {
@@ -1562,7 +1567,7 @@ export function previewEspionageCommand(state, commandId, quantity = 1) {
     const room = MAX_RUMORS - world.rumors.length;
     const count = Math.max(0, Math.min(qty, room));
     if (count <= 0) return 'Sổ tin đã đầy mười hai phong, chưa mua thêm được.';
-    return `Mua ${count} phong cơ mật ở tửu lâu, tốn ${RUMOR_COST * count} quan.`;
+    return `Mua ${count} phong cơ mật ở tửu lâu, tốn ${RUMOR_COST * count} linh thạch.`;
   }
   if (name === 'deploy_spy') {
     const cityId = int(arg, 0);
@@ -1570,24 +1575,24 @@ export function previewEspionageCommand(state, commandId, quantity = 1) {
     const spy = spyOf(world, cityId);
     if (spy.level >= SPY_MAX_LEVEL) return `Mật thám tại ${cityName(cityId)} đã tới cấp ${SPY_MAX_LEVEL}.`;
     const steps = Math.min(qty, SPY_MAX_LEVEL - spy.level);
-    return `Cài mật thám cấp ${spy.level + steps} tại ${cityName(cityId)}, tốn ${SPY_COST * steps} quan.`;
+    return `Cài mật thám cấp ${spy.level + steps} tại ${cityName(cityId)}, tốn ${SPY_COST * steps} linh thạch.`;
   }
   if (name === 'sabotage_rival') {
     const rival = findRival(world, arg);
     if (!rival) return 'Không thấy thương thủ này.';
-    return `Phá thương lộ của ${rival.nameVi}, tốn ${SABOTAGE_COST * qty} quan, gieo ác nghiệp.`;
+    return `Phá thương lộ của ${rival.nameVi}, tốn ${SABOTAGE_COST * qty} linh thạch, gieo ác nghiệp.`;
   }
   if (name === 'aid_war') {
     const war = findWar(world, arg);
     if (!war) return 'Mặt trận này không còn.';
-    return `Tiếp tế mặt trận ${cityName(war.targetCityId)}, tốn ${AID_COST * qty} quan, tăng danh và thiện nghiệp.`;
+    return `Tiếp tế mặt trận ${cityName(war.targetCityId)}, tốn ${AID_COST * qty} linh thạch, tăng danh và thiện nghiệp.`;
   }
   if (name === 'claim_letter') {
     const letter = findLetter(world, arg);
     if (!letter) return 'Không còn bức thư này.';
     if (letter.claimed) return 'Quà thư đã nhận rồi.';
     const sender = findHero(letter.senderNpcId)?.nameVi || letter.senderNameVi;
-    return `Mở thư của ${sender}, nhận ${int(letter.giftCash, 0)} quan.`;
+    return `Mở thư của ${sender}, nhận ${int(letter.giftCash, 0)} linh thạch.`;
   }
   if (name === 'claim_all_letters') return 'Mở toàn bộ thư cố nhân chưa nhận quà trong một lần.';
   if (name === 'help_npc_bt') return 'Hộ pháp giúp danh sĩ độ kiếp (+35 Ân Tình, +20 Hảo Cảm, +30 Danh & 1 Thanh Tâm Đan).';

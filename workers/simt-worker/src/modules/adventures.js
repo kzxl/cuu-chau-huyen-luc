@@ -376,7 +376,7 @@ function refreshDelveView(state, session) {
   session.subtitleVi = `${floorNames[session.step] || ''} · ${session.realmNameVi}`;
   session.metrics = [
     { label: 'Tu Vi gom', value: String(session.loot.exp), tone: 'Positive' },
-    { label: 'Ngân lượng', value: `${session.loot.cash} quan`, tone: 'Positive' },
+    { label: 'Linh thạch', value: `${session.loot.cash} linh thạch`, tone: 'Positive' },
     { label: 'Bảo vật', value: `${session.loot.items.length} món`, tone: 'Neutral' },
   ];
   const choices = [];
@@ -418,9 +418,9 @@ function finalizeDelve(state, session, noteVi) {
   state.activeSession = null;
 
   const itemNames = loot.items.map((id) => findItem(id)?.nameVi || `#${id}`).join(', ');
-  logChronicle(state, `Thám hiểm ${session.realmNameVi}`, `${noteVi} Thu +${loot.exp} Tu Vi, +${loot.cash} quan${itemNames ? `, ${itemNames}` : ''}.`);
+  logChronicle(state, `Thám hiểm ${session.realmNameVi}`, `${noteVi} Thu +${loot.exp} Tu Vi, +${loot.cash} linh thạch${itemNames ? `, ${itemNames}` : ''}.`);
   return {
-    message: `${noteVi} Rời ${session.realmNameVi}: +${Math.round(loot.exp)} Tu Vi, +${Math.round(loot.qi)} khí, +${Math.round(loot.cash)} quan${itemNames ? `, ${itemNames}` : ''}. Phong ấn ${EXPLORE_COOLDOWN} ngày.`,
+    message: `${noteVi} Rời ${session.realmNameVi}: +${Math.round(loot.exp)} Tu Vi, +${Math.round(loot.qi)} khí, +${Math.round(loot.cash)} linh thạch${itemNames ? `, ${itemNames}` : ''}. Phong ấn ${EXPLORE_COOLDOWN} ngày.`,
     daysAdvanced: days
   };
 }
@@ -454,7 +454,7 @@ export function startDelve(state, realmCode) {
     realmNameVi: realm.nameVi,
     dangerLevel: realm.dangerLevel,
     loot: { exp: baseExp, qi: baseQi, cash: baseCash, insights: 0, foundation: 2, fame: 4, items: [firstItem] },
-    narrativeVi: `Đặt chân vào Ngoại Vi ${realm.nameVi}. Ngươi đã nhặt được +${baseExp} Tu Vi, +${baseCash} quan và 1 ${findItem(firstItem)?.nameVi}. Tiến sâu hay thu bảo rút lui?`,
+    narrativeVi: `Đặt chân vào Ngoại Vi ${realm.nameVi}. Ngươi đã nhặt được +${baseExp} Tu Vi, +${baseCash} linh thạch và 1 ${findItem(firstItem)?.nameVi}. Tiến sâu hay thu bảo rút lui?`,
     log: [],
     beats: [],
     metrics: [],
@@ -466,7 +466,7 @@ export function startDelve(state, realmCode) {
     actorVi: realm.nameVi,
     tone: 'positive',
     textVi: `Khói linh khí tan ra nơi Ngoại Vi, phát hiện bảo túi tán tu để lại: 1 ${findItem(firstItem)?.nameVi}.`,
-    deltaVi: `+${baseExp} TV · +${baseCash}q`
+    deltaVi: `+${baseExp} TV · +${baseCash} linh thạch`
   });
   refreshDelveView(state, session);
   state.activeSession = session;
@@ -514,15 +514,15 @@ export function actDelve(state, choiceKey) {
       session.loot.insights += 1;
       session.loot.fame += 8;
       session.loot.items.push(drop);
-      session.narrativeVi = `Vượt qua trận cổ Nội Điện! Thu thêm +${addExp} Tu Vi, +${addCash} quan, +1 Ngộ đạo và 1 ${findItem(drop)?.nameVi}. Tiến vào Cấm Địa cuối cùng?`;
+      session.narrativeVi = `Vượt qua trận cổ Nội Điện! Thu thêm +${addExp} Tu Vi, +${addCash} linh thạch, +1 Ngộ đạo và 1 ${findItem(drop)?.nameVi}. Tiến vào Cấm Địa cuối cùng?`;
       pushSessionBeat(session, { step: 2, phaseVi: 'Tầng 2 · Nội Điện', actorVi: 'Ngươi', tone: 'epic', textVi: `Phá giải trận cổ Nội Điện, nhặt được ${findItem(drop)?.nameVi} phát linh quang rực rỡ!`, deltaVi: `+${addExp} TV · +1 Ngộ đạo` });
     } else {
       const lostCash = Math.round(session.loot.cash * 0.2);
       session.loot.cash = Math.max(0, session.loot.cash - lostCash);
       state.player.fatigue = clamp((state.player.fatigue || 0) + 14, 0, 100);
       state.player.stamina = Math.max(0, (state.player.stamina || 0) - 14);
-      session.narrativeVi = `Sập bẫy cổ trận ở Nội Điện! Mệt +14, rơi ${lostCash} quan. Nên rút lui hay mạo hiểm tiến vào Cấm Địa?`;
-      pushSessionBeat(session, { step: 2, phaseVi: 'Tầng 2 · Cạm Bẫy', actorVi: 'Cổ Trận', tone: 'danger', textVi: `Vấp phải sát trận ẩn dưới gạch đá, buộc phải xả linh lực thoát thân.`, deltaVi: `-${lostCash}q · +14 mệt` });
+      session.narrativeVi = `Sập bẫy cổ trận ở Nội Điện! Mệt +14, rơi ${lostCash} linh thạch. Nên rút lui hay mạo hiểm tiến vào Cấm Địa?`;
+      pushSessionBeat(session, { step: 2, phaseVi: 'Tầng 2 · Cạm Bẫy', actorVi: 'Cổ Trận', tone: 'danger', textVi: `Vấp phải sát trận ẩn dưới gạch đá, buộc phải xả linh lực thoát thân.`, deltaVi: `-${lostCash} linh thạch · +14 mệt` });
     }
     refreshDelveView(state, session);
     return { message: `Đã vào Tầng 2 (Nội Điện) của ${session.realmNameVi}.`, daysAdvanced: 0 };

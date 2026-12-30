@@ -26,11 +26,11 @@ test('Living world simulates wars, rivals, travellers, rumors, and all 14 canoni
   }
 
   const initialMap = await (await worker.fetch(req('/api/map'))).json();
-  assert.equal(initialMap.cities.length, 60);
-  assert.equal(initialMap.mystic.realms.length, 24);
-  assert.equal(initialMap.mystic.leyLines.length, 8);
-  assert.equal(initialMap.mystic.originOffsetX, 960);
-  assert.equal(initialMap.mystic.originOffsetY, 580);
+  assert.equal(initialMap.cities.length, 113);
+  assert.equal(initialMap.mystic.realms.length, 40);
+  assert.equal(initialMap.mystic.leyLines.length, 13);
+  assert.equal(initialMap.mystic.originOffsetX, 3260);
+  assert.equal(initialMap.mystic.originOffsetY, 1340);
   assert.ok(initialMap.travellers.length >= 6);
 
   // Advance 35 days in chunks to exercise living world ticks (rivals, wars, rumors, chronicles)

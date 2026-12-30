@@ -129,7 +129,7 @@ test('GET /api/screens/world.map returns 200 with valid screenId and alerts', as
   assert.ok(Array.isArray(screen.alerts) && screen.alerts.length >= 1);
 });
 
-test('buildCityBestTradeHintsMap matches getCityBestTradeHint across all 50 cities', () => {
+test('buildCityBestTradeHintsMap matches getCityBestTradeHint across all cities', () => {
   const engine = SimEngine.createNew({
     campaignId: 'hint_parity',
     name: 'Parity Tester',

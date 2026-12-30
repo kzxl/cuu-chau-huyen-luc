@@ -1,12 +1,20 @@
 <!doctype html>
-<html lang="vi" data-theme="paper">
+<html lang="vi">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Cửu Châu Huyền Lục · SimT Huyền Huyễn</title>
   <script type="importmap">
   {
     "imports": {
+      "/js/dom-utils.js": "/js/dom-utils.js?v=12",
+      "/js/api.js": "/js/api.js?v=12",
+      "/js/local-store.js": "/js/local-store.js?v=12",
+      "/js/map-canvas.js": "/js/map-canvas.js?v=12",
+      "/js/map-engine.js": "/js/map-engine.js?v=12",
+      "/js/map-geography.js": "/js/map-geography.js?v=12",
+      "/js/map-events.js": "/js/map-events.js?v=12",
+      "/js/screen-renderer.js": "/js/screen-renderer.js?v=12",
       "@kzxl/zerojs/math": "/engine/vendor/zerojs/math.js",
       "@kzxl/zerojs/text": "/engine/vendor/zerojs/text.js",
       "@kzxl/zerojs/rng": "/engine/vendor/zerojs/rng.js",
@@ -20,16 +28,17 @@
     }
   }
   </script>
-  <link rel="modulepreload" href="/js/app.js?v=11" />
-  <link rel="modulepreload" href="/js/dom-utils.js" />
-  <link rel="modulepreload" href="/js/api.js" />
-  <link rel="modulepreload" href="/js/local-store.js" />
-  <link rel="modulepreload" href="/js/map-canvas.js" />
-  <link rel="modulepreload" href="/js/map-engine.js" />
-  <link rel="modulepreload" href="/js/screen-renderer.js" />
+  <link rel="modulepreload" href="/js/app.js?v=12" />
+  <link rel="modulepreload" href="/js/dom-utils.js?v=12" />
+  <link rel="modulepreload" href="/js/api.js?v=12" />
+  <link rel="modulepreload" href="/js/local-store.js?v=12" />
+  <link rel="modulepreload" href="/js/map-canvas.js?v=12" />
+  <link rel="modulepreload" href="/js/map-engine.js?v=12" />
+  <link rel="modulepreload" href="/js/screen-renderer.js?v=12" />
   <link rel="modulepreload" href="/engine/modules/engine.js" />
-  <link rel="stylesheet" href="/styles/tokens.css?v=11" />
-  <link rel="stylesheet" href="/styles/app.css?v=11" />
+  <link rel="stylesheet" href="/styles/tokens.css?v=12" />
+  <link rel="stylesheet" href="/styles/app.css?v=12" />
+  <link rel="stylesheet" href="/styles/mobile.css?v=12" media="(max-width: 900px), (max-height: 480px)" />
 </head>
 <body>
   <main id="app-shell" class="app-shell" aria-label="Cửu Châu Huyền Lục">
@@ -86,7 +95,7 @@
                 </div>
               </div>
               <div class="hero-meta-grid">
-                <span class="hud-stat is-jade">Ngân: <strong id="hud-cash" class="tabular">0 quan</strong></span>
+                <span class="hud-stat is-jade">Linh thạch: <strong id="hud-cash" class="tabular">0</strong></span>
                 <span class="hud-stat">Két: <strong id="hud-safe" class="tabular">0</strong></span>
                 <span class="hud-stat">Danh: <strong id="hud-fame" class="tabular">0</strong></span>
                 <span class="hud-stat">Thọ: <strong id="hud-lifespan" class="tabular">22/80n</strong></span>
@@ -103,11 +112,11 @@
             <aside id="starter-hint-card" class="starter-hint-card seal-frame" aria-label="Gợi ý tu hành">
               <div class="hint-card-head">
                 <span class="hint-tag">Gợi ý</span>
-                <span id="hint-explore-badge" class="hint-explore tabular">1/60 vùng</span>
+                <span id="hint-explore-badge" class="hint-explore tabular">1/113 vùng</span>
               </div>
               <p id="starter-hint-text" class="hint-text">Chọn thành trên bản đồ để mở tuyến đường và bắt đầu hành trình.</p>
               <div class="hint-actions">
-                <button type="button" id="btn-hint-ok" class="btn btn-sm btn-seal">Đã hiểu</button>
+                <button type="button" id="btn-hint-ok" class="btn btn-sm">Đã hiểu</button>
                 <button type="button" id="btn-hint-dismiss" class="btn btn-sm btn-ghost">Tắt gợi ý</button>
               </div>
             </aside>
@@ -127,9 +136,6 @@
                 <svg class="icon" viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
                 <span id="alert-count" class="tabular">0</span>
               </button>
-              <button type="button" id="btn-theme" class="btn btn-ghost btn-sm" title="Đổi giao diện Tuyên Chỉ / Sơn Mài">
-                <span id="theme-label">Sơn mài</span>
-              </button>
               <button type="button" id="btn-export-save" class="btn btn-ghost btn-sm" title="Tải bản lưu .simt.json về máy">Xuất</button>
               <button type="button" id="btn-saves" class="btn btn-ghost btn-sm" title="Đổi bản lưu">Lưu</button>
             </div>
@@ -148,15 +154,20 @@
         <div class="hud-corner-bottom-left">
           <div id="map-controls" class="map-controls is-compact">
             <div class="map-layers-wrap">
-              <button type="button" id="btn-map-layers" class="map-chip-toggle" aria-expanded="false" aria-controls="map-layers-popover" title="Bật/tắt lớp bản đồ">Lớp ▾</button>
+              <button type="button" id="btn-map-layers" class="map-chip-toggle" aria-expanded="false" aria-controls="map-layers-popover" title="Bật/tắt lớp bản đồ và xem chú giải">Lớp ▾</button>
               <div id="map-layers-popover" class="map-layers-popover is-dropup seal-frame hidden" role="group" aria-label="Các lớp bản đồ">
                 <button type="button" id="btn-toggle-fog" class="map-chip-toggle is-active" title="Bật/tắt Sương Mù Khám Phá">Sương mù</button>
+                <button type="button" id="btn-toggle-events" class="map-chip-toggle is-active" title="Bật/tắt dấu chỉ hướng tới sự kiện">Sự kiện</button>
                 <button type="button" id="btn-toggle-factions" class="map-chip-toggle is-active" title="Bật/tắt màu thế lực">Thế lực</button>
                 <button type="button" id="btn-toggle-leylines" class="map-chip-toggle is-active" title="Bật/tắt long mạch linh khí">Linh mạch</button>
                 <button type="button" id="btn-toggle-mystic" class="map-chip-toggle is-active" title="Bật/tắt huyền cảnh">Huyền cảnh</button>
                 <button type="button" id="btn-toggle-travellers" class="map-chip-toggle is-active" title="Bật/tắt hành giả, thương đoàn & quân binh">Hành giả</button>
                 <button type="button" id="btn-toggle-routes" class="map-chip-toggle" title="Hiện toàn bộ mạng lưới đường đi (mặc định chỉ hiện khi chọn thành)">Đường đi</button>
+                <strong class="map-legend-title">Chú giải</strong>
                 <div class="map-legend-grid">
+                  <div class="map-legend-item"><span class="legend-glyph is-gold">★</span><span>Kỳ quan</span></div>
+                  <div class="map-legend-item"><span class="legend-glyph is-danger">!</span><span>Sự kiện</span></div>
+                  <div class="map-legend-item"><span class="legend-glyph is-danger">┄</span><span>Biên giới</span></div>
                   <div class="map-legend-item"><span class="legend-glyph is-gold">拍</span><span>Đấu giá</span></div>
                   <div class="map-legend-item"><span class="legend-glyph is-jade">會</span><span>Đại hội</span></div>
                   <div class="map-legend-item"><span class="legend-glyph is-danger">劫</span><span>Đại kiếp</span></div>
@@ -171,24 +182,40 @@
             <div class="map-zoom-row">
               <button type="button" id="btn-zoom-in" class="btn btn-icon" title="Phóng to bản đồ" aria-label="Phóng to bản đồ">+</button>
               <button type="button" id="btn-zoom-out" class="btn btn-icon" title="Thu nhỏ bản đồ" aria-label="Thu nhỏ bản đồ">−</button>
-              <button type="button" id="btn-zoom-reset" class="btn btn-icon" title="Căn toàn cảnh Bát Hoang" aria-label="Căn toàn cảnh">
+              <button type="button" id="btn-zoom-reset" class="btn btn-icon" title="Xem toàn thế giới" aria-label="Xem toàn thế giới">
                 <svg class="icon" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
               </button>
             </div>
             <select id="map-region-select" class="map-region-select" aria-label="Chuyển vùng bản đồ" title="Nhảy nhanh vùng đất">
-              <option value="all">Toàn cảnh</option>
-              <option value="center">Cửu Châu</option>
-              <option value="west_outer">Tây Vực</option>
-              <option value="shura">Tu La Mạc</option>
-              <option value="west">Côn Lôn</option>
-              <option value="north">Bắc Minh</option>
-              <option value="thunder">Lôi Vực</option>
-              <option value="east">Bồng Lai</option>
-              <option value="east_sea">Đông Hải</option>
-              <option value="far_east">Viễn Đông</option>
-              <option value="shushan">Thục Sơn</option>
-              <option value="south">Nam Hoang</option>
-              <option value="jiuyou">Cửu U</option>
+              <option value="" selected>Đi tới vùng…</option>
+              <option value="all">Toàn thế giới</option>
+              <optgroup label="Đại lục">
+                <option value="trung_tho">Trung Thổ Cửu Châu</option>
+                <option value="bac_cuc">Cực Bắc Tuyết Nguyên</option>
+                <option value="pham_am">Phạm Âm Phật Thổ</option>
+                <option value="van_dao">Nam Minh Vạn Đảo</option>
+                <option value="tinh_sa">Tinh Sa Đại Mạc</option>
+                <option value="vu_an">Vụ Ẩn Cổ Lục</option>
+                <option value="xich_duong">Xích Dương Đại Lục</option>
+                <option value="loi_nguyen">Lôi Điểu Thần Châu</option>
+                <option value="vu_xa">Vũ Xà Lâm Châu</option>
+                <option value="hong_hoang">Hồng Hoang Thạch Châu</option>
+                <option value="vinh_da">Vĩnh Dạ Băng Uyên</option>
+              </optgroup>
+              <optgroup label="Vùng Trung Thổ">
+                <option value="center">Cửu Châu</option>
+                <option value="west_outer">Tây Vực</option>
+                <option value="shura">Tu La Mạc</option>
+                <option value="west">Côn Lôn</option>
+                <option value="north">Bắc Minh</option>
+                <option value="thunder">Lôi Vực</option>
+                <option value="east">Bồng Lai</option>
+                <option value="east_sea">Đông Hải</option>
+                <option value="far_east">Viễn Đông</option>
+                <option value="shushan">Thục Sơn</option>
+                <option value="south">Nam Hoang</option>
+                <option value="jiuyou">Cửu U</option>
+              </optgroup>
             </select>
             <button type="button" id="btn-map-home" class="btn btn-ghost btn-icon" title="Về Sa Bàn (M)" aria-label="Về Sa Bàn bản đồ">
               <svg class="icon" viewBox="0 0 24 24"><path d="M3 6l6-2.5L15 6l6-2.5V18l-6 2.5L9 18l-6 2.5z"/><path d="M9 3.5V18M15 6v14.5"/></svg>
@@ -227,10 +254,6 @@
           <input id="drawer-search" class="search-input" type="search" placeholder="Tìm theo tên, mã, mô tả..." aria-label="Lọc danh sách" />
           <div id="drawer-filter-chips" class="filter-chips hidden" role="group" aria-label="Lọc nhanh"></div>
         </div>
-        <div class="mode-toggle" role="group" aria-label="Chế độ hiển thị">
-          <button type="button" id="btn-mode-visual" class="is-active">Trực quan</button>
-          <button type="button" id="btn-mode-table">Bảng biểu</button>
-        </div>
       </div>
       <div id="drawer-body" class="drawer-body"></div>
       <div id="appraisal-bar" class="appraisal-bar hidden"></div>
@@ -259,7 +282,7 @@
           <div class="seal-stamp seal-stamp-lg" aria-hidden="true">道</div>
           <h1 class="title-name">Cửu Châu Huyền Lục</h1>
           <p class="title-verse">
-            Linh khí hồi sinh khắp Cửu Châu &amp; Bát Hoang. Khởi bước từ một trong sáu thôn tân thủ, tu đạo, luyện đan, thông thương 50 thành trấn, dọn 24 huyền cảnh &amp; liệt phùng bí cảnh ẩn hiện.
+            Linh khí hồi sinh khắp Cửu Châu &amp; Bát Hoang. Khởi bước từ một trong sáu thôn tân thủ, tu đạo, luyện đan, thông thương 113 thành trấn, rồi vượt biển du ngoạn mười một đại lục và 24 kỳ quan thiên hạ.
           </p>
         </div>
 
@@ -268,7 +291,6 @@
           <div class="action-btn-group">
             <button type="button" id="btn-import-save" class="btn btn-sm">Nhập .simt.json</button>
             <input id="input-import-save" type="file" accept=".json,.simt.json" class="hidden" aria-label="Chọn file lưu .simt.json" />
-            <button type="button" id="btn-title-theme" class="btn btn-ghost btn-sm">Đổi nền</button>
           </div>
         </div>
 
@@ -282,10 +304,8 @@
         <div class="section-block">
           <div class="section-heading-row">
             <h2 class="section-heading">Khởi nghiệp mới</h2>
-            <span class="section-count">Chọn thời điểm thiên hạ</span>
           </div>
-          <div id="scenario-grid" class="scenario-grid"></div>
-          <div class="title-form-row" style="margin-top: 8px;">
+          <div class="title-form-row">
             <input id="input-player-name" class="search-input" type="text" maxlength="32" value="Lữ Khách" placeholder="Danh hiệu nhân vật..." aria-label="Tên nhân vật" />
             <div id="gender-toggle" class="gender-toggle" role="group" aria-label="Chọn giới tính">
               <button type="button" class="gender-btn is-active" data-gender="male" aria-pressed="true">Nam · Đạo Hữu</button>
@@ -303,6 +323,6 @@
   <!-- Toast Notifications -->
   <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
-  <script type="module" src="/js/app.js?v=11"></script>
+  <script type="module" src="/js/app.js?v=12"></script>
 </body>
 </html>

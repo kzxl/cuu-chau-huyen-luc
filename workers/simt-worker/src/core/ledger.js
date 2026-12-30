@@ -9,7 +9,7 @@ export function postEntry(state, { direction, amount, journalCode, moduleId = 'c
   const rounded = Math.round(amount);
   const ledger = state.ledger;
   if (direction === 'Out' && ledger.liquid < rounded) {
-    const error = new Error(`Không đủ ngân lượng trong túi (cần ${formatInt(rounded)} quan, hiện có ${formatInt(ledger.liquid)} quan).`);
+    const error = new Error(`Không đủ linh thạch trong túi (cần ${formatInt(rounded)}, hiện có ${formatInt(ledger.liquid)}).`);
     error.code = 'ledger.insufficient';
     throw error;
   }
@@ -40,7 +40,7 @@ export function payLiquid(state, amount, journalCode, description, moduleId = 'c
 }
 
 export function transferToSafe(state, amount) {
-  const entry = chargeLiquid(state, amount, 'SAFE.DEPOSIT', 'Gửi ngân lượng vào mật khố', 'bank');
+  const entry = chargeLiquid(state, amount, 'SAFE.DEPOSIT', 'Gửi linh thạch vào mật khố', 'bank');
   state.ledger.safe += Math.round(amount);
   entry.balanceAfter = state.ledger.liquid + state.ledger.safe;
   return entry;
@@ -49,12 +49,12 @@ export function transferToSafe(state, amount) {
 export function withdrawFromSafe(state, amount) {
   const rounded = Math.round(amount);
   if (state.ledger.safe < rounded) {
-    const error = new Error('Mật khố không đủ ngân lượng.');
+    const error = new Error('Mật khố không đủ linh thạch.');
     error.code = 'ledger.insufficient';
     throw error;
   }
   state.ledger.safe -= rounded;
-  return payLiquid(state, rounded, 'SAFE.WITHDRAW', 'Rút ngân lượng khỏi mật khố', 'bank');
+  return payLiquid(state, rounded, 'SAFE.WITHDRAW', 'Rút linh thạch khỏi mật khố', 'bank');
 }
 
 export function buildFinancialReport(state, fromIdx, toIdx) {
@@ -69,7 +69,7 @@ export function buildFinancialReport(state, fromIdx, toIdx) {
   const topExpenses = [...totals.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, 3)
-    .map(([code, sum]) => `${code} ${formatInt(sum)} quan`);
+    .map(([code, sum]) => `${code} ${formatInt(sum)} linh thạch`);
 
   return {
     fromDate: formatDateShort(fromDayIndex(fromIdx)),

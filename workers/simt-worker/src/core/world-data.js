@@ -1,11 +1,10 @@
 import { createGraph, shortestPath } from '@kzxl/zerojs/graph';
+import {
+  HOME_CONTINENT, HOME_SHIFT, REGION_CITIES, REGION_LEY_LINES, REGION_REALMS, REGION_ROUTE_SEEDS,
+  WORLD_CANVAS, WORLD_FACTIONS, artOfCity, continentOfCityId, wonderOfCity
+} from './world-regions.js';
 
-export const WORLD_CANVAS = {
-  width: 2800,
-  height: 1880,
-  offsetX: 960,
-  offsetY: 580
-};
+export { CONTINENTS, WONDERS, WORLD_CANVAS, continentOfCityId, findContinent, wonderOfCity } from './world-regions.js';
 
 export const FACTIONS = [
   { id: 1, code: 'tiandao', nameVi: 'Thiên Đạo Thánh Đình', color: '#9a8f80', element: 'gold', descVi: 'Long khí chính thống tụ về Thiên Kinh, trấn giữ Cửu Đỉnh và pháp độ nhân gian.' },
@@ -15,11 +14,12 @@ export const FACTIONS = [
   { id: 5, code: 'donghai', nameVi: 'Đông Hải Long Cung Minh', color: '#b84a39', element: 'crimson', descVi: 'Hải sư và hỏa thuyền trấn giữ Trường Giang lẫn muôn đảo Đông Hải.' },
   { id: 6, code: 'xihuang', nameVi: 'Tây Hoang Huyết Sát Môn', color: '#6f5d78', element: 'violet', descVi: 'Ma kỵ biên tái hấp thu sát khí sa mạc Tu La, uy chấn toàn cõi Tây Hoang.' },
   { id: 7, code: 'kunlun', nameVi: 'Côn Lôn Tiên Minh', color: '#c99a2e', element: 'gold', descVi: 'Liên minh phương sĩ và đan tông ẩn thế canh giữ long mạch tây hoang.' },
-  { id: 8, code: 'nanman', nameVi: 'Nam Hoang Vạn Yêu Cốc', color: '#3d8c6f', element: 'jade', descVi: 'Cổ tộc và linh thú rừng sâu giao ước, nắm giữ dược thảo kỳ dị phương Nam.' }
+  { id: 8, code: 'nanman', nameVi: 'Nam Hoang Vạn Yêu Cốc', color: '#3d8c6f', element: 'jade', descVi: 'Cổ tộc và linh thú rừng sâu giao ước, nắm giữ dược thảo kỳ dị phương Nam.' },
+  ...WORLD_FACTIONS
 ];
 
 // Cities 1..20 form the Cửu Châu heartland; 21..44 expand outward into Bát Hoang & Ngoại Vực
-// relative to WORLD_CANVAS (offsetX=960, offsetY=580 in 2800x1880).
+// relative to the home continent origin (WORLD_CANVAS.offsetX/offsetY). Lands overseas are in world-regions.js.
 const CITY_SEEDS = [
   [1, 'thien_kinh', 'Thiên Kinh Tiên Thành', 'Trung Nguyên', 446.4, 236.0, 1000, 1, 'Trung Nguyên Đế Đô', 'Ôn hòa bốn mùa', 'Châu thổ Lạc Thủy hội tụ long mạch', 'Cổ Vật Thiên Đình', 'Thiết Giáp Huyền Thiết', 1, 'Chấn Thiên Chân Quân', ['Thiên Đạo Điện', 'Long Mạch Đàn', 'Đông Thị Linh Phường']],
   [2, 'tay_do', 'Tây Đô Huyền Quan', 'Quan Trung', 332.8, 247.2, 1080, 2, 'Quan Trung Cổ Đô', 'Khô lạnh gió cát', 'Cửa ngõ Tây Vực tựa dãy Chung Nam', 'Xích Diệm Linh Mã', 'Bùa Trấn Sơn', 7, 'Chung Nam Đạo Nhân', ['Vị Thủy Độ', 'Tử Khí Thư Các', 'Tây Vực Thương Quán']],
@@ -31,7 +31,7 @@ const CITY_SEEDS = [
   [8, 'han_soc', 'Hàn Sóc Băng Ải', 'U Châu', 624.0, 67.2, 1100, 3, 'Tuyết Sơn Hàn Ải', 'Băng giá quanh năm', 'Cửa ngõ tiến vào Bắc Minh Huyền Uyên', 'Huyền Băng Tinh', 'Tuyết Sâm Hàn Ngọc', 6, 'Bạch Hạc Tôn Giả', ['Bắc Ải Tuyết Đài', 'Hàn Uyên Trạm', 'Mã Trường Biên Cương']],
   [9, 'dong_nhac', 'Đông Nhạc Thành', 'Từ Châu', 623.2, 246.4, 990, 2, 'Đông Nhạc Thủy Trấn', 'Mưa nhiều ấm áp', 'Nằm giữa Tứ Thủy & Hoài Hà giáp Thái Sơn', 'Linh Thảo Thái Sơn', 'Cá Hoài Hà & Cung Tiễn', 3, 'Đông Nhạc Đạo Chủ', ['Bến Tứ Thủy', 'Thái Sơn Cổ Đạo', 'Đông Nhạc Thương Thị']],
   [10, 'tuong_giang', 'Tương Giang Đạo Phủ', 'Kinh Châu', 436.8, 318.4, 1010, 2, 'Kinh Tương Yết Hầu', 'Ôn nhuận gió sông', 'Giao lộ Hán Thủy & đồi Lộc Môn linh địa', 'Trà Long Tỉnh', 'Chiến Thuyền Hán Thủy', 4, 'Vân Lộc Tiên Sư', ['Lộc Môn Đạo Viện', 'Thủy Trại Hán Thủy', 'Tụ Hiền Trà Lâu']],
-  [11, 'xich_viem', 'Xích Viêm Độ', 'Giang Hạ', 492.8, 388.8, 1050, 3, 'Trường Giang Hỏa Nhai', 'Gió đông nam ẩm', 'Vách đá đỏ lưu lại dư nhiệt long hỏa', 'Hỏa Linh Thạch', 'Dầu Hỏa Chiến Hạm', 5, 'Chu Tước Hỏa Tôn', ['Xích Nhai Cổ Đàn', 'Thất Tinh Phỏng Gió', 'Thủy Lộ Cảng']],
+  [11, 'xich_viem', 'Xích Viêm Độ', 'Giang Hạ', 492.8, 388.8, 1050, 3, 'Trường Giang Hỏa Nhai', 'Gió đông nam ẩm', 'Vách đá đỏ lưu lại dư nhiệt long hỏa', 'Hỏa Linh Ngọc', 'Dầu Hỏa Chiến Hạm', 5, 'Chu Tước Hỏa Tôn', ['Xích Nhai Cổ Đàn', 'Thất Tinh Phỏng Gió', 'Thủy Lộ Cảng']],
   [12, 'van_mong', 'Vân Mộng Linh Trạch', 'Kinh Châu', 438.4, 372.8, 1030, 2, 'Đầm Lầy Vân Mộng', 'Mưa phùn khói mờ', 'Thành lũy thủy bộ hiểm yếu nam Kinh Châu', 'Gỗ Đóng Thuyền Chiến', 'Lương Thảo Thủy Lộ', 5, 'Vân Mộng Chân Nhân', ['Vân Mộng Cổ Lâu', 'Linh Trạch Độ', 'Bến Gỗ Trường Giang']],
   [13, 'kim_lang', 'Kim Lăng Hải Cảng', 'Giang Đông', 648.8, 318.4, 1070, 1, 'Giang Đông Thủy Quốc', 'Gió mùa mát rượi', 'Kinh đô Hải Tộc hướng ra Long Cung', 'Dạ Minh Châu', 'Tơ Lụa & Gốm Sứ', 5, 'Bích Hải Long Tướng', ['Thái Hồ Hải Điện', 'Thương Cảng Long Cung', 'Mực Thư Các']],
   [14, 'van_trung', 'Vân Trung Kiếm Quan', 'Ích Châu', 272.8, 285.6, 1040, 3, 'Tần Lĩnh Hiểm Đạo', 'Sương giá núi cao', 'Hiểm đạo Kiếm Các thông lên Thục Sơn', 'Linh Chi & Trầm Hương', 'Quặng Sắt Vân Trung', 4, 'Vân Trung Đạo Tôn', ['Vân Mễ Tiên Đàn', 'Kiếm Các Sơn Đạo', 'Linh Dược Phố']],
@@ -57,13 +57,13 @@ const CITY_SEEDS = [
   [32, 'nam_chieu', 'Nam Chiếu Cổ Đô', 'Nam Hoang', -160, 740, 1130, 3, 'Cổ Quốc Mây Mù', 'Ẩm mát quanh năm', 'Kinh đô núi cao nối liền Thần Nông Bách Thảo Viên', 'Dược Thảo Bạch Thủy', 'Vân Cẩm Linh Ti', 8, 'Mạnh Ưu Tôn Chủ', ['Thương Nhĩ Đàn', 'Linh Dược Tập', 'Bách Thảo Cốc Khẩu']],
   [33, 'thap_van', 'Thập Vạn Sơn Trại', 'Nam Hoang', 160, 860, 1170, 4, 'Cổ Sơn Chướng Khí', 'Mưa rừng ẩm thấp', 'Đại trại ẩn giữa mười vạn đỉnh núi cận U Minh Cốc', 'Trầm Hương', 'Yêu Đan Sơ Cấp', 8, 'Nam Chúc Linh Chủ', ['Vạn Đằng Điện', 'Thú Hồn Trường', 'U Minh Biên Quan']],
   [34, 'bach_viet', 'Bách Việt Ngọc Thành', 'Nam Hoang', 560, 810, 1120, 3, 'Châu Thổ Phương Nam', 'Nắng ẩm gió biển', 'Thành ngọc phồn hoa trung chuyển hàng hóa Lĩnh Nam', 'Linh Trà Vân Vụ', 'Bích Ngọc Nam Phương', 8, 'Bách Việt Tôn Giả', ['Bách Việt Ngọc Thị', 'Thương Cảng Giao Nam', 'Linh Ngọc Xưởng']],
-  [35, 'quynh_chau', 'Quỳnh Châu Viêm Đảo', 'Nam Hoang', 660, 990, 1200, 4, 'Hỏa Đảo Nam Hải', 'Nóng ẩm gió nam', 'Đảo núi lửa cực Nam cộng hưởng Chu Tước Viêm Sơn', 'Hỏa Linh Thạch', 'Xích Viêm Thiết', 5, 'Xích Diễm Hỏa Sư', ['Viêm Đảo Cảng', 'Phượng Hoàng Tế Đài', 'Xích Thiết Lò']],
-  [36, 'thuc_son_thanh', 'Thục Sơn Kiếm Thành', 'Thục Vực', -320, 540, 1090, 3, 'Kiếm Vực Vân Hải', 'Mát lạnh sương mây', 'Tiên thành dưới chân Thục Sơn nơi kiếm tu tụ hội', 'Kiếm Phôi Thục Sơn', 'Linh Thạch Sơ Cấp', 4, 'Bạch Vân Kiếm Sư', ['Kiếm Môn Quảng Trường', 'Luyện Kiếm Phường', 'Vân Hải Trà Điện']],
+  [35, 'quynh_chau', 'Quỳnh Châu Viêm Đảo', 'Nam Hoang', 660, 990, 1200, 4, 'Hỏa Đảo Nam Hải', 'Nóng ẩm gió nam', 'Đảo núi lửa cực Nam cộng hưởng Chu Tước Viêm Sơn', 'Hỏa Linh Ngọc', 'Xích Viêm Thiết', 5, 'Xích Diễm Hỏa Sư', ['Viêm Đảo Cảng', 'Phượng Hoàng Tế Đài', 'Xích Thiết Lò']],
+  [36, 'thuc_son_thanh', 'Thục Sơn Kiếm Thành', 'Thục Vực', -320, 540, 1090, 3, 'Kiếm Vực Vân Hải', 'Mát lạnh sương mây', 'Tiên thành dưới chân Thục Sơn nơi kiếm tu tụ hội', 'Kiếm Phôi Thục Sơn', 'Tụ Linh Ngọc', 4, 'Bạch Vân Kiếm Sư', ['Kiếm Môn Quảng Trường', 'Luyện Kiếm Phường', 'Vân Hải Trà Điện']],
 
-  // 8 New Outer Frontier & Mythic Citadels (37..44) across 2800x1880
+  // 8 New Outer Frontier & Mythic Citadels (37..44) 
   [37, 'tuyet_hai', 'Tuyết Hải Hàn Thành', 'Bắc Cương', 420, -440, 1220, 4, 'Bắc Hải Băng Nguyên', 'Tuyết bão hàn thấu', 'Pháo đài đóng băng cực Bắc canh giữ tinh không', 'Huyền Băng Tinh', 'Băng Phách Phù', 6, 'Hàn Phong Ma Sứ', ['Hàn Hải Băng Điện', 'Bắc Cực Quan Đài', 'Tuyết Lang Phường']],
-  [38, 'loi_trach', 'Lôi Trạch Tiên Trấn', 'Lôi Vực', 1180, -380, 1180, 4, 'Lôi Đình Thủy Trạch', 'Sấm rền quanh năm', 'Cổ trấn bên đầm sét nơi tu sĩ rèn luyện thiên kiếp', 'Linh Thạch Sơ Cấp', 'Hỏa Linh Thạch', 2, 'Lôi Vân Đạo Trưởng', ['Lôi Trì Dẫn Đài', 'Tị Lôi Phường', 'Sấm Động Trà Lâu']],
-  [39, 'huyet_sa', 'Huyết Sa Cổ Thành', 'Tu La Mạc', -820, 120, 1230, 5, 'Sa Mạc Huyết Sát', 'Gió cát đỏ rực', 'Thành đá cổ kề Tu La Chiến Trường đầy sát khí', 'Hỏa Linh Thạch', 'Thiết Giáp', 6, 'Tu La Huyết Tướng', ['Huyết Sa Đấu Trường', 'Cô Hồn Cổ Thị', 'Sát Mạch Pháo Đài']],
+  [38, 'loi_trach', 'Lôi Trạch Tiên Trấn', 'Lôi Vực', 1180, -380, 1180, 4, 'Lôi Đình Thủy Trạch', 'Sấm rền quanh năm', 'Cổ trấn bên đầm sét nơi tu sĩ rèn luyện thiên kiếp', 'Tụ Linh Ngọc', 'Hỏa Linh Ngọc', 2, 'Lôi Vân Đạo Trưởng', ['Lôi Trì Dẫn Đài', 'Tị Lôi Phường', 'Sấm Động Trà Lâu']],
+  [39, 'huyet_sa', 'Huyết Sa Cổ Thành', 'Tu La Mạc', -820, 120, 1230, 5, 'Sa Mạc Huyết Sát', 'Gió cát đỏ rực', 'Thành đá cổ kề Tu La Chiến Trường đầy sát khí', 'Hỏa Linh Ngọc', 'Thiết Giáp', 6, 'Tu La Huyết Tướng', ['Huyết Sa Đấu Trường', 'Cô Hồn Cổ Thị', 'Sát Mạch Pháo Đài']],
   [40, 'thanh_loan', 'Thanh Loan Đạo Phủ', 'Thục Vực', -660, 760, 1140, 3, 'Linh Sơn Phượng Vũ', 'Mát lành hương lan', 'Sơn phủ nương dưới cánh rừng cổ thanh loan cực Tây Nam', 'Trầm Hương', 'Kiếm Phôi Thục Sơn', 4, 'Thanh Loan Chân Nhân', ['Phượng Lĩnh Kiếm Đàn', 'Thanh Loan Dược Quán', 'Vân Vụ Dịch']],
   [41, 'san_ho', 'San Hô Long Thành', 'Viễn Đông', 1620, 580, 1260, 4, 'Đông Hải Long Vực', 'Sóng ấm triều dâng', 'Thủy thành dựng trên rặng san hô khổng lồ sát Bích Lạc', 'Long Châu Mảnh', 'Dạ Minh Châu', 5, 'San Hô Long Sứ', ['Long Cung Hải Thị', 'Bích Lạc Độ Khẩu', 'Dạ Minh Bảo Các']],
   [42, 'hac_thuy', 'Hắc Thủy Minh Thành', 'Cửu U', 240, 1160, 1210, 5, 'Cửu U Âm Hà', 'Lạnh lẽo sương tím', 'Thành trì biên giới minh hà giao thoa dương gian', 'Dạ Minh Châu', 'Đạo Kinh Tàn Quyển', 8, 'Minh Hà Quỷ Tướng', ['Cửu U Độ Khẩu', 'Âm Dương Cổ Thị', 'U Hồn Tháp']],
@@ -75,7 +75,7 @@ const CITY_SEEDS = [
   [46, 'truc_khe', 'Trúc Khê Thôn', 'Thục Vực', 80, 445, 890, 1, 'Rừng Trúc Thanh Khê', 'Mát dịu sương mai', 'Làng nhỏ dưới chân Thục Sơn bên suối trúc xanh rì', 'Thanh Trúc Linh Mộc', 'Trà Long Tỉnh', 4, 'Trúc Ông Ẩn Sĩ', ['Rừng Trúc Thanh U', 'Quán Trà Ven Suối', 'Xưởng Rèn Thôn']],
   [47, 'ngu_long', 'Ngư Long Thôn', 'Đông Hải', 685, 225, 910, 1, 'Làng Chài Đông Hải', 'Gió biển dịu nhẹ', 'Bến cá cổ nối Thanh Hải và thương cảng Kim Lăng', 'Hải Bối Linh Châu', 'Muối Biển', 5, 'Ngư Lão Long Vương', ['Bến Thuyền Ngư Long', 'Chợ Cá Sáng', 'Miếu Long Vương']],
   [48, 'bach_duong', 'Bạch Dương Thôn', 'Bắc Cương', 510, 96, 900, 1, 'Bình Nguyên Bạch Dương', 'Se lạnh khô ráo', 'Làng biên thùy nhỏ chuyên đúc rèn nông khí và khai quặng', 'Huyền Thiết Nguyên Quặng', 'Gạo Linh Điền', 3, 'Thiết Tượng Bạch Dương', ['Lò Rèn Đầu Thôn', 'Bãi Chăn Bạch Dương', 'Dịch Trạm Bắc Lộ']],
-  [49, 'luc_oc', 'Lục Ốc Thôn', 'Tây Vực', 210, 178, 920, 1, 'Ốc Đảo Lục Ốc', 'Khô mát về đêm', 'Ốc đảo nhỏ bên lối mòn từ Tây Đô ra Ngọc Sa', 'Sa Mạc Cam Thảo', 'Linh Thạch Sơ Cấp', 7, 'Sa Châu Y Lão', ['Giếng Ngọc Lục Ốc', 'Lều Thương Lạc Đà', 'Dược Quán Sa Châu']],
+  [49, 'luc_oc', 'Lục Ốc Thôn', 'Tây Vực', 210, 178, 920, 1, 'Ốc Đảo Lục Ốc', 'Khô mát về đêm', 'Ốc đảo nhỏ bên lối mòn từ Tây Đô ra Ngọc Sa', 'Sa Mạc Cam Thảo', 'Tụ Linh Ngọc', 7, 'Sa Châu Y Lão', ['Giếng Ngọc Lục Ốc', 'Lều Thương Lạc Đà', 'Dược Quán Sa Châu']],
   [50, 'bach_thao_thon', 'Bách Thảo Thôn', 'Nam Hoang', 110, 660, 880, 1, 'Rừng Dược Nam Hoang', 'Ẩm mát hương cỏ', 'Thôn thuốc thanh bình giáp Nam Việt và Nam Chiếu', 'Ngọc Lộ Linh Hoa', 'Dược Thảo Bạch Thủy', 8, 'Bách Thảo Bà Bà', ['Vườn Thuốc Ven Rừng', 'Sân Phơi Dược Thảo', 'Cổ Mộc Miếu']],
 
   // 10 Expanded Outer-Realm & Valley Settlements (51..60)
@@ -86,7 +86,7 @@ const CITY_SEEDS = [
   [55, 'thai_bach_coc', 'Thái Bạch Kiếm Cốc', 'Thục Vực', -540, 500, 1110, 3, 'Hiệp Cốc Kiếm Phong', 'Mây mù thanh lãnh', 'Thung lũng kiếm đạo phía tây Thục Sơn nối Bồ Đề', 'Kiếm Phôi Thục Sơn', 'Thanh Trúc Linh Mộc', 4, 'Thái Bạch Kiếm Lão', ['Tẩy Kiếm Trì', 'Kiếm Trủng Cốc', 'Vân Thạch Quán']],
   [56, 'van_thu_lam', 'Vạn Thú Linh Lâm', 'Nam Hoang', -360, 920, 1140, 4, 'Rừng Cổ Vạn Thú', 'Ẩm ướt chướng sương', 'Đại lâm nguyên sơ nơi ngự thú sư và yêu tộc giao dịch', 'Ngọc Lộ Linh Hoa', 'Trầm Hương', 8, 'Vạn Thú Tôn Chủ', ['Thú Minh Đài', 'Linh Mộc Tập', 'Thanh Loan Cổ Đạo']],
   [57, 'u_minh_do', 'U Minh Huyền Độ', 'Cửu U', 520, 1120, 1190, 5, 'Bến Sông Minh Hà', 'Sương tím lạnh lẽo', 'Bến đò cổ ranh giới âm dương phía đông Hắc Thủy', 'Đạo Kinh Tàn Quyển', 'Dạ Minh Châu', 8, 'U Minh Độ Sứ', ['Minh Hà Độ Khẩu', 'Quỷ Đăng Phường', 'Cổ Bia U Minh']],
-  [58, 'phuong_hoang_linh', 'Phượng Hoàng Hỏa Lĩnh', 'Nam Hoang', 920, 960, 1170, 4, 'Sơn Lĩnh Xích Viêm', 'Nóng ấm quanh năm', 'Dãy núi đá đỏ tỏa nhiệt linh mạch hướng biển Nam', 'Hỏa Linh Thạch', 'Ngọc Lộ Linh Hoa', 5, 'Hỏa Lĩnh Chân Nhân', ['Xích Vũ Đàn', 'Luyện Hỏa Phường', 'Nam Hải Quan Vọng']],
+  [58, 'phuong_hoang_linh', 'Phượng Hoàng Hỏa Lĩnh', 'Nam Hoang', 920, 960, 1170, 4, 'Sơn Lĩnh Xích Viêm', 'Nóng ấm quanh năm', 'Dãy núi đá đỏ tỏa nhiệt linh mạch hướng biển Nam', 'Hỏa Linh Ngọc', 'Ngọc Lộ Linh Hoa', 5, 'Hỏa Lĩnh Chân Nhân', ['Xích Vũ Đàn', 'Luyện Hỏa Phường', 'Nam Hải Quan Vọng']],
   [59, 'phuong_truong_dao', 'Phương Trượng Tiên Đảo', 'Bồng Lai', 1440, -240, 1210, 4, 'Tiên Đảo Tam Sơn', 'Sương mây ngũ sắc', 'Một trong tam đại tiên đảo Đông Hải, hội tụ đan trận cổ truyền', 'Trúc Cơ Đan', 'Hải Bối Linh Châu', 7, 'Phương Trượng Tiên Ông', ['Tam Sơn Đan Đài', 'Tiên Cảng Bạch Vân', 'Bích Ba Tàng Kinh']],
   [60, 'bich_lac_thanh', 'Bích Lạc Hải Thành', 'Viễn Đông', 1680, 360, 1240, 4, 'Hải Thành Bích Lạc', 'Gió biển dào dạt', 'Tòa thành ngọc nổi trên rặng hải vực Viễn Đông', 'Long Châu Mảnh', 'Hải Bối Linh Châu', 5, 'Bích Lạc Long Nữ', ['Bích Lạc Hải Điện', 'Trân Châu Phường', 'Đông Cực Vọng Đài']]
 ];
@@ -126,7 +126,7 @@ export const GATE_RANKS = {
   S: { rank: 'S', titleVi: 'Thái Cổ Ma Môn · Cấp S', minRealmTier: 5, danger: 6, durationDays: 10, baseCash: 1100, baseExp: 260, coreItemId: 36, colorKey: 'crimson' }
 };
 
-export const CITIES = CITY_SEEDS.map(([
+const HOME_CITIES = CITY_SEEDS.map(([
   id, code, nameVi, regionVi, x, y, priceFactorPermille, dangerLevel,
   biomeVi, climateVi, topographyVi, primarySpecialtyVi, secondarySpecialtyVi,
   factionId, governorNameVi, sublocations
@@ -136,8 +136,29 @@ export const CITIES = CITY_SEEDS.map(([
   factionId, governorNameVi, sublocations,
   tier: STARTER_VILLAGE_SET.has(id) ? 'village' : CAPITAL_IDS.has(id) ? 'capital' : 'citadel',
   isStarterVillage: STARTER_VILLAGE_SET.has(id),
-  resourceNodes: inferCityResourceNodes(id, regionVi)
+  resourceNodes: inferCityResourceNodes(id, regionVi),
+  continent: HOME_CONTINENT
 }));
+
+export const CITIES = [...HOME_CITIES, ...REGION_CITIES].map((city) => ({
+  ...city,
+  art: artOfCity(city),
+  wonderVi: wonderOfCity(city.id)?.nameVi ?? ''
+}));
+
+const CITIES_BY_CONTINENT = new Map();
+for (const city of CITIES) {
+  if (!CITIES_BY_CONTINENT.has(city.continent)) CITIES_BY_CONTINENT.set(city.continent, []);
+  CITIES_BY_CONTINENT.get(city.continent).push(city);
+}
+
+/**
+ * Cities on the same continent as `cityId`. Random events pick from here so that gates, rumors and
+ * calamities stay within reach of the player instead of scattering over the whole world.
+ */
+export function citiesNear(cityId) {
+  return CITIES_BY_CONTINENT.get(continentOfCityId(cityId)) ?? HOME_CITIES;
+}
 
 export const SCENARIOS = [
   {
@@ -154,7 +175,7 @@ export const SCENARIOS = [
   {
     code: '190',
     name: 'Thiên Kinh Kiếp Hỏa',
-    description: 'Tây Hoang Huyết Sát Môn áp sát Thiên Kinh, bát đại tông môn khắp 44 thành tranh đoạt cổ bảo và long mạch đế đô.',
+    description: 'Tây Hoang Huyết Sát Môn áp sát Thiên Kinh, bát đại tông môn khắp muôn thành tranh đoạt cổ bảo và long mạch đế đô.',
     startDate: { year: 190, month: 2, day: 10 },
     year: 190,
     suggestedCityId: 1,
@@ -242,12 +263,12 @@ const ROUTE_SEEDS = [
   [60, 28, 4, 4], [60, 30, 3, 3], [60, 41, 3, 4]
 ];
 
-export const ROUTES = ROUTE_SEEDS.map(([fromId, toId, days, danger]) => ({
+export const ROUTES = [...ROUTE_SEEDS, ...REGION_ROUTE_SEEDS].map(([fromId, toId, days, danger, kind]) => ({
   fromId,
   toId,
   days,
   danger,
-  kind: SEA_PORTS.has(fromId) || SEA_PORTS.has(toId) ? 'sea' : 'land'
+  kind: kind ?? (SEA_PORTS.has(fromId) || SEA_PORTS.has(toId) ? 'sea' : 'land')
 }));
 
 const ROUTE_GRAPH = createGraph(
@@ -319,14 +340,13 @@ export function findFaction(factionId) {
   return FACTION_BY_ID.get(Number(factionId)) ?? null;
 }
 
-// 24 Mystic Realms across the 2800x1880 grand continent
-// Realms 1..18 shifted by (+160, +100) relative to previous 2400x1600 layout; 19..24 sit in outer mythic domains.
-export const MYSTIC_REALMS = [
+// 24 Mystic Realms of the home continent, authored on its own 2800x1880 canvas (moved by HOME_SHIFT below).
+const HOME_REALMS = [
   { id: 1, code: 'kunlun_jade_peak', nameVi: 'Côn Lôn Dao Trì', nameHan: '崑崙', kind: 'immortal_peak', element: 'gold', regionVi: 'Tây Hoang Tiên Vực', loreVi: 'Thánh sơn muôn đời tuyết phủ nơi cực Tây, tương truyền Dao Trì ẩn sau tầng mây ngũ sắc, linh khí ngưng tụ thành ngọc dịch.', specialtyVi: 'Dao Trì Ngọc Lộ & Bàn Đào Linh Hạt', minRealmTier: 0, dangerLevel: 2, anchorCitadelId: 19, x: 480, y: 680 },
   { id: 2, code: 'penglai_isle', nameVi: 'Bồng Lai Tiên Đảo', nameHan: '蓬萊', kind: 'immortal_isle', element: 'jade', regionVi: 'Đông Hải Tam Đảo', loreVi: 'Đảo tiên thoắt ẩn thoắt hiện giữa biển khói Đông Hải, mây lành bao phủ lầu các quỳnh dao của bậc phương sĩ thượng cổ.', specialtyVi: 'Bích Hải Đan Thảo & Đan Dược Trường Xuân', minRealmTier: 1, dangerLevel: 2, anchorCitadelId: 6, x: 2220, y: 660 },
   { id: 3, code: 'beiming_abyss', nameVi: 'Bắc Minh Huyền Uyên', nameHan: '北冥', kind: 'abyss', element: 'azure', regionVi: 'Cực Bắc Hàn Uyên', loreVi: 'Biển sâu băng giá cực Bắc nơi Bắc Đẩu soi bóng, ẩn chứa hàn khí thượng cổ và tàn hồn linh thú Côn Bằng.', specialtyVi: 'Huyền Băng Tinh Phách & Bắc Đẩu Phù', minRealmTier: 2, dangerLevel: 4, anchorCitadelId: 8, x: 1380, y: 240 },
   { id: 4, code: 'namman_spirit_valley', nameVi: 'Vạn Yêu Linh Cốc', nameHan: '萬妖', kind: 'beast_domain', element: 'jade', regionVi: 'Nam Hoang Cổ Lâm', loreVi: 'Rừng sâu chướng khí vùng Nam Hoang, nơi linh mộc nghìn năm sinh trưởng và vạn yêu thủ hộ dị thảo hồi sinh.', specialtyVi: 'Trầm Hương Linh Mộc & Yêu Đan Sơ Cấp', minRealmTier: 1, dangerLevel: 3, anchorCitadelId: 20, x: 980, y: 1480 },
-  { id: 5, code: 'zhunque_volcano', nameVi: 'Chu Tước Viêm Sơn', nameHan: '朱雀', kind: 'ancient_ruin', element: 'crimson', regionVi: 'Nam Hải Hỏa Mạch', loreVi: 'Ngọn hỏa sơn cổ trấn giữ nam phương hỏa mạch, dung nham đỏ rực mang hơi thở phượng hoàng tái sinh.', specialtyVi: 'Hỏa Linh Thạch & Xích Viêm Tinh Thiết', minRealmTier: 2, dangerLevel: 4, anchorCitadelId: 11, x: 1880, y: 1510 },
+  { id: 5, code: 'zhunque_volcano', nameVi: 'Chu Tước Viêm Sơn', nameHan: '朱雀', kind: 'ancient_ruin', element: 'crimson', regionVi: 'Nam Hải Hỏa Mạch', loreVi: 'Ngọn hỏa sơn cổ trấn giữ nam phương hỏa mạch, dung nham đỏ rực mang hơi thở phượng hoàng tái sinh.', specialtyVi: 'Hỏa Linh Ngọc & Xích Viêm Tinh Thiết', minRealmTier: 2, dangerLevel: 4, anchorCitadelId: 11, x: 1880, y: 1510 },
   { id: 6, code: 'taishan_altar', nameVi: 'Thái Sơn Phong Thiền Đàn', nameHan: '泰山', kind: 'ley_nexus', element: 'gold', regionVi: 'Đông Nhạc Long Mạch', loreVi: 'Tế đàn cổ trên đỉnh Đông Nhạc, nơi đế vương tế thiên địa và tụ hội long mạch Trung Nguyên.', specialtyVi: 'Long Mạch Kim Phù & Thiên Thư Tàn Phiến', minRealmTier: 0, dangerLevel: 1, anchorCitadelId: 9, x: 1680, y: 780 },
   { id: 7, code: 'zhongnan_grotto', nameVi: 'Chung Nam Động Thiên', nameHan: '終南', kind: 'grotto', element: 'violet', regionVi: 'Quan Trung Phúc Địa', loreVi: 'Động thiên thanh u ẩn giữa rặng Chung Nam gần Tây Đô, nơi đạo sĩ tu luyện và truyền bí pháp tĩnh tọa.', specialtyVi: 'Tử Khí Đạo Kinh & Thanh Tâm Trà', minRealmTier: 0, dangerLevel: 1, anchorCitadelId: 2, x: 1220, y: 880 },
   { id: 8, code: 'donghai_dragon_palace', nameVi: 'Đông Hải Long Cung', nameHan: '龍宮', kind: 'dragon_palace', element: 'azure', regionVi: 'Đông Hải Hải Nhãn', loreVi: 'Cung điện san hô dưới đáy hải nhãn Đông Hải, chỉ hiện lộ lối vào khi tu vi đủ thâm hậu chống chọi thủy triều.', specialtyVi: 'Long Châu Dạ Minh & Thủy Linh Giáp', minRealmTier: 3, dangerLevel: 5, anchorCitadelId: 13, x: 2300, y: 1080 },
@@ -349,6 +369,32 @@ export const MYSTIC_REALMS = [
   { id: 23, code: 'jiuyou_river', nameVi: 'Cửu U Minh Hà', nameHan: '九幽', kind: 'abyss', element: 'violet', regionVi: 'Cửu U', loreVi: 'Dòng sông tím u tịch chảy quanh đáy vực sâu cực Nam, ẩn giấu kinh văn cổ về tâm ma và luân hồi.', specialtyVi: 'Minh Hà Thạch & Phá Ma Đạo Kinh', minRealmTier: 4, dangerLevel: 5, anchorCitadelId: 42, x: 1380, y: 1760 },
   { id: 24, code: 'heavenly_alchemy_peak', nameVi: 'Thiên Đan Cổ Đỉnh', nameHan: '天丹', kind: 'grotto', element: 'crimson', regionVi: 'Nam Hoang', loreVi: 'Lò đan khổng lồ hóa thành ngọn núi đỏ au, hương dược lan xa trăm dặm nuôi dưỡng linh căn.', specialtyVi: 'Địa Hỏa Tinh Chủng & Kết Kim Đan Phương', minRealmTier: 1, dangerLevel: 2, anchorCitadelId: 44, x: 780, y: 1620 }
 ];
+
+export const MYSTIC_REALMS = [
+  ...HOME_REALMS.map((realm) => ({ ...realm, x: realm.x + HOME_SHIFT.x, y: realm.y + HOME_SHIFT.y })),
+  ...REGION_REALMS
+];
+
+const GATE_OFFSETS = [
+  [-74, -52], [78, -46], [-66, 62], [72, 58], [0, -82], [90, 8], [-88, 12], [28, 84]
+];
+
+/** A gate's place follows from its anchor city and id, so gates in old saves move along with the map. */
+export function gateWorldPosition(anchorCityId, gateId) {
+  const anchor = findCity(anchorCityId) ?? CITIES[0];
+  const [dx, dy] = GATE_OFFSETS[Math.max(0, Math.trunc(Number(gateId) || 0)) % GATE_OFFSETS.length];
+  const within = (v, max) => Math.min(max - 100, Math.max(100, v));
+  return {
+    x: within(anchor.x + WORLD_CANVAS.offsetX + dx, WORLD_CANVAS.width),
+    y: within(anchor.y + WORLD_CANVAS.offsetY + dy, WORLD_CANVAS.height)
+  };
+}
+
+/** Realms anchored on the same continent as `cityId`. */
+export function realmsNear(cityId) {
+  const continent = continentOfCityId(cityId);
+  return MYSTIC_REALMS.filter((realm) => continentOfCityId(realm.anchorCitadelId) === continent);
+}
 
 const REALM_BY_ID = new Map(MYSTIC_REALMS.map((r) => [String(r.id), r]));
 const REALM_BY_CODE = new Map(MYSTIC_REALMS.map((r) => [r.code.toLowerCase(), r]));
@@ -416,7 +462,11 @@ export const LEY_LINES = [
     nameVi: 'Cửu U Hỏa Đan Mạch',
     element: 'crimson',
     points: [realmPt('qingluan_peak'), realmPt('shennong_herb_garden'), realmPt('heavenly_alchemy_peak'), realmPt('jiuyou_river'), realmPt('youming_valley'), realmPt('zhunque_volcano')]
-  }
+  },
+  ...REGION_LEY_LINES.map((line) => ({
+    ...line,
+    points: line.points.map((point) => (point.city ? cityPt(point.city) : realmPt(point.realm)))
+  }))
 ];
 
 export const CULTIVATION_TIERS = [
@@ -431,7 +481,7 @@ export const CULTIVATION_TIERS = [
 export const CELESTIAL_PHENOMENA = [
   { code: 'nine_stars', nameVi: 'Cửu Tinh Liên Châu', element: 'violet', summaryVi: 'Chín ngôi sao thẳng hàng trên bầu trời đêm, linh khí trời đất cộng hưởng dịu dàng.', bonusSummaryVi: 'Tĩnh tọa +50% Tu Vi.' },
   { code: 'qi_tide', nameVi: 'Linh Khí Triều Tịch', element: 'jade', summaryVi: 'Linh khí dâng trào khắp các long mạch, di chuyển độn pháp nhẹ nhàng như gió.', bonusSummaryVi: 'Độn pháp giảm 50% chi phí · Thám hiểm +25% thưởng.' },
-  { code: 'blood_moon', nameVi: 'Huyết Nguyệt Dị Tượng', element: 'crimson', summaryVi: 'Trăng đỏ treo cao, cổ mộ và bí cảnh mở lối với nhiều kỳ bảo ẩn họa.', bonusSummaryVi: 'Thám hiểm nhận x2 ngân lượng kỳ ngộ.' },
+  { code: 'blood_moon', nameVi: 'Huyết Nguyệt Dị Tượng', element: 'crimson', summaryVi: 'Trăng đỏ treo cao, cổ mộ và bí cảnh mở lối với nhiều kỳ bảo ẩn họa.', bonusSummaryVi: 'Thám hiểm nhận x2 linh thạch kỳ ngộ.' },
   { code: 'azure_dragon', nameVi: 'Thanh Long Xuất Hải', element: 'azure', summaryVi: 'Ánh thanh long lướt qua Đông Hải, sóng biển dạt dào linh khí long tộc.', bonusSummaryVi: 'Đông Hải Long Cung / Bồng Lai: +40 Danh vọng.' },
   { code: 'heavenly_thunder', nameVi: 'Thiên Lôi Giáng Thế', element: 'gold', summaryVi: 'Sấm chớp thanh tẩy vùng Tây Hoang, tôi luyện ý chí kiếm khách và đạo tâm.', bonusSummaryVi: 'Tinh Vẫn / Thục Sơn: +25 EXP Võ Lực & Ý Chí.' },
   { code: 'purple_qi', nameVi: 'Tử Khí Đông Lai', element: 'violet', summaryVi: 'Mây tím kéo về từ phương Đông, bao phủ Động Thiên và Đông Nhạc Thái Sơn.', bonusSummaryVi: 'Chung Nam / Thái Sơn: Hồi trọn căng thẳng & +30 EXP Trí Lực.' }

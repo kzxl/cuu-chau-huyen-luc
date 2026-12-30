@@ -264,8 +264,8 @@ export function hireContract(state, rawKind) {
     chargeLiquid(state, fee, 'CONTRACT.ESCORT', 'Thuê Tán Tu Hộ Pháp độ kiếp', 'world');
     c.hiredProtectorBonus = Math.max(c.hiredProtectorBonus || 0, 12);
     c.hiredProtectorLabel = 'Tán Tu Hộ Pháp (thuê)';
-    logChronicle(state, 'Thuê hộ pháp', `Thuê Tán Tu Hộ Pháp bảo vệ lần độ kiếp kế tiếp (+12 Đạo Tâm, ${fee} quan).`);
-    return { message: `Đã thuê Tán Tu Hộ Pháp (-${fee} quan)! Lần độ kiếp kế tiếp nhận +12 Đạo Tâm.`, daysAdvanced: 0 };
+    logChronicle(state, 'Thuê hộ pháp', `Thuê Tán Tu Hộ Pháp bảo vệ lần độ kiếp kế tiếp (+12 Đạo Tâm, ${fee} linh thạch).`);
+    return { message: `Đã thuê Tán Tu Hộ Pháp (-${fee} linh thạch)! Lần độ kiếp kế tiếp nhận +12 Đạo Tâm.`, daysAdvanced: 0 };
   }
 
   if (rawKind !== 'herb' && rawKind !== 'ore') {
@@ -295,7 +295,7 @@ export function hireContract(state, rawKind) {
     status: 'active',
     summaryVi: rawKind === 'herb' ? 'Thái dược rừng sâu (4 ngày)' : 'Khai khoáng mạch linh (4 ngày)',
   });
-  return { message: `Đã thuê đội ${rawKind === 'herb' ? 'thái dược' : 'khai khoáng'} (-${fee} quan). Hàng sẽ giao về ${cityName} sau 4 ngày!`, daysAdvanced: 0 };
+  return { message: `Đã thuê đội ${rawKind === 'herb' ? 'thái dược' : 'khai khoáng'} (-${fee} linh thạch). Hàng sẽ giao về ${cityName} sau 4 ngày!`, daysAdvanced: 0 };
 }
 
 export function tickGuildDays(state, days) {
@@ -320,7 +320,7 @@ export function tickGuildDays(state, days) {
       const rareId = roll(state, 0, 1) === 0 ? 14 : 15;
       addBagItem(state, job.cityId, 13, qty);
       addBagItem(state, job.cityId, rareId, 1);
-      job.summaryVi = `Đã giao ${qty} Linh Thạch + 1 ${findItem(rareId)?.nameVi}`;
+      job.summaryVi = `Đã giao ${qty} Tụ Linh Ngọc + 1 ${findItem(rareId)?.nameVi}`;
     }
     job.status = 'completed';
     awardGuildXp(state, 'gatherer_guild', 12);
@@ -349,7 +349,7 @@ export function tickGuildDays(state, days) {
     }
     if (total > 0) {
       payLiquid(state, total, 'GUILD.STIPEND', `Bổng lộc công hội tháng ${date.month}`, 'economy');
-      logChronicle(state, 'Bổng lộc công hội', `Nhận ${total} quan bổng lộc từ các công hội.`);
+      logChronicle(state, 'Bổng lộc công hội', `Nhận ${total} linh thạch bổng lộc từ các công hội.`);
     }
   }
 }
@@ -359,7 +359,7 @@ export function previewGuildCommand(state, commandId) {
   const mult = workerFeeDiscountMult(state);
   if (verb === 'join_guild') {
     const g = findGuild(arg);
-    return g ? `Gia nhập ${g.nameVi} (${g.joinFee} quan): ${g.perkVi}` : 'Không có công hội này.';
+    return g ? `Gia nhập ${g.nameVi} (${g.joinFee} linh thạch): ${g.perkVi}` : 'Không có công hội này.';
   }
   if (verb === 'promote_guild') {
     const g = findGuild(arg);
@@ -373,10 +373,10 @@ export function previewGuildCommand(state, commandId) {
   }
   if (verb === 'hire_gatherer') {
     const base = arg === 'herb' ? 90 : 130;
-    return `Thuê đội ${arg === 'herb' ? 'thái dược' : 'khai khoáng'} 4 ngày (${Math.round(base * mult)} quan).`;
+    return `Thuê đội ${arg === 'herb' ? 'thái dược' : 'khai khoáng'} 4 ngày (${Math.round(base * mult)} linh thạch).`;
   }
   if (verb === 'hire_escort') {
-    return `Thuê Tán Tu Hộ Pháp độ kiếp (${Math.round(260 * mult)} quan, +12 Đạo Tâm lần tới).`;
+    return `Thuê Tán Tu Hộ Pháp độ kiếp (${Math.round(260 * mult)} linh thạch, +12 Đạo Tâm lần tới).`;
   }
   return '';
 }
@@ -403,7 +403,7 @@ export function renderGuildEstateSections(state) {
     const nextRank = Math.min(6, rank + 1);
     const needXp = GUILD_RANK_XP[nextRank];
     const commands = !m
-      ? [{ id: `join_guild:${g.code}`, label: 'Nhập hội', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: `${g.joinFee} quan` }]
+      ? [{ id: `join_guild:${g.code}`, label: 'Nhập hội', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: `${g.joinFee} linh thạch` }]
       : rank < 6
         ? [{ id: `promote_guild:${g.code}`, label: 'Khảo hạch thăng bậc', kind: xp >= needXp ? 'Primary' : 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${xp}/${needXp} EXP` }]
         : [];
@@ -411,8 +411,8 @@ export function renderGuildEstateSections(state) {
       cells: [
         g.nameVi,
         m ? g.ranks[rank] : 'Chưa gia nhập',
-        m ? (rank < 6 ? `${xp}/${needXp} EXP` : 'Viên mãn') : `${g.joinFee} quan`,
-        m ? `${g.stipendPerRank * rank} quan/tháng` : g.roleVi,
+        m ? (rank < 6 ? `${xp}/${needXp} EXP` : 'Viên mãn') : `${g.joinFee} linh thạch`,
+        m ? `${g.stipendPerRank * rank} linh thạch/tháng` : g.roleVi,
       ],
       commands,
       title: `${g.nameVi} · ${g.roleVi}`,
@@ -434,7 +434,7 @@ export function renderGuildEstateSections(state) {
       cells: ['Thái Dược (Linh Thảo)', 'Dược Thảo · Trầm Hương · Linh Trà', '1 ngày · -12 thể lực', 'Tự đi / Thuê 4 ngày'],
       commands: [
         { id: 'gather:herb', label: 'Tự hái', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '1 ngày' },
-        { id: 'hire_gatherer:herb', label: 'Thuê đội', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${gatherFeeHerb} quan` },
+        { id: 'hire_gatherer:herb', label: 'Thuê đội', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${gatherFeeHerb} linh thạch` },
       ],
       title: 'Khu vực Thái Dược',
       details: [{ label: 'Thưởng công hội', value: '+18 EXP Bách Thảo · +10 EXP Đan Đỉnh' }],
@@ -442,10 +442,10 @@ export function renderGuildEstateSections(state) {
       isMuted: false,
     },
     {
-      cells: ['Khai Khoáng (Linh Thạch)', 'Linh Thạch · Hỏa Linh · Huyền Băng', '1 ngày · -12 thể lực', 'Tự đi / Thuê 4 ngày'],
+      cells: ['Khai Khoáng (Linh Ngọc)', 'Tụ Linh Ngọc · Hỏa Linh · Huyền Băng', '1 ngày · -12 thể lực', 'Tự đi / Thuê 4 ngày'],
       commands: [
         { id: 'gather:ore', label: 'Tự khai', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '1 ngày' },
-        { id: 'hire_gatherer:ore', label: 'Thuê đội', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${gatherFeeOre} quan` },
+        { id: 'hire_gatherer:ore', label: 'Thuê đội', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${gatherFeeOre} linh thạch` },
       ],
       title: 'Mỏ Linh Khoáng',
       details: [{ label: 'Thưởng công hội', value: '+18 EXP Bách Thảo · +10 EXP Thần Binh' }],
@@ -456,7 +456,7 @@ export function renderGuildEstateSections(state) {
       cells: ['Tầm Bảo Cổ Tích', 'Bùa Hộ Thân · Ngân Ti · Dạ Minh Châu · Hộ Mạch Phù', '1 ngày · -12 thể lực', 'Tự đi thám tra'],
       commands: [
         { id: 'gather:relic', label: 'Tầm bảo', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '1 ngày' },
-        { id: 'hire_escort', label: 'Thuê Hộ Pháp', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${escortFee} quan` },
+        { id: 'hire_escort', label: 'Thuê Hộ Pháp', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${escortFee} linh thạch` },
       ],
       title: 'Tầm bảo & Thuê Hộ Pháp',
       details: [{ label: 'Hộ pháp', value: 'Tăng +12 Đạo Tâm cho lần độ kiếp kế tiếp.' }],
@@ -474,7 +474,7 @@ export function renderGuildEstateSections(state) {
     ],
     commands: [],
     title: `Hợp đồng #${j.id}`,
-    details: [{ label: 'Phí đã trả', value: `${j.fee} quan` }],
+    details: [{ label: 'Phí đã trả', value: `${j.fee} linh thạch` }],
     isMuted: j.status !== 'active',
   }));
 
