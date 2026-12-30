@@ -85,8 +85,10 @@ function snapshotMeta(campaignId, snapshot, fallback = {}) {
   };
 }
 
-export function createLocalApi({ SimEngine, getScenariosDto, storage = null } = {}) {
-  if (!SimEngine) throw new Error('SimEngine is required for createLocalApi.');
+export function createLocalApi({ SimEngine = null, getScenariosDto = null, loadEngine = null, storage = null } = {}) {
+  if (!SimEngine && typeof loadEngine !== 'function') {
+    throw new Error('SimEngine or loadEngine is required for createLocalApi.');
+  }
   const backend = storage
     ? createWebStorageBackend(storage, { quotaMessage: QUOTA_MESSAGE })
     : createMemoryBackend();
@@ -100,8 +102,17 @@ export function createLocalApi({ SimEngine, getScenariosDto, storage = null } = 
     summaryEqual
   });
 
+  let engineMod = SimEngine ? { SimEngine, getScenariosDto } : null;
   let activeEngine = null;
   let activeId = null;
+
+  async function ensureEngineMod() {
+    if (engineMod) return engineMod;
+    const loaded = await loadEngine();
+    if (!loaded?.SimEngine) throw new Error('Loaded engine module is missing SimEngine.');
+    engineMod = loaded;
+    return engineMod;
+  }
 
   async function persistActive() {
     if (!activeEngine || !activeId) return;
@@ -124,8 +135,9 @@ export function createLocalApi({ SimEngine, getScenariosDto, storage = null } = 
     if (savedActiveId) {
       const snap = await docStore.get(savedActiveId);
       if (snap) {
+        const { SimEngine: Engine } = await ensureEngineMod();
         activeId = savedActiveId;
-        activeEngine = SimEngine.fromSnapshot(snap);
+        activeEngine = Engine.fromSnapshot(snap);
         return activeEngine;
       }
     }
@@ -140,7 +152,8 @@ export function createLocalApi({ SimEngine, getScenariosDto, storage = null } = 
     },
 
     async getScenarios() {
-      return typeof getScenariosDto === 'function' ? getScenariosDto() : [];
+      const { getScenariosDto: getScenarios } = await ensureEngineMod();
+      return typeof getScenarios === 'function' ? getScenarios() : [];
     },
 
     async listSaves() {
@@ -148,10 +161,11 @@ export function createLocalApi({ SimEngine, getScenariosDto, storage = null } = 
     },
 
     async createSave(name, scenarioCode = '184', gender = 'male') {
+      const { SimEngine: Engine } = await ensureEngineMod();
       const campaignId = makeId('cmp');
       const cleanName = String(name || 'Lữ Khách').trim().slice(0, 32) || 'Lữ Khách';
       const cleanGender = String(gender || 'male').trim().toLowerCase() === 'female' ? 'female' : 'male';
-      const engine = SimEngine.createNew({
+      const engine = Engine.createNew({
         campaignId,
         name: cleanName,
         scenarioCode: String(scenarioCode || '184'),
@@ -167,8 +181,9 @@ export function createLocalApi({ SimEngine, getScenariosDto, storage = null } = 
     async openSave(campaignId) {
       const snap = await docStore.get(campaignId);
       if (!snap) throw makeHttpLikeError('save_not_found', 'Không tìm thấy bản lưu trên máy.', 404);
+      const { SimEngine: Engine } = await ensureEngineMod();
       activeId = campaignId;
-      activeEngine = SimEngine.fromSnapshot(snap);
+      activeEngine = Engine.fromSnapshot(snap);
       await docStore.setActiveId(campaignId);
       return activeEngine.getHudState();
     },
@@ -207,8 +222,9 @@ export function createLocalApi({ SimEngine, getScenariosDto, storage = null } = 
         if (savedActiveId) {
           const snap = await docStore.get(savedActiveId);
           if (snap) {
+            const { SimEngine: Engine } = await ensureEngineMod();
             activeId = savedActiveId;
-            activeEngine = SimEngine.fromSnapshot(snap);
+            activeEngine = Engine.fromSnapshot(snap);
           }
         }
       }
@@ -305,7 +321,8 @@ export function createLocalApi({ SimEngine, getScenariosDto, storage = null } = 
       cloned.meta.lastPlayedUtc = new Date().toISOString();
 
       // Hydrate through SimEngine to verify integrity
-      const hydrated = SimEngine.fromSnapshot(cloned);
+      const { SimEngine: Engine } = await ensureEngineMod();
+      const hydrated = Engine.fromSnapshot(cloned);
       const verifiedSnap = hydrated.serialize();
       return docStore.put(newId, verifiedSnap, snapshotMeta(newId, verifiedSnap, decoded.meta || {}));
     }

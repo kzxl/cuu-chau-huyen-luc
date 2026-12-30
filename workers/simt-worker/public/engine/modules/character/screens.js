@@ -1,0 +1,559 @@
+/** Character hub screens (city, destiny, reputation, ledger, rankings, chronicle), command dispatch, and world beats. */
+import { formatInt } from '@kzxl/zerojs/text';
+import { createRng } from '../../core/rng.js';
+import { formatDateShort, fromDayIndex, getSeason, getSolarTerm } from '../../core/clock.js';
+import { buildFinancialReport, chargeLiquid, payLiquid, recentEntries } from '../../core/ledger.js';
+import { SimError, ensureCultivationState, ensureGuildAndFavorState, ensureWorldSimState, syncSubStage } from '../../core/state.js';
+import { CULTIVATION_TIERS, FACTIONS, findCity, findFaction, getCelestialPhenomenon } from '../../core/world-data.js';
+import { CATEGORY_VI, findItem } from '../economy-data.js';
+import { getGuildRank } from '../guilds.js';
+import { getNpcDynamicState, recordKarmaAction } from '../world-sim.js';
+import {
+  ARENA_CHALLENGES,
+  COURT_OFFICES,
+  DAO_PATHS,
+  DESTINY_PERKS,
+  HERO_NPCS,
+  REPUTATION_TIERS,
+  SUB_STAGE_NAMES,
+  findDaoPath,
+  findHero,
+  getReputationTitle,
+  getSpiritRootTier,
+} from '../character-data.js';
+import { chatWithLocal, playerPortrait, portraitForHero, previewLocalChat } from '../local-npcs.js';
+import { buildNpcChatDialogue, saveNpcChatLog } from '../npc-dialogue.js';
+import { applySupportSkillEffect, autoEquipIfSlotFree, buildCombatClash, recordSkillUse, selectCombatSkill } from '../combat-skills.js';
+import { constitutionEffects, constitutionExpMult, ensurePlayerConstitution, scaleFatigueGain } from '../constitutions.js';
+import { ensureEquipment, isEquipped } from '../equipment.js';
+import { computeSocketBonuses } from '../talisman-socketing.js';
+import { ensureSocialDynamicsState, propagateFavorRipple, redeemExtendedFavor, swornBondWithNpc } from '../social-dynamics.js';
+
+import {
+  ATTRIBUTE_KEYS,
+  GIFT_FEE,
+  TRAIN_FEE,
+  WORLD_BEATS,
+  addAttributes,
+  addFame,
+  addFatigue,
+  addProgress,
+  affinityOf,
+  assertCanExert,
+  bagRows,
+  chronicleNow,
+  chronicleText,
+  command,
+  currentTier,
+  detail,
+  effectiveRecruitFee,
+  ensureCharacter,
+  findOffice,
+  findPerk,
+  officeOf,
+  isRetained,
+  knowsSkill,
+  linhThach,
+  metric,
+  normalizeQty,
+  pushChronicle,
+  requireHero,
+  row,
+  screenDto,
+  section,
+  spendLinhThach,
+  spendStamina,
+  splitCommand,
+  syncReputation,
+} from './shared.js';
+import { basePower, computeActiveGear, computeCombatBreakdown, daoCombatTechnique, fightChallenge, findChallenge, rollInt, threatOf } from './combat.js';
+import { alignSect, callNpcFavor, chatWith, favorOf, giftHero, grantNpcFavor, learnSkill, promoteOffice, recruitHero, serveSect } from './social-court.js';
+
+export function renderCityHubScreen(state) {
+  ensureCharacter(state);
+  const city = findCity(state.player.currentCityId);
+  const season = getSeason(state.clock.month);
+  const sky = getCelestialPhenomenon(state.clock.dayIndex ?? 0);
+  const title = syncReputation(state);
+  const tier = currentTier(state);
+  const fatigue = state.player.fatigue ?? 0;
+  const alerts = [];
+  if (fatigue >= 70) alerts.push({ message: 'Mệt mỏi đã cao. Nghỉ ngơi trước khi trừ yêu hay lên đường.', level: 'Warning', screenId: 'city.hub' });
+  if ((state.player.stamina ?? 0) <= 35) alerts.push({ message: 'Thể lực mỏng. Một ngày tĩnh tọa sẽ trả lại kinh mạch.', level: 'Warning', screenId: 'city.hub' });
+  alerts.push({ message: sky.summaryVi ?? sky.nameVi, level: 'Info', screenId: 'world.map' });
+  const rice = findItem(1);
+  const riceName = rice?.nameVi ?? 'Gạo Linh Điền';
+  const riceQty = state.bag?.[state.player.currentCityId]?.[1] ?? 0;
+  return screenDto({
+    screenId: 'city.hub',
+    title: 'Nhật Trình',
+    statusLine: `${formatDateShort(state.clock)} · ${getSolarTerm(state.clock)} · ${city?.nameVi ?? 'Vô danh thành'}`,
+    recommendation: fatigue >= 60
+      ? 'Khí huyết đang đục. Hãy nghỉ trước khi dạo phố hay bước vào đấu trường.'
+      : `${sky.nameVi} còn ${sky.daysRemaining} ngày. Có thể giao du danh sĩ, xem sổ cái, hoặc ngắm thiên hạ.`,
+    metrics: [
+      metric('Mùa', season.label, season.label, 'Neutral'),
+      metric('Thể lực', `${state.player.stamina}/${state.player.maxStamina}`, 'Hồi khi nghỉ', fatigue >= 60 ? 'Warning' : 'Positive'),
+      metric('Tu vi', `${state.cultivation.cultivationExp}/${tier.expMax ?? '—'}`, tier.nameVi, 'Neutral'),
+      metric('Danh', title.titleVi, `${state.player.fame} danh tiếng`, 'Positive'),
+      metric('Túi', linhThach(state.ledger?.liquid ?? 0), `${riceName}: ${riceQty}`, 'Neutral'),
+    ],
+    alerts,
+    sections: [
+      section('Trong túi tại thành này', ['Vật', 'Số', 'Loại'], bagRows(state), 'ItemGrid'),
+      section('Khí trời hôm nay', ['Mục', 'Giá trị'], [
+        row(['Thiên tượng', sky.nameVi], [], { details: [detail('Khí', sky.bonusSummaryVi ?? '')] }),
+        row(['Linh căn', state.player.spiritRoot], []),
+        row(['Tông môn', findFaction(state.court.sectId)?.nameVi ?? 'Chưa quy tông'], []),
+        row(['Mệt / Tâm ma', `${state.player.fatigue} / ${state.player.stress}`], []),
+      ]),
+    ],
+  });
+}
+
+export function renderDestinyScreen(state) {
+  ensureCharacter(state);
+  const tier = currentTier(state);
+  const owned = new Set(state.player.destinyPerks);
+  const rows = DESTINY_PERKS.map((perk) => {
+    const unlocked = owned.has(perk.code);
+    const bonus = ATTRIBUTE_KEYS.filter((key) => perk.statBonus[key]).map((key) => `${key}+${perk.statBonus[key]}`).join(', ');
+    return row([
+      perk.nameVi,
+      `${perk.cost} điểm`,
+      unlocked ? 'Đã khai' : 'Chưa khai',
+      perk.effectVi,
+    ], unlocked ? [] : [command(`unlock:${perk.code}`, 'Khai căn', 'Primary', `${perk.cost} điểm mệnh`)], {
+      title: perk.nameVi,
+      isMuted: unlocked,
+      rarityHint: perk.cost >= 2 ? 'legendary' : 'rare',
+      details: [detail('Hiệu ứng', perk.effectVi), detail('Cộng', bonus || 'không')],
+    });
+  });
+  const ready = (state.cultivation.cultivationExp ?? 0) >= (tier.expMax ?? Infinity) && (tier.tier ?? 0) < (CULTIVATION_TIERS.length - 1);
+  return screenDto({
+    screenId: 'player.destiny',
+    title: 'Mệnh Cách',
+    statusLine: `${state.player.spiritRoot} · ${tier.nameVi}`,
+    recommendation: ready
+      ? 'Tu vi đã chạm ngưỡng. Hãy tìm bí cảnh trên bản đồ để phá cảnh.'
+      : 'Khai linh căn bằng điểm mệnh, hoặc khổ tu: đủ linh thạch thì trả phí, không đủ thì bù bằng ngày công.',
+    metrics: [
+      metric('Điểm mệnh', state.player.destinyPoints ?? 0, 'Dùng để khai căn', 'Positive'),
+      metric('Tu vi', `${state.cultivation.cultivationExp}/${tier.expMax}`, tier.nameVi, 'Neutral'),
+      metric('Linh khí', `${state.cultivation.spiritQi}/${tier.maxQi}`, 'Trần theo cảnh giới', 'Neutral'),
+      metric('Ý chí', state.player.attributes.wil ?? 0, 'Tăng khi khổ tu', 'Neutral'),
+    ],
+    commands: [command('train_root', 'Khổ tu linh căn', 'Primary', `${linhThach(TRAIN_FEE)} hoặc 2 ngày`)],
+    sections: [section('Linh căn và thể chất', ['Căn', 'Giá', 'Trạng thái', 'Hiệu ứng'], rows)],
+  });
+}
+
+export function renderReputationScreen(state) {
+  ensureCharacter(state);
+  const current = syncReputation(state);
+  const rows = REPUTATION_TIERS.map((tier) => row([
+    String(tier.tier),
+    tier.titleVi,
+    `${tier.minFame}`,
+    tier.tier === current.tier ? 'Đang đứng' : tier.minFame <= (state.player.fame ?? 0) ? 'Đã qua' : 'Phía trước',
+  ], [], {
+    title: tier.titleVi,
+    isMuted: tier.tier > current.tier,
+    rarityHint: tier.tier >= 6 ? 'legendary' : tier.tier >= 4 ? 'epic' : null,
+    details: [detail('Danh tiếng cần', tier.minFame)],
+  }));
+  return screenDto({
+    screenId: 'player.reputation',
+    title: 'Danh Vọng',
+    statusLine: `${current.titleVi} · ${state.player.fame} danh tiếng`,
+    recommendation: 'Danh đến từ trừ yêu, hầu tông, và chiêu mộ anh hùng. Không mua được bằng một lần khoe của.',
+    metrics: [
+      metric('Danh hiệu', current.titleVi, `Bậc ${current.tier}`, 'Positive'),
+      metric('Danh tiếng', state.player.fame ?? 0, 'Cộng dồn', 'Neutral'),
+      metric('Công đức', ensureWorldSimState(state).karma?.virtue ?? 0, 'Nhân quả thiện', 'Positive'),
+      metric('Sát khí', ensureWorldSimState(state).karma?.sin ?? 0, 'Nhân quả ác', (ensureWorldSimState(state).karma?.sin ?? 0) > 20 ? 'Warning' : 'Neutral'),
+    ],
+    sections: [section('Thang danh cửu châu', ['Bậc', 'Danh hiệu', 'Mốc', 'Vị trí'], rows, 'PortraitGrid')],
+  });
+}
+
+export function renderLedgerScreen(state) {
+  ensureCharacter(state);
+  const end = state.clock.dayIndex ?? 0;
+  const report = buildFinancialReport(state, Math.max(0, end - 29), end);
+  const rows = recentEntries(state, 40).map((entry) => row([
+    entry.dateShort ?? '',
+    entry.direction === 'In' ? 'Thu' : 'Chi',
+    linhThach(entry.amount),
+    entry.description ?? '',
+    linhThach(entry.balanceAfter ?? 0),
+  ], [], {
+    title: entry.description || entry.journalCode || 'Thu chi',
+    details: [
+      detail('Chiều', entry.direction === 'In' ? 'Thu' : 'Chi'),
+      detail('Số linh thạch', entry.amount),
+      detail('Số dư sau', entry.balanceAfter),
+    ],
+  }));
+  return screenDto({
+    screenId: 'core.ledger',
+    title: 'Sổ Thu Chi',
+    statusLine: report.income === 0 && report.spend === 0 ? 'Ba mươi ngày gần đây sổ còn mỏng.' : `30 ngày: thu ${linhThach(report.income)}, chi ${linhThach(report.spend)}.`,
+    recommendation: 'Giữ túi và linh khố tách nhau. Tiền thưởng trừ yêu và bổng lộc tông môn đều rơi vào túi.',
+    metrics: [
+      metric('Túi', linhThach(state.ledger?.liquid ?? 0), 'Tiêu được ngay', 'Positive'),
+      metric('Linh khố', linhThach(state.ledger?.safe ?? 0), 'Cất trong khố', 'Neutral'),
+      metric('Ròng 30 ngày', linhThach(report.net), `${report.days} ngày sổ`, report.net >= 0 ? 'Positive' : 'Negative'),
+    ],
+    sections: [section('Thu chi gần đây', ['Ngày', 'Chiều', 'Số', 'Diễn giải', 'Số dư'], rows)],
+  });
+}
+
+
+export function renderRankingsScreen(state) {
+  ensureCharacter(state);
+  const selfScore = ATTRIBUTE_KEYS.slice(0, 5).reduce((sum, key) => sum + (state.player.attributes[key] ?? 0), 0);
+  const selfTier = (CULTIVATION_TIERS.find((t) => t.tier === state.cultivation.realmTier) ?? CULTIVATION_TIERS[0]).nameVi;
+  const board = HERO_NPCS.map((hero) => {
+    const dyn = getNpcDynamicState(state, hero.id);
+    const tierBonus = (dyn?.realmTier || 1) * 14 + (dyn?.powerBonus || 0);
+    return {
+      name: hero.nameVi,
+      portrait: portraitForHero(hero),
+      note: dyn?.realmNameVi ?? hero.titleVi,
+      title: dyn ? `${dyn.realmNameVi} · ${hero.titleVi}` : hero.titleVi,
+      faction: findFaction(hero.factionId)?.nameVi ?? '',
+      score: hero.stats.war + hero.stats.ldr + hero.stats.int + hero.stats.pol + hero.stats.com + tierBonus,
+      self: false,
+      element: hero.element,
+    };
+  });
+  board.push({
+    name: state.player.name || 'Ngươi',
+    portrait: playerPortrait(state.player.gender),
+    note: `${selfTier} · ${SUB_STAGE_NAMES[state.cultivation.subStage] ?? SUB_STAGE_NAMES[0]}`,
+    title: syncReputation(state).titleVi,
+    faction: findFaction(state.court.sectId)?.nameVi ?? '',
+    score: selfScore,
+    self: true,
+    element: 'hư',
+  });
+  for (const rival of (ensureWorldSimState(state).rivals || [])) {
+    board.push({
+      name: rival.nameVi,
+      portrait: null,
+      note: 'Thương thủ',
+      title: `Thương thủ · ${formatInt(Math.round(Number(rival.cash) || 0))} linh thạch`,
+      faction: rival.guildVi,
+      score: Math.round(rival.fame + rival.cash / 30),
+      self: false,
+      element: 'gold',
+    });
+  }
+  board.sort((left, right) => right.score - left.score || left.name.localeCompare(right.name, 'vi'));
+  const rows = board.map((entry, index) => ({
+    ...row([
+      String(index + 1),
+      entry.name,
+      entry.title,
+      entry.faction,
+      String(entry.score),
+    ], [], {
+      title: entry.name,
+      iconHint: entry.element,
+      rarityHint: entry.self ? 'legendary' : index < 3 ? 'epic' : null,
+      details: [detail('Chiến lực danh sách', entry.score), detail('Phe', entry.faction)],
+    }),
+    key: `rank:${index}:${entry.name}`,
+    rank: index + 1,
+    score: entry.score,
+    portrait: entry.portrait,
+    note: entry.note,
+    isSelf: entry.self,
+  }));
+  return screenDto({
+    screenId: 'society.rankings',
+    title: 'Phong Vân',
+    statusLine: 'Bảng cộng chiến, thống, trí, chính và mị.',
+    recommendation: 'Bảng này là danh, không phải trận. Trừ yêu vẫn tính chiến, cảnh giới và môn đồ.',
+    metrics: [metric('Điểm của ngươi', selfScore, state.player.name || 'Lữ khách', 'Positive')],
+    sections: [section('Phong vân bảng', ['Hạng', 'Danh', 'Danh hiệu', 'Phe', 'Điểm'], rows, 'RankingBoard')],
+  });
+}
+
+export function renderChronicleScreen(state) {
+  ensureCharacter(state);
+  const rows = [...state.chronicle].reverse().map((entry) => {
+    const text = chronicleText(entry);
+    return row([text.date, text.title, text.narrative], [], {
+      title: text.title,
+      details: [detail('Ngày', text.date), detail('Chép', text.narrative)],
+    });
+  });
+  return screenDto({
+    screenId: 'society.chronicle',
+    title: 'Niên Giám',
+    statusLine: rows.length ? `${rows.length} dòng còn lưu` : 'Niên giám chưa có chữ.',
+    recommendation: 'Mỗi mười ngày thiên hạ tự chép một biến. Đêm mùng một, tông môn phát bổng.',
+    metrics: [metric('Dòng chép', rows.length, 'Mới nhất ở trên', 'Neutral')],
+    sections: [section('Biên niên', ['Ngày', 'Sự', 'Lời'], rows)],
+  });
+}
+
+
+function unlockPerk(state, code) {
+  const perk = findPerk(code);
+  if (!perk) throw new SimError('destiny.unknown_perk', 'Linh căn này không có trong mệnh phổ.');
+  if (state.player.destinyPerks.includes(perk.code)) {
+    throw new SimError('destiny.already_unlocked', `${perk.nameVi} đã trú trong người ngươi.`);
+  }
+  if ((state.player.destinyPoints ?? 0) < perk.cost) {
+    throw new SimError('destiny.insufficient_points', `Cần ${perk.cost} điểm mệnh, hiện có ${state.player.destinyPoints ?? 0}.`);
+  }
+  state.player.destinyPoints -= perk.cost;
+  state.player.destinyPerks.push(perk.code);
+  addAttributes(state, perk.statBonus);
+  const c = ensureCultivationState(state);
+  const targetGrade = perk.code === 'chaos_body' ? 5 : perk.code === 'heavenly_root' ? 4 : perk.code === 'sword_heart' ? 3 : 2;
+  if (targetGrade > (c.rootGrade ?? 1)) c.rootGrade = targetGrade;
+  state.player.spiritRoot = getSpiritRootTier(c.rootGrade).nameVi;
+  return { message: `${perk.nameVi} khai mở! Linh căn tiến hóa: ${state.player.spiritRoot}. ${perk.effectVi}`, daysAdvanced: 0 };
+}
+
+function chooseDaoPath(state, pathCode) {
+  const c = ensureCultivationState(state);
+  if ((c.realmTier ?? 0) < 1) {
+    throw new SimError('dao.locked', 'Cần đột phá lên cảnh giới Luyện Khí (bậc 1) mới có thể chọn Con Đường Đạo Tu.');
+  }
+  if (c.daoPath) {
+    const existing = findDaoPath(c.daoPath);
+    throw new SimError('dao.already_chosen', `Đạo hữu đã định đạo '${existing?.nameVi ?? c.daoPath}'. Không thể đổi hướng giữa chừng.`);
+  }
+  const path = findDaoPath(pathCode);
+  if (!path) throw new SimError('dao.unknown', `Không có đạo lộ '${pathCode}'.`);
+  c.daoPath = path.code;
+  c.foundation = Math.min(100, (c.foundation ?? 80) + 6);
+  if (path.code === 'sword') addAttributes(state, { war: 4 });
+  if (path.code === 'alchemy') addAttributes(state, { int: 4 });
+  if (path.code === 'merchant') addAttributes(state, { com: 4 });
+  if (path.code === 'formation') addAttributes(state, { wil: 4 });
+  if (path.code === 'forging') addAttributes(state, { int: 4 });
+  if (path.code === 'talisman') addAttributes(state, { int: 2, wil: 2 });
+  if (path.code === 'beast') addAttributes(state, { con: 2, lck: 2 });
+  if (path.code === 'body') {
+    addAttributes(state, { war: 2, con: 2 });
+    state.player.maxStamina = (state.player.maxStamina ?? 120) + 30;
+    state.player.stamina = (state.player.stamina ?? 0) + 30;
+  }
+  chronicleNow(state, `dao_path:${path.code}`, 'Định Đạo', `Chính thức bước vào con đường ${path.nameVi} (${path.titleVi}).`);
+  return { message: `Định đạo thành công: ${path.nameVi} — ${path.titleVi}! (+6 Căn cơ). ${path.descVi}`, daysAdvanced: 0 };
+}
+
+
+function trainRoot(state, quantity) {
+  const qty = normalizeQty(quantity);
+  assertCanExert(state);
+  const staminaNeed = 6 * qty;
+  if ((state.player.stamina ?? 0) < staminaNeed) {
+    throw new SimError('character.exhausted', `Không đủ thể lực để khổ tu (cần ${staminaNeed}, còn ${state.player.stamina ?? 0}). Hãy nghỉ ngơi trước.`);
+  }
+  const fee = TRAIN_FEE * qty;
+  const rootMult = getSpiritRootTier(ensureCultivationState(state).rootGrade).expMult * constitutionExpMult(state);
+  let daysAdvanced = 1;
+  let exp = Math.round(14 * qty * rootMult);
+  let qi = 3 * qty;
+  let fatigue = 5 * qty;
+  if ((state.ledger?.liquid ?? 0) >= fee) {
+    spendLinhThach(state, fee, 'destiny.train', `Khổ tu linh căn ${qty} lượt`);
+    exp = Math.round(22 * qty * rootMult);
+    qi = 4 * qty;
+    fatigue = 3 * qty;
+    daysAdvanced = 1;
+  } else {
+    daysAdvanced = Math.min(6, 2 * qty);
+  }
+  spendStamina(state, staminaNeed);
+  addProgress(state, exp, qi);
+  addAttributes(state, { wil: qty });
+  const extra = ['war', 'int', 'con', 'pol'][rollInt(state, 0, 3)];
+  addAttributes(state, { [extra]: qty });
+  addFatigue(state, fatigue);
+  const paid = (state.ledger?.liquid ?? 0) >= 0 && daysAdvanced === 1 && exp === 22 * qty;
+  return {
+    message: paid
+      ? `Ngươi bỏ ${linhThach(fee)} và 1 ngày tĩnh tọa. Tu vi +${exp}, linh khí +${qi}, ý chí và ${extra} cùng tăng.`
+      : `Túi không đủ ${linhThach(fee)}. Ngươi lấy ${daysAdvanced} ngày khổ tu đổi tu vi +${exp}.`,
+    daysAdvanced,
+  };
+}
+
+
+export function executeCharacterPowerCommand(state, screenId, commandId, quantity) {
+  ensureCharacter(state);
+  const screen = String(screenId ?? '').trim();
+  const { name, arg } = splitCommand(commandId);
+  if (screen === 'player.destiny') {
+    if (name === 'unlock') return unlockPerk(state, arg);
+    if (name === 'train_root') return trainRoot(state, quantity);
+    if (name === 'choose_path') return chooseDaoPath(state, arg);
+  } else if (screen === 'social.network' || screen === 'npc.directory') {
+    if (name === 'local_chat') return chatWithLocal(state, arg);
+    if (name === 'chat') return chatWith(state, arg);
+    if (name === 'gift') return giftHero(state, arg, quantity);
+    if (name === 'recruit') return recruitHero(state, arg);
+    if (name === 'learn') return learnSkill(state, arg);
+    if (name === 'favor_pill') return grantNpcFavor(state, arg, 'pill');
+    if (name === 'favor_gear') return grantNpcFavor(state, arg, 'gear');
+    if (name === 'favor_fund') return grantNpcFavor(state, arg, 'fund');
+    if (name === 'favor_trophy') return grantNpcFavor(state, arg, 'trophy');
+    if (name === 'call_favor') return callNpcFavor(state, arg);
+    if (name === 'sworn_bond') return swornBondWithNpc(state, arg);
+  } else if (screen === 'politics.court') {
+    if (name === 'align') return alignSect(state, arg);
+    if (name === 'serve') return serveSect(state);
+    if (name === 'promote') return promoteOffice(state, arg);
+  } else if (screen === 'military.arena') {
+    if (name === 'fight') return fightChallenge(state, arg);
+  } else if (!['city.hub', 'player.reputation', 'core.ledger', 'society.rankings', 'society.chronicle', 'player.destiny', 'social.network', 'npc.directory', 'politics.court', 'military.arena'].includes(screen)) {
+    throw new SimError('screen.not_found', `Không có màn ${screen}.`);
+  }
+  throw new SimError('command.unknown', `Màn ${screen} không nhận lệnh ${commandId}.`);
+}
+
+export function previewCharacterPowerCommand(state, screenId, commandId, quantity = 1) {
+  ensureCharacter(state);
+  const screen = String(screenId ?? '').trim();
+  const { name, arg } = splitCommand(commandId);
+  const qty = quantity == null ? 1 : Math.trunc(Number(quantity)) || 1;
+  if (screen === 'player.destiny' && name === 'unlock') {
+    const perk = findPerk(arg);
+    if (!perk) return 'Linh căn không có trong mệnh phổ.';
+    return `Khai ${perk.nameVi}: tốn ${perk.cost} điểm mệnh (đang có ${state.player.destinyPoints ?? 0}). ${perk.effectVi}`;
+  }
+  if (screen === 'player.destiny' && name === 'train_root') {
+    return `Khổ tu ${qty} lượt: cần ${6 * qty} thể lực. Nếu túi đủ ${linhThach(TRAIN_FEE * qty)} thì tốn linh thạch và 1 ngày; không đủ thì lấy ${Math.min(6, 2 * qty)} ngày.`;
+  }
+  if (screen === 'player.destiny' && name === 'choose_path') {
+    const path = findDaoPath(arg);
+    return path ? `Định đạo ${path.nameVi} (${path.titleVi}). ${path.descVi}` : 'Không có đạo lộ này.';
+  }
+  if ((screen === 'social.network' || screen === 'npc.directory') && name === 'local_chat') {
+    return previewLocalChat(state, arg);
+  }
+  if ((screen === 'social.network' || screen === 'npc.directory') && name === 'chat') {
+    const hero = findHero(arg);
+    return hero ? `Đàm đạo với ${hero.nameVi} (1 lần/ngày, -4 thể lực). Giao tình hiện ${affinityOf(state, hero.id)}/100.` : 'Không thấy danh sĩ.';
+  }
+  if ((screen === 'social.network' || screen === 'npc.directory') && name === 'gift') {
+    const hero = findHero(arg);
+    return hero ? `Tặng ${hero.nameVi} ${qty} lễ, tốn ${linhThach(GIFT_FEE * qty)}, giao tình +${15 * qty}.` : 'Không thấy danh sĩ.';
+  }
+  if ((screen === 'social.network' || screen === 'npc.directory') && name === 'recruit') {
+    const hero = findHero(arg);
+    return hero ? `Chiêu mộ ${hero.nameVi} tốn ${linhThach(effectiveRecruitFee(state, hero))} và một ngày. Môn đồ cộng chiến lực theo chỉ số thật.` : 'Không thấy danh sĩ.';
+  }
+  if ((screen === 'social.network' || screen === 'npc.directory') && name === 'learn') {
+    const hero = findHero(arg);
+    if (!hero) return 'Không thấy danh sĩ.';
+    return `Thỉnh giáo ${hero.skillNameVi} từ ${hero.nameVi}. Cần giao tình 40, hiện ${affinityOf(state, hero.id)}. Mất một ngày.`;
+  }
+  if ((screen === 'social.network' || screen === 'npc.directory') && (name === 'favor_pill' || name === 'favor_gear' || name === 'favor_fund')) {
+    const hero = findHero(arg);
+    const label = name === 'favor_pill' ? 'tặng 1 đan dược' : name === 'favor_gear' ? 'tặng 1 khí cụ/phù lục' : 'tiếp tế 220 linh thạch';
+    return hero ? `Kết ân tình với ${hero.nameVi} bằng cách ${label} (ân tình hiện ${favorOf(state, hero.id)}/100).` : 'Không thấy danh sĩ.';
+  }
+  if ((screen === 'social.network' || screen === 'npc.directory') && name === 'call_favor') {
+    const [npcId, use] = String(arg ?? '').split(':');
+    const hero = findHero(npcId);
+    const desc = use === 'escort'
+      ? '25 ân tình → Hộ pháp độ kiếp (+16 Đạo tâm)'
+      : use === 'gather'
+        ? '20 ân tình → Giao 2 nguyên liệu hiếm'
+        : use === 'teach'
+          ? '35 ân tình → Truyền ngay tuyệt kỹ'
+          : use === 'mediate'
+            ? '25 ân tình → Đứng ra hòa giải giảm -35 thù hận tử địch'
+            : use === 'vouch'
+              ? '20 ân tình → Bảo lãnh thương lộ & hắc thị 10 ngày (-20% rủi ro)'
+              : '30 ân tình → Giảm 50% phí chiêu mộ';
+    return hero ? `Nhờ ${hero.nameVi} trả ân tình: ${desc}.` : 'Không thấy danh sĩ.';
+  }
+  if ((screen === 'social.network' || screen === 'npc.directory') && name === 'sworn_bond') {
+    const hero = findHero(arg);
+    return hero ? `Kết bái Đạo Minh cùng ${hero.nameVi} (cần giao tình ≥85, kính trọng ≥75, thù hận <20; +20 danh vọng, hộ đạo độ kiếp & ưu đãi giao dịch).` : 'Không thấy danh sĩ.';
+  }
+  if (screen === 'politics.court' && name === 'align') {
+    const faction = findFaction(Number(arg)) ?? FACTIONS.find((item) => item.code === arg);
+    return faction ? `Quy ${faction.nameVi}. Phẩm về ngoại môn, công đức giữ nguyên.` : 'Không có tông này.';
+  }
+  if (screen === 'politics.court' && name === 'serve') return 'Hầu việc 2 ngày: +12 công đức, +6 danh tiếng, thêm chút tu vi.';
+  if (screen === 'politics.court' && name === 'promote') {
+    const office = findOffice(Math.trunc(Number(arg)));
+    return office ? `Thăng ${office.titleVi} cần ${office.fameRequired} danh, ${office.meritRequired} công và cảnh giới bậc ${office.minRealmTier ?? 0}. Bổng tháng ${linhThach(office.monthlyStipend)}.` : 'Không có phẩm này.';
+  }
+  if (screen === 'military.arena' && name === 'fight') {
+    const [challengeId, stance] = String(arg ?? '').split(':');
+    const challenge = findChallenge(challengeId);
+    if (!challenge) return 'Không có yêu đài này.';
+    const technique = daoCombatTechnique(state);
+    const extra = stance === 'fierce'
+      ? ' +10 (Cường Công)'
+      : stance === 'qi'
+        ? ` +${18 + (state.cultivation?.realmTier ?? 0) * 4} (Ngự Khí, tốn 20 khí)`
+        : stance === 'path'
+          ? (technique ? ` (${technique.nameVi}: ${technique.costVi})` : ' (chưa định đạo)')
+          : ' (Vững)';
+    return `Một ngày quyết ${challenge.nameVi}. Nền ${basePower(state)}${extra} + quẻ 0–15, ngưỡng ${threatOf(challenge)}.`;
+  }
+  return 'Lệnh này không đổi sổ.';
+}
+
+/**
+ * Pays the sect stipend on each month boundary and writes a chronicle beat every 10 days.
+ * The clock must already include these `days` before the call.
+ */
+export function tickWorldEvents(state, days) {
+  ensureCharacter(state);
+  const span = Math.max(0, Math.min(720, Math.trunc(Number(days) || 0)));
+  if (span <= 0) return;
+  const end = Math.trunc(state.clock.dayIndex ?? 0);
+  const start = Math.max(0, end - span);
+  for (let dayIndex = start + 1; dayIndex <= end; dayIndex += 1) {
+    const date = fromDayIndex(dayIndex);
+    if (date.day === 1) {
+      const monthKey = `${date.year}-${String(date.month).padStart(2, '0')}`;
+      if (state.court.lastStipendMonthKey !== monthKey) {
+        state.court.lastStipendMonthKey = monthKey;
+        const office = officeOf(state);
+        if (office.monthlyStipend > 0) {
+          earnLinhThach(state, office.monthlyStipend, 'court.stipend', `Bổng lộc ${office.titleVi}`);
+          pushChronicle(state, {
+            id: `stipend:${monthKey}`,
+            dayIndex,
+            dateShort: formatDateShort(date),
+            title: 'Bổng lộc tông môn',
+            narrative: `${office.titleVi} nhận ${linhThach(office.monthlyStipend)} bổng đầu tháng.`,
+            cityId: state.player.currentCityId,
+            nameVi: findCity(state.player.currentCityId)?.nameVi ?? '',
+          });
+        }
+      }
+    }
+    if (dayIndex % 10 === 0) {
+      const beat = WORLD_BEATS[Math.floor(dayIndex / 10) % WORLD_BEATS.length];
+      const cityName = findCity(state.player.currentCityId)?.nameVi ?? 'thành này';
+      const sky = getCelestialPhenomenon(dayIndex);
+      pushChronicle(state, {
+        id: `world:${beat.code}:${dayIndex}`,
+        dayIndex,
+        dateShort: formatDateShort(date),
+        title: beat.title,
+        narrative: beat.tell(cityName, sky.nameVi),
+        cityId: state.player.currentCityId,
+        nameVi: cityName,
+      });
+    }
+  }
+}
+

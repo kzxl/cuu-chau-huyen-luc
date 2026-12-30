@@ -16,10 +16,35 @@ import {
 import { CULTIVATION_TIERS, findCity, findMysticRealm } from '../core/world-data.js';
 import { getSpiritRootTier } from './character-data.js';
 import { constitutionExpMult, scaleFatigueGain, scaleHeartDemonGain, scalePillToxicity } from './constitutions.js';
+import { computeSocketBonuses } from './talisman-socketing.js';
+import { computeWorkshopArtifactBonuses } from './crafting-workshop.js';
+import { computeKarmicTribulationDelta } from './social-dynamics.js';
+import { getActiveAbodeWard } from './artifact-abode-wards.js';
+import { computeHeavenlyBoardBonuses } from './heavenly-board.js';
+import { inflictDaoWound } from './soul-puppets-wounds.js';
 import { findItem } from './economy-data.js';
 import { computeCombatBreakdown } from './character-power.js';
+import { sacrificeAvatarForTribulation } from './tactics-avatar-queue.js';
+import { triggerLifeEnd } from './reincarnation.js';
+import {
+  applySupportSkillEffect,
+  buildCombatClash,
+  computeElementalMatchup,
+  computeElementalThresholdCut,
+  computeTacticalThresholdCut,
+  recordSkillUse,
+  selectCombatSkill,
+} from './combat-skills.js';
+import { biomeOfCity, buildWildPack } from './bestiary-data.js';
+import { recordBestiaryKill } from './wilderness.js';
 import { evaluateBreakthrough } from './world-mystic.js';
 import { pushSessionBeat } from './event-beats.js';
+import {
+  computeRealmSuppressionBonus,
+  ensureFlameTribState,
+  evaluateTribulationSacrifice,
+  resetRealmSuppression,
+} from './flame-tribulation.js';
 
 const EXPLORE_COOLDOWN = 5;
 const DAYS_PER_YEAR = 360;
@@ -80,6 +105,75 @@ function assertNoBlockingSession(state, allowedKind = null) {
   }
 }
 
+const SACRIFICE_PILL_TIER = { common: 1, uncommon: 2, rare: 3, epic: 4, legendary: 5 };
+
+/** S4 sacrifice target: first pill held in the current bag, else first equipped refined artifact. Read-only. */
+function findSacrificeCandidate(state) {
+  const cityId = state.player?.currentCityId ?? 1;
+  for (const key of Object.keys(state.bag?.[cityId] ?? {})) {
+    const item = findItem(Number(key));
+    if (item?.category === 'pill' && qtyAt(state, cityId, item.id) > 0) {
+      return { kind: 'pill', itemId: item.id, nameVi: item.nameVi, pillTier: SACRIFICE_PILL_TIER[item.rarity] ?? 1 };
+    }
+  }
+  const equipment = state.player?.equipment ?? {};
+  for (const [slotKey, rawGrade] of Object.entries(state.player?.artifacts?.grades ?? {})) {
+    const artifactGrade = Math.trunc(Number(rawGrade) || 0);
+    if (artifactGrade > 0 && equipment[slotKey] != null) {
+      return { kind: 'artifact', slotKey, artifactGrade, nameVi: findItem(equipment[slotKey])?.nameVi ?? slotKey };
+    }
+  }
+  return null;
+}
+
+function sacrificeChoice(state, session) {
+  if (session.sacrificeUsed) return null;
+  const cand = findSacrificeCandidate(state);
+  if (!cand) return null;
+  const desc = cand.kind === 'pill'
+    ? `Hiến 1 ${cand.nameVi}: +${cand.pillTier * 5} Đạo tâm.`
+    : `Hiến ${cand.nameVi} (phẩm ${cand.artifactGrade}): +${cand.artifactGrade * 8} Đạo tâm, có thể mất phẩm giai tế luyện.`;
+  return { commandId: 'tribulation:act:sacrifice', label: 'Tế Kiếp', desc, tone: 'Danger', screenId: 'self.cultivation' };
+}
+
+/** flame-tribulation reads `state.player.bag`; live saves keep bags at `state.bag`. Alias only for the call. */
+function withPlayerBagAlias(state, fn) {
+  const player = state.player;
+  const had = Object.hasOwn(player, 'bag');
+  const prev = player.bag;
+  if (!state.bag) state.bag = {};
+  player.bag = state.bag;
+  try {
+    return fn();
+  } finally {
+    if (had) player.bag = prev;
+    else delete player.bag;
+  }
+}
+
+function applyTribulationSacrifice(state, session) {
+  if (session.step < 2) throw new SimError('tribulation.choice', 'Chỉ có thể tế kiếp ở Đợt 2 hoặc Đợt 3.');
+  if (session.sacrificeUsed) throw new SimError('tribulation.sacrifice_used', 'Mỗi lần độ kiếp chỉ được tế kiếp một lần.');
+  const cand = findSacrificeCandidate(state);
+  if (!cand) throw new SimError('tribulation.no_sacrifice', 'Không có đan dược hay pháp bảo đã tế luyện để tế kiếp.');
+  const res = cand.kind === 'pill'
+    ? withPlayerBagAlias(state, () => evaluateTribulationSacrifice(state, { itemId: cand.itemId, pillTier: cand.pillTier }))
+    : evaluateTribulationSacrifice(state, { artifactGrade: cand.artifactGrade });
+  if (!res?.ok) throw new SimError('tribulation.no_sacrifice', res?.message || 'Tế kiếp không thành.');
+  let fateVi = '';
+  if (cand.kind === 'artifact' && res.consumed) {
+    state.player.artifacts.grades[cand.slotKey] = 0;
+    fateVi = ` ${cand.nameVi} mất hết phẩm giai tế luyện.`;
+  } else if (cand.kind === 'artifact' && res.temperedMark) {
+    ensureFlameTribState(state).thunderTemperedSlots[cand.slotKey] = true;
+    fateVi = ` ${cand.nameVi} được thiên lôi tôi luyện.`;
+  }
+  session.sacrificeUsed = true;
+  session.accumulatedScore += res.scoreGain;
+  pushSessionBeat(session, { step: session.step, phaseVi: `Đợt ${session.step} · Tế Kiếp`, actorVi: 'Ngươi', tone: 'epic', textVi: `Hiến ${cand.nameVi} cho thiên kiếp. ${res.message}${fateVi}`, deltaVi: `+${res.scoreGain} Đạo tâm` });
+  return `Tế ${cand.nameVi}: +${res.scoreGain} Đạo tâm.${fateVi}`;
+}
+
 function tribulationChoices(state, session) {
   const cityId = state.player?.currentCityId ?? 1;
   const c = ensureCultivationState(state);
@@ -97,6 +191,7 @@ function tribulationChoices(state, session) {
     if (hasProtector) {
       list.unshift({ commandId: 'tribulation:act:call_protector', label: 'Hộ Pháp Che Chở', desc: `${c.hiredProtectorBonus > 0 ? c.hiredProtectorLabel || 'Hộ pháp' : 'Môn đồ hợp lực'}: +20 Đạo tâm.`, tone: 'Primary', screenId: 'self.cultivation' });
     }
+    if (state.player?.avatar) list.push({ commandId: 'tribulation:act:sacrifice_avatar', label: 'Thế Kiếp', desc: 'Hiến Thân Ngoại Hóa Thân: cộng điểm độ kiếp và miễn phản phệ.', tone: 'Danger', screenId: 'self.cultivation' });
     return list;
   }
   if (session.step === 2) {
@@ -106,13 +201,20 @@ function tribulationChoices(state, session) {
       { commandId: 'tribulation:act:alchemy_shield', label: 'Đan Khí Hộ Thể', desc: `+${c.daoPath === 'alchemy' ? 18 : 10} Đạo tâm · -5 Đan độc.`, tone: 'Secondary', screenId: 'self.cultivation' },
       { commandId: 'tribulation:act:endure', label: 'Ngưng Thần Cố Thủ', desc: '+6 Đạo tâm · +12 mệt · giảm 25% phản phệ.', tone: 'Secondary', screenId: 'self.cultivation' },
     ];
+    const sacrifice = sacrificeChoice(state, session);
+    if (sacrifice) list.push(sacrifice);
+    if (state.player?.avatar) list.push({ commandId: 'tribulation:act:sacrifice_avatar', label: 'Thế Kiếp', desc: 'Hiến Thân Ngoại Hóa Thân: cộng điểm độ kiếp và miễn phản phệ.', tone: 'Danger', screenId: 'self.cultivation' });
     return list;
   }
-  return [
+  const list = [
     { commandId: 'tribulation:act:deflect_array', label: 'Dựng Trận Dẫn Lôi', desc: `+${(c.daoPath === 'formation' || c.daoPath === 'talisman') ? 18 : 12} Đạo tâm.`, tone: 'Primary', screenId: 'self.cultivation' },
     { commandId: 'tribulation:act:all_out', label: 'Toàn Lực Ngạnh Kháng', desc: '+18 Đạo tâm · -8 năm thọ nguyên · +10 mệt.', tone: 'Danger', screenId: 'self.cultivation' },
     { commandId: 'tribulation:act:brace', label: 'Thu Liễm Hộ Mệnh', desc: '+8 Đạo tâm · giảm 50% phản phệ nếu bại.', tone: 'Secondary', screenId: 'self.cultivation' },
   ];
+  const sacrifice = sacrificeChoice(state, session);
+  if (sacrifice) list.push(sacrifice);
+  if (state.player?.avatar) list.push({ commandId: 'tribulation:act:sacrifice_avatar', label: 'Thế Kiếp', desc: 'Hiến Thân Ngoại Hóa Thân: cộng điểm độ kiếp và miễn phản phệ.', tone: 'Danger', screenId: 'self.cultivation' });
+  return list;
 }
 
 function refreshTribulationView(state, session) {
@@ -171,6 +273,36 @@ export function startTribulation(state, modeRaw = 'steady') {
 
   // Reserve protector bonus cleanly so Wave 1 can deploy it or consume automatically
   const protectorBonus = Math.max(0, Math.trunc(c.hiredProtectorBonus || 0));
+  const socketDaoHeart = computeSocketBonuses(state).daoHeartBonus;
+  if (socketDaoHeart > 0) {
+    initialScore += socketDaoHeart;
+    log.push(`Phù văn hộ đạo gia trì +${socketDaoHeart} Đạo tâm nền.`);
+  }
+  const karmic = computeKarmicTribulationDelta(state);
+  if (karmic.swornBonus > 0) {
+    initialScore += karmic.swornBonus;
+    log.push(`Đạo Minh cộng hưởng hộ đạo: +${karmic.swornBonus} Đạo tâm.`);
+  }
+  if (karmic.bloodFeudPenalty > 0) {
+    initialScore -= karmic.bloodFeudPenalty;
+    log.push(`Huyết thù chưa hóa giải sinh Tâm Ma nhiễu kiếp: -${karmic.bloodFeudPenalty} Đạo tâm.`);
+  }
+  const abodeWard = getActiveAbodeWard(state);
+  if (abodeWard.daoHeartBonus > 0) {
+    initialScore += abodeWard.daoHeartBonus;
+    log.push(`${abodeWard.nameVi} trợ lực +${abodeWard.daoHeartBonus} Đạo tâm.`);
+  }
+  const boardDaoHeart = computeHeavenlyBoardBonuses(state).daoHeartBonus;
+  if (boardDaoHeart > 0) {
+    initialScore += boardDaoHeart;
+    log.push(`Thiên Cơ Bàn gia trì +${boardDaoHeart} Đạo tâm.`);
+  }
+  // Realm suppression (Áp Cảnh): long stays at the realm cap deepen the foundation. Read-only when never tracked.
+  const suppressionBonus = state.player?.flameTrib ? computeRealmSuppressionBonus(state).scoreBonus : 0;
+  if (suppressionBonus > 0) {
+    initialScore += suppressionBonus;
+    log.push(`Áp cảnh lâu ngày, căn cơ dày dặn: +${suppressionBonus} Đạo tâm.`);
+  }
   const session = {
     kind: 'tribulation',
     titleVi: `Thiên Kiếp · ${f.nextNameVi}`,
@@ -216,7 +348,32 @@ export function actTribulation(state, choiceKey) {
   }
   const c = ensureCultivationState(state);
   const cityId = state.player?.currentCityId ?? 1;
-  const key = String(choiceKey || '').trim();
+  let key = String(choiceKey || '').trim();
+
+  if (key === 'sacrifice_avatar') {
+    if (!state.player?.avatar) throw new SimError('tribulation.no_avatar', 'Chưa có Thân Ngoại Hóa Thân để thế kiếp.');
+    const sacrifice = sacrificeAvatarForTribulation(state);
+    session.accumulatedScore += sacrifice.scoreBonus;
+    if (sacrifice.negateBacklash) session.backlashMult = 0;
+    pushSessionBeat(session, { step: session.step, phaseVi: `Đợt ${session.step} · Thế Kiếp`, actorVi: 'Thân Ngoại Hóa Thân', tone: 'danger', textVi: sacrifice.noteVi, deltaVi: `+${sacrifice.scoreBonus} Đạo tâm · miễn phản phệ` });
+    if (session.step < 3) {
+      session.step += 1;
+      session.narrativeVi = session.step === 3 ? 'Đợt cuối cùng! Cửu Tiêu Thần Lôi giáng thẳng xuống đỉnh đầu — quyết định thành bại trong gang tấc!' : 'Tâm Ma vừa tan, Địa Hỏa từ lòng đất bùng lên thiêu đốt kinh mạch! Chọn đối sách Đợt 2!';
+      refreshTribulationView(state, session);
+      return { message: `${sacrifice.noteVi} Tiến sang Đợt ${session.step}.`, daysAdvanced: 0 };
+    }
+    key = 'sacrifice_avatar';
+  }
+
+  if (key === 'sacrifice') {
+    const note = applyTribulationSacrifice(state, session);
+    if (session.step === 2) {
+      session.step = 3;
+      session.narrativeVi = 'Đợt cuối cùng! Cửu Tiêu Thần Lôi giáng thẳng xuống đỉnh đầu — quyết định thành bại trong gang tấc!';
+      refreshTribulationView(state, session);
+      return { message: `${note} Tiến sang Đợt 3: Cửu Tiêu Thần Lôi!`, daysAdvanced: 0 };
+    }
+  }
 
   if (session.step === 1) {
     if (key === 'ward_talisman') {
@@ -286,8 +443,10 @@ export function actTribulation(state, choiceKey) {
     return { message: 'Đã vượt Đợt 2 (Địa Hỏa Kiếp). Tiến sang Đợt 3: Cửu Tiêu Thần Lôi!', daysAdvanced: 0 };
   }
 
-  // Wave 3 resolution
-  if (key === 'deflect_array') {
+  // Wave 3 resolution ('sacrifice' was already applied above)
+  if (key === 'sacrifice' || key === 'sacrifice_avatar') {
+    // Score already credited by applyTribulationSacrifice.
+  } else if (key === 'deflect_array') {
     const gain = (c.daoPath === 'formation' || c.daoPath === 'talisman') ? 18 : 12;
     session.accumulatedScore += gain;
     pushSessionBeat(session, { step: 3, phaseVi: 'Đợt 3 · Thần Lôi', actorVi: 'Ngươi', tone: 'epic', textVi: 'Dựng trận kỳ dẫn lôi nhập địa, bẻ cong cột sét Cửu Tiêu!', deltaVi: `+${gain} Đạo tâm` });
@@ -328,9 +487,10 @@ export function actTribulation(state, choiceKey) {
       const expLoss = Math.round((c.cultivationExp || 0) * 0.1);
       c.cultivationExp = Math.max(tierDef(c.realmTier).minExp, (c.cultivationExp || 0) - expLoss);
     }
+    const woundRes = inflictDaoWound(state, 'major', `thất bại độ kiếp ${session.nextNameVi}`);
     logChronicle(state, 'Độ kiếp thất bại', `Không vượt qua 3 đợt kiếp ${session.nextNameVi} (${score}/${target}). Hao ${qiLoss} khí, tâm ma +${demonGain}.`);
     return {
-      message: `Thiên kiếp chưa qua (${score}/${target})! Hao ${qiLoss} linh khí, mệt +${fatGain}, tâm ma +${demonGain}. Lần sau +14 Đạo tâm.`,
+      message: `Thiên kiếp chưa qua (${score}/${target})! Hao ${qiLoss} linh khí, mệt +${fatGain}, tâm ma +${demonGain}. ${woundRes.message} Lần sau +14 Đạo tâm.`,
       daysAdvanced: 1
     };
   }
@@ -348,6 +508,7 @@ export function actTribulation(state, choiceKey) {
   c.realmTier = session.nextTier;
   c.subStage = 0;
   c.breakthroughAttempts = 0;
+  if (state.player?.flameTrib) resetRealmSuppression(state);
   c.maxQiBonus = (c.maxQiBonus || 0) + qiBonusGain;
   c.heartDemon = clamp((c.heartDemon || 0) - 18, 0, 100);
   const next = tierDef(c.realmTier);
@@ -397,12 +558,17 @@ function finalizeDelve(state, session, noteVi) {
   const c = ensureCultivationState(state);
   const cityId = state.player?.currentCityId ?? 1;
   const loot = session.loot;
-  c.cultivationExp = clamp((c.cultivationExp || 0) + Math.round(loot.exp), 0, 2500);
+  const socketBonuses = computeSocketBonuses(state);
+  const workshopBonuses = computeWorkshopArtifactBonuses(state);
+  const delveMult = 1 + (socketBonuses.delveBonusPct + workshopBonuses.delveBonusPct) / 100;
+  const finalExp = Math.round(loot.exp * delveMult);
+  const finalCash = Math.round(loot.cash * delveMult);
+  c.cultivationExp = clamp((c.cultivationExp || 0) + finalExp, 0, 2500);
   syncSubStage(state, CULTIVATION_TIERS);
   const tier = tierDef(c.realmTier);
-  c.spiritQi = clamp((c.spiritQi || 0) + Math.round(loot.qi), 0, tier.maxQi + Math.max(0, c.maxQiBonus || 0));
-  if (loot.cash > 0) {
-    payLiquid(state, Math.round(loot.cash), 'MYSTIC.DELVE', `Thu hoạch bí cảnh ${session.realmNameVi}`, 'world');
+  c.spiritQi = clamp((c.spiritQi || 0) + Math.round(loot.qi), 0, tier.maxQi + Math.max(0, c.maxQiBonus || 0) + Math.max(0, c.methodQiBonus || 0) + Math.max(0, c.workshopQiBonus || 0));
+  if (finalCash > 0) {
+    payLiquid(state, finalCash, 'MYSTIC.DELVE', `Thu hoạch bí cảnh ${session.realmNameVi}`, 'world');
   }
   if (loot.insights > 0) c.daoInsights = clamp((c.daoInsights || 0) + loot.insights, 0, 99);
   if (loot.foundation > 0) c.foundation = clamp((c.foundation || 80) + loot.foundation, 0, 100);
@@ -503,9 +669,42 @@ export function actDelve(state, choiceKey) {
 
   if (nextFloor === 2) {
     session.step = 2;
-    const threshold = session.dangerLevel * 20 + 38;
-    const score = combat + Math.floor(lck * 0.4) + pathBonus + roll(state, 1, 20);
-    if (guaranteed || score >= threshold) {
+    const realm = findMysticRealm(session.realmCode);
+    const biome = biomeOfCity(realm?.anchorCitadelId ?? cityId);
+    const baseThreshold = session.dangerLevel * 20 + 38;
+    const enemies = guaranteed ? null : buildWildPack(state, { biomeInfo: biome, step: 2, baseThreshold, seedSalt: `delve:${session.realmCode}:2` });
+    const autoSkill = guaranteed ? null : selectCombatSkill(state, { contextKey: `delve:${session.realmCode}`, floor: 2, enemies });
+    const autoSkillBonus = autoSkill?.source === 'equipped_skill' ? (autoSkill.powerBonus ?? 0) : 0;
+    const tacticalCut = enemies ? computeTacticalThresholdCut(enemies, { targetingMode: autoSkill?.targeting || 'none', effectMult: autoSkill?.effectMult ?? 1.0, guardCutRatio: autoSkill?.supportEffect?.guardCutRatio ?? 0 }) : { mode: 'none', cut: 0, labelVi: '' };
+    const elemental = autoSkill?.element ? computeElementalMatchup(autoSkill.element, biome.element, autoSkill.mastery?.rank ?? 1) : null;
+    const elCut = computeElementalThresholdCut(baseThreshold, elemental);
+    const threshold = Math.max(1, baseThreshold - tacticalCut.cut - elCut.cut);
+    const score = combat + Math.floor(lck * 0.4) + pathBonus + autoSkillBonus + roll(state, 1, 20);
+    const wonFloor2 = guaranteed || score >= threshold;
+    const supportResult = autoSkill?.source === 'equipped_skill' ? applySupportSkillEffect(state, autoSkill) : null;
+    const masteryUpdate = autoSkill?.source === 'equipped_skill' ? recordSkillUse(state, autoSkill.code, wonFloor2 ? 10 : 6) : null;
+    const clash = guaranteed ? null : buildCombatClash(state, {
+      kind: 'delve',
+      action: 'deeper',
+      isSkillAction: Boolean(autoSkill),
+      floor: 2,
+      titleVi: session.realmNameVi,
+      stanceLabelVi: 'Nội Điện Phá Trận',
+      enemyName: enemies?.[0]?.nameVi || 'Thú hộ trận',
+      enemyGlyph: enemies?.[0]?.glyph || '妖',
+      playerPower: score,
+      enemyPower: threshold,
+      baseEnemyPower: baseThreshold,
+      win: wonFloor2,
+      autoSkill,
+      enemies,
+      tacticalCut,
+      elemental,
+      supportResult,
+      masteryUpdate,
+    });
+    if (wonFloor2) {
+      if (enemies) for (const u of enemies) recordBestiaryKill(state, { ...u, count: 1 });
       const addExp = Math.round(session.loot.exp * 0.8);
       const addCash = Math.round(session.loot.cash * 0.8);
       const drop = RARE_DELVE_DROPS[roll(state, 0, RARE_DELVE_DROPS.length - 1)];
@@ -526,25 +725,61 @@ export function actDelve(state, choiceKey) {
       pushSessionBeat(session, { step: 2, phaseVi: 'Tầng 2 · Cạm Bẫy', actorVi: 'Cổ Trận', tone: 'danger', textVi: `Vấp phải sát trận ẩn dưới gạch đá, buộc phải xả linh lực thoát thân.`, deltaVi: `-${lostCash} linh thạch · +14 mệt` });
     }
     refreshDelveView(state, session);
-    return { message: `Đã vào Tầng 2 (Nội Điện) của ${session.realmNameVi}.`, daysAdvanced: 0 };
+    return clash ? { message: `Đã vào Tầng 2 (Nội Điện) của ${session.realmNameVi}.`, daysAdvanced: 0, clash } : { message: `Đã vào Tầng 2 (Nội Điện) của ${session.realmNameVi}.`, daysAdvanced: 0 };
   }
 
-  // Floor 3 guardian trial
+  // Floor 3 guardian trial (1-vs-N with direct AoE/Ngũ hành threshold cuts)
   session.step = 3;
-  const bossThreshold = session.dangerLevel * 24 + 55;
-  const bossScore = combat + Math.floor(lck * 0.5) + pathBonus + roll(state, 1, 25);
-  if (guaranteed || bossScore >= bossThreshold) {
+  const realm = findMysticRealm(session.realmCode);
+  const biome = biomeOfCity(realm?.anchorCitadelId ?? cityId);
+  const baseBossThreshold = session.dangerLevel * 24 + 55;
+  const bossEnemies = guaranteed ? null : buildWildPack(state, { biomeInfo: biome, step: 3, baseThreshold: baseBossThreshold, seedSalt: `delve:${session.realmCode}:3` });
+  const bossSkill = guaranteed ? null : selectCombatSkill(state, { contextKey: `delve:${session.realmCode}`, floor: 3, enemies: bossEnemies });
+  const bossSkillBonus = bossSkill?.source === 'equipped_skill' ? (bossSkill.powerBonus ?? 0) : 0;
+  const bossTacticalCut = bossEnemies ? computeTacticalThresholdCut(bossEnemies, { targetingMode: bossSkill?.targeting || 'none', effectMult: bossSkill?.effectMult ?? 1.0, guardCutRatio: bossSkill?.supportEffect?.guardCutRatio ?? 0 }) : { mode: 'none', cut: 0, labelVi: '' };
+  const bossEl = bossSkill?.element ? computeElementalMatchup(bossSkill.element, biome.element, bossSkill.mastery?.rank ?? 1) : null;
+  const bossElCut = computeElementalThresholdCut(baseBossThreshold, bossEl);
+  const bossThreshold = Math.max(1, baseBossThreshold - bossTacticalCut.cut - bossElCut.cut);
+  const bossScore = combat + Math.floor(lck * 0.5) + pathBonus + bossSkillBonus + roll(state, 1, 25);
+  const wonBoss = guaranteed || bossScore >= bossThreshold;
+  const bossSup = bossSkill?.source === 'equipped_skill' ? applySupportSkillEffect(state, bossSkill) : null;
+  const bossMast = bossSkill?.source === 'equipped_skill' ? recordSkillUse(state, bossSkill.code, wonBoss ? 12 : 6) : null;
+  const bossLead = bossEnemies?.find((e) => e.isBoss) || bossEnemies?.[0];
+  const bossClash = guaranteed ? null : buildCombatClash(state, {
+    kind: 'delve',
+    action: 'deeper',
+    isSkillAction: Boolean(bossSkill),
+    floor: 3,
+    titleVi: session.realmNameVi,
+    stanceLabelVi: 'Cấm Địa Thủ Hộ',
+    enemyName: bossLead?.nameVi || 'Thủ hộ thú',
+    enemyGlyph: bossLead?.glyph || '王',
+    playerPower: bossScore,
+    enemyPower: bossThreshold,
+    baseEnemyPower: baseBossThreshold,
+    win: wonBoss,
+    autoSkill: bossSkill,
+    enemies: bossEnemies,
+    tacticalCut: bossTacticalCut,
+    elemental: bossEl,
+    supportResult: bossSup,
+    masteryUpdate: bossMast,
+  });
+  if (wonBoss) {
+    if (bossEnemies) for (const u of bossEnemies) recordBestiaryKill(state, { ...u, count: 1 });
     const addExp = Math.round(session.loot.exp * 0.6) + 25;
     const addCash = Math.round(session.loot.cash * 0.6) + 60;
     const drop = EPIC_DELVE_DROPS[roll(state, 0, EPIC_DELVE_DROPS.length - 1)];
+    const partDrop = biome.primaryDropIds?.[0] ?? 45;
     session.loot.exp += addExp;
     session.loot.qi += 20;
     session.loot.cash += addCash;
     session.loot.insights += 2;
     session.loot.foundation += 6;
     session.loot.fame += 25;
-    session.loot.items.push(drop);
-    return finalizeDelve(state, session, `Phá giải Cấm Địa Cổ Tích, trảm thủ hộ thú! (+1 ${findItem(drop)?.nameVi}, +2 Ngộ đạo)`);
+    session.loot.items.push(drop, partDrop);
+    const fin = finalizeDelve(state, session, `Phá giải Cấm Địa Cổ Tích, trảm thủ hộ thú! (+1 ${findItem(drop)?.nameVi}, +1 ${findItem(partDrop)?.nameVi}, +2 Ngộ đạo)`);
+    return bossClash ? { ...fin, clash: bossClash } : fin;
   }
 
   // Defeat keeps 45% of accumulated loot
@@ -554,7 +789,8 @@ export function actDelve(state, choiceKey) {
   session.loot.items = session.loot.items.slice(0, Math.max(1, Math.floor(session.loot.items.length / 2)));
   state.player.fatigue = clamp((state.player.fatigue || 0) + scaleFatigueGain(state, 22), 0, 100);
   state.player.stamina = Math.max(0, (state.player.stamina || 0) - 20);
-  return finalizeDelve(state, session, 'Bị thủ hộ thú Cấm Địa đẩy lùi, giữ lại 45% chiến lợi phẩm.');
+  const fin = finalizeDelve(state, session, 'Bị thủ hộ thú Cấm Địa đẩy lùi, giữ lại 45% chiến lợi phẩm.');
+  return bossClash ? { ...fin, clash: bossClash } : fin;
 }
 
 export function executeInheritance(state, heirIdRaw, isForced = false) {
@@ -642,7 +878,9 @@ export function tickLifespanDays(state, days) {
     c.ageYears = (c.ageYears ?? 22) + 1;
     const life = getEffectiveLifespan(state);
     if (life.ageYears >= life.maxYears) {
-      executeInheritance(state, null, true);
+      const sim = ensureWorldSimState(state);
+      if ((sim.lineage?.heirs?.length ?? 0) > 0) executeInheritance(state, null, true);
+      else if (!state.reincarnation?.pendingDeath) triggerLifeEnd(state, { causeVi: 'Thọ nguyên đã tận', deathPlaceVi: findCity(state.player?.currentCityId ?? 1)?.nameVi ?? 'vô danh' });
       break;
     }
   }

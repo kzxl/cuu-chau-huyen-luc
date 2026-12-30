@@ -82,7 +82,9 @@ export function getEffectiveLifespan(state) {
   const penalty = Math.max(0, Math.trunc(c.lifespanPenalty || 0));
   ensurePlayerConstitution(state);
   const bodyBonus = Math.trunc(Number(state.player?.constitutionLifespanBonus) || 0);
-  const maxYears = Math.max(40, (REALM_LIFESPAN_MAX[tier] ?? 80) - penalty + bodyBonus);
+  const methodBonus = Math.max(0, Math.trunc(Number(c.methodLifespanBonus) || 0));
+  const reincarnationBonus = Math.max(0, Math.trunc(Number(c.reincarnationLifespanBonus) || 0));
+  const maxYears = Math.max(40, (REALM_LIFESPAN_MAX[tier] ?? 80) - penalty + bodyBonus + methodBonus + reincarnationBonus);
   const ageYears = Math.max(12, Math.trunc(c.ageYears ?? 22));
   const remainingYears = Math.max(0, maxYears - ageYears);
   const generation = Math.max(1, Math.trunc(c.generation || 1));
@@ -102,25 +104,28 @@ export function ensureAbodeAndEventsState(state) {
       cityId: null,
       nameVi: '',
       level: 1,
-      facilities: { spiritArray: 1, herbGarden: 0, pillRoom: 0, wardArray: 0 },
+      facilities: { spiritArray: 1, herbGarden: 0, pillRoom: 0, wardArray: 0, beastPen: 0 },
       assignedRetainerIds: [],
       storedExp: 0,
       storedQi: 0,
       storedHerbs: 0,
+      storedBeastMats: 0,
       lastTickDay: dayIndex
     };
   } else {
     if (!state.abode.facilities || typeof state.abode.facilities !== 'object') {
-      state.abode.facilities = { spiritArray: 1, herbGarden: 0, pillRoom: 0, wardArray: 0 };
+      state.abode.facilities = { spiritArray: 1, herbGarden: 0, pillRoom: 0, wardArray: 0, beastPen: 0 };
     }
     if (state.abode.facilities.spiritArray === undefined) state.abode.facilities.spiritArray = 1;
     if (state.abode.facilities.herbGarden === undefined) state.abode.facilities.herbGarden = 0;
     if (state.abode.facilities.pillRoom === undefined) state.abode.facilities.pillRoom = 0;
     if (state.abode.facilities.wardArray === undefined) state.abode.facilities.wardArray = 0;
+    state.abode.facilities.beastPen ??= 0;
     if (!Array.isArray(state.abode.assignedRetainerIds)) state.abode.assignedRetainerIds = [];
     if (state.abode.storedExp === undefined) state.abode.storedExp = 0;
     if (state.abode.storedQi === undefined) state.abode.storedQi = 0;
     if (state.abode.storedHerbs === undefined) state.abode.storedHerbs = 0;
+    state.abode.storedBeastMats ??= 0;
     if (state.abode.lastTickDay === undefined) state.abode.lastTickDay = dayIndex;
   }
   if (!Array.isArray(state.commissions)) state.commissions = [];
@@ -459,11 +464,12 @@ export function createCampaignState({ campaignId, name = 'Lữ Khách', scenario
       cityId: null,
       nameVi: '',
       level: 1,
-      facilities: { spiritArray: 1, herbGarden: 0, pillRoom: 0, wardArray: 0 },
+      facilities: { spiritArray: 1, herbGarden: 0, pillRoom: 0, wardArray: 0, beastPen: 0 },
       assignedRetainerIds: [],
       storedExp: 0,
       storedQi: 0,
       storedHerbs: 0,
+      storedBeastMats: 0,
       lastTickDay: dayIndex
     },
     commissions: [],

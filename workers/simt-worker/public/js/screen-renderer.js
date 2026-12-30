@@ -1,66 +1,7 @@
 import { stripDiacritics } from '@kzxl/zerojs/text';
 import { bustPortrait, el, isCompactLayout, leaderRow, portrait } from './dom-utils.js';
 import { previewEnabled } from './settings.js';
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-/** Category marks for the bag grid. Each item still waits on its own drawn icon. */
-const BAG_GLYPHS = {
-  grain: ['M6 10.5h12l-1.2 8.2H7.2z', 'M8.2 10.5c.3-3 1.8-5 3.8-5s3.5 2 3.8 5', 'M10 14.2h4'],
-  tea: ['M6.2 10h8.6v4.2A3.6 3.6 0 0 1 7.4 14.4V10', 'M14.8 11.2h2a1.8 1.8 0 0 1 0 3.6h-2', 'M8.4 7.4c.4-1.3 1.1-2 2-2', 'M12 7.4c.4-1.3 1.1-2 2-2'],
-  silk: ['M5.5 8h13', 'M7 8c0 3.2 2 4.4 5 4.4s5-1.2 5-4.4', 'M8.2 12.4c0 3.2 1.6 5 3.8 5s3.8-1.8 3.8-5'],
-  salt: ['M12 4.2l5.2 3.4-1.7 10.2H8.5L6.8 7.6z', 'M9.4 12h5.2', 'M12 8.4v7.2'],
-  herb: ['M12 19.5v-6.2', 'M12 13.3c-2.4.2-4.4-1.4-4.8-4.2 2.8-.4 4.6 1 4.8 3.2', 'M12 12.2c2.6-.6 4.6-2.4 4.8-5.2-2.8.2-4.6 1.8-4.8 4.2', 'M12 8.2c0-2.2 1.2-3.6 3.2-4.2'],
-  armor: ['M12 3.2l7.2 2.6v5.4c0 4.8-2.9 7.8-7.2 9.6-4.3-1.8-7.2-4.8-7.2-9.6V5.8z', 'M12 8.2v7.4'],
-  mount: ['M4.8 15.6c1.3-3.4 3.4-5.6 6.4-5.6h3.2l2.8 2.4 1.6-.4', 'M7.6 15.6v3', 'M15 15.6v3', 'M5.6 12.8h11.2', 'M14.6 10V6.6h2.6l.8 2.2'],
-  incense: ['M12 19.6V12', 'M8.6 19.6h6.8', 'M12 12c-2-1.5-1.4-3.6.2-5.4 1.8 1.6 1.6 3.6-.2 5.4', 'M13.4 7.2c1.2-.6 1.4-1.8.8-2.8'],
-  gem: ['M7.6 9.4L12 4.4l4.4 5-4.4 9.8z', 'M7.6 9.4h8.8', 'M12 4.4v14.8'],
-  pill: ['M12 5a7 7 0 1 1 0 14 7 7 0 0 1 0-14z', 'M8.2 12h7.6', 'M12 8.2v7.6'],
-  ore: ['M4.8 15.4l3-6.8 4.4-2.4 6.2 3.4-1.8 7.2H6.6z', 'M9.4 10.2l3.2 2.8 2.4-1.6'],
-  weapon: ['M6.6 17.6L16.8 7.4', 'M14.4 5.6l4 4', 'M5.4 18.6l2.6-1.4', 'M8.2 15.2l1.6 1.6'],
-  talisman: ['M7.6 3.8h8.8v15.6l-4.4-2-4.4 2z', 'M10 8.6h4', 'M12 8.6v5.2', 'M10.2 15.2h3.6'],
-  scripture: ['M5.8 6h8.8A2.6 2.6 0 0 1 17.2 8.6V18H8.6A2.6 2.6 0 0 0 6 20.4', 'M5.8 6v12.2', 'M9 9.4h5.2', 'M9 12.2h4'],
-  relic: ['M12 4.6a7.4 7.4 0 1 1 0 14.8 7.4 7.4 0 0 1 0-14.8z', 'M12 8.4a3.6 3.6 0 1 1 0 7.2 3.6 3.6 0 0 1 0-7.2z', 'M12 4.6v2.2', 'M12 17.2v2.2'],
-  ring: ['M12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10z', 'M9.6 6.2L12 3.6l2.4 2.6', 'M12 3.6v2.2'],
-  belt: ['M3.8 9.6h16.4v4.8H3.8z', 'M10.4 9.6v4.8', 'M13.2 10.8h2.6v2.4h-2.6z'],
-};
-
-function bagIcon(row) {
-  if (!row.icon) return bagGlyph(row.glyph || row.iconHint);
-  const img = document.createElement('img');
-  img.className = 'inv-item-icon';
-  img.src = `/assets/icons/items/${row.icon}.webp`;
-  img.alt = '';
-  img.decoding = 'async';
-  img.addEventListener('error', () => {
-    img.replaceWith(bagGlyph(row.glyph || row.iconHint));
-  }, { once: true });
-  return img;
-}
-
-function bagGlyph(category) {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.classList.add('inv-glyph');
-  for (const d of BAG_GLYPHS[category] || BAG_GLYPHS.relic) {
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('d', d);
-    path.setAttribute('fill', 'none');
-    path.setAttribute('stroke', 'currentColor');
-    path.setAttribute('stroke-width', '1.8');
-    path.setAttribute('stroke-linecap', 'round');
-    path.setAttribute('stroke-linejoin', 'round');
-    svg.appendChild(path);
-  }
-  return svg;
-}
-
-function cmdClass(kind) {
-  if (kind === 'Primary') return 'btn btn-sm btn-seal';
-  if (kind === 'Danger') return 'btn btn-sm btn-danger';
-  return 'btn btn-sm';
-}
+import { cmdClass, planCommands, plannedCmdClass, progressBar, tagChip, rowFlag, pips, familyTree, splitDetails, renderBagGrid as renderBagGridImpl, renderRowsSection as renderRowsSectionImpl, renderRelationSection as renderRelationSectionImpl, personCard as personCardImpl, renderCardsSection as renderCardsSectionImpl, renderPlannedCardActions as renderPlannedCardActionsImpl } from './screen-sections.js';
 
 /** Screen commands follow the open chip when they carry tags; untagged commands stay on every chip. */
 export function commandsForChip(commands, chip) {
@@ -87,133 +28,8 @@ export function shouldHideDrawerSearch(rowCount, query = '') {
 }
 
 /** Optional command fields: isMain (the one recommended action), group (label it is filed under, behind "Việc khác"). */
-function planCommands(cmds) {
-  const main = cmds.find((c) => c.isMain) || null;
-  const common = cmds.filter((c) => c !== main && !c.group);
-  const groups = new Map();
-  for (const cmd of cmds) {
-    if (cmd === main || !cmd.group) continue;
-    if (!groups.has(cmd.group)) groups.set(cmd.group, []);
-    groups.get(cmd.group).push(cmd);
-  }
-  return { main, common, groups, isPlanned: Boolean(main) || groups.size > 0 };
-}
-
-function plannedCmdClass(cmd, isMain) {
-  if (isMain) return 'btn btn-sm btn-seal btn-main';
-  if (cmd.kind === 'Danger') return 'btn btn-sm btn-danger';
-  return cmd.kind === 'Ghost' ? 'btn btn-sm btn-ghost' : 'btn btn-sm';
-}
-
-function costLabel(cmd) {
-  return cmd.cost ? `${cmd.label} (${cmd.cost})` : cmd.label;
-}
-
-/** row.progress as a word, a number and a thin bar. */
-function progressBar(data) {
-  const value = Number(data.value) || 0;
-  const max = Number(data.max) || 0;
-  const progress = el('div', 'row-progress-wrap');
-  const meta = el('div', 'row-progress-meta');
-  meta.appendChild(el('span', '', data.label || ''));
-  meta.appendChild(el('span', 'tabular-nums', `${value}/${max}`));
-  const track = el('div', 'row-progress-track');
-  const fill = el('div', 'row-progress-fill');
-  fill.style.transform = `scaleX(${Math.max(0, Math.min(1, max > 0 ? value / max : 0))})`;
-  track.appendChild(fill);
-  progress.append(meta, track);
-  return progress;
-}
-
-function tagChip(data) {
-  return data ? el('span', `row-flag is-${data.tone || 'good'}`, data.text) : null;
-}
-
-function rowFlag(row) {
-  return tagChip(row.flag);
-}
-
-const PIPS = 5;
-
-/** row.progress as five small marks, for places too small for a bar. */
-function pips(data) {
-  const value = Number(data.value) || 0;
-  const filled = Math.ceil((value / (Number(data.max) || 100)) * PIPS);
-  const node = el('span', 'pips');
-  node.setAttribute('role', 'img');
-  node.setAttribute('aria-label', `Giao tình ${value}/${data.max}`);
-  for (let i = 0; i < PIPS; i++) node.appendChild(el('i', i < filled ? 'is-on' : ''));
-  return node;
-}
-
-/** A person in the family tree. */
-function treeNode(person, className = '') {
-  const node = el('div', `tree-node ${className}`.trim());
-  node.append(el('span', 'tree-role', person.role), portrait(person.portrait, person.name), el('span', 'tree-name', person.name));
-  if (person.note) node.appendChild(el('span', 'tree-note', person.note));
-  return node;
-}
-
-/** Optional screen.familyTree: player, spouse beside, heirs and disciples below on a dashed line (no shared blood). */
-function familyTree(tree) {
-  const wrap = el('div', 'family-tree');
-  const couple = el('div', 'tree-couple');
-  couple.appendChild(treeNode(tree.self, 'is-self'));
-  if (tree.spouse) couple.append(el('span', 'tree-bond'), treeNode(tree.spouse));
-  wrap.appendChild(couple);
-  if (tree.below.length > 0) {
-    const below = el('div', 'tree-below');
-    for (const person of tree.below) below.appendChild(treeNode(person));
-    if (tree.hiddenCount > 0) below.appendChild(treeNode({ role: 'Môn đồ', name: `Và ${tree.hiddenCount} người nữa`, portrait: null }, 'is-rest'));
-    wrap.append(below, el('p', 'tree-legend', 'Nét đứt: thu nhận về, không cùng huyết thống.'));
-  } else if (!tree.spouse) {
-    wrap.appendChild(el('p', 'tree-legend', tree.emptyText));
-  }
-  return wrap;
-}
-
-const LONG_DETAIL = 110;
-const MAX_DETAILS = 7;
-
-function isFigure(value) {
-  return /^[-+×]?\d/.test(value);
-}
-
-/** Columns of a row that say something its title does not. */
-function cellFacts(sec, row) {
-  const title = String(row.title || row.cells?.[0] || '');
-  const withoutTitle = (text) => (title && text !== title && text.startsWith(title) ? text.slice(title.length).replace(/^[\s·(]+|\)$/g, '') : text);
-  return (row.cells || [])
-    .map((value, i) => ({ label: sec?.columns?.[i] || '', value: withoutTitle(String(value ?? '').trim()) }))
-    .filter(({ value }) => value && value !== '—' && !(title.includes(value) && !isFigure(value)));
-}
-
-/** Panel facts: the row's own details plus every column they do not repeat; long texts go behind "Xem thêm". */
-function splitDetails(sec, row) {
-  const details = row.details || [];
-  if (details.some((d) => d.isMore)) {
-    return { shown: details.filter((d) => !d.isMore), more: details.filter((d) => d.isMore) };
-  }
-  const known = new Set(details.flatMap((d) => [d.label, String(d.value)]));
-  const facts = cellFacts(sec, row).filter((f) => !known.has(f.label) && !known.has(f.value));
-  const all = [...facts, ...details];
-  const short = all.filter((d) => String(d.value).length <= LONG_DETAIL);
-  const long = all.filter((d) => String(d.value).length > LONG_DETAIL);
-  if (short.length === 0) return { shown: long, more: [] };
-  return { shown: short.slice(0, MAX_DETAILS), more: [...short.slice(MAX_DETAILS), ...long] };
-}
-
-/** Commands safe to run straight from a row. Ones that need a quantity wait for the panel and its stepper. */
-function quickCommands(cmds) {
-  const { main, isPlanned } = planCommands(cmds);
-  if (isPlanned) return main && !main.requiresQuantity ? [main] : [];
-  const direct = cmds.filter((c) => !c.requiresQuantity);
-  if (direct.length <= 2) return direct;
-  return direct.filter((c) => c.kind === 'Primary').slice(0, 1);
-}
-
 export class ScreenRenderer {
-  constructor({ bodyEl, appraisalEl, filterChipsEl, onCommand, onPreview, onRetry, onClearFilter, onFocusCity, onFocusRealm, onFocusGate, onOpenScreen }) {
+  constructor({ bodyEl, appraisalEl, filterChipsEl, onCommand, onPreview, onRetry, onClearFilter, onFocusCity, onFocusRealm, onFocusGate, onFocusWildLair, onOpenScreen }) {
     this.bodyEl = bodyEl;
     this.appraisalEl = appraisalEl;
     this.filterChipsEl = filterChipsEl;
@@ -224,6 +40,7 @@ export class ScreenRenderer {
     this.onFocusCity = onFocusCity;
     this.onFocusRealm = onFocusRealm;
     this.onFocusGate = onFocusGate;
+    this.onFocusWildLair = onFocusWildLair;
     this.onOpenScreen = onOpenScreen;
 
     this.screen = null;
@@ -239,6 +56,7 @@ export class ScreenRenderer {
     this.groupBy = null;
     this.sheetAttrKey = null;
     this.sheetRootKey = null;
+    this.sheetSkillsOpen = null;
   }
 
   setLoading() {
@@ -386,17 +204,20 @@ export class ScreenRenderer {
   }
 
   createLocateBtn(row) {
-    if (!row || (!row.focusGateId && !row.focusRealmCode && !row.focusCityId)) return null;
+    if (!row || (!row.focusGateId && !row.focusWildLairId && !row.focusRealmCode && !row.focusCityId)) return null;
     const btn = el('button', 'btn btn-ghost btn-sm btn-locate', 'Định vị');
     btn.type = 'button';
     btn.title = row.focusGateId
       ? 'Bay tới Liệt Phùng Bí Cảnh trên bản đồ'
-      : row.focusRealmCode
-        ? 'Bay tới huyền cảnh trên bản đồ'
-        : 'Bay tới thành trì trên bản đồ';
+      : row.focusWildLairId
+        ? 'Bay tới hang ổ đặc trưng trên bản đồ'
+        : row.focusRealmCode
+          ? 'Bay tới huyền cảnh trên bản đồ'
+          : 'Bay tới thành trì trên bản đồ';
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       if (row.focusGateId) this.onFocusGate?.(row.focusGateId);
+      else if (row.focusWildLairId) this.onFocusWildLair?.(row.focusWildLairId);
       else if (row.focusRealmCode) this.onFocusRealm?.(row.focusRealmCode);
       else if (row.focusCityId) this.onFocusCity?.(row.focusCityId);
     });
@@ -416,6 +237,7 @@ export class ScreenRenderer {
       this.openDisclosures.clear();
       this.sheetAttrKey = null;
       this.sheetRootKey = null;
+      this.sheetSkillsOpen = null;
     }
 
     if (!screen) {
@@ -647,171 +469,15 @@ export class ScreenRenderer {
   }
 
   /** Bag cells: glyph, rarity wash, and stack count. Empty cells show the carry room still free. */
-  renderBagGrid(sec, items, sIdx, isFiltering) {
-    const wrap = el('div', 'inv-bag');
-    const grid = el('div', 'inv-bag-grid');
-    grid.setAttribute('role', 'list');
-    for (const { row, origIdx } of items) {
-      const cell = el('button', 'inv-bag-cell');
-      cell.type = 'button';
-      cell.dataset.sidx = String(sIdx);
-      cell.dataset.ridx = String(origIdx);
-      if (row.rarityHint) cell.dataset.rarity = String(row.rarityHint).toLowerCase();
-      const qty = Number(row.qty) || 0;
-      cell.title = row.title || '';
-      cell.setAttribute('aria-label', `${row.title || 'Vật phẩm'}, ${row.subtitle || ''}, ${qty}`.replace(/,\s*,/g, ','));
-      cell.appendChild(bagIcon(row));
-      if (qty > 0) cell.appendChild(el('span', 'inv-bag-qty tabular-nums', `×${qty}`));
-      cell.addEventListener('click', () => this.selectRow(row, sIdx, origIdx));
-      grid.appendChild(cell);
-    }
-
-    const bag = this.screen?.bagGrid || {};
-    if (!isFiltering) {
-      const emptySlots = Math.max(0, Number(bag.emptySlots) || 0);
-      const overflowSlots = Math.max(0, Number(bag.overflowSlots) || 0);
-      const capacity = Math.max(0, Number(this.screen?.equipment?.capacity) || 0);
-      for (let i = 0; i < emptySlots; i++) {
-        const cell = el('div', 'inv-bag-cell is-empty');
-        cell.setAttribute('aria-hidden', 'true');
-        grid.appendChild(cell);
-      }
-      const shownOverflow = capacity > 0 ? Math.min(overflowSlots, capacity) : overflowSlots;
-      for (let i = 0; i < shownOverflow; i++) {
-        const cell = el('div', 'inv-bag-cell is-overflow');
-        cell.title = 'Dư sức mang';
-        cell.setAttribute('aria-hidden', 'true');
-        grid.appendChild(cell);
-      }
-    }
-
-    if (items.length === 0 && (isFiltering || grid.childElementCount === 0)) {
-      wrap.appendChild(el('p', 'section-note', sec.emptyText || 'Túi đồ đang trống.'));
-    } else {
-      wrap.appendChild(grid);
-    }
-    wrap.appendChild(el('p', 'inv-bag-hint', 'Chạm một ô để xem món. Ô mờ là chỗ còn trống trong sức mang.'));
-    return wrap;
-  }
+  renderBagGrid(sec, items, sIdx, isFiltering) { return renderBagGridImpl.call(this, sec, items, sIdx, isFiltering); }
 
   /** The one list style: name and key figures on a compact row, everything else a tap away in the detail panel. */
-  renderRowsSection(sec, items, sIdx) {
-    const list = el('div', 'row-list');
-    for (const { row, origIdx } of items) {
-      const card = el('article', `row-card${row.isMuted ? ' is-muted' : ''}`);
-      card.dataset.sidx = String(sIdx);
-      card.dataset.ridx = String(origIdx);
-      if (row.rarityHint) card.dataset.rarity = String(row.rarityHint).toLowerCase();
-
-      const open = el('button', 'row-open');
-      open.type = 'button';
-      const title = el('span', 'row-title', row.title || row.cells[0] || '—');
-      const flag = rowFlag(row);
-      if (flag) title.appendChild(flag);
-      open.appendChild(title);
-      const facts = cellFacts(sec, row);
-      if (facts.length > 0) {
-        const line = el('span', 'row-facts');
-        for (const fact of facts) {
-          const item = el('span', 'row-fact');
-          if (isFigure(fact.value)) item.append(el('span', 'row-fact-label', `${fact.label} `));
-          item.append(fact.value);
-          line.appendChild(item);
-        }
-        open.appendChild(line);
-      }
-      card.appendChild(open);
-
-      const quick = quickCommands(row.commands || []);
-      const locateBtn = quick.length === 0 ? this.createLocateBtn(row) : null;
-      if (quick.length > 0 || locateBtn) {
-        const actions = el('div', 'row-actions');
-        for (const cmd of quick) {
-          const btn = el('button', cmdClass(cmd.kind), cmd.label);
-          btn.type = 'button';
-          if (cmd.cost) btn.appendChild(el('span', 'btn-cost', cmd.cost));
-          btn.addEventListener('click', () => {
-            this.selectRow(row, sIdx, origIdx);
-            this.triggerCommand(cmd);
-          });
-          actions.appendChild(btn);
-        }
-        if (locateBtn) actions.appendChild(locateBtn);
-        card.appendChild(actions);
-      }
-
-      card.addEventListener('click', (e) => {
-        if (!e.target.closest('.row-actions')) this.selectRow(row, sIdx, origIdx);
-      });
-      list.appendChild(card);
-    }
-    return list;
-  }
+  renderRowsSection(sec, items, sIdx) { return renderRowsSectionImpl.call(this, sec, items, sIdx); }
 
   /** Optional sec.root and sec.groupings: the player on top, people below in folding branches. */
-  renderRelationSection(sec, items, sIdx, isFiltering) {
-    const map = el('div', 'rel-map');
-    const grouping = sec.groupings.find((g) => g.key === this.groupBy) || sec.groupings[0];
+  renderRelationSection(sec, items, sIdx, isFiltering) { return renderRelationSectionImpl.call(this, sec, items, sIdx, isFiltering); }
 
-    const root = el('div', 'rel-root');
-    const rootText = el('div', 'rel-text');
-    const rootName = el('div', 'rel-name');
-    rootName.append(el('span', 'self-tag', 'Ta'), sec.root.name);
-    rootText.append(rootName, el('div', 'rel-line', sec.root.note));
-    root.append(portrait(sec.root.portrait, sec.root.name), rootText);
-    const sorter = el('div', 'rel-sort');
-    sorter.setAttribute('role', 'group');
-    sorter.setAttribute('aria-label', 'Xếp theo');
-    sorter.appendChild(el('span', 'rel-sort-label', 'Xếp theo'));
-    for (const option of sec.groupings) {
-      const btn = el('button', `filter-chip${option === grouping ? ' is-active' : ''}`, option.label);
-      btn.type = 'button';
-      btn.setAttribute('aria-pressed', String(option === grouping));
-      btn.addEventListener('click', () => {
-        this.groupBy = option.key;
-        this.render(this.screen, { keepSelection: true });
-        this.bodyEl.querySelector('.rel-sort .is-active')?.focus({ preventScroll: true });
-      });
-      sorter.appendChild(btn);
-    }
-    map.append(sorter, root);
-
-    const branches = el('div', 'rel-branches');
-    for (const group of grouping.groups) {
-      const members = items.filter(({ row }) => row.groupKeys?.[grouping.key] === group.key);
-      if (members.length === 0) continue;
-      const label = el('span', 'rel-group-label', group.label);
-      const branch = this.disclosure(`rel:${group.key}`, label, `rel-group is-${group.tone || 'plain'}`, { isOpen: group.isOpen, isForced: isFiltering });
-      if (group.note && !isFiltering) label.after(el('span', 'rel-group-note', group.note));
-      branch.querySelector('summary').appendChild(el('span', 'rel-count', String(members.length)));
-      const cards = el('div', 'rel-cards');
-      for (const { row, origIdx } of members) cards.appendChild(this.personCard(row, sIdx, origIdx));
-      branch.appendChild(cards);
-      const joint = el('div', 'rel-branch'); // carries the connector line
-      joint.appendChild(branch);
-      branches.appendChild(joint);
-    }
-    map.appendChild(branches);
-    return map;
-  }
-
-  personCard(row, sIdx, origIdx) {
-    const card = el('button', 'rel-card');
-    card.type = 'button';
-    card.dataset.sidx = String(sIdx);
-    card.dataset.ridx = String(origIdx);
-    const text = el('span', 'rel-text');
-    const place = el('span', `rel-line${row.isHere ? ' is-here' : ''}`, row.place || '');
-    text.append(el('span', 'rel-name', row.title), row.chip ? place : el('span', 'rel-line', row.subtitle || ''));
-    const foot = el('span', 'rel-foot');
-    if (!row.chip) foot.appendChild(place);
-    for (const chip of [tagChip(row.chip), rowFlag(row)]) if (chip) foot.appendChild(chip);
-    if (row.chip && row.progress) foot.appendChild(pips(row.progress));
-    text.appendChild(foot);
-    card.append(portrait(row.portrait, row.title), text);
-    card.addEventListener('click', () => this.selectRow(row, sIdx, origIdx));
-    return card;
-  }
+  personCard(row, sIdx, origIdx) { return personCardImpl.call(this, row, sIdx, origIdx); }
 
   /** Rows with rank, score and isSelf: the top three on a podium, the rest on compact lines. */
   renderRankingSection(items, sIdx) {
@@ -841,95 +507,10 @@ export class ScreenRenderer {
     return board;
   }
 
-  renderCardsSection(sec, items, sIdx) {
-    const grid = el('div', 'card-grid');
-    const cols = sec.columns || [];
-    for (const { row, origIdx } of items) {
-      const card = el('article', 'paper-card');
-      card.dataset.sidx = String(sIdx);
-      card.dataset.ridx = String(origIdx);
-      if (row.rarityHint) card.dataset.rarity = String(row.rarityHint).toLowerCase();
-      if (row.isMuted) card.classList.add('is-muted');
-      card.addEventListener('click', (e) => {
-        if (e.target.closest('button')) return;
-        this.selectRow(row, sIdx, origIdx);
-      });
-
-      const title = el('div', 'paper-card-title', row.title || row.cells[0] || '—');
-      const flag = rowFlag(row);
-      if (flag) title.appendChild(flag);
-      // Rows with a subtitle or text read as a short note instead of a list of columns.
-      const isNote = row.subtitle !== undefined || row.text !== undefined;
-      const head = el('div', 'paper-card-head');
-      if (row.portrait !== undefined) head.appendChild(portrait(row.portrait, row.cells[0] || row.title));
-      const names = el('div', 'rel-text');
-      names.appendChild(title);
-      if (row.subtitle) names.appendChild(el('div', 'paper-card-sub', row.subtitle));
-      head.appendChild(names);
-      card.appendChild(head);
-      if (row.text) card.appendChild(el('p', 'paper-card-text', row.text));
-      if (row.note) card.appendChild(el('div', 'paper-card-note', row.note));
-
-      const startCol = row.title ? 0 : 1;
-      for (let i = startCol; !isNote && i < Math.min(row.cells.length, startCol + 4); i++) {
-        card.appendChild(leaderRow(cols[i] || `Mục ${i + 1}`, row.cells[i]));
-      }
-
-      if (row.progress && typeof row.progress === 'object') {
-        card.appendChild(progressBar(row.progress));
-      }
-
-      const locateBtn = this.createLocateBtn(row);
-      const plan = planCommands(row.commands || []);
-      if (plan.isPlanned) {
-        card.appendChild(this.renderPlannedCardActions(row, plan, locateBtn, () => this.selectRow(row, sIdx, origIdx)));
-      } else if (row.commands?.length > 0 || locateBtn) {
-        const actions = el('div', 'paper-card-actions');
-        if (locateBtn) actions.appendChild(locateBtn);
-        for (const cmd of row.commands) {
-          const btn = el('button', cmdClass(cmd.kind), cmd.cost ? `${cmd.label} (${cmd.cost})` : cmd.label);
-          btn.type = 'button';
-          btn.addEventListener('click', () => {
-            this.selectRow(row, sIdx, origIdx);
-            this.triggerCommand(cmd);
-          });
-          actions.appendChild(btn);
-        }
-        card.appendChild(actions);
-      }
-
-      grid.appendChild(card);
-    }
-    return grid;
-  }
+  renderCardsSection(sec, items, sIdx) { return renderCardsSectionImpl.call(this, sec, items, sIdx); }
 
   /** Card buttons: recommended first, common next, grouped ones behind "Việc khác". */
-  renderPlannedCardActions(row, plan, locateBtn, select) {
-    const wrap = el('div', 'paper-card-actions');
-    const add = (parent, cmd, isMain) => {
-      const btn = el('button', plannedCmdClass(cmd, isMain), costLabel(cmd));
-      btn.type = 'button';
-      btn.addEventListener('click', () => {
-        select();
-        this.triggerCommand(cmd);
-      });
-      parent.appendChild(btn);
-    };
-    if (plan.main) add(wrap, plan.main, true);
-    for (const cmd of plan.common) add(wrap, cmd, false);
-    if (locateBtn) wrap.appendChild(locateBtn);
-    if (plan.groups.size > 0) {
-      const more = this.disclosure(`card:${row.key || row.title}`, 'Việc khác');
-      for (const [label, cmds] of plan.groups) {
-        more.appendChild(el('div', 'cmd-group-label', label));
-        const group = el('div', 'action-btn-group');
-        for (const cmd of cmds) add(group, cmd, false);
-        more.appendChild(group);
-      }
-      wrap.appendChild(more);
-    }
-    return wrap;
-  }
+  renderPlannedCardActions(row, plan, locateBtn, select) { return renderPlannedCardActionsImpl.call(this, row, plan, locateBtn, select); }
 
   selectRow(row, sIdx, rIdx) {
     if (row !== this.selectedRow) {
@@ -1165,7 +746,7 @@ export class ScreenRenderer {
     this.onCommand(this.screen.screenId, cmd.id, qty);
   }
 
-  /** Equipment slots and carry load sit above the bag on Hành Trang. */
+  /** Equipment slots, socketed talismans/runewords, and carry load sit above the bag on Hành Trang. */
   renderEquipmentFrame(equipment) {
     const wrap = el('section', 'inv-equip');
     const head = el('div', 'inv-equip-head');
@@ -1182,6 +763,39 @@ export class ScreenRenderer {
         el('strong', '', slot.equipped ? slot.name : 'Trống'),
         el('span', 'inv-slot-effect', slot.equipped ? slot.effect : slot.name)
       );
+      if (slot.equipped && (slot.isNatal || (slot.grade ?? 0) > 0)) {
+        const badgeRow = el('div', 'inv-slot-badges');
+        if (slot.isNatal) badgeRow.appendChild(el('span', 'inv-natal-tag', '★ Bản Mệnh'));
+        if ((slot.grade ?? 0) > 0 && slot.gradeNameVi) {
+          badgeRow.appendChild(el('span', 'inv-grade-tag', slot.gradeNameVi));
+        }
+        card.appendChild(badgeRow);
+      }
+      if (slot.equipped && slot.sockets && slot.sockets.maxSockets > 0) {
+        const sockWrap = el('div', 'inv-slot-sockets');
+        if (slot.sockets.runeword) {
+          sockWrap.appendChild(el('span', 'inv-runeword-tag', slot.sockets.runeword.nameVi));
+        }
+        const pips = el('div', 'inv-socket-list');
+        for (const gem of slot.sockets.gems || []) {
+          const pill = el('span', `inv-socket-gem rarity-${gem.rarity || 'uncommon'}`);
+          pill.appendChild(el('span', '', gem.nameVi));
+          if (gem.command) {
+            const rem = el('button', 'inv-socket-remove', '×');
+            rem.type = 'button';
+            rem.title = 'Tháo phù về túi';
+            rem.addEventListener('click', () => this.triggerCommand(gem.command));
+            pill.appendChild(rem);
+          }
+          pips.appendChild(pill);
+        }
+        const free = Math.max(0, slot.sockets.maxSockets - (slot.sockets.gems?.length || 0));
+        for (let i = 0; i < free; i += 1) {
+          pips.appendChild(el('span', 'inv-socket-empty', '○ Trống'));
+        }
+        sockWrap.appendChild(pips);
+        card.appendChild(sockWrap);
+      }
       if (slot.equipped && slot.command) {
         const btn = el('button', 'btn btn-sm btn-ghost', slot.command.label);
         btn.type = 'button';
@@ -1304,9 +918,9 @@ export class ScreenRenderer {
       roots.appendChild(el('p', 'dao-sheet-note dao-root-desc', sheet.root.desc));
     }
     const marks = el('div', 'dao-root-marks');
-    const visibleMarks = (sheet.root?.marks || []).filter((mark) => mark.lit || !isCompactLayout());
+    const visibleMarks = (sheet.root?.marks || []).filter((mark) => mark.lit);
     for (const mark of visibleMarks) {
-      marks.appendChild(el('span', `dao-mark${mark.lit ? ' is-lit' : ''}`, mark.name));
+      marks.appendChild(el('span', 'dao-mark is-lit', mark.name));
     }
     if (visibleMarks.length > 0) roots.appendChild(marks);
     grid.appendChild(roots);
@@ -1338,6 +952,22 @@ export class ScreenRenderer {
     gearCol.appendChild(gearRow);
     grid.appendChild(gearCol);
     root.appendChild(grid);
+
+    if (sheet.methods && sheet.methods.learnedCount > 0) {
+      root.appendChild(this.renderDaoMethods(sheet.methods));
+    }
+
+    if (sheet.beasts?.hasAny) {
+      root.appendChild(this.renderDaoBeasts(sheet.beasts));
+    }
+
+    if (sheet.resistancesTitles?.hasAny) {
+      root.appendChild(this.renderDaoResistancesTitles(sheet.resistancesTitles));
+    }
+
+    if (sheet.skills) {
+      root.appendChild(this.renderDaoSkills(sheet.skills));
+    }
 
     const identity = el('div', 'dao-sheet-identity');
     const bodyName = sheet.constitution?.name || 'Chưa rõ thể chất';
@@ -1377,5 +1007,563 @@ export class ScreenRenderer {
     }
     root.appendChild(actions);
     return root;
+  }
+
+  beastCommandButton(label, cmd, className = 'btn btn-sm btn-ghost') {
+    const btn = el('button', className, label);
+    btn.type = 'button';
+    btn.addEventListener('click', () => this.triggerCommand({ requiresQuantity: false, hasPreview: true, ...cmd }));
+    return btn;
+  }
+
+  renderDaoBeasts(view) {
+    const beasts = Array.isArray(view?.beasts) ? view.beasts : [];
+    const eggs = Array.isArray(view?.eggs) ? view.eggs : [];
+    const pending = view?.pendingEncounter || null;
+
+    const wrap = el('section', 'dao-sheet-skills dao-sheet-beasts');
+    const head = el('div', 'dao-skills-head');
+    head.appendChild(el('h3', 'section-heading', `Linh Thú (${view?.deployedCount ?? 0}/${view?.maxDeploy ?? 1} xuất trận · ${view?.rosterCount ?? beasts.length}/${view?.maxRoster ?? 3} linh viên)`));
+    wrap.appendChild(head);
+
+    if (pending) {
+      const box = el('div', 'dao-beast-pending');
+      box.appendChild(el('span', 'dao-beast-pending-text', 'Dấu vết linh thú có thể kết khế'));
+      const btns = el('div', 'dao-skill-btns');
+      btns.append(
+        this.beastCommandButton('Kết khế', { id: 'beast:tame', label: 'Kết khế linh thú', cost: 'Linh khí' }, 'btn btn-sm btn-seal'),
+        this.beastCommandButton('Dùng Hổ Phách', { id: 'beast:tame_amber', label: 'Kết khế bằng Hổ Phách Tinh', cost: '1 Hổ Phách Tinh' }),
+        this.beastCommandButton('Bỏ qua', { id: 'beast:dismiss_pending', label: 'Bỏ qua dấu vết linh thú' })
+      );
+      box.appendChild(btns);
+      wrap.appendChild(box);
+    }
+
+    if (eggs.length > 0) {
+      const eggRow = el('div', 'dao-beast-eggs');
+      for (const egg of eggs) {
+        const chip = el('div', 'dao-beast-egg');
+        chip.append(
+          el('span', '', 'Linh thú noãn'),
+          el('span', 'tabular dao-beast-egg-day', `Ngày ${egg.hatchDay}`),
+          this.beastCommandButton('Khai linh', { id: `beast:hatch:${egg.id}`, label: 'Khai linh thú noãn', cost: '10 khí nếu chưa đủ ngày' })
+        );
+        eggRow.appendChild(chip);
+      }
+      wrap.appendChild(eggRow);
+    }
+
+    const ordered = [...beasts.filter((b) => b.deployed), ...beasts.filter((b) => !b.deployed)];
+    for (const b of ordered) {
+      const card = el('div', `dao-skill-slot is-filled dao-beast-card${b.deployed ? ' is-deployed' : ''}`);
+      const top = el('div', 'dao-skill-top');
+      const name = el('strong', 'dao-skill-name');
+      name.append(el('span', 'dao-beast-glyph', b.glyph || ''), document.createTextNode(` ${b.nameVi}`));
+      top.appendChild(name);
+      const badges = el('div', 'dao-skill-badges');
+      badges.append(
+        el('span', `dao-skill-tag dao-beast-role is-${b.role}`, b.roleNameVi),
+        el('span', 'dao-skill-tag', b.elementNameVi),
+        el('span', 'dao-skill-tag tabular', `Lv ${b.level}/${b.maxLv}`),
+        el('span', 'dao-skill-tag', b.injuredDaysLeft > 0 ? `Dưỡng thương ${b.injuredDaysLeft} ngày` : b.deployed ? 'Xuất trận' : 'Dự bị')
+      );
+      top.appendChild(badges);
+      card.appendChild(top);
+      card.appendChild(el('p', 'dao-skill-effect tabular', `${b.speciesNameVi} · Lực ${b.power} · Khế ${b.bond}/100`));
+
+      if (Array.isArray(b.traitLabelsVi) && b.traitLabelsVi.length > 0) {
+        const traits = el('div', 'dao-beast-traits');
+        for (const t of b.traitLabelsVi) traits.appendChild(el('span', 'dao-skill-tag', t));
+        card.appendChild(traits);
+      }
+
+      const mWrap = el('div', 'dao-skill-mastery');
+      const mMeta = el('div', 'dao-skill-mastery-meta');
+      const isMax = b.level >= b.maxLv;
+      mMeta.append(el('span', '', 'Huyết mạch'), el('span', 'tabular', isMax ? 'Đỉnh phong' : `${b.xp}/100`));
+      const mTrack = el('div', 'dao-skill-mastery-track');
+      const mFill = el('div', 'dao-skill-mastery-fill');
+      mFill.style.transform = `scaleX(${isMax ? 1 : Math.max(0, Math.min(1, Number(b.xp) / 100))})`;
+      mTrack.appendChild(mFill);
+      mWrap.append(mMeta, mTrack);
+      card.appendChild(mWrap);
+
+      const btns = el('div', 'dao-skill-btns');
+      for (const f of b.feedOptions || []) {
+        btns.appendChild(this.beastCommandButton(`${f.nameVi} (${f.qty})`, {
+          id: `beast:feed:${b.id}:${f.itemId}`,
+          label: `Cho ${b.nameVi} ăn ${f.nameVi}`,
+          cost: `1 ${f.nameVi}`,
+        }));
+      }
+      if (b.injuredDaysLeft <= 0 || b.deployed) {
+        btns.appendChild(this.beastCommandButton(b.deployed ? 'Cho nghỉ' : 'Xuất trận', {
+          id: `beast:deploy:${b.id}`,
+          label: b.deployed ? `Cho ${b.nameVi} nghỉ` : `${b.nameVi} xuất trận`,
+        }, b.deployed ? 'btn btn-sm btn-ghost' : 'btn btn-sm btn-seal'));
+      }
+      if (b.canEvolve) {
+        for (const evo of b.evolutions || []) {
+          if (!evo.unlocked) continue;
+          btns.appendChild(this.beastCommandButton(`Tiến hóa: ${evo.nameVi}`, {
+            id: `beast:evolve:${b.id}:${evo.code}`,
+            label: `Tiến hóa ${b.nameVi} thành ${evo.nameVi}`,
+            cost: evo.roleNameVi,
+          }, `btn btn-sm btn-seal${evo.isHidden ? ' dao-beast-hidden-evo' : ''}`));
+        }
+      }
+      btns.appendChild(this.beastCommandButton('Phóng sinh', { id: `beast:release:${b.id}`, label: `Phóng sinh ${b.nameVi}` }, 'btn btn-sm btn-ghost dao-beast-release'));
+      card.appendChild(btns);
+      wrap.appendChild(card);
+    }
+    return wrap;
+  }
+
+  renderDaoResistancesTitles(view) {
+    const resistances = Array.isArray(view?.resistances) ? view.resistances : [];
+    const titles = Array.isArray(view?.titles) ? view.titles : [];
+    const wrap = el('section', 'dao-sheet-skills dao-sheet-trials');
+    const head = el('div', 'dao-skills-head');
+    head.appendChild(el('h3', 'section-heading', 'Kháng Tính & Đạo Hiệu'));
+    wrap.appendChild(head);
+    if (resistances.length > 0) {
+      const row = el('div', 'dao-trial-chips');
+      for (const r of resistances) {
+        const chip = el('span', `dao-trial-chip tabular${r.isApex ? ' is-apex' : ''}`, `${r.nameVi} Tầng ${r.lv}`);
+        chip.title = `${r.summaryVi}${r.isApex ? '' : ` · ${r.xp}/${r.maxXp} lịch luyện`}`;
+        row.appendChild(chip);
+      }
+      wrap.appendChild(row);
+    }
+    if (titles.length > 0) {
+      const row = el('div', 'dao-trial-titles');
+      for (const t of titles) {
+        const pill = el('span', `dao-title-pill${t.isTaboo ? ' is-taboo' : ''}`, t.nameVi);
+        pill.title = `${t.isTaboo ? 'Cấm kỵ · ' : ''}${t.summaryVi}`;
+        row.appendChild(pill);
+      }
+      wrap.appendChild(row);
+    }
+    return wrap;
+  }
+
+  renderDaoMethods(methods) {
+    const primary = methods?.primary || null;
+    const aux = Array.isArray(methods?.aux) ? methods.aux : [];
+    const reserve = Array.isArray(methods?.reserve) ? methods.reserve : [];
+    const maxAux = Number(methods?.maxAuxSlots) || 0;
+    const resonances = Array.isArray(methods?.resonances) ? methods.resonances : [];
+    const isOpen = Boolean(this.sheetMethodsOpen);
+
+    const wrap = el('section', 'dao-sheet-skills dao-sheet-methods');
+    const head = el('div', 'dao-skills-head');
+    head.appendChild(el('h3', 'section-heading', `Tâm Pháp (${primary ? 1 : 0} Chủ Tu${maxAux > 0 ? ` · ${aux.length}/${maxAux} Phụ Tu` : ''})`));
+    if (reserve.length > 0) {
+      const toggle = el('button', `btn btn-sm btn-ghost${isOpen ? ' is-open' : ''}`, isOpen ? 'Thu gọn' : `Tàng kinh (${reserve.length})`);
+      toggle.type = 'button';
+      toggle.addEventListener('click', () => {
+        this.sheetMethodsOpen = !isOpen;
+        this.render(this.screen, { keepSelection: true });
+      });
+      head.appendChild(toggle);
+    }
+    wrap.appendChild(head);
+
+    if (resonances.length > 0) {
+      const resBar = el('div', 'dao-method-resonances');
+      for (const r of resonances) {
+        const tag = el('span', 'dao-skill-tag is-grade', `✦ ${r.nameVi}`);
+        tag.title = r.descVi;
+        resBar.appendChild(tag);
+      }
+      wrap.appendChild(resBar);
+    }
+
+    const renderCard = (m, isPrimary) => {
+      const card = el('div', `dao-skill-slot is-filled${isPrimary ? ' is-primary-method' : ''}`);
+      const top = el('div', 'dao-skill-top');
+      top.appendChild(el('strong', 'dao-skill-name', m.nameVi));
+      const badges = el('div', 'dao-skill-badges');
+      badges.append(
+        el('span', `dao-skill-tag${isPrimary ? ' is-grade' : ''}`, isPrimary ? '★ Chủ Tu' : '◆ Phụ Tu'),
+        el('span', 'dao-skill-tag', m.elementVi),
+        el('span', 'dao-skill-tag', m.gradeVi),
+        el('span', 'dao-skill-tag', `Lĩnh hội ${m.comprehensionPct ?? 0}% (${(m.affixes || []).length}/${m.maxAffixSlots || 4})`)
+      );
+      top.appendChild(badges);
+      card.appendChild(top);
+      card.appendChild(el('p', 'dao-skill-effect', m.statsVi));
+
+      if (Array.isArray(m.affixes) && m.affixes.length > 0) {
+        const affixRow = el('div', 'dao-method-affixes');
+        for (const a of m.affixes) {
+          const pill = el('button', `dao-affix-pill is-${a.tier}`, a.nameVi);
+          pill.type = 'button';
+          pill.title = `[${a.tierVi}] ${a.summaryVi} · Bấm để ${a.tier === 'flaw' ? 'tẩy khuyết' : 'tẩy vận'}`;
+          pill.addEventListener('click', () => this.triggerCommand({
+            id: `method:reforge:${m.code}:${a.index}`,
+            label: `${a.tier === 'flaw' ? 'Tẩy khuyết' : 'Tẩy vận'} ${a.nameVi}`,
+            requiresQuantity: false,
+            hasPreview: true,
+            cost: 'Thanh Tâm Đan / 1 Ngộ Đạo',
+          }));
+          affixRow.appendChild(pill);
+        }
+        card.appendChild(affixRow);
+      }
+
+      const mWrap = el('div', 'dao-skill-mastery');
+      const mMeta = el('div', 'dao-skill-mastery-meta');
+      mMeta.append(
+        el('span', '', `Tầng ${m.layer}/${m.maxLayer}`),
+        el('span', 'tabular', m.isMax ? 'Đại Viên Mãn' : `${m.xp}/${m.maxXp}`)
+      );
+      const mTrack = el('div', 'dao-skill-mastery-track');
+      const mFill = el('div', 'dao-skill-mastery-fill');
+      const ratio = m.isMax ? 1 : Math.max(0, Math.min(1, Number(m.xp) / Math.max(1, Number(m.maxXp))));
+      mFill.style.transform = `scaleX(${ratio})`;
+      mTrack.appendChild(mFill);
+      mWrap.append(mMeta, mTrack);
+      card.appendChild(mWrap);
+
+      const btns = el('div', 'dao-skill-btns');
+      if (!m.isMax) {
+        const trBtn = el('button', 'btn btn-sm btn-ghost', 'Luyện tầng');
+        trBtn.type = 'button';
+        trBtn.addEventListener('click', () => this.triggerCommand({
+          id: `method:train:${m.code}`,
+          label: `Luyện ${m.nameVi}`,
+          requiresQuantity: false,
+          hasPreview: true,
+          cost: `${m.qiCost} khí`,
+        }));
+        btns.appendChild(trBtn);
+      }
+      if (m.canComprehend) {
+        const cpBtn = el('button', 'btn btn-sm btn-ghost', 'Tham ngộ');
+        cpBtn.type = 'button';
+        cpBtn.addEventListener('click', () => this.triggerCommand({
+          id: `method:comprehend:${m.code}`,
+          label: `Tham ngộ ${m.nameVi}`,
+          requiresQuantity: false,
+          hasPreview: true,
+          cost: 'Đạo Kinh / 2 Ngộ Đạo',
+        }));
+        btns.appendChild(cpBtn);
+      }
+      if (Number.isInteger(m.flawIndex) && m.flawIndex >= 0) {
+        const rfBtn = el('button', 'btn btn-sm btn-ghost', 'Tẩy khuyết');
+        rfBtn.type = 'button';
+        rfBtn.addEventListener('click', () => this.triggerCommand({
+          id: `method:reforge:${m.code}:${m.flawIndex}`,
+          label: `Tẩy khuyết ${m.nameVi}`,
+          requiresQuantity: false,
+          hasPreview: true,
+          cost: 'Thanh Tâm Đan / 1 Ngộ Đạo',
+        }));
+        btns.appendChild(rfBtn);
+      }
+      if (!isPrimary) {
+        const pBtn = el('button', 'btn btn-sm btn-seal', 'Đặt Chủ Tu');
+        pBtn.type = 'button';
+        pBtn.addEventListener('click', () => this.triggerCommand({
+          id: `method:equip_primary:${m.code}`,
+          label: `Đặt ${m.nameVi} làm Chủ Tu`,
+          requiresQuantity: false,
+          hasPreview: true,
+        }));
+        btns.appendChild(pBtn);
+      }
+      const unBtn = el('button', 'btn btn-sm', 'Tháo');
+      unBtn.type = 'button';
+      unBtn.addEventListener('click', () => this.triggerCommand({
+        id: `method:unequip:${m.code}`,
+        label: `Tháo ${m.nameVi}`,
+        requiresQuantity: false,
+        hasPreview: true,
+      }));
+      btns.appendChild(unBtn);
+      card.appendChild(btns);
+      return card;
+    };
+
+    const slots = el('div', 'dao-skill-slots');
+    if (primary) slots.appendChild(renderCard(primary, true));
+    for (const a of aux) slots.appendChild(renderCard(a, false));
+    if (slots.childElementCount > 0) wrap.appendChild(slots);
+
+    if (isOpen && reserve.length > 0) {
+      const lib = el('div', 'dao-skill-library');
+      const group = el('div', 'dao-skill-lib-group');
+      group.appendChild(el('h4', 'dao-skill-lib-title', 'Tâm pháp đã lĩnh ngộ'));
+      for (const r of reserve) {
+        const row = el('div', 'dao-skill-lib-row');
+        const info = el('div', 'dao-skill-lib-info');
+        info.append(
+          el('strong', '', `${r.nameVi} (${r.gradeVi})`),
+          el('span', 'dao-sheet-note', `Tầng ${r.layer}/${r.maxLayer} · ${r.elementVi} · ${r.statsVi}`)
+        );
+        const acts = el('div', 'dao-skill-lib-acts');
+        const pBtn = el('button', 'btn btn-sm btn-seal', 'Đặt Chủ Tu');
+        pBtn.type = 'button';
+        pBtn.addEventListener('click', () => this.triggerCommand({
+          id: `method:equip_primary:${r.code}`,
+          label: `Đặt ${r.nameVi} làm Chủ Tu`,
+          requiresQuantity: false,
+          hasPreview: true,
+        }));
+        acts.appendChild(pBtn);
+        if (maxAux > 0 && aux.length < maxAux) {
+          const aBtn = el('button', 'btn btn-sm', 'Lắp Phụ Tu');
+          aBtn.type = 'button';
+          aBtn.addEventListener('click', () => this.triggerCommand({
+            id: `method:equip_aux:${r.code}`,
+            label: `Lắp ${r.nameVi} làm Phụ Tu`,
+            requiresQuantity: false,
+            hasPreview: true,
+          }));
+          acts.appendChild(aBtn);
+        }
+        row.append(info, acts);
+        group.appendChild(row);
+      }
+      lib.appendChild(group);
+      wrap.appendChild(lib);
+    }
+
+    return wrap;
+  }
+
+  renderDaoSkills(skills) {
+    const equipped = Array.isArray(skills?.equipped) ? skills.equipped : [];
+    const unequipped = Array.isArray(skills?.unequipped) ? skills.unequipped : [];
+    const comprehendable = Array.isArray(skills?.comprehendable) ? skills.comprehendable : [];
+    const learnable = comprehendable.filter((sk) => sk.unlocked);
+    const fusionCandidates = Array.isArray(skills?.fusionCandidates) ? skills.fusionCandidates : [];
+    const activeCombos = Array.isArray(skills?.combos?.activeCombos) ? skills.combos.activeCombos : [];
+    const maxSlots = Number(skills?.maxSlots) || 3;
+    const hasLearned = equipped.length > 0 || unequipped.length > 0;
+    const isOpen = Boolean(this.sheetSkillsOpen);
+
+    if (!hasLearned && learnable.length === 0) {
+      return el('div', 'dao-sheet-skills hidden');
+    }
+
+    const wrap = el('section', 'dao-sheet-skills');
+    const head = el('div', 'dao-skills-head');
+    head.appendChild(el('h3', 'section-heading', hasLearned ? `Kỹ năng chiến đấu (${equipped.length}/${maxSlots})` : 'Kỹ năng chiến đấu'));
+    if (unequipped.length > 0 || learnable.length > 0 || fusionCandidates.length > 0) {
+      const toggleLabel = isOpen
+        ? 'Thu gọn'
+        : hasLearned
+          ? `Kho chiêu & Lĩnh ngộ${learnable.length ? ` (${learnable.length})` : ''}`
+          : `Lĩnh ngộ công pháp (${learnable.length})`;
+      const toggle = el('button', `btn btn-sm btn-ghost${isOpen ? ' is-open' : ''}`, toggleLabel);
+      toggle.type = 'button';
+      toggle.addEventListener('click', () => {
+        this.sheetSkillsOpen = !isOpen;
+        this.render(this.screen, { keepSelection: true });
+      });
+      head.appendChild(toggle);
+    }
+    wrap.appendChild(head);
+
+    if (activeCombos.length > 0) {
+      const comboBar = el('div', 'dao-method-resonances');
+      for (const c of activeCombos) {
+        const tag = el('span', 'dao-skill-tag is-grade', `✦ Liên chiêu: ${c.nameVi}`);
+        tag.title = c.summaryVi;
+        comboBar.appendChild(tag);
+      }
+      wrap.appendChild(comboBar);
+    }
+
+    if (hasLearned) {
+      const slots = el('div', 'dao-skill-slots');
+      const slotCount = unequipped.length > 0 && equipped.length < maxSlots ? equipped.length + 1 : equipped.length;
+      for (let i = 0; i < slotCount; i += 1) {
+        const sk = equipped[i];
+        if (!sk) {
+          const empty = el('div', 'dao-skill-slot is-empty');
+          empty.append(
+            el('span', 'dao-skill-empty-title', `Ô kỹ năng ${i + 1} · Trống`),
+            el('span', 'dao-sheet-note', 'Mở Kho chiêu để lắp chiêu đã học.')
+          );
+          slots.appendChild(empty);
+          continue;
+        }
+        const m = sk.mastery || { rank: 1, nameVi: 'Sơ Nhập', xp: 0, maxXp: 30, isMax: false };
+        const card = el('div', `dao-skill-slot is-filled${sk.isPinned ? ' is-primary-method' : ''}`);
+        const top = el('div', 'dao-skill-top');
+        top.appendChild(el('strong', 'dao-skill-name', sk.nameVi));
+        const badges = el('div', 'dao-skill-badges');
+        if (sk.isPinned) badges.appendChild(el('span', 'dao-skill-tag is-grade', '★ Chủ lực'));
+        if (sk.evolution) badges.appendChild(el('span', 'dao-skill-tag is-grade', sk.evolution.shortVi));
+        badges.append(
+          el('span', `dao-skill-tag is-role-${sk.targeting || 'single'}`, sk.roleLabelVi || 'Chiêu thức'),
+          el('span', 'dao-skill-tag', sk.secondaryElementLabelVi ? `${sk.elementLabelVi}/${sk.secondaryElementLabelVi}` : (sk.elementLabelVi || 'Hư')),
+          el('span', 'dao-skill-tag is-grade', sk.gradeVi || 'Cơ bản')
+        );
+        top.appendChild(badges);
+        card.appendChild(top);
+        if (sk.effectSummaryVi) card.appendChild(el('p', 'dao-skill-effect', `${sk.effectSummaryVi} · +${sk.powerBonus ?? 4} lực`));
+
+        const mWrap = el('div', 'dao-skill-mastery');
+        const mMeta = el('div', 'dao-skill-mastery-meta');
+        mMeta.append(
+          el('span', '', `Bậc ${m.rank} · ${m.nameVi}`),
+          el('span', 'tabular', m.isMax ? 'Hóa Cảnh' : `${m.xp}/${m.maxXp}`)
+        );
+        const mTrack = el('div', 'dao-skill-mastery-track');
+        const mFill = el('div', 'dao-skill-mastery-fill');
+        const ratio = m.isMax ? 1 : Math.max(0, Math.min(1, Number(m.xp) / Math.max(1, Number(m.maxXp))));
+        mFill.style.transform = `scaleX(${ratio})`;
+        mTrack.appendChild(mFill);
+        mWrap.append(mMeta, mTrack);
+        card.appendChild(mWrap);
+
+        const btns = el('div', 'dao-skill-btns');
+        const pinBtn = el('button', `btn btn-sm${sk.isPinned ? ' btn-seal' : ' btn-ghost'}`, sk.isPinned ? 'Bỏ ghim' : 'Ghim');
+        pinBtn.type = 'button';
+        pinBtn.addEventListener('click', () => this.triggerCommand({
+          id: `pin_skill:${sk.isPinned ? 'none' : sk.code}`,
+          label: sk.isPinned ? 'Bỏ ghim chiêu chủ lực' : `Ghim ${sk.nameVi}`,
+          requiresQuantity: false,
+          hasPreview: true,
+        }));
+        const trainBtn = el('button', 'btn btn-sm btn-ghost', 'Luyện');
+        trainBtn.type = 'button';
+        trainBtn.addEventListener('click', () => this.triggerCommand({
+          id: `practice_skill:${sk.code}`,
+          label: `Luyện ${sk.nameVi}`,
+          requiresQuantity: false,
+          hasPreview: true,
+          cost: '-10 thể lực',
+        }));
+        const unequipBtn = el('button', 'btn btn-sm', 'Tháo');
+        unequipBtn.type = 'button';
+        unequipBtn.addEventListener('click', () => this.triggerCommand({
+          id: `unequip_skill:${sk.code}`,
+          label: `Tháo ${sk.nameVi}`,
+          requiresQuantity: false,
+          hasPreview: true,
+        }));
+        btns.append(pinBtn, trainBtn, unequipBtn);
+        card.appendChild(btns);
+        if (sk.canEvolve && !sk.evolution) {
+          const evoRow = el('div', 'dao-method-affixes');
+          for (const [bCode, bLabel] of [['fierce', 'Sát Phạt'], ['refined', 'Viên Dung'], ['elemental', 'Chân Ý']]) {
+            const eBtn = el('button', 'dao-affix-pill is-spirit', bLabel);
+            eBtn.type = 'button';
+            eBtn.title = `Thức tỉnh ${bLabel} (miễn phí lần đầu)`;
+            eBtn.addEventListener('click', () => this.triggerCommand({
+              id: `evolve_skill:${sk.code}:${bCode}`,
+              label: `Thức tỉnh ${bLabel} · ${sk.nameVi}`,
+              requiresQuantity: false,
+              hasPreview: true,
+            }));
+            evoRow.appendChild(eBtn);
+          }
+          card.appendChild(evoRow);
+        }
+        slots.appendChild(card);
+      }
+      wrap.appendChild(slots);
+    }
+
+    if (isOpen && (unequipped.length > 0 || learnable.length > 0 || fusionCandidates.length > 0)) {
+      const lib = el('div', 'dao-skill-library');
+      if (fusionCandidates.length > 0) {
+        const group = el('div', 'dao-skill-lib-group');
+        group.appendChild(el('h4', 'dao-skill-lib-title', 'Dung Hợp Tự Sáng Tuyệt Kỹ'));
+        for (const pair of fusionCandidates) {
+          const row = el('div', 'dao-skill-lib-row');
+          const info = el('div', 'dao-skill-lib-info');
+          info.append(
+            el('strong', '', pair.labelVi),
+            el('span', 'dao-sheet-note', `${pair.previewVi} · 2 Ngộ Đạo, 25 linh khí`)
+          );
+          const acts = el('div', 'dao-skill-lib-acts');
+          const fBtn = el('button', 'btn btn-sm btn-seal', 'Dung hợp');
+          fBtn.type = 'button';
+          fBtn.addEventListener('click', () => this.triggerCommand({
+            id: `fuse_skill:${pair.codeA}:${pair.codeB}`,
+            label: `Dung hợp ${pair.labelVi}`,
+            requiresQuantity: false,
+            hasPreview: true,
+            cost: '2 Ngộ Đạo · 25 khí',
+          }));
+          acts.appendChild(fBtn);
+          row.append(info, acts);
+          group.appendChild(row);
+        }
+        lib.appendChild(group);
+      }
+      if (unequipped.length > 0) {
+        const group = el('div', 'dao-skill-lib-group');
+        group.appendChild(el('h4', 'dao-skill-lib-title', 'Chiêu đã học'));
+        for (const sk of unequipped) {
+          const m = sk.mastery || { rank: 1, nameVi: 'Sơ Nhập' };
+          const row = el('div', 'dao-skill-lib-row');
+          const info = el('div', 'dao-skill-lib-info');
+          info.append(
+            el('strong', '', sk.nameVi),
+            el('span', 'dao-sheet-note', `${sk.roleLabelVi} · ${sk.elementLabelVi} · ${m.nameVi} (Bậc ${m.rank})`)
+          );
+          const acts = el('div', 'dao-skill-lib-acts');
+          const eqBtn = el('button', 'btn btn-sm btn-seal', 'Trang bị');
+          eqBtn.type = 'button';
+          eqBtn.addEventListener('click', () => this.triggerCommand({
+            id: `equip_skill:${sk.code}`,
+            label: `Trang bị ${sk.nameVi}`,
+            requiresQuantity: false,
+            hasPreview: true,
+          }));
+          const prBtn = el('button', 'btn btn-sm btn-ghost', 'Luyện');
+          prBtn.type = 'button';
+          prBtn.addEventListener('click', () => this.triggerCommand({
+            id: `practice_skill:${sk.code}`,
+            label: `Luyện ${sk.nameVi}`,
+            requiresQuantity: false,
+            hasPreview: true,
+            cost: '-10 thể lực',
+          }));
+          acts.append(eqBtn, prBtn);
+          row.append(info, acts);
+          group.appendChild(row);
+        }
+        lib.appendChild(group);
+      }
+
+      if (learnable.length > 0) {
+        const group = el('div', 'dao-skill-lib-group');
+        group.appendChild(el('h4', 'dao-skill-lib-title', 'Tự Lĩnh Ngộ Công Pháp Cơ Bản'));
+        for (const sk of learnable) {
+          const row = el('div', 'dao-skill-lib-row');
+          const info = el('div', 'dao-skill-lib-info');
+          info.append(
+            el('strong', '', `${sk.nameVi} (${sk.gradeVi})`),
+            el('span', 'dao-sheet-note', `${sk.roleLabelVi} · ${sk.elementLabelVi} · ${sk.effectSummaryVi} · Hoặc mua ${sk.price} linh thạch tại Phường Thị`)
+          );
+          const acts = el('div', 'dao-skill-lib-acts');
+          const btn = el('button', 'btn btn-sm btn-seal', `Lĩnh ngộ (${sk.chancePct}%)`);
+          btn.type = 'button';
+          btn.addEventListener('click', () => this.triggerCommand({
+            id: `practice_skill:${sk.code}`,
+            label: `Lĩnh ngộ ${sk.nameVi}`,
+            requiresQuantity: false,
+            hasPreview: true,
+            cost: `${sk.chancePct}% · -10 thể lực`,
+          }));
+          acts.appendChild(btn);
+          row.append(info, acts);
+          group.appendChild(row);
+        }
+        lib.appendChild(group);
+      }
+      wrap.appendChild(lib);
+    }
+
+    return wrap;
   }
 }

@@ -25,7 +25,7 @@ const REQUIRED_PUBLIC_FILES = [
   'styles/tokens.css'
 ];
 
-const ZEROJS_VENDOR_MODS = ['math', 'text', 'rng', 'result', 'graph', 'geom', 'async', 'bytes', 'resilience', 'storage'];
+const ZEROJS_VENDOR_MODS = ['math', 'text', 'rng', 'result', 'graph', 'geom', 'async', 'bytes', 'resilience', 'storage', 'collections', 'lazy'];
 
 async function exists(filePath) {
   try {

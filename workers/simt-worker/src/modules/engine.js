@@ -41,7 +41,7 @@ import { executeExpansionCommand, previewExpansionCommand, renderLineageScreen, 
 import { tickGuildDays } from './guilds.js';
 import { executeAdventureCommand, previewAdventureCommand, tickLifespanDays } from './adventures.js';
 import { executeAuctionCommand, tickAuctionDays } from './auction-nemesis.js';
-import { executeAbodeEventCommand, tickAbodeAndEventsDays } from './abode-events.js';
+import { executeAbodeEventCommand, previewAbodeEventCommand, tickAbodeAndEventsDays } from './abode-events.js';
 import { ensureInitialGates, executeGateCommand, gateGrade, tickGateDays } from './gates.js';
 import {
   checkProactiveCityEncounter,
@@ -54,6 +54,68 @@ import {
 import { finalizeSessionSnapshot } from './event-beats.js';
 import { executeNpcChatCommand, previewNpcChatCommand } from './npc-dialogue.js';
 import { executeSkillEquipCommand, previewSkillEquipCommand } from './combat-skills.js';
+import { executeWildCommand, previewWildCommand } from './wilderness.js';
+import { executeTacticsCommand, previewTacticsCommand, tickTacticsAvatarQueueDays } from './tactics-avatar-queue.js';
+import { confirmReincarnation, executeReincarnationCommand, getPastLivesView, previewReincarnationCommand } from './reincarnation.js';
+
+/** Splits `reincarnate:rebirth:<codes>|name=<uri-encoded>` into the bare command and an optional new name. */
+function splitReincarnationCommand(commandId) {
+  const [base, ...extras] = String(commandId ?? '').split('|');
+  const rawName = extras.find((part) => part.startsWith('name='))?.slice(5) ?? '';
+  let newName = rawName;
+  try { newName = decodeURIComponent(rawName); } catch { newName = rawName; }
+  newName = newName.replace(/\s+/g, ' ').trim().slice(0, 40);
+  return { base, newName: newName || null };
+}
+import { executeBeastCommand, previewBeastCommand, tickSpiritBeastsDays } from './spirit-beasts.js';
+import { computeTitleBonuses, hasTitle, recordResistanceXp, recordTitleProgress } from './resistances-titles.js';
+import { executeSmuggleCommand, previewSmuggleCommand } from './black-market-intel.js';
+import { computeSocketBonuses, executeSocketCommand, previewSocketCommand } from './talisman-socketing.js';
+import {
+  ensureArtifactState,
+  executeAbodeWardCommand,
+  executeArtifactCommand,
+  getActiveAbodeWard,
+  previewAbodeWardCommand,
+  previewArtifactCommand,
+} from './artifact-abode-wards.js';
+import {
+  computeWoundPenalties,
+  ensurePuppetsState,
+  executePuppetCommand,
+  executeWoundCommand,
+  inflictDaoWound,
+  previewPuppetCommand,
+  previewWoundCommand,
+  tickWoundsDays,
+} from './soul-puppets-wounds.js';
+import { biomeOfCity } from './bestiary-data.js';
+import {
+  WILD_FLAMES,
+  executeFlameTribCommand,
+  previewFlameTribCommand,
+  tickFlameTribDays,
+} from './flame-tribulation.js';
+import { appraiseRelic, executeCraftEvoCommand, previewCraftEvoCommand } from './workshop-evolution.js';
+import {
+  computeHeavenlyBoardBonuses,
+  executeBoardCommand,
+  previewBoardCommand,
+} from './heavenly-board.js';
+import {
+  ensureAlchemyState,
+  executeAlchemyCommand,
+  getAlchemyRank,
+  previewAlchemyCommand,
+} from './alchemy-furnace.js';
+import {
+  executeWorkshopCommand,
+  previewWorkshopCommand,
+} from './crafting-workshop.js';
+import {
+  executeMethodCommand,
+  previewMethodCommand,
+} from './cultivation-methods.js';
 import { HUB_SCREEN_IDS, executeHubCommand, previewHubCommand, renderHubScreen } from './hub-screens.js';
 import { getReputationTitle } from './character-data.js';
 
@@ -248,6 +310,23 @@ function hudAlerts(state) {
   if ((state.player.stamina ?? 0) <= 35) {
     alerts.push({ message: 'Thể lực sắp cạn.', level: 'Warning', screenId: 'self.journal' });
   }
+  const boardBonuses = computeHeavenlyBoardBonuses(state);
+  const woundPenalties = computeWoundPenalties(state, { mitigationPct: boardBonuses.woundMitigationPct });
+  if (woundPenalties.count > 0) {
+    alerts.push({
+      message: `Đạo thương chưa lành (${woundPenalties.count}): -${woundPenalties.combatPenaltyPct}% chiến lực, -${woundPenalties.expPenaltyPct}% tu luyện.`,
+      level: 'Warning',
+      screenId: 'self.cultivation',
+    });
+  }
+  const pendingSoul = ensurePuppetsState(state).pendingSoul;
+  if (pendingSoul && (pendingSoul.expiresDay ?? -1) >= (state.clock?.dayIndex ?? 0)) {
+    alerts.push({
+      message: `Tàn hồn ${pendingSoul.nameVi} chưa luyện hóa! Mở Trừ Yêu để luyện Hồn Khôi.`,
+      level: 'Info',
+      screenId: 'military.arena',
+    });
+  }
   if (state.activeSession) {
     alerts.push({ message: `Đang có sự kiện dở dang: ${state.activeSession.titleVi}.`, level: 'Warning', screenId: 'self.cultivation' });
   }
@@ -297,6 +376,49 @@ function hudAlerts(state) {
   const sky = getCelestialPhenomenon(state.clock.dayIndex ?? 0);
   alerts.push({ message: `${sky.nameVi}: ${sky.bonusSummaryVi ?? sky.summaryVi ?? ''}`.trim(), level: 'Info', screenId: 'world.realms' });
   return alerts.slice(0, 8);
+}
+
+const FLAME_TRIB_PREVIEW_VI = {
+  tame: 'thu phục mỗi mùa một lần; thất bại chịu Đạo thương nặng và +12 mệt (0 ngày).',
+  equip: 'Vận dụng dị hỏa này làm hỏa chủng chính (0 ngày).',
+  fuse: 'Dung hợp dị hỏa; thất bại mất một hỏa chủng nguyên liệu (0 ngày).',
+  guard_pill: 'Hộ đan kiếp: 30 linh khí hoặc 1 Cửu Tiêu Lôi Phù để đan hóa linh; bỏ qua thì đan hạ phẩm.',
+  guard_artifact: 'Hộ khí kiếp: 30 linh khí hoặc 1 Cửu Tiêu Lôi Phù để tôi luyện; bỏ qua thì pháp bảo nứt vỡ.',
+  seal_pill: 'Phong ấn đan linh bằng 1 Tụ Linh Ngọc để giữ mãi.',
+  consume_pill: 'Phục dụng đan linh, dược lực ×1.5.',
+  sell_pill: 'Bán đan linh, giá ×2.2.',
+};
+
+function previewFlameTrib(state, commandId) {
+  const info = previewFlameTribCommand(state, commandId);
+  if (!info) return 'Lệnh dị hỏa chưa khả dụng.';
+  const flameName = info.action === 'tame' ? WILD_FLAMES.find((f) => f.code === info.code)?.nameVi : null;
+  const base = flameName ? `${flameName}: ${FLAME_TRIB_PREVIEW_VI.tame}` : (FLAME_TRIB_PREVIEW_VI[info.action] ?? 'Thực hiện lệnh dị hỏa.');
+  return info.available ? base : `${base} (Chưa đủ điều kiện.)`;
+}
+
+function previewCraftEvo(state, commandId) {
+  try {
+    return previewCraftEvoCommand(state, commandId);
+  } catch (error) {
+    if (!isDomainError(error)) throw error;
+    return error.message;
+  }
+}
+
+/** flame-tribulation reads `state.player.bag`; live saves keep bags at `state.bag`. Alias only for the call. */
+function withPlayerBagAlias(state, fn) {
+  const player = state.player;
+  const had = Object.hasOwn(player, 'bag');
+  const prev = player.bag;
+  if (!state.bag) state.bag = {};
+  player.bag = state.bag;
+  try {
+    return fn();
+  } finally {
+    if (had) player.bag = prev;
+    else delete player.bag;
+  }
 }
 
 export function getScenariosDto() {
@@ -385,7 +507,7 @@ export class SimEngine {
       cultivation: (() => {
         const c = ensureCultivationState(state);
         const tier = CULTIVATION_TIERS.find((t) => t.tier === (c.realmTier ?? 0)) ?? CULTIVATION_TIERS[0];
-        const maxSpiritQi = (tier.maxQi ?? 30) + Math.max(0, Math.trunc(c.maxQiBonus || 0));
+        const maxSpiritQi = (tier.maxQi ?? 30) + Math.max(0, Math.trunc(c.maxQiBonus || 0)) + Math.max(0, Math.trunc(c.methodQiBonus || 0)) + Math.max(0, Math.trunc(c.workshopQiBonus || 0));
         const dao = c.daoPath ? findDaoPath(c.daoPath) : null;
         return {
           realmTier: tier.tier,
@@ -477,15 +599,44 @@ export class SimEngine {
   previewCommand(screenId, commandId, quantity = 1) {
     const id = String(screenId ?? '').trim();
     const verb = String(commandId ?? '').split(':')[0];
+    if (verb === 'tactics') return previewTacticsCommand(this.state, commandId);
+    if (verb === 'reincarnate') return previewReincarnationCommand(this.state, splitReincarnationCommand(commandId).base)?.message ?? 'Lệnh luân hồi.';
     if (verb === 'gate') return 'Tiến vào Liệt Phùng (3 tầng, trảm Yêu Vương lấy Yêu Hạch, có thể gặp Cảnh Trung Cảnh).';
-    if (verb === 'equip_skill' || verb === 'unequip_skill') return previewSkillEquipCommand(this.state, commandId);
+    if (verb === 'wild') return previewWildCommand(this.state, commandId);
+    if (verb === 'beast') {
+      const tb = computeTitleBonuses(this.state);
+      const res = previewBeastCommand(this.state, commandId, { unlockedTitles: tb.unlockedCodes, tameBonusPct: tb.tameBonusPct });
+      return res?.messageVi || (res?.ok ? 'Thực hiện lệnh linh thú.' : 'Lệnh linh thú chưa khả dụng.');
+    }
+    if (['equip_skill', 'unequip_skill', 'buy_skill', 'practice_skill', 'evolve_skill', 'pin_skill', 'fuse_skill'].includes(verb)) return previewSkillEquipCommand(this.state, commandId);
+    if (verb === 'socket' || verb === 'unsocket') return previewSocketCommand(this.state, commandId);
+    if (verb === 'artifact') return previewArtifactCommand(this.state, commandId);
+    if (verb === 'abode_ward') return previewAbodeWardCommand(this.state, commandId);
+    if (verb === 'puppet') return previewPuppetCommand(this.state, commandId);
+    if (verb === 'wound') return previewWoundCommand(this.state, commandId);
+    if (verb === 'board') return previewBoardCommand(this.state, commandId);
+    if (verb === 'alchemy') return previewAlchemyCommand(this.state, commandId);
+    if (verb === 'workshop') return previewWorkshopCommand(this.state, commandId);
+    if (verb === 'method') return previewMethodCommand(this.state, commandId);
+    if (verb === 'flame_trib') return previewFlameTrib(this.state, commandId);
+    if (verb === 'craft_evo') return previewCraftEvo(this.state, commandId);
+    if (verb === 'smuggle' || verb === 'smuggle_bribe') {
+      const abodeWard = getActiveAbodeWard(this.state);
+      const boardBonuses = computeHeavenlyBoardBonuses(this.state);
+      return previewSmuggleCommand(this.state, commandId, quantity, {
+        extraRiskReductionPct: (computeSocketBonuses(this.state).smuggleRiskReductionPct || 0)
+          + (abodeWard.smuggleRiskReductionPct || 0)
+          + (boardBonuses.smuggleRiskReductionPct || 0),
+        extraProfitPct: boardBonuses.smuggleProfitPct || 0,
+      });
+    }
     if (verb === 'npc_chat') return previewNpcChatCommand(this.state, commandId);
     if (['npc_prop', 'npc_coop', 'npc_rescue', 'npc_spar', 'npc_enc', 'npc_stall'].includes(verb)) {
       return previewNpcInteractionCommand(this.state, commandId, quantity);
     }
     if (['tribulation', 'delve', 'succession'].includes(verb)) return previewAdventureCommand(this.state, commandId);
     if (['auction', 'ambush', 'duel_nemesis', 'appease_nemesis'].includes(verb)) return 'Thực hiện sự kiện Đấu Giá / Phục Kích / Tử Địch.';
-    if (['abode', 'commission', 'tournament'].includes(verb)) return 'Thực hiện thao tác Động Phủ / Ủy Thác / Đại Hội.';
+    if (['abode', 'commission', 'tournament'].includes(verb)) return previewAbodeEventCommand(this.state, commandId);
     if (HUB_SCREEN_IDS.has(id)) return previewHubCommand(this.state, id, commandId, quantity);
     if (id === 'social.network' && String(commandId || '').startsWith('claim_letter:')) {
       return previewEspionageCommand(this.state, commandId, quantity);
@@ -530,6 +681,8 @@ export class SimEngine {
         clash: result?.clash ?? null,
         dialogue: result?.dialogue ?? null,
         newMessages: result?.newMessages ?? null,
+        lifeSummary: result?.lifeSummary ?? (verb === 'reincarnate' && result?.ok ? this.state.reincarnation?.pendingDeath : null) ?? settled.lifeSummary ?? null,
+        reincarnationView: verb === 'reincarnate' || settled.lifeSummary ? getPastLivesView(this.state) : null,
       };
     } catch (error) {
       if (!isDomainError(error)) throw error;
@@ -561,17 +714,23 @@ export class SimEngine {
   rest(options = {}) {
     const player = this.state.player;
     const tier = CULTIVATION_TIERS.find((item) => item.tier === (this.state.cultivation?.realmTier ?? 0)) ?? CULTIVATION_TIERS[0];
+    const socketBonuses = computeSocketBonuses(this.state);
     player.stamina = Math.min(player.maxStamina ?? player.stamina ?? 0, (player.stamina ?? 0) + 46);
     player.fatigue = Math.max(0, (player.fatigue ?? 0) - 26);
     player.stress = Math.max(0, (player.stress ?? 0) - 20);
     if (this.state.cultivation && tier) {
-      this.state.cultivation.spiritQi = Math.min(tier.maxQi ?? 30, (this.state.cultivation.spiritQi ?? 0) + 5);
+      const cap = (tier.maxQi ?? 30) + Math.max(0, Math.trunc(this.state.cultivation.maxQiBonus || 0)) + Math.max(0, Math.trunc(this.state.cultivation.methodQiBonus || 0)) + Math.max(0, Math.trunc(this.state.cultivation.workshopQiBonus || 0));
+      this.state.cultivation.spiritQi = Math.min(cap, (this.state.cultivation.spiritQi ?? 0) + 5 + (socketBonuses.qiRegenBonus || 0));
+      if (socketBonuses.heartDemonRelief > 0) {
+        this.state.cultivation.heartDemon = Math.max(0, (this.state.cultivation.heartDemon ?? 0) - socketBonuses.heartDemonRelief);
+      }
     }
     const result = this.advanceDays(1, options);
     if (!result.ok) return result;
+    const resNote = socketBonuses.hasResonance ? ` (${socketBonuses.resonanceNameVi} tịnh tâm)` : '';
     return {
       ...result,
-      message: 'Ngươi tĩnh tọa một ngày. Thể lực trở lại, mệt mỏi và tâm ma lắng xuống.',
+      message: `Ngươi tĩnh tọa một ngày. Thể lực trở lại, mệt mỏi và tâm ma lắng xuống${resNote}.`,
     };
   }
 
@@ -610,8 +769,44 @@ export class SimEngine {
   #dispatch(screenId, commandId, quantity) {
     const id = String(screenId ?? '').trim();
     const verb = String(commandId ?? '').split(':')[0];
+    if (verb === 'tactics') return executeTacticsCommand(this.state, commandId);
+    if (verb === 'reincarnate') {
+      const { base, newName } = splitReincarnationCommand(commandId);
+      const result = base.startsWith('reincarnate:rebirth')
+        ? confirmReincarnation(this.state, { boonCodes: base.split(':').slice(2).join(':'), newName })
+        : executeReincarnationCommand(this.state, base);
+      if (!result?.ok) throw new SimError('reincarnation.invalid', result?.message || 'Lệnh luân hồi không thành.');
+      return result;
+    }
     if (verb === 'gate') return executeGateCommand(this.state, commandId);
-    if (verb === 'equip_skill' || verb === 'unequip_skill') return executeSkillEquipCommand(this.state, commandId);
+    if (verb === 'wild') return executeWildCommand(this.state, commandId);
+    if (verb === 'beast') return this.#executeBeast(commandId);
+    if (['equip_skill', 'unequip_skill', 'buy_skill', 'practice_skill', 'evolve_skill', 'pin_skill', 'fuse_skill'].includes(verb)) return executeSkillEquipCommand(this.state, commandId);
+    if (verb === 'socket' || verb === 'unsocket') return executeSocketCommand(this.state, commandId);
+    if (verb === 'artifact') return executeArtifactCommand(this.state, commandId);
+    if (verb === 'abode_ward') return executeAbodeWardCommand(this.state, commandId);
+    if (verb === 'puppet') {
+      return executePuppetCommand(this.state, commandId, {
+        bonusChancePct: computeHeavenlyBoardBonuses(this.state).puppetExtractBonusPct || 0,
+      });
+    }
+    if (verb === 'wound') return executeWoundCommand(this.state, commandId);
+    if (verb === 'board') return executeBoardCommand(this.state, commandId);
+    if (verb === 'alchemy') return executeAlchemyCommand(this.state, commandId);
+    if (verb === 'workshop') return executeWorkshopCommand(this.state, commandId);
+    if (verb === 'method') return executeMethodCommand(this.state, commandId);
+    if (verb === 'flame_trib') return this.#executeFlameTrib(commandId);
+    if (verb === 'craft_evo') return this.#executeCraftEvo(commandId);
+    if (verb === 'smuggle' || verb === 'smuggle_bribe') {
+      const abodeWard = getActiveAbodeWard(this.state);
+      const boardBonuses = computeHeavenlyBoardBonuses(this.state);
+      return executeSmuggleCommand(this.state, commandId, quantity ?? 1, {
+        extraRiskReductionPct: (computeSocketBonuses(this.state).smuggleRiskReductionPct || 0)
+          + (abodeWard.smuggleRiskReductionPct || 0)
+          + (boardBonuses.smuggleRiskReductionPct || 0),
+        extraProfitPct: boardBonuses.smuggleProfitPct || 0,
+      });
+    }
     if (verb === 'npc_chat') return executeNpcChatCommand(this.state, commandId);
     if (['npc_prop', 'npc_coop', 'npc_rescue', 'npc_spar', 'npc_enc', 'npc_stall'].includes(verb)) {
       return executeNpcInteractionCommand(this.state, commandId, quantity ?? 1);
@@ -634,7 +829,91 @@ export class SimEngine {
     throw new SimError('screen.not_found', `Không có màn ${id}.`);
   }
 
+  #executeBeast(commandId) {
+    const tb = computeTitleBonuses(this.state);
+    const res = executeBeastCommand(this.state, commandId, { unlockedTitles: tb.unlockedCodes, tameBonusPct: tb.tameBonusPct });
+    if (!res?.ok) throw new SimError('beast.invalid', res?.messageVi || 'Lệnh linh thú không hợp lệ.');
+    const action = String(commandId ?? '').split(':')[1];
+    const notes = [];
+    let unlocked = [];
+    if ((action === 'tame' || action === 'tame_amber' || action === 'hatch') && res.beast) {
+      unlocked = recordTitleProgress(this.state, 'beastsTamed', 1);
+    } else if (action === 'evolve') {
+      unlocked = recordTitleProgress(this.state, 'evolutionsDone', 1);
+    } else if (action === 'feed' && res.resistanceHint) {
+      const resXp = recordResistanceXp(this.state, res.resistanceHint, 6);
+      if (resXp?.leveledUp) notes.push(`${resXp.nameVi} lên tầng ${resXp.lv}.`);
+      unlocked = resXp?.newlyUnlockedTitles ?? [];
+    }
+    if (unlocked.length) notes.push(`Đắc đạo hiệu: ${unlocked.map((t) => t.nameVi).join(', ')}.`);
+    const base = res.messageVi || res.message || (action === 'deploy'
+      ? (res.beast?.deployed ? `${res.beast.nameVi} xuất trận.` : `${res.beast?.nameVi ?? 'Linh thú'} lui về nghỉ dưỡng.`)
+      : action === 'release' ? `Đã phóng sinh ${res.beast?.nameVi ?? 'linh thú'}.`
+        : action === 'dismiss_pending' ? 'Đã bỏ qua dấu vết linh thú.' : 'Lệnh linh thú hoàn tất.');
+    return { ...res, message: [base, ...notes].join(' '), daysAdvanced: res.daysAdvanced ?? 0 };
+  }
+
+  #executeFlameTrib(commandId) {
+    const state = this.state;
+    const [, action, value] = String(commandId ?? '').split(':');
+    let options = {};
+    if (action === 'tame') {
+      const c = ensureCultivationState(state);
+      const tier = CULTIVATION_TIERS.find((t) => t.tier === (c.realmTier ?? 0)) ?? CULTIVATION_TIERS[0];
+      const biome = biomeOfCity(state.player?.currentCityId ?? 1);
+      options = {
+        currentBiome: biome.isVolcanic && value === 'azure_lotus_flame' ? 'volcanic' : biome.code,
+        fireConstitution: /flame|fire|phoenix|lava/.test(String(state.player?.constitutionCode ?? '')),
+        daoHeart: Math.round((c.foundation ?? 50) * 0.6 + (state.player?.attributes?.wil ?? 50) * 0.4),
+        maxQi: (tier.maxQi ?? 30) + Math.max(0, Math.trunc(c.maxQiBonus || 0)),
+      };
+    } else if (action === 'fuse') {
+      options = { alchemyRank: getAlchemyRank(state).rank, cauldronTier: ensureAlchemyState(state).cauldronTier };
+    }
+    const pendingPill = action === 'guard_pill' ? (state.player?.flameTrib?.pendingPillTrib ?? null) : null;
+    const res = withPlayerBagAlias(state, () => executeFlameTribCommand(state, commandId, options));
+    if (!res?.ok) throw new SimError('flame_trib.invalid', res?.message || 'Lệnh dị hỏa không thành.');
+    const notes = [];
+    if (res.woundSeverity) {
+      const wound = inflictDaoWound(state, res.woundSeverity, 'thu phục Dị Hỏa thất bại');
+      if (wound?.message) notes.push(wound.message);
+    }
+    const fatigueDelta = Math.max(0, Math.trunc(Number(res.fatigueDelta) || 0));
+    if (fatigueDelta > 0) {
+      state.player.fatigue = Math.min(100, Math.max(0, Math.trunc(Number(state.player.fatigue) || 0)) + fatigueDelta);
+      notes.push(`Mệt +${fatigueDelta}.`);
+    }
+    if (res.outcome === 'downgraded' && pendingPill?.itemId != null) {
+      // An ignored pill tribulation strips one Cực Phẩm charge down to Thượng Phẩm.
+      const al = ensureAlchemyState(state);
+      const key = pendingPill.itemId;
+      const perfect = Math.max(0, Math.trunc(Number(al.perfectStock[key] ?? al.perfectStock[String(key)]) || 0));
+      if (perfect > 0) {
+        delete al.perfectStock[String(key)];
+        if (perfect > 1) al.perfectStock[key] = perfect - 1;
+        al.superiorStock[key] = Math.max(0, Math.trunc(Number(al.superiorStock[key]) || 0)) + 1;
+      }
+    }
+    if (res.kind === 'artifact' && res.dropGrade && res.slotKey) {
+      const artifacts = ensureArtifactState(state);
+      if ((artifacts.grades[res.slotKey] ?? 0) > 0) {
+        artifacts.grades[res.slotKey] -= 1;
+        notes.push('Pháp bảo tụt một phẩm giai.');
+      }
+    }
+    return { ...res, message: [res.message, ...notes].filter(Boolean).join(' '), daysAdvanced: res.daysAdvanced ?? 0 };
+  }
+
+  #executeCraftEvo(commandId) {
+    const [, action, arg] = String(commandId ?? '').split(':');
+    if (action !== 'appraise') return executeCraftEvoCommand(this.state, commandId);
+    const res = appraiseRelic(this.state, arg, { hasAppraisalTitle: hasTitle(this.state, 'dao_insight_sage') });
+    const stageVi = res.stage === 'understood' ? 'đã lĩnh hội, khai mở danh phổ' : 'đã khảo sát';
+    return { ...res, message: `${previewCraftEvoCommand(this.state, commandId)} Di vật ${stageVi}.`, daysAdvanced: 0 };
+  }
+
   #applyElapsed(beforeDayIndex, requestedDays, refresh) {
+    const pendingDeathBefore = this.state.reincarnation?.pendingDeath ?? null;
     const requested = Math.max(0, Math.trunc(Number(requestedDays) || 0));
     const already = Math.max(0, (this.state.clock.dayIndex ?? 0) - beforeDayIndex);
     const pending = Math.max(0, requested - already);
@@ -648,6 +927,13 @@ export class SimEngine {
     tickLifespanDays(this.state, elapsed);
     tickAuctionDays(this.state, elapsed);
     tickAbodeAndEventsDays(this.state, elapsed);
+    tickTacticsAvatarQueueDays(this.state, elapsed);
+    tickSpiritBeastsDays(this.state, elapsed);
+    tickWoundsDays(this.state);
+    const cult = this.state.cultivation;
+    const capTier = CULTIVATION_TIERS.find((t) => t.tier === (cult?.realmTier ?? 0)) ?? CULTIVATION_TIERS[0];
+    const atRealmCap = (cult?.realmTier ?? 0) < 5 && (cult?.cultivationExp ?? 0) >= (capTier.expMax ?? Number.POSITIVE_INFINITY);
+    if (atRealmCap || this.state.player?.flameTrib) tickFlameTribDays(this.state, elapsed, { atRealmCap });
     tickGateDays(this.state, elapsed);
     tickWorldEvents(this.state, elapsed);
     tickLivingWorld(this.state, elapsed);
@@ -656,6 +942,7 @@ export class SimEngine {
     return {
       daysAdvanced: elapsed,
       report: buildFinancialReport(this.state, beforeDayIndex, this.state.clock.dayIndex),
+      lifeSummary: !pendingDeathBefore ? (this.state.reincarnation?.pendingDeath ?? null) : null,
     };
   }
 
@@ -670,6 +957,8 @@ export class SimEngine {
       errorCode: null,
       daysAdvanced: settled.daysAdvanced,
       report: settled.report,
+      lifeSummary: settled.lifeSummary ?? null,
+      reincarnationView: settled.lifeSummary ? getPastLivesView(this.state) : null,
       session: this.state.activeSession || null,
       state: this.getHudState(),
       screen: this.#screenOrNull(screenId),

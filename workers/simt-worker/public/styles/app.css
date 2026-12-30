@@ -3034,9 +3034,11 @@
 .clash-hp-fill,
 .clash-hp-ghost {
   position: absolute;
-  inset: 0 auto 0 0;
-  width: calc(var(--hp, 1) * 100%);
-  transition: width 280ms var(--ease-out);
+  inset: 0;
+  width: 100%;
+  transform-origin: left center;
+  transform: scaleX(var(--hp, 1));
+  transition: transform 280ms var(--ease-out);
 }
 
 .clash-hp-ghost {
@@ -3045,7 +3047,8 @@
 }
 
 .clash-fighter.is-player .clash-hp-fill { background: var(--jade); }
-.clash-fighter.is-enemy .clash-hp-fill { background: var(--seal); }
+.clash-fighter.is-enemy .clash-hp-fill,
+.clash-enemy-unit .clash-hp-fill { background: var(--seal); }
 
 .clash-hp-label {
   font-size: 11px;
@@ -4099,6 +4102,223 @@ html[data-motion="reduce"] *::after {
   font-size: 11.5px;
 }
 
+.inv-slot-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.inv-natal-tag,
+.inv-grade-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs, 4px);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.inv-natal-tag {
+  border: 1px solid var(--selected);
+  background: var(--surface-elevated);
+  color: var(--ink);
+}
+
+.inv-grade-tag {
+  border: 1px solid var(--border-strong);
+  background: var(--surface-elevated);
+  color: var(--jade);
+}
+
+.dao-method-resonances {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.dao-skill-slot.is-primary-method {
+  border-color: var(--selected);
+}
+
+.dao-method-affixes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.dao-affix-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs, 4px);
+  background: var(--surface-sunk);
+  color: var(--ink-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.dao-affix-pill:focus-visible {
+  outline: 2px solid var(--selected);
+  outline-offset: 1px;
+}
+
+.dao-affix-pill.is-flaw {
+  border-color: var(--seal-border);
+  background: var(--seal-soft);
+  color: var(--seal);
+}
+
+.dao-affix-pill.is-mortal {
+  border-color: var(--border-strong);
+  background: var(--surface-sunk);
+  color: var(--ink-secondary);
+}
+
+.dao-affix-pill.is-spirit {
+  border-color: var(--jade);
+  background: var(--jade-soft);
+  color: var(--jade);
+}
+
+.dao-affix-pill.is-supreme {
+  border-color: var(--tier-legendary);
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+/* Spirit beasts (Linh Thú) on the character sheet */
+.dao-beast-pending {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--jade);
+  border-radius: var(--radius-sm);
+  background: var(--jade-soft);
+}
+
+.dao-beast-pending-text {
+  color: var(--jade);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.dao-beast-eggs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dao-beast-egg {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+
+.dao-beast-egg-day {
+  color: var(--ink-muted);
+}
+
+.dao-beast-card.is-deployed {
+  border-color: var(--jade);
+}
+
+.dao-beast-glyph {
+  font-family: var(--font-brush);
+  color: var(--ink-secondary);
+}
+
+.dao-beast-role.is-vanguard {
+  border-color: var(--seal-border);
+  color: var(--seal);
+}
+
+.dao-beast-role.is-control {
+  border-color: var(--mystic-azure);
+  color: var(--mystic-azure);
+}
+
+.dao-beast-role.is-guardian {
+  border-color: var(--jade);
+  color: var(--jade);
+}
+
+.dao-beast-traits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.dao-beast-hidden-evo {
+  border: 1px solid var(--mystic-violet);
+}
+
+.dao-beast-release {
+  color: var(--ink-muted);
+}
+
+/* Resistances & Dao titles (Kháng Tính & Đạo Hiệu) */
+.dao-trial-chips,
+.dao-trial-titles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.dao-trial-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+  color: var(--ink-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+
+.dao-trial-chip.is-apex {
+  border-color: var(--tier-legendary);
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.dao-title-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--tier-rare);
+  border-radius: var(--radius-sm);
+  background: var(--mystic-azure-soft);
+  color: var(--tier-rare);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.dao-title-pill.is-taboo {
+  border-color: var(--mystic-crimson);
+  background: var(--mystic-crimson-soft);
+  color: var(--mystic-crimson);
+}
+
 .inv-slot strong {
   max-width: 100%;
   overflow: hidden;
@@ -4112,6 +4332,70 @@ html[data-motion="reduce"] *::after {
   margin-top: 4px;
   min-height: 28px;
   padding: 2px 8px;
+}
+
+.inv-slot-sockets {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--border);
+}
+
+.inv-runeword-tag {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 1px 6px;
+  border: 1px solid var(--selected);
+  border-radius: var(--radius-xs, 4px);
+  background: var(--surface-elevated);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.inv-socket-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.inv-socket-gem,
+.inv-socket-empty {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs, 4px);
+  background: var(--surface-elevated);
+  color: var(--ink-secondary);
+  font-size: 11px;
+}
+
+.inv-socket-empty {
+  border-style: dashed;
+  background: transparent;
+  color: var(--ink-muted);
+}
+
+.inv-socket-remove {
+  padding: 0 3px;
+  border: 0;
+  background: transparent;
+  color: var(--seal);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.inv-socket-remove:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: 1px;
 }
 
 .inv-bag {
@@ -4852,4 +5136,529 @@ html[data-motion="reduce"] *::after {
   0% { opacity: 0; transform: scale(0.45); }
   35% { opacity: 1; transform: scale(1.18); }
   100% { opacity: 0; transform: scale(1.4) translateY(-8px); }
+}
+
+/* ===== 1-vs-N Multi-Enemy Formation & AoE Sweep ===== */
+.clash-arena.is-multi {
+  grid-template-columns: minmax(108px, 0.85fr) auto minmax(0, 1.55fr);
+  gap: 6px;
+}
+
+.clash-enemy-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
+  align-content: center;
+}
+
+.clash-enemy-grid[data-count="2"] {
+  grid-template-columns: 1fr;
+}
+
+.clash-enemy-unit {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 5px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  transition: transform 180ms var(--ease-out), opacity 180ms var(--ease-out);
+}
+
+.clash-enemy-unit.is-boss {
+  border-color: var(--seal);
+  box-shadow: inset 2px 0 0 var(--seal);
+}
+
+.clash-enemy-unit.is-down {
+  opacity: 0.48;
+  background: var(--surface-sunk);
+}
+
+.clash-enemy-unit.is-down .clash-unit-name {
+  text-decoration: line-through;
+}
+
+.clash-unit-seal {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--seal);
+  background: var(--surface);
+  color: var(--seal);
+  font-family: var(--font-brush);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.clash-enemy-unit.is-boss .clash-unit-seal {
+  color: var(--seal-ink);
+  background: var(--seal);
+}
+
+.clash-unit-info {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.clash-unit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+
+.clash-unit-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.clash-boss-tag {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.clash-hp.is-mini {
+  width: 100%;
+  height: 6px;
+}
+
+.clash-unit-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.clash-down-tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.clash-unit-floaters {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 5;
+}
+
+.clash-aoe-sweep {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  --sweep-color: var(--mystic-azure);
+  background: linear-gradient(105deg, transparent 20%, var(--sweep-color) 50%, transparent 80%);
+  opacity: 0;
+}
+
+.clash-aoe-sweep.is-vfx-flame,
+.clash-aoe-sweep.is-vfx-halberd,
+.clash-aoe-sweep.is-vfx-enemy { --sweep-color: var(--seal-soft); }
+.clash-aoe-sweep.is-vfx-array,
+.clash-aoe-sweep.is-vfx-talisman { --sweep-color: var(--amber-soft); }
+.clash-aoe-sweep.is-vfx-thunder { --sweep-color: var(--mystic-violet-soft); }
+.clash-aoe-sweep.is-vfx-palm { --sweep-color: var(--jade-soft); }
+.clash-aoe-sweep.is-vfx-slash,
+.clash-aoe-sweep.is-vfx-moon { --sweep-color: var(--mystic-azure-soft); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .clash-enemy-unit.is-lunge {
+    transform: translateX(-10px);
+  }
+  .clash-enemy-unit.is-hit {
+    animation: clashHit 260ms var(--ease-out);
+  }
+  .clash-aoe-sweep:not(.hidden) {
+    animation: clashAoeSweep 420ms var(--ease-out) both;
+  }
+}
+
+@keyframes clashAoeSweep {
+  0% { opacity: 0; transform: translateX(-45%) scaleX(0.6); }
+  40% { opacity: 0.9; transform: translateX(15%) scaleX(1.1); }
+  100% { opacity: 0; transform: translateX(55%) scaleX(1.2); }
+}
+
+.dao-sheet-skills {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+}
+
+.dao-skills-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dao-skills-head .section-heading {
+  margin-bottom: 0;
+}
+
+.dao-skill-slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dao-skill-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-sunk);
+}
+
+.dao-skill-slot.is-filled {
+  border-color: var(--jade);
+  background: var(--surface-elevated);
+}
+
+.dao-skill-slot.is-empty {
+  border-style: dashed;
+  justify-content: center;
+  min-height: 84px;
+}
+
+.dao-skill-empty-title {
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.dao-skill-top {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dao-skill-name {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.dao-skill-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.dao-skill-tag {
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-sunk);
+  color: var(--ink-secondary);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.dao-skill-tag.is-role-aoe {
+  border-color: var(--seal);
+  color: var(--seal);
+  background: var(--seal-soft);
+}
+
+.dao-skill-tag.is-role-single {
+  border-color: var(--amber);
+  color: var(--ink);
+  background: var(--amber-soft);
+}
+
+.dao-skill-tag.is-role-support {
+  border-color: var(--jade);
+  color: var(--jade);
+  background: var(--jade-soft);
+}
+
+.dao-skill-tag.is-role-cleave {
+  border-color: var(--mystic-azure);
+  color: var(--ink);
+  background: var(--mystic-azure-soft);
+}
+
+.dao-skill-effect {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.dao-skill-mastery {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: auto;
+}
+
+.dao-skill-mastery-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.dao-skill-mastery-track {
+  height: 5px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-sunk);
+  overflow: hidden;
+}
+
+.dao-skill-mastery-fill {
+  width: 100%;
+  height: 100%;
+  background: var(--jade);
+  transform-origin: left center;
+}
+
+.dao-skill-btns {
+  display: flex;
+  gap: 6px;
+}
+
+.dao-skill-btns .btn {
+  flex: 1 1 0;
+}
+
+.dao-skill-library {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.dao-skill-lib-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dao-skill-lib-title {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.dao-skill-lib-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-sunk);
+}
+
+.dao-skill-lib-row.is-locked {
+  opacity: 0.72;
+}
+
+.dao-skill-lib-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12.5px;
+}
+
+.dao-skill-lib-acts {
+  display: flex;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+@media (max-width: 900px) {
+  .dao-skill-slots {
+    grid-template-columns: 1fr;
+  }
+  .dao-skill-lib-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .dao-skill-lib-acts {
+    justify-content: flex-end;
+  }
+}
+.life-scroll {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  color: var(--ink);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+
+.life-scroll-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.life-scroll-header h2,
+.past-life-heading {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+}
+
+.life-stamp {
+  display: grid;
+  min-width: 72px;
+  min-height: 72px;
+  place-content: center;
+  gap: 2px;
+  padding: 8px;
+  color: var(--seal-ink);
+  background: var(--seal);
+  border: 1px solid var(--seal-border);
+  border-radius: var(--radius-sm);
+  text-align: center;
+  transform: rotate(5deg);
+}
+
+.life-stamp-label { font-size: 0.78rem; letter-spacing: 0.04em; }
+.life-stamp-path { font-family: var(--font-display); }
+.life-record-banner {
+  margin-top: 2px;
+  padding-top: 3px;
+  color: var(--seal-ink);
+  border-top: 1px solid var(--seal-ink);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+.boon-status:empty { display: none; }
+.boon-status { color: var(--seal); }
+.life-epitaph { color: var(--ink); font-family: var(--font-display); }
+.life-comparison,
+.life-world-title { color: var(--ink-secondary); }
+
+.life-ledger {
+  border-top: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.life-row,
+.life-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 7px 2px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.life-row strong,
+.life-total strong:last-child,
+.past-life-score,
+.boon-cost,
+.past-life-stat strong { font-variant-numeric: tabular-nums; }
+.life-row.is-loss { color: var(--seal); }
+.life-total { color: var(--seal); border-bottom: 0; font-weight: 700; }
+.life-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.life-actions .btn { min-width: 0; }
+
+.boon-budget {
+  padding: 9px 10px;
+  color: var(--ink);
+  background: var(--surface-sunk);
+  border: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+
+.boon-list { display: grid; gap: 6px; max-height: min(48vh, 440px); overflow: auto; }
+.boon-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.boon-item input { margin-top: 3px; accent-color: var(--seal); }
+.boon-item.is-unaffordable { color: var(--ink-muted); background: var(--surface-sunk); }
+.boon-copy { display: grid; gap: 3px; }
+.boon-copy strong { color: var(--ink); }
+.boon-copy span { color: var(--ink-secondary); }
+.boon-cost { white-space: nowrap; }
+.boon-name {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  color: var(--ink);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.past-life-stats,
+.past-life-records { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.past-life-stat,
+.past-life-card {
+  display: grid;
+  gap: 5px;
+  padding: 10px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+.past-life-label,
+.past-life-card p,
+.past-life-highlight { color: var(--ink-secondary); }
+.past-life-card.is-record { border-color: var(--seal-border); }
+.past-life-score { color: var(--seal); }
+.past-life-empty { padding: 12px; color: var(--ink-secondary); border: 1px solid var(--border); }
+.past-life-heading { margin-top: 4px; }
+
+.life-scroll button:focus-visible,
+.boon-list input:focus-visible,
+.boon-name:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+
+@media (max-width: 600px) {
+  .life-scroll { padding: 12px; }
+  .life-scroll-header h2 { font-size: 1.05rem; }
+  .life-stamp { min-width: 58px; min-height: 58px; font-size: 0.82rem; }
+  .boon-item { grid-template-columns: auto minmax(0, 1fr); }
+  .boon-cost { grid-column: 2; }
+  .past-life-stats,
+  .past-life-records { grid-template-columns: 1fr; }
 }
