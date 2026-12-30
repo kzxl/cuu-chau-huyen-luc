@@ -1,9 +1,17 @@
 import { debounce } from '@kzxl/zerojs/async';
 import { formatInt } from '@kzxl/zerojs/text';
 import { Api } from './api.js';
-import { artFigure, el, isCompactLayout } from './dom-utils.js';
+import { artFigure, COMPACT_LAYOUT_QUERY, el, isCompactLayout, portrait } from './dom-utils.js';
 import { MapCanvas } from './map-canvas.js';
 import { ScreenRenderer } from './screen-renderer.js';
+import {
+  applySettings,
+  loadSettings,
+  motionReduced,
+  saveSettings,
+  visibleAlerts,
+  visibleFeed
+} from './settings.js';
 
 
 const DOCK_ICONS = {
@@ -25,8 +33,11 @@ const state = {
   activeGroupId: null,
   activeScreenId: null,
   mapDirty: false,
-  busy: false
+  busy: false,
+  settings: loadSettings(),
+  settingsTab: 'general'
 };
+applySettings(state.settings);
 
 const dom = {
   titleScreen: document.getElementById('title-screen'),
@@ -38,7 +49,7 @@ const dom = {
   titleError: document.getElementById('title-error'),
   importSaveBtn: document.getElementById('btn-import-save'),
   importSaveInput: document.getElementById('input-import-save'),
-  exportSaveBtn: document.getElementById('btn-export-save'),
+  exportSaveBtn: null,
   worldFeedTicker: document.getElementById('world-feed-ticker'),
   localModeBadge: document.getElementById('local-mode-badge'),
 
@@ -58,8 +69,6 @@ const dom = {
   hudTurn: document.getElementById('hud-turn'),
   hudLifespan: document.getElementById('hud-lifespan'),
   btnResumeSession: document.getElementById('btn-resume-session'),
-  barExp: document.getElementById('bar-exp'),
-  valExp: document.getElementById('val-exp'),
   barExpPool: document.getElementById('bar-exp-pool'),
   valExpPool: document.getElementById('val-exp-pool'),
   barStamina: document.getElementById('bar-stamina'),
@@ -139,7 +148,8 @@ const screenRenderer = new ScreenRenderer({
     await closeDrawer({ skipFlush: true });
     await flushMapIfDirty();
     mapCanvas.focusGate(gateId);
-  }
+  },
+  onOpenScreen: (screenId) => openScreen(screenId)
 });
 
 function toast(message, kind = 'ok') {
@@ -153,12 +163,51 @@ function setGameChromeVisible(visible) {
   dom.titleScreen.classList[visible ? 'add' : 'remove']('hidden');
 }
 
+function compactDrawerStatus(line, hud = state.hud) {
+  const raw = String(line || '').trim();
+  if (!raw) return '';
+  if (!hud?.hasActiveSave) return raw;
+
+  const city = String(hud.currentCityName || '').trim();
+  const cash = Math.round(Number(hud.liquidCash) || 0);
+  const cashText = formatInt(cash);
+  const dateLong = hud.dateLong || (hud.year && hud.month && hud.day
+    ? `Ngày ${hud.day} Tháng ${hud.month} Năm ${hud.year}`
+    : '');
+  const dateShort = hud.dateShort || (hud.year && hud.month && hud.day
+    ? `${String(hud.day).padStart(2, '0')}/${String(hud.month).padStart(2, '0')}/${hud.year}`
+    : '');
+
+  const isHudRepeat = (part) => {
+    if (city && part === city) return true;
+    if (dateLong && part === dateLong) return true;
+    if (dateShort && part === dateShort) return true;
+    if (/^Ngày \d+ Tháng \d+ Năm \d+$/.test(part)) return true;
+    if (/^\d{2}\/\d{2}\/\d{2,4}$/.test(part)) return true;
+    if (part === `Túi ${cash} linh thạch` || part === `Túi ${cashText} linh thạch`) return true;
+    if (part === `${cash} linh thạch` || part === `${cashText} linh thạch`) return true;
+    if (/^Mệt\s+\d+$/.test(part) || /^Mệt mỏi\s+\d+%?$/.test(part)) return true;
+    return false;
+  };
+
+  const parts = raw.split(/\s*[·•]\s*/).map((part) => part.trim()).filter(Boolean);
+  const kept = parts.filter((part) => !isHudRepeat(part));
+  if (kept.length === 0) return '';
+  return kept.join(' · ');
+}
+
+function setDrawerStatus(line) {
+  if (dom.drawerStatus) dom.drawerStatus.textContent = compactDrawerStatus(line);
+}
+
 function updateHud(hud) {
   state.hud = hud;
   if (dom.btnResumeSession) dom.btnResumeSession.classList.toggle('hidden', !Boolean(hud?.session));
   if (dom.hudLifespan && hud?.lifespan) {
-    dom.hudLifespan.textContent = `${hud.lifespan.ageYears}/${hud.lifespan.maxYears}n · Đ${hud.lifespan.generation}`;
-    dom.hudLifespan.closest('.hud-stat')?.classList.toggle('is-warn', hud.lifespan.remainingYears <= 15);
+    const left = Math.max(0, Math.trunc(Number(hud.lifespan.remainingYears) || 0));
+    dom.hudLifespan.textContent = `còn ${left} năm`;
+    dom.hudLifespan.title = `Tuổi ${hud.lifespan.ageYears}/${hud.lifespan.maxYears} · Đời ${hud.lifespan.generation}`;
+    dom.hudLifespan.closest('.hud-stat')?.classList.toggle('is-warn', left <= 15);
   }
   if (!hud || !hud.hasActiveSave) {
     setGameChromeVisible(false);
@@ -169,7 +218,8 @@ function updateHud(hud) {
   dom.hudYear.textContent = String(hud.year);
   dom.hudMonth.textContent = `Tháng ${hud.month} · Ngày ${hud.day}`;
   dom.hudPlayerName.textContent = hud.playerName;
-  dom.hudRepTitle.textContent = hud.reputationTitle;
+  const realmName = hud.cultivation?.realmNameVi;
+  dom.hudRepTitle.textContent = realmName ? `${realmName} · ${hud.reputationTitle}` : hud.reputationTitle;
   dom.hudCityName.textContent = hud.currentCityName;
   dom.quickCityName.textContent = hud.currentCityName;
   dom.hudSeason.textContent = `Mùa ${hud.seasonLabel}`;
@@ -182,19 +232,13 @@ function updateHud(hud) {
 
   const fatigueRatio = Math.max(0, Math.min(1, hud.fatigue / 100));
   dom.barFatigue.style.transform = `scaleX(${fatigueRatio})`;
-  dom.barFatigue.className = `vital-fill${hud.fatigue >= 70 ? ' is-danger' : ' is-warn'}`;
-  dom.valFatigue.textContent = `${hud.fatigue}%`;
+  dom.barFatigue.className = `vital-fill${hud.fatigue >= 70 ? ' is-danger' : ' is-calm'}`;
+  dom.valFatigue.textContent = String(Math.max(0, Math.trunc(Number(hud.fatigue) || 0)));
 
-  if (hud.cultivation && dom.barExp && dom.valExp) {
-    const exp = hud.cultivation.cultivationExp ?? 0;
-    const maxExp = Math.max(1, hud.cultivation.nextTierExp ?? 100);
-    dom.barExp.style.transform = `scaleX(${Math.max(0, Math.min(1, exp / maxExp))})`;
-    dom.valExp.textContent = `${exp}/${maxExp}`;
-    if (dom.btnQuickCult) {
-      dom.btnQuickCult.textContent = hud.cultivation.canBreakthrough ? 'Đột phá!' : 'Tu luyện';
-      dom.btnQuickCult.classList.toggle('btn-seal', Boolean(hud.cultivation.canBreakthrough));
-      dom.btnQuickCult.classList.toggle('btn-ghost', !hud.cultivation.canBreakthrough);
-    }
+  if (hud.cultivation && dom.btnQuickCult) {
+    dom.btnQuickCult.textContent = hud.cultivation.canBreakthrough ? 'Đột phá!' : 'Tu luyện';
+    dom.btnQuickCult.classList.toggle('btn-seal', Boolean(hud.cultivation.canBreakthrough));
+    dom.btnQuickCult.classList.toggle('btn-ghost', !hud.cultivation.canBreakthrough);
   }
   if (hud.cultivation && dom.barExpPool && dom.valExpPool) {
     const pool = hud.cultivation.experiencePoints ?? 100;
@@ -213,10 +257,13 @@ function updateHud(hud) {
   dom.hudCash.textContent = `${formatInt(Math.round(Number(hud.liquidCash) || 0))}`;
   dom.hudSafe.textContent = formatInt(Math.round(Number(hud.safeCash) || 0));
   dom.hudFame.textContent = formatInt(Math.round(Number(hud.fame) || 0));
-  dom.alertCount.textContent = String((hud.alerts || []).length);
+  const alertTotal = visibleAlerts(hud.alerts || [], state.settings).length;
+  dom.alertCount.textContent = String(alertTotal);
+  document.getElementById('btn-alerts')?.classList.toggle('has-alerts', alertTotal > 0);
 
   if (dom.worldFeedTicker) {
-    const topFeed = Array.isArray(hud.worldFeed) && hud.worldFeed.length > 0 ? hud.worldFeed[0] : null;
+    const feed = visibleFeed(hud.worldFeed, state.settings.news);
+    const topFeed = feed.length > 0 ? feed[0] : null;
     if (topFeed) {
       dom.worldFeedTicker.innerHTML = '';
       dom.worldFeedTicker.append(
@@ -256,6 +303,18 @@ function renderBottomDock(groups) {
     });
     dom.bottomDock.appendChild(btn);
   });
+
+  const settings = el('button', 'dock-item dock-settings');
+  settings.type = 'button';
+  settings.id = 'btn-settings';
+  settings.title = 'Cài đặt, lưu và xuất bản lưu';
+  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  icon.setAttribute('class', 'icon');
+  icon.setAttribute('viewBox', '0 0 24 24');
+  icon.innerHTML = '<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M4.8 6.4l1.6 1.6M17.6 16l1.6 1.6M3.5 12h2.2M18.3 12h2.2M4.8 17.6l1.6-1.6M17.6 8l1.6-1.6"/>';
+  settings.append(icon, el('span', '', 'Cài đặt'));
+  settings.addEventListener('click', showSettingsModal);
+  dom.bottomDock.appendChild(settings);
 }
 
 function openGroup(group) {
@@ -280,7 +339,8 @@ async function flushMapIfDirty() {
   }
 }
 
-async function openScreen(screenId, { filterChip = 'all' } = {}) {
+async function openScreen(screenId, opts = {}) {
+  const filterChip = opts.filterChip;
   if (screenId === 'world.map') {
     closeDrawer();
     return;
@@ -310,7 +370,7 @@ async function openScreen(screenId, { filterChip = 'all' } = {}) {
   }
 
   dom.drawerTitle.textContent = 'Đang tải...';
-  dom.drawerStatus.textContent = '';
+  setDrawerStatus('');
   dom.drawerSearch.value = '';
   screenRenderer.query = '';
   screenRenderer.activeChip = filterChip || 'all';
@@ -319,7 +379,13 @@ async function openScreen(screenId, { filterChip = 'all' } = {}) {
   try {
     const screen = await Api.getScreen(screenId);
     dom.drawerTitle.textContent = screen.title;
-    dom.drawerStatus.textContent = screen.statusLine || '';
+    setDrawerStatus(screen.statusLine);
+    const chipKeys = new Set((screen.filterChips || []).map((chip) => chip.key));
+    if (!filterChip && screen.defaultChip && chipKeys.has(screen.defaultChip)) {
+      screenRenderer.activeChip = screen.defaultChip;
+    } else if (!chipKeys.has(screenRenderer.activeChip)) {
+      screenRenderer.activeChip = screen.defaultChip || screen.filterChips?.[0]?.key || 'all';
+    }
     screenRenderer.render(screen);
   } catch (err) {
     dom.drawerTitle.textContent = 'Lỗi tải dữ liệu';
@@ -353,14 +419,25 @@ async function executeCommand(screenId, commandId, qty) {
 
     if (res.screen && state.activeScreenId === screenId) {
       dom.drawerTitle.textContent = res.screen.title;
-      dom.drawerStatus.textContent = res.screen.statusLine || '';
+      setDrawerStatus(res.screen.statusLine);
       screenRenderer.render(res.screen, { keepSelection: true });
     }
 
-    if (res.session) {
-      showInteractiveModal(res.session, screenId);
+    const isChatCmd = /^(npc_chat|chat|local_chat):/.test(String(commandId || ''));
+    const hasUpdatedSession = Boolean(res.session && res.sessionUpdated !== false);
+    if (res.clash) {
+      await playClashScene(res.clash);
+      if (!hasUpdatedSession && !res.completedSession) {
+        closeModal();
+      }
+    }
+
+    if (res.dialogue && (String(commandId).startsWith('npc_chat:') || state.settings.chatDialog !== false)) {
+      showNpcChatModal(res.dialogue, screenId);
     } else if (res.completedSession) {
       showCompletedSessionModal(res.completedSession);
+    } else if (hasUpdatedSession && !isChatCmd) {
+      showInteractiveModal(res.session, screenId);
     }
 
     toast(res.message || (res.ok ? 'Hoàn tất.' : 'Không thể thực hiện.'), res.ok ? 'ok' : 'error');
@@ -394,7 +471,7 @@ async function advanceTime(days) {
         ? res.screen
         : await Api.getScreen(activeScreenId);
       dom.drawerTitle.textContent = screen.title;
-      dom.drawerStatus.textContent = screen.statusLine || '';
+      setDrawerStatus(screen.statusLine);
       screenRenderer.render(screen, { keepSelection: true });
     }
     const netText = res.report
@@ -428,7 +505,7 @@ async function restDay() {
         ? res.screen
         : await Api.getScreen(activeScreenId);
       dom.drawerTitle.textContent = screen.title;
-      dom.drawerStatus.textContent = screen.statusLine || '';
+      setDrawerStatus(screen.statusLine);
       screenRenderer.render(screen, { keepSelection: true });
     }
     if (res.session) showInteractiveModal(res.session, 'social.heroes');
@@ -464,9 +541,19 @@ function showModal(title, subtitle, bodyNodes) {
   syncMapPause();
 }
 
+let clashAbort = null;
+let chatAbort = null;
+
 function closeModal() {
   dom.modalBackdrop.classList.add('hidden');
-  if (dom.modalCard) delete dom.modalCard.dataset.sessionKind;
+  if (dom.modalCard) {
+    delete dom.modalCard.dataset.sessionKind;
+    dom.modalCard.classList.remove('is-settings', 'is-chat');
+  }
+  clashAbort?.();
+  clashAbort = null;
+  chatAbort?.();
+  chatAbort = null;
   syncMapPause();
 }
 
@@ -502,6 +589,308 @@ function renderVkttFeed(beats, fallbackLogs = []) {
     feed.scrollTop = feed.scrollHeight;
   });
   return feed;
+}
+
+function waitMs(ms) {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function prefersReducedMotion() {
+  return motionReduced(state.settings);
+}
+
+function clashRounds(clash, autoSkillOn = true) {
+  const total = Math.max(1, Number(clash.playerPower) + Number(clash.enemyPower));
+  const playerHit = Math.max(12, Math.round((Number(clash.playerPower) / total) * 52));
+  const enemyHit = Math.max(10, Math.round((Number(clash.enemyPower) / total) * 52));
+  const activeSkill = autoSkillOn ? clash.autoSkill : null;
+  const skillBonus = activeSkill ? 14 : (clash.skill ? 10 : 0);
+  const firstVfx = activeSkill?.vfx || (clash.weaponTagVi ? 'slash' : 'palm');
+  const firstGlyph = activeSkill?.glyph || (clash.weaponTagVi ? '劍' : '掌');
+  const isAutoEquipped = activeSkill && (activeSkill.source === 'equipped_skill' || activeSkill.source === 'learned_skill');
+  const hpAfterFirst = Math.max(24, 100 - playerHit - skillBonus);
+  const hasSeparateDao = Boolean(
+    clash.daoTech
+    && activeSkill
+    && activeSkill.code !== `dao:${clash.daoTech.path}`
+  );
+
+  const rounds = [
+    {
+      side: 'player',
+      kind: activeSkill ? 'skill' : 'strike',
+      vfx: firstVfx,
+      glyph: firstGlyph,
+      skillCode: activeSkill?.code || null,
+      skillName: activeSkill?.nameVi || '',
+      isAuto: Boolean(isAutoEquipped),
+      isCrit: Boolean(activeSkill),
+      text: activeSkill
+        ? `${clash.playerName} ${isAutoEquipped ? 'tự động thi triển' : 'phát động'} ${activeSkill.nameVi} vào ${clash.enemyName}!`
+        : clash.skill
+          ? `${clash.playerName} ngự khí, tung tuyệt sát vào ${clash.enemyName}!`
+          : `${clash.playerName} tiến công trực diện!`,
+      playerHp: 100,
+      enemyHp: hpAfterFirst,
+      damage: playerHit + skillBonus
+    },
+    {
+      side: 'enemy',
+      kind: 'counter',
+      vfx: 'enemy',
+      glyph: clash.enemyGlyph || '妖',
+      skillCode: null,
+      skillName: '',
+      isAuto: false,
+      isCrit: false,
+      text: `${clash.enemyName} gầm lên, phản kích bằng yêu khí!`,
+      playerHp: clash.win ? Math.max(34, 100 - Math.round(enemyHit * 0.6)) : Math.max(16, 100 - enemyHit - 8),
+      enemyHp: hpAfterFirst,
+      damage: clash.win ? Math.round(enemyHit * 0.6) : enemyHit + 8
+    }
+  ];
+
+  let enemyHpNow = hpAfterFirst;
+  if (hasSeparateDao) {
+    const daoDmg = Math.max(8, Math.round(playerHit * 0.45));
+    enemyHpNow = Math.max(14, enemyHpNow - daoDmg);
+    rounds.push({
+      side: 'player',
+      kind: 'skill',
+      vfx: clash.daoTech.vfx || 'array',
+      glyph: clash.daoTech.glyph || '陣',
+      skillCode: `dao:${clash.daoTech.path}`,
+      skillName: clash.daoTech.nameVi,
+      isAuto: false,
+      isCrit: true,
+      text: `${clash.playerName} tiếp nối đạo kỹ ${clash.daoTech.nameVi}!`,
+      playerHp: rounds[1].playerHp,
+      enemyHp: enemyHpNow,
+      damage: daoDmg
+    });
+  }
+
+  rounds.push({
+    side: clash.win ? 'player' : 'enemy',
+    kind: 'finisher',
+    vfx: clash.win ? firstVfx : 'enemy',
+    glyph: clash.win ? firstGlyph : (clash.enemyGlyph || '妖'),
+    skillCode: clash.win ? (activeSkill?.code || null) : null,
+    skillName: clash.win ? (activeSkill?.nameVi || '') : '',
+    isAuto: false,
+    isCrit: true,
+    text: clash.win
+      ? `${clash.playerName} chém dứt điểm, ${clash.enemyName} tan tác!`
+      : `${clash.enemyName} đánh bật ${clash.playerName} khỏi thế công!`,
+    playerHp: clash.win ? Math.max(22, 100 - enemyHit) : 8,
+    enemyHp: clash.win ? 0 : Math.max(28, enemyHpNow - 6),
+    damage: clash.win ? enemyHpNow : Math.max(12, 100 - enemyHit - 8)
+  });
+
+  return rounds;
+}
+
+function playClashScene(clash) {
+  return new Promise((resolve) => {
+    const stage = el('div', 'clash-stage');
+    stage.setAttribute('role', 'status');
+    stage.setAttribute('aria-live', 'polite');
+
+    const makeFighter = (side, name, metaText, visualNode) => {
+      const card = el('div', `clash-fighter is-${side}`);
+      const medallion = el('div', 'clash-medallion');
+      medallion.appendChild(visualNode);
+      const hp = el('div', 'clash-hp');
+      const fill = el('div', 'clash-hp-fill');
+      const ghost = el('div', 'clash-hp-ghost');
+      hp.append(ghost, fill);
+      card.append(
+        medallion,
+        el('strong', 'clash-name', name),
+        metaText ? el('span', 'clash-meta', metaText) : el('span', 'clash-meta', ''),
+        hp,
+        el('span', 'clash-hp-label tabular', '100')
+      );
+      return { card, medallion, fill, ghost, label: card.querySelector('.clash-hp-label') };
+    };
+
+    const playerVisual = clash.playerPortrait
+      ? portrait(clash.playerPortrait, clash.playerName || 'Ngươi', 'clash-portrait')
+      : el('div', 'clash-seal', '修');
+    const playerMeta = [clash.playerRealmVi, clash.weaponTagVi].filter(Boolean).join(' · ');
+    const player = makeFighter('player', clash.playerName || 'Ngươi', playerMeta, playerVisual);
+
+    const enemySeal = el('div', 'clash-seal', clash.enemyGlyph || '妖');
+    const enemyMeta = clash.kind === 'arena' ? 'Yêu đài' : (Number(clash.floor) >= 3 ? 'Yêu Vương' : `Tầng ${clash.floor || 1}`);
+    const enemy = makeFighter('enemy', clash.enemyName || 'Yêu vật', enemyMeta, enemySeal);
+
+    const mid = el('div', 'clash-mid');
+    const spark = el('div', 'clash-spark', '⚔');
+    const vfxLayer = el('div', 'clash-vfx-layer');
+    vfxLayer.setAttribute('aria-hidden', 'true');
+    const floaters = el('div', 'clash-floaters');
+    mid.append(spark, vfxLayer, floaters);
+
+    const skillBanner = el('div', 'clash-skill-banner hidden');
+    const arena = el('div', 'clash-arena');
+    arena.append(skillBanner, player.card, mid, enemy.card);
+
+    const equippedList = Array.isArray(clash.equippedSkills) ? clash.equippedSkills : [];
+    const skillPillMap = new Map();
+    let skillTray = null;
+    if (equippedList.length > 0 || clash.autoSkill) {
+      skillTray = el('div', 'clash-skill-tray');
+      const items = equippedList.length > 0
+        ? equippedList
+        : [{ code: clash.autoSkill.code, nameVi: clash.autoSkill.nameVi, glyph: clash.autoSkill.glyph, vfx: clash.autoSkill.vfx }];
+      for (const sk of items) {
+        const pill = el('span', 'clash-skill-pill', `${sk.glyph || '訣'} ${sk.nameVi}`);
+        skillPillMap.set(String(sk.code), pill);
+        skillTray.appendChild(pill);
+      }
+    }
+
+    const log = el('p', 'clash-log', clash.skill ? 'Ngưng tụ linh khí...' : 'Hai bên áp sát...');
+    const verdict = el('div', 'clash-verdict hidden');
+    const actions = el('div', 'clash-actions');
+    const autoLabel = el('label', 'clash-auto-opt');
+    const autoCb = document.createElement('input');
+    autoCb.type = 'checkbox';
+    autoCb.checked = state.settings.autoSkill !== false;
+    autoCb.addEventListener('change', () => {
+      state.settings = saveSettings({ ...state.settings, autoSkill: autoCb.checked });
+    });
+    autoLabel.append(autoCb, el('span', '', 'Tự chọn kỹ năng'));
+
+    const btnGroup = el('div', 'clash-action-btns');
+    const skipBtn = el('button', 'btn btn-ghost', 'Bỏ qua');
+    skipBtn.type = 'button';
+    const nextBtn = el('button', 'btn btn-seal hidden', 'Tiếp tục');
+    nextBtn.type = 'button';
+    btnGroup.append(skipBtn, nextBtn);
+    actions.append(autoLabel, btnGroup);
+
+    const kickerLabel = clash.kind === 'arena'
+      ? `Trừ Yêu · ${clash.stanceLabelVi || 'Luận Đạo'}`
+      : `Tầng ${clash.floor || 1} · ${clash.stanceLabelVi || (clash.skill ? 'Ngự Khí Tuyệt Sát' : 'Tiến Công Trực Diện')}`;
+    stage.append(el('p', 'clash-kicker', kickerLabel), arena);
+    if (skillTray) stage.appendChild(skillTray);
+    stage.append(log, verdict, actions);
+
+    if (dom.modalCard) dom.modalCard.dataset.sessionKind = clash.kind || 'gate';
+    const modalSub = clash.kind === 'arena' ? 'Yêu đài · Đang giao chiến' : `Tầng ${clash.floor || 1} · Đang giao chiến`;
+    showModal(clash.titleVi || 'Giao chiến', modalSub, [stage]);
+
+    let finished = false;
+    let skipped = false;
+    const setHp = (fighter, value, instant = false) => {
+      const hp = Math.max(0, Math.min(100, Math.round(value)));
+      fighter.fill.style.setProperty('--hp', String(hp / 100));
+      fighter.label.textContent = String(hp);
+      if (instant) fighter.ghost.style.setProperty('--hp', String(hp / 100));
+      else window.setTimeout(() => fighter.ghost.style.setProperty('--hp', String(hp / 100)), 280);
+    };
+    setHp(player, 100, true);
+    setHp(enemy, 100, true);
+
+    const showFloater = (side, amount, isCrit = false) => {
+      const node = el('span', `clash-dmg is-${side}${isCrit ? ' is-crit' : ''}`, `${isCrit ? '★ ' : ''}-${amount}`);
+      floaters.appendChild(node);
+      window.setTimeout(() => node.remove(), 740);
+    };
+
+    const triggerVfx = (round) => {
+      const vfxClass = `is-vfx-${round.vfx || 'slash'}`;
+      vfxLayer.innerHTML = '';
+      vfxLayer.className = `clash-vfx-layer ${vfxClass} is-from-${round.side}`;
+      const beam = el('span', 'clash-slash-beam');
+      const ring = el('span', 'clash-ring');
+      const burst = el('span', 'clash-glyph-burst', round.glyph || '⚔');
+      vfxLayer.append(beam, ring, burst);
+
+      if (round.skillName) {
+        skillBanner.textContent = `${round.isAuto ? 'Tự động · ' : ''}${round.glyph || ''} ${round.skillName}`.trim();
+        skillBanner.className = `clash-skill-banner ${vfxClass}`;
+      } else {
+        skillBanner.className = 'clash-skill-banner hidden';
+      }
+
+      for (const pill of skillPillMap.values()) pill.classList.remove('is-active');
+      if (round.skillCode && skillPillMap.has(String(round.skillCode))) {
+        skillPillMap.get(String(round.skillCode)).classList.add('is-active');
+      }
+    };
+
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      if (clashAbort === finish) clashAbort = null;
+      resolve();
+    };
+    clashAbort = finish;
+
+    const revealVerdict = () => {
+      setHp(player, clash.win ? Math.max(22, 100 - Math.round(Number(clash.enemyPower) * 0.4)) : 8, true);
+      setHp(enemy, clash.win ? 0 : Math.max(28, 40), true);
+      player.card.classList.toggle('is-down', !clash.win);
+      enemy.card.classList.toggle('is-down', clash.win);
+      skillBanner.classList.add('hidden');
+      arena.classList.remove('is-shake');
+      verdict.classList.remove('hidden');
+      verdict.classList.toggle('is-win', Boolean(clash.win));
+      verdict.classList.toggle('is-lose', !clash.win);
+      const skillBonusNote = clash.autoSkill?.powerBonus > 0 ? ` · ${clash.autoSkill.nameVi}` : '';
+      verdict.textContent = clash.win
+        ? `Thắng · ${clash.playerPower} vs ${clash.enemyPower}${skillBonusNote}`
+        : `Bị đẩy lui · ${clash.playerPower} vs ${clash.enemyPower}`;
+      log.textContent = clash.win
+        ? (clash.kind === 'arena'
+          ? `${clash.enemyName} đã bại dưới tay ${clash.playerName}.`
+          : `${clash.enemyName} đã bị hạ ở tầng ${clash.floor}.`)
+        : `${clash.playerName} chịu phản kích của ${clash.enemyName}.`;
+      skipBtn.classList.add('hidden');
+      nextBtn.classList.remove('hidden');
+      nextBtn.focus();
+    };
+
+    nextBtn.addEventListener('click', finish);
+    skipBtn.addEventListener('click', () => {
+      skipped = true;
+      revealVerdict();
+    });
+
+    (async () => {
+      if (prefersReducedMotion()) {
+        revealVerdict();
+        return;
+      }
+      const rounds = clashRounds(clash, state.settings.autoSkill !== false);
+      for (const round of rounds) {
+        if (finished || skipped || dom.modalBackdrop.classList.contains('hidden')) {
+          if (dom.modalBackdrop.classList.contains('hidden')) finish();
+          return;
+        }
+        stage.classList.remove('is-hit-player', 'is-hit-enemy', 'is-lunge-player', 'is-lunge-enemy', 'is-casting');
+        arena.classList.remove('is-shake');
+        if (round.kind === 'skill') stage.classList.add('is-casting');
+        stage.classList.add(round.side === 'player' ? 'is-lunge-player' : 'is-lunge-enemy');
+        triggerVfx(round);
+        log.textContent = round.text;
+        await waitMs(round.kind === 'skill' ? 280 : 210);
+        if (skipped || finished) return;
+        stage.classList.add(round.side === 'player' ? 'is-hit-enemy' : 'is-hit-player');
+        if (round.isCrit) arena.classList.add('is-shake');
+        showFloater(round.side === 'player' ? 'enemy' : 'player', round.damage, round.isCrit);
+        setHp(player, round.playerHp);
+        setHp(enemy, round.enemyHp);
+        await waitMs(round.kind === 'finisher' ? 620 : 520);
+        if (skipped || finished) return;
+      }
+      if (!finished && !skipped && verdict.classList.contains('hidden') && !dom.modalBackdrop.classList.contains('hidden')) {
+        revealVerdict();
+      }
+    })();
+  });
 }
 
 function showCompletedSessionModal(completed) {
@@ -588,8 +977,12 @@ function showInteractiveModal(session, fallbackScreenId = 'self.cultivation') {
         if (res.map) mapCanvas.render(res.map);
         if (state.activeScreenId && res.screen && state.activeScreenId === (ch.screenId || fallbackScreenId)) {
           dom.drawerTitle.textContent = res.screen.title;
-          dom.drawerStatus.textContent = res.screen.statusLine || '';
+          setDrawerStatus(res.screen.statusLine);
           screenRenderer.render(res.screen, { keepSelection: true });
+        }
+        if (res.clash) {
+          await playClashScene(res.clash);
+          if (dom.modalBackdrop.classList.contains('hidden')) return;
         }
         toast(res.message || (res.ok ? 'Hoàn tất.' : 'Không thể thực hiện.'), res.ok ? 'ok' : 'error');
         if (res.session) {
@@ -685,8 +1078,316 @@ function showStrollModal(outcome) {
   showModal(outcome.title || 'Du ngoạn phố thị', outcome.locationName || '', nodes);
 }
 
+function buildNpcChatBubble(msg, dialogue) {
+  const isPlayer = msg.side === 'player';
+  const row = el('div', `npc-chat-msg${isPlayer ? ' is-player' : ' is-npc'}`);
+  if (!isPlayer) {
+    row.appendChild(portrait(dialogue.npcPortrait, dialogue.npcName, 'npc-chat-msg-avatar'));
+  }
+  const bubble = el('div', 'npc-chat-bubble');
+  bubble.appendChild(el('div', 'npc-chat-speaker', msg.speaker || (isPlayer ? dialogue.playerName : dialogue.npcName)));
+  if (msg.gestureVi) {
+    bubble.appendChild(el('p', 'npc-chat-gesture', msg.gestureVi));
+  }
+  bubble.appendChild(el('p', 'npc-chat-text', msg.textVi || ''));
+  row.appendChild(bubble);
+  return row;
+}
+
+function buildNpcChatTyping(dialogue) {
+  const row = el('div', 'npc-chat-msg is-npc npc-chat-typing');
+  row.appendChild(portrait(dialogue.npcPortrait, dialogue.npcName, 'npc-chat-msg-avatar'));
+  const bubble = el('div', 'npc-chat-bubble');
+  bubble.appendChild(el('span', 'npc-chat-typing-text', `${dialogue.npcName} đang đáp lời…`));
+  row.appendChild(bubble);
+  return row;
+}
+
+function showNpcChatModal(dialogue, screenId = 'social.heroes') {
+  if (!dialogue) return;
+  chatAbort?.();
+  let aborted = false;
+  let topicBusy = false;
+
+  chatAbort = () => {
+    aborted = true;
+  };
+
+  if (dom.modalCard) {
+    dom.modalCard.dataset.sessionKind = 'npc_chat';
+    dom.modalCard.classList.remove('is-settings');
+    dom.modalCard.classList.add('is-chat');
+  }
+
+  const header = el('div', 'npc-chat-header');
+  const idBlock = el('div', 'npc-chat-identity');
+  idBlock.appendChild(portrait(dialogue.npcPortrait, dialogue.npcName, 'npc-chat-avatar'));
+  const meta = el('div', 'npc-chat-meta');
+  meta.append(
+    el('div', 'npc-chat-name', dialogue.npcName || ''),
+    el('div', 'npc-chat-sub', dialogue.npcSubtitle || '')
+  );
+  idBlock.appendChild(meta);
+
+  const aff = dialogue.affinity || { before: 0, after: 0, delta: 0, label: 'Lạ mặt', max: 100 };
+  const affBox = el('div', 'npc-chat-affinity');
+  const affTop = el('div', 'npc-chat-affinity-top');
+  affTop.appendChild(el('span', 'npc-chat-affinity-label', `${aff.label} · ${aff.after}/${aff.max || 100}`));
+  if (aff.delta > 0) {
+    affTop.appendChild(el('span', 'npc-chat-delta is-positive', `+${aff.delta}`));
+  } else if (aff.delta < 0) {
+    affTop.appendChild(el('span', 'npc-chat-delta is-negative', String(aff.delta)));
+  }
+  const affTrack = el('div', 'npc-chat-affinity-track');
+  const affFill = el('span', 'npc-chat-affinity-fill');
+  affFill.style.width = `${Math.max(0, Math.min(100, Math.round((aff.after / (aff.max || 100)) * 100)))}%`;
+  affTrack.appendChild(affFill);
+  affBox.append(affTop, affTrack);
+  header.append(idBlock, affBox);
+
+  const feed = el('div', 'npc-chat-feed');
+  feed.setAttribute('role', 'log');
+  feed.setAttribute('aria-live', 'polite');
+  const sceneEl = dialogue.sceneVi ? el('div', 'npc-chat-scene', dialogue.sceneVi) : null;
+  if (sceneEl) feed.appendChild(sceneEl);
+
+  const exchangeWrap = el('div', 'npc-chat-exchange');
+  feed.appendChild(exchangeWrap);
+
+  const summaryEl = dialogue.summaryVi ? el('div', 'npc-chat-summary', dialogue.summaryVi) : null;
+  const scrollFeed = () => {
+    feed.scrollTop = feed.scrollHeight;
+  };
+
+  const renderExchange = async (msgs, summaryText = '') => {
+    exchangeWrap.innerHTML = '';
+    const list = (Array.isArray(msgs) ? msgs : []).slice(-2);
+    if (summaryEl) {
+      if (summaryText) summaryEl.textContent = summaryText;
+      summaryEl.remove();
+    }
+    if (prefersReducedMotion() || list.length <= 1) {
+      for (const msg of list) exchangeWrap.appendChild(buildNpcChatBubble(msg, dialogue));
+      if (summaryEl && summaryEl.textContent) feed.appendChild(summaryEl);
+      scrollFeed();
+      return;
+    }
+    exchangeWrap.appendChild(buildNpcChatBubble(list[0], dialogue));
+    scrollFeed();
+    await waitMs(260);
+    if (aborted) return;
+    for (let i = 1; i < list.length; i += 1) {
+      exchangeWrap.appendChild(buildNpcChatBubble(list[i], dialogue));
+    }
+    if (summaryEl && summaryEl.textContent) feed.appendChild(summaryEl);
+    scrollFeed();
+  };
+
+  const topicsWrap = el('div', 'npc-chat-topics');
+  topicsWrap.setAttribute('role', 'group');
+  topicsWrap.setAttribute('aria-label', 'Chủ đề trò chuyện');
+  const topicButtons = [];
+
+  for (const topic of (dialogue.topics || [])) {
+    const chip = el('button', `btn btn-sm npc-chat-topic${topic.asked ? ' is-asked' : ''}`, topic.label);
+    chip.type = 'button';
+    chip.disabled = Boolean(topic.asked);
+    chip.addEventListener('click', async () => {
+      if (aborted || topicBusy || chip.disabled) return;
+      topicBusy = true;
+      for (const b of topicButtons) b.disabled = true;
+      try {
+        const res = await Api.executeCommand(screenId, `npc_chat:topic:${dialogue.npcId}:${topic.key}`, null, { includeMap: false });
+        if (aborted) return;
+        if (res.state) updateHud(res.state);
+        if (res.screen && state.activeScreenId === screenId) {
+          dom.drawerTitle.textContent = res.screen.title;
+          setDrawerStatus(res.screen.statusLine);
+          screenRenderer.render(res.screen, { keepSelection: true });
+        }
+        const nextMsgs = Array.isArray(res.newMessages) && res.newMessages.length > 0
+          ? res.newMessages
+          : (res.dialogue?.messages || []);
+        await renderExchange(nextMsgs, res.dialogue?.summaryVi || '');
+        chip.classList.add('is-asked');
+        topic.asked = true;
+      } catch (err) {
+        if (!aborted) toast(err.message, 'error');
+      } finally {
+        topicBusy = false;
+        if (!aborted) {
+          topicButtons.forEach((b, idx) => {
+            b.disabled = Boolean((dialogue.topics || [])[idx]?.asked);
+          });
+        }
+      }
+    });
+    topicButtons.push(chip);
+    topicsWrap.appendChild(chip);
+  }
+
+  const footer = el('div', 'npc-chat-footer');
+  const autoLabel = el('label', 'npc-chat-auto');
+  const autoCb = document.createElement('input');
+  autoCb.type = 'checkbox';
+  autoCb.checked = state.settings.chatDialog !== false;
+  autoCb.addEventListener('change', () => {
+    state.settings = saveSettings({ ...state.settings, chatDialog: autoCb.checked });
+  });
+  autoLabel.append(autoCb, el('span', '', 'Tự mở khi đàm đạo'));
+
+  const footerActions = el('div', 'npc-chat-footer-actions');
+  const byeBtn = el('button', 'btn btn-seal', 'Cáo từ');
+  byeBtn.type = 'button';
+  byeBtn.addEventListener('click', closeModal);
+  footerActions.append(byeBtn);
+  footer.append(autoLabel, footerActions);
+
+  const subText = [dialogue.cityName, dialogue.dateShort].filter(Boolean).join(' · ');
+  showModal(`Đàm đạo · ${dialogue.npcName}`, subText, [header, feed, topicsWrap, footer]);
+  renderExchange(dialogue.messages, dialogue.summaryVi || '');
+}
+
+async function exportCurrentSave() {
+  const exported = await Api.exportSave(state.hud?.campaignId || null);
+  downloadJsonFile(exported.filename, exported.json);
+  toast(`Đã tải bản lưu ${exported.filename}`);
+}
+
+async function openSaveList() {
+  closeModal();
+  closeDrawer();
+  await loadTitleScreen();
+  setGameChromeVisible(false);
+}
+
+function commitSettings(patch) {
+  state.settings = saveSettings({ ...state.settings, ...patch });
+  applySettings(state.settings);
+  applyHintPreference();
+  applyMapLayerPreference();
+  if (state.hud) updateHud(state.hud);
+  if (state.activeScreenId && screenRenderer.screen) screenRenderer.render(screenRenderer.screen, { keepSelection: true });
+}
+
+function applyHintPreference() {
+  const hidden = !state.settings.hints;
+  dom.starterHintCard?.classList.toggle('hidden', hidden);
+  dom.btnHintReopen?.classList.toggle('hidden', !hidden);
+  mapCanvas.invalidateLayout();
+}
+
+function applyMapLayerPreference() {
+  mapCanvas.setTravellers(state.settings.travellers);
+  mapCanvas.setRoutes(state.settings.routes);
+  document.getElementById('btn-toggle-travellers')?.classList.toggle('is-active', state.settings.travellers);
+  document.getElementById('btn-toggle-routes')?.classList.toggle('is-active', state.settings.routes);
+}
+
+function settingsChoice(label, key, options) {
+  const row = el('div', 'settings-row');
+  row.appendChild(el('span', 'settings-label', label));
+  const group = el('div', 'settings-choices');
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', label);
+  for (const [value, text] of options) {
+    const btn = el('button', `btn btn-sm${state.settings[key] === value ? ' btn-seal' : ''}`, text);
+    btn.type = 'button';
+    btn.setAttribute('aria-pressed', String(state.settings[key] === value));
+    btn.addEventListener('click', () => {
+      commitSettings({ [key]: value });
+      showSettingsModal();
+    });
+    group.appendChild(btn);
+  }
+  row.appendChild(group);
+  return row;
+}
+
+function settingsToggle(label, key) {
+  return settingsChoice(label, key, [[true, 'Bật'], [false, 'Tắt']]);
+}
+
+function showSettingsModal() {
+  if (dom.modalCard) dom.modalCard.classList.add('is-settings');
+  const tabs = el('div', 'settings-tabs');
+  tabs.setAttribute('role', 'tablist');
+  for (const [id, label] of [['general', 'Chung'], ['display', 'Hiển thị'], ['play', 'Trò chơi']]) {
+    const tab = el('button', `settings-tab${state.settingsTab === id ? ' is-active' : ''}`, label);
+    tab.type = 'button';
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-selected', String(state.settingsTab === id));
+    tab.addEventListener('click', () => {
+      state.settingsTab = id;
+      showSettingsModal();
+    });
+    tabs.appendChild(tab);
+  }
+
+  const body = el('div', 'settings-panel');
+  if (state.settingsTab === 'display') {
+    body.append(
+      settingsToggle('Gợi ý người mới', 'hints'),
+      settingsToggle('Xem trước kết quả lựa chọn', 'preview'),
+      settingsChoice('Giảm chuyển động', 'motion', [['system', 'Theo máy'], ['reduce', 'Bật']])
+    );
+  } else if (state.settingsTab === 'play') {
+    body.append(
+      settingsChoice('Tin thế sự', 'news', [['all', 'Tất cả'], ['important', 'Việc quan trọng'], ['off', 'Tắt']]),
+      settingsToggle('Thư và lời mời hộ pháp', 'letters'),
+      settingsToggle('Mở khung chat khi đàm đạo', 'chatDialog'),
+      settingsToggle('Tự động tung tuyệt kỹ khi giao chiến', 'autoSkill'),
+      settingsToggle('Hành giả trên bản đồ', 'travellers'),
+      settingsToggle('Hiện đường đi', 'routes')
+    );
+  } else {
+    body.append(
+      settingsChoice('Cỡ chữ', 'font', [['md', 'Vừa'], ['lg', 'Lớn'], ['xl', 'Rất lớn']]),
+      settingsChoice('Cỡ biểu tượng', 'icons', [['md', 'Vừa'], ['lg', 'Lớn'], ['xl', 'Rất lớn']])
+    );
+  }
+
+  const saveBtn = el('button', 'btn btn-seal', 'Lưu');
+  saveBtn.type = 'button';
+  saveBtn.id = 'btn-saves';
+  saveBtn.title = 'Đổi bản lưu';
+  saveBtn.addEventListener('click', () => {
+    openSaveList().catch((err) => toast(err.message, 'error'));
+  });
+
+  const loadBtn = el('button', 'btn', 'Nạp');
+  loadBtn.type = 'button';
+  loadBtn.id = 'btn-load-save';
+  loadBtn.title = 'Mở danh sách bản lưu';
+  loadBtn.addEventListener('click', () => {
+    openSaveList().catch((err) => toast(err.message, 'error'));
+  });
+
+  const exportBtn = el('button', 'btn', 'Xuất');
+  exportBtn.type = 'button';
+  exportBtn.id = 'btn-export-save';
+  exportBtn.title = 'Tải bản lưu .simt.json về máy';
+  exportBtn.addEventListener('click', () => {
+    exportCurrentSave().catch((err) => toast(err.message, 'error'));
+  });
+
+  const importBtn = el('button', 'btn', 'Nhập');
+  importBtn.type = 'button';
+  importBtn.id = 'btn-import-settings';
+  importBtn.title = 'Nhập file .simt.json';
+  importBtn.addEventListener('click', () => dom.importSaveInput?.click());
+
+  const closeBtn = el('button', 'btn btn-ghost', 'Đóng');
+  closeBtn.type = 'button';
+  closeBtn.addEventListener('click', closeModal);
+
+  const actions = el('div', 'settings-actions');
+  actions.append(saveBtn, loadBtn, exportBtn, importBtn, closeBtn);
+  showModal('Cài đặt', 'Tùy chọn nằm trên máy này. Bản lưu vẫn tách riêng.', [tabs, body, actions]);
+}
+
 function showAlertsModal() {
-  const alerts = state.hud?.alerts || [];
+  const alerts = visibleAlerts(state.hud?.alerts || [], state.settings);
   if (alerts.length === 0) {
     showModal('Cảnh báo & Nhắc nhở', 'Tình hình ổn định', [
       el('p', '', 'Hiện chưa có cảnh báo khẩn cấp nào.'),
@@ -824,15 +1525,6 @@ function bindUi() {
       ? 'Server Mode · /api/*'
       : 'Local-First · Lưu trên máy';
   }
-  dom.exportSaveBtn?.addEventListener('click', async () => {
-    try {
-      const exported = await Api.exportSave(state.hud?.campaignId || null);
-      downloadJsonFile(exported.filename, exported.json);
-      toast(`Đã tải bản lưu ${exported.filename}`);
-    } catch (err) {
-      toast(err.message, 'error');
-    }
-  });
   dom.importSaveBtn?.addEventListener('click', () => dom.importSaveInput?.click());
   dom.importSaveInput?.addEventListener('change', async (e) => {
     const file = e.currentTarget.files?.[0];
@@ -843,17 +1535,13 @@ function bindUi() {
       const imported = await Api.importSave(text);
       renderSaves(await Api.listSaves());
       toast(`Đã nhập bản lưu "${imported.name}"!`);
+      if (state.hud?.hasActiveSave) await openSaveList();
     } catch (err) {
       toast(err.message, 'error');
     }
   });
   dom.worldFeedTicker?.addEventListener('click', () => openScreen('world.chronicle'));
   document.getElementById('btn-alerts').addEventListener('click', showAlertsModal);
-  document.getElementById('btn-saves').addEventListener('click', async () => {
-    closeDrawer();
-    await loadTitleScreen();
-    setGameChromeVisible(false);
-  });
 
   document.getElementById('btn-zoom-in').addEventListener('click', () => mapCanvas.zoomBy(1.22));
   document.getElementById('btn-zoom-out').addEventListener('click', () => mapCanvas.zoomBy(1 / 1.22));
@@ -877,10 +1565,12 @@ function bindUi() {
   document.getElementById('btn-toggle-travellers').addEventListener('click', (e) => {
     const active = mapCanvas.toggleTravellers();
     e.currentTarget.classList.toggle('is-active', active);
+    state.settings = saveSettings({ ...state.settings, travellers: active });
   });
   document.getElementById('btn-toggle-routes')?.addEventListener('click', (e) => {
     const active = mapCanvas.toggleRoutes();
     e.currentTarget.classList.toggle('is-active', active);
+    state.settings = saveSettings({ ...state.settings, routes: active });
   });
   document.getElementById('btn-toggle-fog')?.addEventListener('click', (e) => {
     const active = mapCanvas.toggleFog();
@@ -895,6 +1585,13 @@ function bindUi() {
     mapCanvas.invalidateLayout();
   };
   setHeroCollapsed(isCompactLayout());
+  if (typeof window.matchMedia === 'function') {
+    const compactMq = window.matchMedia(COMPACT_LAYOUT_QUERY);
+    const syncHeroToLayout = () => {
+      if (compactMq.matches) setHeroCollapsed(true);
+    };
+    compactMq.addEventListener?.('change', syncHeroToLayout);
+  }
   dom.btnToggleHeroCard?.addEventListener('click', () => {
     setHeroCollapsed(!dom.topHud?.classList.contains('is-collapsed'));
   });
@@ -924,12 +1621,11 @@ function bindUi() {
     dom.btnHintReopen?.classList.toggle('hidden', !hidden);
     mapCanvas.invalidateLayout();
     if (persist) {
-      try { localStorage.setItem('simt.web.hintDismissed', hidden ? '1' : '0'); } catch { /* ignore */ }
+      state.settings = saveSettings({ ...state.settings, hints: !hidden });
     }
   };
-  try {
-    if (localStorage.getItem('simt.web.hintDismissed') === '1') setHintHidden(true, false);
-  } catch { /* ignore */ }
+  applyHintPreference();
+  applyMapLayerPreference();
   dom.btnHintOk?.addEventListener('click', () => setHintHidden(true, false));
   dom.btnHintDismiss?.addEventListener('click', () => setHintHidden(true, true));
   dom.btnHintReopen?.addEventListener('click', () => setHintHidden(false, true));
@@ -952,7 +1648,7 @@ function bindUi() {
   });
   document.getElementById('btn-map-home').addEventListener('click', () => {
     closeDrawer();
-    mapCanvas.showHome();
+    mapCanvas.focusPlayer();
   });
 
   document.getElementById('btn-stroll').addEventListener('click', triggerStroll);
@@ -1021,6 +1717,9 @@ function bindUi() {
     } else if (e.key === 'm' || e.key === 'M') {
       closeDrawer();
       mapCanvas.fitView();
+    } else if (e.key === 'h' || e.key === 'H') {
+      closeDrawer();
+      mapCanvas.focusPlayer();
     } else if (/^[1-5]$/.test(e.key)) {
       const idx = parseInt(e.key, 10) - 1;
       const group = (state.hud.navGroups || [])[idx];

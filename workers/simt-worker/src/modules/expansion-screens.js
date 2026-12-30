@@ -4,16 +4,13 @@ import { chargeLiquid, payLiquid } from '../core/ledger.js';
 import { SimError, ensureWorldSimState, getEffectiveLifespan } from '../core/state.js';
 import { CITIES, findCity } from '../core/world-data.js';
 import { HERO_NPCS, findHero } from './character-data.js';
+import { playerPortrait, portraitForHero } from './local-npcs.js';
 import { ITEMS, findItem } from './economy-data.js';
+import { VEIN_FEED_UNIT, VEIN_FLAG_FEE, VEIN_FLAG_UPKEEP, VEIN_FOUND_FEE, readSpiritVein } from './spirit-vein.js';
 import { getCityItemPrice } from './economy.js';
 
 const STALL_OPEN_FEE = 300;
 const STALL_DAILY_RENT = 5;
-const BANK_BRANCH_UPKEEP = 15;
-const BANK_CAPITAL_SOFT_CAP = 50_000;
-const BANK_FOUND_FEE = 1500;
-const BANK_BRANCH_FEE = 600;
-const BANK_INVEST_UNIT = 100;
 const MARRY_FEE = 200;
 const MARRY_MIN_AFFINITY = 60;
 const ADOPT_HEIR_FEE = 300;
@@ -60,18 +57,18 @@ export function renderPlayerStallScreen(state) {
   const listedRows = listedEntries.map(({ item, qty, price }) => ({
     cells: [
       item.nameVi,
-      `${qty} đv`,
+      `${qty} món`,
       fmtLinhThach(price),
       `${fmtLinhThach(qty * price)}`
     ],
     commands: [
       { id: `delist:${item.id}`, label: 'Thu hồi', kind: 'Danger', requiresQuantity: false, hasPreview: false, cost: null }
     ],
-    title: `${item.nameVi} (Đang bày bán)`,
+    title: item.nameVi,
     details: [
       { label: 'Số lượng bày', value: `${qty}` },
-      { label: 'Giá niêm yết', value: `${fmtLinhThach(price)} / đv` },
-      { label: 'Ghi chú', value: 'Bán tự động 1-2 món mỗi ngày khi qua ngày.' }
+      { label: 'Giá niêm yết', value: `${fmtLinhThach(price)} /món` },
+      { label: 'Ghi chú', value: 'Mỗi ngày trôi qua bán được 1 món.' }
     ],
     iconHint: item.code,
     rarityHint: item.rarity || 'common',
@@ -86,7 +83,7 @@ export function renderPlayerStallScreen(state) {
       const pricing = getCityItemPrice(state, cityId, item);
       const listPrice = Math.round(pricing.sellPrice * 1.12);
       return {
-        cells: [item.nameVi, `${q} đv`, fmtLinhThach(listPrice), item.category],
+        cells: [item.nameVi, `${q} món`, fmtLinhThach(listPrice), item.category],
         commands: stall.open
           ? [{ id: `list:${item.id}`, label: 'Bày bán', kind: 'Primary', requiresQuantity: true, hasPreview: true, cost: null }]
           : [],
@@ -105,13 +102,13 @@ export function renderPlayerStallScreen(state) {
 
   return {
     screenId: 'market.player_stall',
-    title: `Sạp Hàng Tư Gia · ${city.nameVi}`,
+    title: `Sạp Của Ta · ${city.nameVi}`,
     statusLine: stall.open
       ? `Đang mở bán tại ${city.nameVi} · ${listedUnits} món trên quầy.`
-      : `Chưa khai trương sạp tại ${city.nameVi} · Cần ${fmtLinhThach(STALL_OPEN_FEE)} tiền thuê mặt bằng.`,
+      : `Chưa có chỗ bày sạp ở ${city.nameVi} · Cần ${fmtLinhThach(STALL_OPEN_FEE)}.`,
     recommendation: stall.open
-      ? `Bày đặc sản mua rẻ từ vùng khác để tự động bán lãi +12% trên giá thu mua (thuê mặt bằng ${STALL_DAILY_RENT} linh thạch/ngày).`
-      : `Khai trương sạp hàng tại ${city.nameVi} để biến hành trang thành nguồn thu thụ động.`,
+      ? `Đồ bày trên sạp bán được cao hơn 12% so với giá phường thị thu vào (phí chỗ ngồi ${STALL_DAILY_RENT} linh thạch/ngày).`
+      : `Tán tu nào cũng có thể xin một chỗ bày sạp ở phường thị ${city.nameVi}.`,
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',
@@ -124,16 +121,16 @@ export function renderPlayerStallScreen(state) {
     alerts: [],
     commands: stall.open
       ? []
-      : [{ id: 'open_stall', label: 'Khai trương sạp', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: fmtLinhThach(STALL_OPEN_FEE) }],
+      : [{ id: 'open_stall', label: 'Xin chỗ bày sạp', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: fmtLinhThach(STALL_OPEN_FEE) }],
     sections: [
       {
-        heading: 'Hàng đang bày bán trên sạp',
+        heading: 'Sạp của ta',
         columns: ['Vật phẩm', 'Số lượng', 'Giá bán', 'Tổng trị giá'],
         rows: listedRows,
         viewMode: 'DefaultTable'
       },
       {
-        heading: 'Hành trang tại thành có thể bày bán',
+        heading: 'Đồ trong túi có thể bày',
         columns: ['Vật phẩm', 'Đang giữ', 'Giá bán dự kiến', 'Phân loại'],
         rows: bagRows,
         viewMode: 'DefaultTable'
@@ -142,73 +139,102 @@ export function renderPlayerStallScreen(state) {
   };
 }
 
-export function renderPlayerBankScreen(state) {
-  const sim = ensureWorldSimState(state);
-  const bank = sim.playerBank;
-  const branchIds = Array.isArray(bank.branches) ? bank.branches : [];
-  const ratePct = 3 + Math.min(4, branchIds.length * 0.4);
-  const effectiveCap = Math.min(bank.capital, BANK_CAPITAL_SOFT_CAP);
-  const excessCap = Math.max(0, bank.capital - BANK_CAPITAL_SOFT_CAP);
-  const grossDividend = Math.round(effectiveCap * (ratePct / 100) + excessCap * (ratePct / 200));
-  const branchUpkeep = branchIds.length * BANK_BRANCH_UPKEEP;
-  const estDividend = Math.max(0, grossDividend - branchUpkeep);
-
-  const branchRows = CITIES.map((city) => {
-    const opened = branchIds.includes(city.id);
+/** The vein itself first, then the city the player stands in, then the cities that already have a flag. */
+export function renderSpiritVeinSection(state) {
+  const vein = readSpiritVein(state);
+  const here = findCity(state.player.currentCityId) ?? CITIES[0];
+  const columns = ['Linh mạch', 'Phẩm giai', 'Mỗi tháng', 'Động phủ'];
+  if (!vein.founded) {
     return {
-      cells: [
-        city.nameVi,
-        city.regionVi,
-        opened ? 'Đã mở chi nhánh' : 'Chưa mở',
-        opened ? '+0.4%/tháng' : fmtLinhThach(BANK_BRANCH_FEE)
-      ],
-      commands: bank.founded && !opened
-        ? [{ id: `branch:${city.id}`, label: 'Mở chi nhánh', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: fmtLinhThach(BANK_BRANCH_FEE) }]
+      heading: 'Linh mạch',
+      columns,
+      rows: [{
+        cells: ['Linh mạch chưa khai', 'Linh thạch hóa linh tuyền, mỗi tháng sinh thêm linh thạch và nuôi động phủ'],
+        commands: [{ id: 'found_bank', label: 'Khai linh mạch', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: fmtLinhThach(VEIN_FOUND_FEE) }],
+        title: 'Linh mạch chưa khai',
+        key: 'vein',
+        details: [{ label: 'Lợi ích', value: 'Đầu mỗi tháng kết ra linh thạch, và động phủ tụ linh nhanh hơn từ 10% đến 40% tùy phẩm giai.' }],
+        rarityHint: 'epic',
+        isMuted: (state.ledger?.liquid ?? 0) < VEIN_FOUND_FEE
+      }],
+      viewMode: 'DefaultTable'
+    };
+  }
+  const flagRow = (city, isPlanted) => ({
+    cells: [`Trận kỳ ${city.nameVi}`, isPlanted ? 'Đang dẫn linh khí' : 'Chưa cắm', '+0,4% mỗi tháng'],
+    commands: isPlanted ? [] : [{ id: `branch:${city.id}`, label: 'Cắm trận kỳ', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: fmtLinhThach(VEIN_FLAG_FEE) }],
+    title: `Trận kỳ ${city.nameVi}`,
+    key: `flag:${city.id}`,
+    details: [{ label: 'Hao tổn', value: `${VEIN_FLAG_UPKEEP} linh thạch mỗi tháng. Tối đa 10 trận kỳ có tác dụng.` }],
+    focusCityId: city.id,
+    isMore: isPlanted,
+    isMuted: false
+  });
+  return {
+    heading: 'Linh mạch',
+    columns,
+    rows: [
+      {
+        cells: [
+          'Linh mạch',
+          `${vein.gradeNameVi} · đã bồi ${fmtLinhThach(vein.capital)}`,
+          `+${fmtLinhThach(vein.monthlyYield)}`,
+          `Tụ linh +${vein.abodeBonusPct}%`
+        ],
+        commands: [{ id: 'invest', label: 'Bồi linh mạch', kind: 'Primary', requiresQuantity: true, hasPreview: true, cost: `${fmtLinhThach(VEIN_FEED_UNIT)} mỗi lượt` }],
+        title: `Linh mạch ${vein.gradeNameVi}`,
+        key: 'vein',
+        details: [
+          { label: 'Sinh linh thạch', value: `${vein.ratePct.toFixed(1).replace('.', ',')}% mỗi đầu tháng` },
+          { label: 'Trận kỳ', value: `${vein.flagCityIds.length} thành` },
+          ...(vein.nextGrade ? [{ label: `Lên ${vein.nextGrade.nameVi}`, value: `Bồi thêm ${fmtLinhThach(vein.nextGrade.minCapital - vein.capital)}` }] : [])
+        ],
+        rarityHint: 'legendary',
+        isMuted: false
+      },
+      ...(vein.flagCityIds.includes(here.id) ? [] : [flagRow(here, false)]),
+      ...vein.flagCityIds.map((id) => findCity(id)).filter(Boolean).map((city) => flagRow(city, true))
+    ],
+    moreLabel: 'Trận kỳ đã cắm',
+    viewMode: 'DefaultTable'
+  };
+}
+
+export function renderPlayerBankScreen(state) {
+  const vein = readSpiritVein(state);
+  const rows = CITIES.map((city) => {
+    const isPlanted = vein.flagCityIds.includes(city.id);
+    return {
+      cells: [city.nameVi, city.regionVi, isPlanted ? 'Đã cắm trận kỳ' : 'Chưa cắm', isPlanted ? '+0,4% mỗi tháng' : fmtLinhThach(VEIN_FLAG_FEE)],
+      commands: vein.founded && !isPlanted
+        ? [{ id: `branch:${city.id}`, label: 'Cắm trận kỳ', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: fmtLinhThach(VEIN_FLAG_FEE) }]
         : [],
-      title: `${city.nameVi} · ${city.regionVi}`,
-      details: [
-        { label: 'Châu quận', value: city.regionVi },
-        { label: 'Chi phí khai trương', value: fmtLinhThach(BANK_BRANCH_FEE) },
-        { label: 'Lợi tức cộng thêm', value: `+0.4% cổ tức vốn mỗi tháng (tối đa +4%, phí vận hành ${BANK_BRANCH_UPKEEP} linh thạch/tháng).` }
-      ],
+      title: city.nameVi,
+      details: [],
       iconHint: null,
-      rarityHint: opened ? 'rare' : 'common',
-      isMuted: opened
+      rarityHint: isPlanted ? 'rare' : 'common',
+      isMuted: isPlanted
     };
   });
-
-  const topCommands = bank.founded
-    ? [{ id: 'invest', label: 'Rót vốn (×100 linh thạch)', kind: 'Primary', requiresQuantity: true, hasPreview: true, cost: fmtLinhThach(BANK_INVEST_UNIT) }]
-    : [{ id: 'found_bank', label: 'Lập Ngân Trang', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: fmtLinhThach(BANK_FOUND_FEE) }];
-
   return {
     screenId: 'market.player_bank',
-    title: 'Linh Ngân Trang Tư Nhân',
-    statusLine: bank.founded
-      ? `Vốn điều lệ ${fmtLinhThach(bank.capital)} · ${branchIds.length} chi nhánh · Cổ tức ${ratePct.toFixed(1)}%/tháng.`
-      : `Chưa sáng lập ngân hiệu tư nhân · Cần ${fmtLinhThach(BANK_FOUND_FEE)} vốn mở cửa.`,
-    recommendation: bank.founded
-      ? 'Mở rộng chi nhánh tại các trọng trấn và rót thêm vốn để nhận cổ tức đầu mỗi tháng.'
-      : 'Khi tích lũy đủ linh thạch, mở Linh Ngân Trang sẽ giúp tài sản tự sinh lời bền vững.',
+    title: 'Linh Mạch',
+    statusLine: vein.founded
+      ? `Linh mạch ${vein.gradeNameVi} · đã bồi ${fmtLinhThach(vein.capital)} · ${vein.flagCityIds.length} trận kỳ.`
+      : `Chưa khai linh mạch · Cần ${fmtLinhThach(VEIN_FOUND_FEE)}.`,
+    recommendation: '',
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',
     metrics: [
-      { label: 'Vốn điều lệ', value: fmtLinhThach(bank.capital), hint: bank.founded ? 'Đang vận hành' : 'Chưa lập', tone: bank.founded ? 'Positive' : 'Warning' },
-      { label: 'Chi nhánh', value: `${branchIds.length}`, hint: 'Mỗi chi nhánh +0.5%', tone: 'Neutral' },
-      { label: 'Tỷ suất cổ tức', value: `${ratePct.toFixed(1)}%`, hint: 'Trả vào ngày 1 hàng tháng', tone: 'Positive' },
-      { label: 'Lãi dự kiến/tháng', value: fmtLinhThach(estDividend), hint: 'Từ vốn + chi nhánh', tone: 'Neutral' }
+      { label: 'Linh mạch', value: vein.founded ? vein.gradeNameVi : 'Chưa khai', hint: vein.founded ? `Đã bồi ${fmtLinhThach(vein.capital)}` : '', tone: vein.founded ? 'Positive' : 'Neutral' },
+      { label: 'Mỗi tháng', value: `+${fmtLinhThach(vein.monthlyYield)}`, hint: `${vein.flagCityIds.length} trận kỳ`, tone: 'Neutral' }
     ],
     alerts: [],
-    commands: topCommands,
-    sections: [
-      {
-        heading: 'Mạng lưới chi nhánh Cửu Châu & Bát Hoang',
-        columns: ['Thành trì', 'Vùng đất', 'Trạng thái', 'Chi phí / Hiệu quả'],
-        rows: branchRows,
-        viewMode: 'DefaultTable'
-      }
-    ]
+    commands: vein.founded
+      ? [{ id: 'invest', label: 'Bồi linh mạch', kind: 'Primary', requiresQuantity: true, hasPreview: true, cost: fmtLinhThach(VEIN_FEED_UNIT) }]
+      : [{ id: 'found_bank', label: 'Khai linh mạch', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: fmtLinhThach(VEIN_FOUND_FEE) }],
+    sections: [{ heading: 'Trận kỳ khắp thiên hạ', columns: ['Thành', 'Vùng đất', 'Trận kỳ', 'Phí / Hiệu quả'], rows, viewMode: 'DefaultTable' }]
   };
 }
 
@@ -252,7 +278,7 @@ export function renderLineageScreen(state) {
   // The tree shows at most four people below the player: heirs first, then disciples.
   const below = [
     ...heirs.map((h) => ({ role: 'Truyền nhân', name: h.nameVi, note: `${h.age} tuổi`, portrait: null })),
-    ...(state.social?.retainers ?? []).map((r) => ({ role: 'Môn đồ', name: r.nameVi, note: r.titleVi, portrait: findHero(r.npcId)?.code ?? null }))
+    ...(state.social?.retainers ?? []).map((r) => ({ role: 'Môn đồ', name: r.nameVi, note: r.titleVi, portrait: portraitForHero(findHero(r.npcId)) }))
   ];
   const spouse = lineage.spouseNpcId ? findHero(lineage.spouseNpcId) : null;
   const familyTree = {
@@ -260,9 +286,9 @@ export function renderLineageScreen(state) {
       role: 'Ta',
       name: state.player?.name || 'Ngươi',
       note: life.generation > 1 ? `Đời thứ ${life.generation} · ${life.ageYears} tuổi` : `${life.ageYears} tuổi`,
-      portrait: state.player?.gender === 'female' ? 'player_female' : 'player_male'
+      portrait: playerPortrait(state.player?.gender)
     },
-    spouse: spouse ? { role: 'Đạo lữ', name: spouse.nameVi, note: spouse.titleVi, portrait: spouse.code } : null,
+    spouse: spouse ? { role: 'Đạo lữ', name: spouse.nameVi, note: spouse.titleVi, portrait: portraitForHero(spouse) } : null,
     below: below.length > 4 ? below.slice(0, 3) : below,
     hiddenCount: below.length > 4 ? below.length - 3 : 0,
     emptyText: 'Nhà còn vắng bóng người. Kết duyên với một tri kỷ hoặc thu nhận truyền nhân, gia phả sẽ nảy nhánh từ đây.'
@@ -290,7 +316,7 @@ export function renderLineageScreen(state) {
         ? [{ id: `marry:${hero.id}`, label: 'Kết duyên đạo lữ', kind: 'Primary', isMain: true, requiresQuantity: false, hasPreview: true, cost: fmtLinhThach(MARRY_FEE) }]
         : [],
       key: `match:${hero.id}`,
-      portrait: hero.code,
+      portrait: portraitForHero(hero),
       title: hero.nameVi,
       subtitle: hero.titleVi,
       flag: isSpouse ? { text: 'Đạo lữ', tone: 'good' } : null,
@@ -348,19 +374,19 @@ export function renderLineageScreen(state) {
 export function previewExpansionCommand(state, screenId, commandId, quantity = 1) {
   const qty = parseQty(quantity);
   if (screenId === 'market.player_stall') {
-    if (commandId === 'open_stall') return `Chi ${fmtLinhThach(STALL_OPEN_FEE)} khai trương sạp hàng tại thành hiện tại.`;
+    if (commandId === 'open_stall') return `Chi ${fmtLinhThach(STALL_OPEN_FEE)} xin một chỗ bày sạp ở phường thị này.`;
     if (commandId.startsWith('list:')) {
       const item = findItem(Number(commandId.slice(5)));
       if (!item) return 'Vật phẩm không tồn tại.';
       const pricing = getCityItemPrice(state, state.player.currentCityId, item);
       const unit = Math.round(pricing.sellPrice * 1.12);
-      return `Bày ${qty} ${item.nameVi} với giá ${fmtLinhThach(unit)}/đv (dự kiến thu ${fmtLinhThach(qty * unit)}).`;
+      return `Bày ${qty} ${item.nameVi} với giá ${fmtLinhThach(unit)}/món (dự kiến thu ${fmtLinhThach(qty * unit)}).`;
     }
   }
   if (screenId === 'market.player_bank') {
-    if (commandId === 'found_bank') return `Chi ${fmtLinhThach(BANK_FOUND_FEE)} lập Linh Ngân Trang tư nhân.`;
-    if (commandId === 'invest') return `Rót ${fmtLinhThach(qty * BANK_INVEST_UNIT)} vào vốn điều lệ ngân trang.`;
-    if (commandId.startsWith('branch:')) return `Chi ${fmtLinhThach(BANK_BRANCH_FEE)} mở chi nhánh (+0.4% cổ tức/tháng, vận hành ${BANK_BRANCH_UPKEEP} linh thạch/tháng).`;
+    if (commandId === 'found_bank') return `Chi ${fmtLinhThach(VEIN_FOUND_FEE)} khai một linh mạch.`;
+    if (commandId === 'invest') return `Bồi ${fmtLinhThach(qty * VEIN_FEED_UNIT)} vào linh mạch. Linh thạch đã bồi không lấy lại được.`;
+    if (commandId.startsWith('branch:')) return `Chi ${fmtLinhThach(VEIN_FLAG_FEE)} cắm trận kỳ: linh mạch sinh thêm 0,4% mỗi tháng, hao ${VEIN_FLAG_UPKEEP} linh thạch.`;
   }
   if (screenId === 'lineage.family') {
     if (commandId.startsWith('marry:')) return `Chi ${fmtLinhThach(MARRY_FEE)} kết duyên đạo lữ (+3 Tu Vi/ngày).`;
@@ -379,13 +405,13 @@ export function executeExpansionCommand(state, screenId, commandId, quantity = 1
   if (screenId === 'market.player_stall') {
     const stall = ensureStall(state, cityId);
     if (commandId === 'open_stall') {
-      if (stall.open) throw new SimError('stall.open', 'Sạp hàng tại thành này đã mở.');
-      chargeLiquid(state, STALL_OPEN_FEE, 'STALL.OPEN', `Khai trương sạp hàng tại ${city.nameVi}`, 'economy');
+      if (stall.open) throw new SimError('stall.open', 'Đã có chỗ bày sạp ở thành này.');
+      chargeLiquid(state, STALL_OPEN_FEE, 'STALL.OPEN', `Xin chỗ bày sạp ở ${city.nameVi}`, 'economy');
       stall.open = true;
-      return { message: `Đã khai trương sạp hàng tư gia tại ${city.nameVi}!`, daysAdvanced: 0 };
+      return { message: `Đã có chỗ bày sạp ở phường thị ${city.nameVi}.`, daysAdvanced: 0 };
     }
     if (commandId.startsWith('list:')) {
-      if (!stall.open) throw new SimError('stall.closed', 'Hãy khai trương sạp hàng trước.');
+      if (!stall.open) throw new SimError('stall.closed', 'Hãy xin chỗ bày sạp trước.');
       const itemId = Number(commandId.slice(5));
       const item = findItem(itemId);
       if (!item) throw new SimError('item.not_found', 'Không tìm thấy vật phẩm.');
@@ -398,7 +424,7 @@ export function executeExpansionCommand(state, screenId, commandId, quantity = 1
       if (bag[itemId] <= 0) delete bag[itemId];
       const prev = stall.listings[itemId] ?? { qty: 0, price: listPrice };
       stall.listings[itemId] = { qty: prev.qty + qty, price: listPrice };
-      return { message: `Đã bày bán ${qty} ${item.nameVi} (${fmtLinhThach(listPrice)}/đv).`, daysAdvanced: 0 };
+      return { message: `Đã bày bán ${qty} ${item.nameVi} (${fmtLinhThach(listPrice)}/món).`, daysAdvanced: 0 };
     }
     if (commandId.startsWith('delist:')) {
       const itemId = Number(commandId.slice(7));
@@ -414,30 +440,30 @@ export function executeExpansionCommand(state, screenId, commandId, quantity = 1
   if (screenId === 'market.player_bank') {
     const bank = sim.playerBank;
     if (commandId === 'found_bank') {
-      if (bank.founded) throw new SimError('bank.exists', 'Linh Ngân Trang đã được sáng lập.');
-      chargeLiquid(state, BANK_FOUND_FEE, 'BANK.FOUND', 'Sáng lập Linh Ngân Trang tư nhân', 'economy');
+      if (bank.founded) throw new SimError('bank.exists', 'Linh mạch đã khai rồi.');
+      chargeLiquid(state, VEIN_FOUND_FEE, 'BANK.FOUND', 'Khai linh mạch', 'economy');
       bank.founded = true;
       bank.capital = 1000;
       bank.branches = [cityId];
       bank.lastDividendMonthKey = `${state.clock.year}-${state.clock.month}`;
-      return { message: `Đã sáng lập Linh Ngân Trang với trụ sở tại ${city.nameVi} (vốn khởi đầu 1.000 linh thạch)!`, daysAdvanced: 0 };
+      return { message: `Đã khai linh mạch dưới ${city.nameVi}, đầu mỗi tháng sẽ kết ra linh thạch.`, daysAdvanced: 0 };
     }
     if (commandId === 'invest') {
-      if (!bank.founded) throw new SimError('bank.none', 'Hãy sáng lập ngân hiệu trước.');
-      const amount = qty * BANK_INVEST_UNIT;
-      chargeLiquid(state, amount, 'BANK.INVEST', 'Rót thêm vốn điều lệ Linh Ngân Trang', 'economy');
+      if (!bank.founded) throw new SimError('bank.none', 'Hãy khai linh mạch trước.');
+      const amount = qty * VEIN_FEED_UNIT;
+      chargeLiquid(state, amount, 'BANK.INVEST', 'Bồi linh mạch', 'economy');
       bank.capital += amount;
-      return { message: `Đã rót ${fmtLinhThach(amount)} vào ngân hiệu (vốn mới ${fmtLinhThach(bank.capital)}).`, daysAdvanced: 0 };
+      return { message: `Đã bồi ${fmtLinhThach(amount)}. Linh mạch nay ${readSpiritVein(state).gradeNameVi}, tổng ${fmtLinhThach(bank.capital)}.`, daysAdvanced: 0 };
     }
     if (commandId.startsWith('branch:')) {
-      if (!bank.founded) throw new SimError('bank.none', 'Hãy sáng lập ngân hiệu trước.');
+      if (!bank.founded) throw new SimError('bank.none', 'Hãy khai linh mạch trước.');
       const targetId = Number(commandId.slice(7));
       const target = findCity(targetId);
       if (!target) throw new SimError('city.not_found', 'Không tìm thấy thành trì.');
-      if (bank.branches.includes(targetId)) throw new SimError('bank.branch_exists', 'Thành này đã có chi nhánh.');
-      chargeLiquid(state, BANK_BRANCH_FEE, 'BANK.BRANCH', `Mở chi nhánh ngân trang tại ${target.nameVi}`, 'economy');
+      if (bank.branches.includes(targetId)) throw new SimError('bank.branch_exists', 'Thành này đã cắm trận kỳ.');
+      chargeLiquid(state, VEIN_FLAG_FEE, 'BANK.BRANCH', `Cắm trận kỳ ở ${target.nameVi}`, 'economy');
       bank.branches.push(targetId);
-      return { message: `Đã mở chi nhánh Linh Ngân Trang tại ${target.nameVi}!`, daysAdvanced: 0 };
+      return { message: `Đã cắm trận kỳ ở ${target.nameVi}.`, daysAdvanced: 0 };
     }
   }
 
@@ -496,14 +522,14 @@ export function tickExpansionDays(state, days) {
     const rent = STALL_DAILY_RENT * d;
     let rentPaid = true;
     if ((state.ledger?.liquid ?? 0) >= rent) {
-      chargeLiquid(state, rent, 'STALL.RENT', `Phí mặt bằng sạp ${cityName} (${d} ngày)`, 'economy');
+      chargeLiquid(state, rent, 'STALL.RENT', `Phí chỗ bày sạp ${cityName} (${d} ngày)`, 'economy');
     } else {
       rentPaid = false;
       state.chronicle.unshift({
         dayIndex: state.clock.dayIndex,
         dateShort: formatDateShort(state.clock),
         title: 'Nợ phí sạp hàng',
-        narrative: `Sạp hàng tại ${cityName} thiếu ${fmtLinhThach(rent)} phí mặt bằng, lượng khách giảm nửa.`,
+        narrative: `Sạp hàng tại ${cityName} thiếu ${fmtLinhThach(rent)} phí chỗ ngồi, khách ghé giảm một nửa.`,
         cityId: Number(cityIdStr),
         nameVi: cityName
       });
@@ -521,27 +547,21 @@ export function tickExpansionDays(state, days) {
     }
   }
 
-  // Monthly private bank dividend with diminishing rate & branch upkeep
+  // Monthly yield of the spirit vein
   const bank = sim.playerBank;
   if (bank?.founded && bank.capital > 0) {
     const monthKey = `${state.clock.year}-${state.clock.month}`;
     if (bank.lastDividendMonthKey !== monthKey) {
       bank.lastDividendMonthKey = monthKey;
-      const branchCount = bank.branches?.length ?? 0;
-      const ratePct = 3 + Math.min(4, branchCount * 0.4);
-      const effectiveCap = Math.min(bank.capital, BANK_CAPITAL_SOFT_CAP);
-      const excessCap = Math.max(0, bank.capital - BANK_CAPITAL_SOFT_CAP);
-      const grossDividend = Math.round(effectiveCap * (ratePct / 100) + excessCap * (ratePct / 200));
-      const upkeep = branchCount * BANK_BRANCH_UPKEEP;
-      const dividend = Math.max(0, grossDividend - upkeep);
-      if (dividend > 0) {
-        payLiquid(state, dividend, 'BANK.DIVIDEND', `Cổ tức Linh Ngân Trang tháng ${state.clock.month}`, 'economy');
-        bank.monthlyYield = dividend;
+      const { monthlyYield, flagCityIds } = readSpiritVein(state);
+      if (monthlyYield > 0) {
+        payLiquid(state, monthlyYield, 'BANK.DIVIDEND', `Linh mạch kết linh thạch tháng ${state.clock.month}`, 'economy');
+        bank.monthlyYield = monthlyYield;
         state.chronicle.unshift({
           dayIndex: state.clock.dayIndex,
           dateShort: formatDateShort(state.clock),
-          title: 'Cổ tức Linh Ngân Trang',
-          narrative: `Ngân trang thu lợi tức ròng ${fmtLinhThach(dividend)} từ ${branchCount} chi nhánh (đã trừ ${fmtLinhThach(upkeep)} phí vận hành).`,
+          title: 'Linh mạch kết linh thạch',
+          narrative: `Linh mạch kết ra ${fmtLinhThach(monthlyYield)}, ${flagCityIds.length} trận kỳ dẫn khí.`,
           cityId: state.player.currentCityId,
           nameVi: findCity(state.player.currentCityId)?.nameVi ?? CITIES[0].nameVi
         });

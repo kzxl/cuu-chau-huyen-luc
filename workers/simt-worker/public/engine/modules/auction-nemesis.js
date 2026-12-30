@@ -15,6 +15,7 @@ import { logChronicle } from '../core/state-utils.js';
 import { HERO_NPCS, findHero } from './character-data.js';
 import { computeCombatBreakdown } from './character-power.js';
 import { adjustNpcGrudge, ensureNpcStates, getNpcDynamicState } from './world-sim.js';
+import { scaleFatigueGain } from './constitutions.js';
 import { pushSessionBeat } from './event-beats.js';
 
 const AUCTION_CITIES = [1, 13, 15, 12, 9, 20];
@@ -29,7 +30,7 @@ export const AUCTION_CATALOG = [
   { code: 'primordial_sword', nameVi: 'Thái Cổ Kiếm Phôi', basePrice: 360, paths: ['sword', 'forging'], descVi: '+1 Kiếm Phôi, +5 Võ lực, +20 Danh vọng.', effect: 'sword' },
   { code: 'spirit_array_disc', nameVi: 'Tụ Linh Trận Bàn', basePrice: 340, paths: ['formation', 'merchant'], descVi: 'Tăng +1 cấp Tụ Linh Trận Động Phủ (hoặc +30 linh khí).', effect: 'array' },
   { code: 'tenk_spirit_milk', nameVi: 'Vạn Năm Linh Nhũ', basePrice: 300, paths: ['beast', 'alchemy'], descVi: '+40 Tu Vi, +15 thể lực tối đa, -25 mệt.', effect: 'milk' },
-  { code: 'golden_ward_armor', nameVi: 'Hộ Thân Kim Giáp', basePrice: 350, paths: ['body', 'merchant'], descVi: '+1 Thiết Giáp, +1 Hộ Mạch Phù, +4 Thể chất.', effect: 'armor' }
+  { code: 'golden_ward_armor', nameVi: 'Hộ Thân Kim Giáp', basePrice: 350, paths: ['body', 'merchant'], descVi: '+1 Huyền Thiết Giáp, +1 Hộ Mạch Phù, +4 Thể chất.', effect: 'armor' }
 ];
 
 function roll(state, min, max) {
@@ -478,7 +479,7 @@ export function actAmbush(state, choiceKey) {
     }
     const loss = Math.min(300, Math.round((state.ledger?.liquid ?? 0) * 0.2));
     if (loss > 0) chargeLiquid(state, loss, 'AMBUSH.LOSS', `Bị ${session.attackerNameVi} ép cướp lộ phí`, 'world');
-    state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + 22);
+    state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + scaleFatigueGain(state, 22));
     state.player.stamina = Math.max(0, (state.player.stamina || 0) - 20);
     return { message: `Bị ${session.attackerNameVi} đánh lui (${myPower} vs ${session.attackerPower})! Mất ${loss} linh thạch, mệt +22.`, daysAdvanced: 1 };
   }
@@ -501,7 +502,7 @@ export function duelNemesis(state, npcIdRaw) {
   }
   const fine = Math.min(120, state.ledger?.liquid ?? 0);
   if (fine > 0) chargeLiquid(state, fine, 'NEMESIS.LOSS', `Thất thế trước Tử Địch ${npc.nameVi}`, 'world');
-  state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + 18);
+  state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + scaleFatigueGain(state, 18));
   return { message: `Thất thế trước ${npc.nameVi} (${myPower} vs ${foePower}). Mất ${fine} linh thạch, mệt +18.`, daysAdvanced: 1 };
 }
 

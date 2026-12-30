@@ -15,6 +15,7 @@ import {
   citiesNear,
   findCity,
   findFaction,
+  findContinent,
   findMysticRealm,
   findRoute,
   findShortestPath,
@@ -27,10 +28,34 @@ import {
 import { ensureCultivationState, ensureWorldSimState, syncSubStage } from '../core/state.js';
 import { clampFinite as clamp, logChronicle } from '../core/state-utils.js';
 import { HERO_NPCS, SUB_STAGE_NAMES, getSpiritRootTier } from './character-data.js';
+import { localNpcsForCity } from './local-npcs.js';
+import { isEquipped, storageCarryBonus } from './equipment.js';
+import { constitutionEffects, constitutionExpMult, scaleFatigueGain, scaleHeartDemonGain, scalePillToxicity } from './constitutions.js';
 import { ITEMS, findItem } from './economy-data.js';
 import { buildCityBestTradeHintsMap, getCityItemPrice, tickEconomyDays } from './economy.js';
 import { awardGuildXp, getGuildRank } from './guilds.js';
+import { gateFit, gateGrade } from './gates.js';
 import { buildMapTravellers, getActiveRouteHazard, getCityOwnerFaction, recordKarmaAction } from './world-sim.js';
+import {
+  addLead,
+  certainFind,
+  checkChance,
+  cityNameOf,
+  continentProgress,
+  countDiscoveries,
+  ensureStrollLore,
+  fillPlace,
+  findRelic,
+  findStory,
+  isFound,
+  leadSignals,
+  loreRank,
+  markFound,
+  openChoices,
+  pickAmbient,
+  pickStory,
+  storyPlace
+} from './stroll-lore/index.js';
 
 const EXP_CAP = 2500;
 const FAME_CAP = 99999;
@@ -96,7 +121,7 @@ export function evaluateBreakthrough(state) {
   const attrs = state.player?.attributes || {};
   const cityId = state.player?.currentCityId ?? 1;
   const sim = ensureWorldSimState(state);
-  const baseScore = Math.floor(((attrs.wil ?? 50) + (attrs.int ?? 50) + (attrs.con ?? 50)) / 3);
+  const baseScore = Math.floor(((attrs.wil ?? 50) + (attrs.int ?? 50) + (attrs.con ?? 50)) / 3) + (constitutionEffects(state).breakthrough || 0);
   const foundationMod = Math.round(((c.foundation ?? 80) - 60) * 0.35);
   const qiMod = Math.floor((c.spiritQi ?? 0) / 12);
   const protectorMod = Math.min(12, (state.social?.retainers?.length ?? 0) * 4)
@@ -160,7 +185,7 @@ function addFame(state, amount) {
 }
 
 function addFatigue(state, delta) {
-  state.player.fatigue = clamp((state.player.fatigue || 0) + delta, 0, 100);
+  state.player.fatigue = clamp((state.player.fatigue || 0) + scaleFatigueGain(state, delta), 0, 100);
 }
 
 function addStress(state, delta) {
@@ -314,12 +339,16 @@ function evaluatePathHazards(state, path, hazardMap = null) {
   return { danger, blockedReasonVi };
 }
 
-function buildQuoteFromPath(modeKey, path, danger, blockedReasonVi, hasWarhorse) {
+function buildQuoteFromPath(modeKey, path, danger, blockedReasonVi, hasWarhorse, storageBonus = 0) {
   const profile = modeProfile(modeKey, blockedReasonVi ? 0 : path.baseDays);
   if (!blockedReasonVi && hasWarhorse) {
     profile.actualDays = Math.max(1, Math.floor(profile.actualDays * 0.8));
     profile.carryCapacity += 15;
     profile.noteVi = `${profile.noteVi} · Chiến Mã (+15 đv, nhanh 20%)`;
+  }
+  if (!blockedReasonVi && storageBonus > 0) {
+    profile.carryCapacity += storageBonus;
+    profile.noteVi = `${profile.noteVi} · Trữ vật (+${storageBonus} đv)`;
   }
   if (blockedReasonVi) {
     profile.actualDays = 0;
@@ -346,8 +375,9 @@ function buildQuoteFromPath(modeKey, path, danger, blockedReasonVi, hasWarhorse)
 function travelQuote(state, fromId, toId, modeKey, hazardMap = null) {
   const path = findShortestPath(fromId, toId);
   const { danger, blockedReasonVi } = evaluatePathHazards(state, path, hazardMap);
-  const hasWarhorse = qtyAt(state, fromId, 7) > 0;
-  return buildQuoteFromPath(modeKey, path, danger, blockedReasonVi, hasWarhorse);
+  const hasWarhorse = isEquipped(state, 7);
+  const storageBonus = storageCarryBonus(state) - (hasWarhorse ? 15 : 0);
+  return buildQuoteFromPath(modeKey, path, danger, blockedReasonVi, hasWarhorse, storageBonus);
 }
 
 function moveLuggage(state, fromId, toId, capacity) {
@@ -377,10 +407,15 @@ function readVisit(state, realmId) {
   return book[realmId] || book[String(realmId)] || null;
 }
 
-function cooldownDays(state, realm) {
+export function cooldownDays(state, realm) {
   const visit = readVisit(state, realm.id);
   if (!visit || visit.lastExploredDay == null) return 0;
   return Math.max(0, visit.lastExploredDay + EXPLORE_COOLDOWN - state.clock.dayIndex);
+}
+
+/** The lowest realm a mystic place admits. */
+export function realmTierName(realm) {
+  return CULTIVATION_TIERS.find((t) => t.tier === realm.minRealmTier)?.nameVi ?? CULTIVATION_TIERS[0].nameVi;
 }
 
 function celestialBoostVi(celestial, realm) {
@@ -521,6 +556,14 @@ export function getStaticWorldAtlas() {
   return STATIC_WORLD_ATLAS_CACHE;
 }
 
+function presentPerson(person) {
+  const row = { id: person.id, nameVi: person.nameVi };
+  if (person.affinity) row.affinity = person.affinity;
+  if (person.isNemesis) row.isNemesis = true;
+  if (person.escortPending) row.escortPending = true;
+  return row;
+}
+
 export function buildMapScene(state, recommendation = null, options = {}) {
   const compact = Boolean(options?.compact);
   const sim = ensureWorldSimState(state);
@@ -548,9 +591,9 @@ export function buildMapScene(state, recommendation = null, options = {}) {
       bucket = [];
       heroesByCity.set(locId, bucket);
     }
-    if (bucket.length < 6) {
+    if (bucket.length < 8) {
       const st = sim.npcStates?.[npc.id] ?? sim.npcStates?.[String(npc.id)] ?? {};
-      bucket.push({
+      bucket.push(presentPerson({
         id: npc.id,
         nameVi: npc.nameVi,
         titleVi: npc.titleVi || '',
@@ -558,8 +601,24 @@ export function buildMapScene(state, recommendation = null, options = {}) {
         goalLabelVi: GOAL_LABEL_MAP[st.goal] || 'Tự do du hành',
         isNemesis: Number(st.grudge || 0) >= 50,
         escortPending: Number(st.escortExpiresDay || 0) >= dayNow
-      });
+      }));
     }
+  }
+  for (const city of CITIES) {
+    const bucket = heroesByCity.get(city.id) ?? [];
+    for (const person of localNpcsForCity(city.id)) {
+      if (bucket.length >= 8) break;
+      bucket.push(presentPerson({
+        id: person.id,
+        nameVi: person.nameVi,
+        titleVi: person.titleVi,
+        affinity: Number(state.social?.affinity?.[person.id] ?? state.social?.affinity?.[String(person.id)] ?? 0),
+        goalLabelVi: person.titleVi,
+        isNemesis: false,
+        escortPending: false,
+      }));
+    }
+    if (bucket.length) heroesByCity.set(city.id, bucket);
   }
   const hazardMap = new Map();
   const routeHazards = [];
@@ -580,8 +639,9 @@ export function buildMapScene(state, recommendation = null, options = {}) {
   }
   const tradeHints = buildCityBestTradeHintsMap(state);
   const discoveredCitySet = buildEffectiveDiscoveredSet(state);
-  const hasWarhorse = qtyAt(state, city.id, 7) > 0;
-  const quotesKey = `${city.id}:${hasWarhorse ? 1 : 0}:${hazardSig}`;
+  const hasWarhorse = isEquipped(state, 7);
+  const storageBonus = storageCarryBonus(state) - (hasWarhorse ? 15 : 0);
+  const quotesKey = `${city.id}:${hasWarhorse ? 1 : 0}:${storageBonus}:${hazardSig}`;
   const quotesReused = compact && Boolean(options?.quotesKey) && options.quotesKey === quotesKey;
   const bagRoot = state.bag;
   const atlas = compact ? getStaticWorldAtlas() : null;
@@ -597,9 +657,9 @@ export function buildMapScene(state, recommendation = null, options = {}) {
         const path = findShortestPath(city.id, entry.id);
         const { danger, blockedReasonVi } = evaluatePathHazards(state, path, hazardMap);
         quotes = [
-          buildQuoteFromPath('walk', path, danger, blockedReasonVi, hasWarhorse),
-          buildQuoteFromPath('horse', path, danger, blockedReasonVi, hasWarhorse),
-          buildQuoteFromPath('caravan', path, danger, blockedReasonVi, hasWarhorse)
+          buildQuoteFromPath('walk', path, danger, blockedReasonVi, hasWarhorse, storageBonus),
+          buildQuoteFromPath('horse', path, danger, blockedReasonVi, hasWarhorse, storageBonus),
+          buildQuoteFromPath('caravan', path, danger, blockedReasonVi, hasWarhorse, storageBonus)
         ];
       }
     }
@@ -708,6 +768,7 @@ export function buildMapScene(state, recommendation = null, options = {}) {
     travellers: buildMapTravellers(state),
     gates: (sim.gates || []).map((g) => {
       const meta = GATE_RANKS[g.rank] ?? GATE_RANKS.E;
+      const grade = gateGrade(g.rank);
       const daysRemaining = Math.max(0, (g.expiresDay ?? dayNow) - dayNow);
       return {
         ...g,
@@ -715,7 +776,10 @@ export function buildMapScene(state, recommendation = null, options = {}) {
         daysRemaining,
         isRecommended: (tier.tier ?? 0) >= (g.minRealmTier ?? 0),
         coreNameVi: findItem(meta.coreItemId)?.nameVi || 'Yêu Hạch',
-        rankTitleVi: meta.titleVi,
+        rankVi: grade.rankVi,
+        realmVi: grade.realmVi,
+        rankTitleVi: grade.titleVi,
+        fit: gateFit(g.rank, tier.tier ?? 0),
         colorKey: g.isRedGate ? 'crimson' : meta.colorKey
       };
     }),
@@ -767,6 +831,7 @@ export function buildMapScene(state, recommendation = null, options = {}) {
         ? {
           id: urgentGateRaw.id,
           rank: urgentGateRaw.rank,
+          rankVi: gateGrade(urgentGateRaw.rank).rankVi,
           titleVi: urgentGateRaw.titleVi,
           cityId: urgentGateRaw.anchorCityId,
           isRedGate: Boolean(urgentGateRaw.isRedGate),
@@ -777,7 +842,7 @@ export function buildMapScene(state, recommendation = null, options = {}) {
       const letters = (sim.npcProposals || [])
         .filter((p) => (p.kind === 'rescue_sos' || p.kind === 'spar_challenge') && (p.expiresDay ?? dayNow) >= dayNow)
         .map((p) => ({ id: p.id, titleVi: p.titleVi, cityId: p.cityId, daysRemaining: (p.expiresDay ?? dayNow) - dayNow }));
-      return { auction, tournament, calamity, abode, escortCityIds, urgentGate, letters, proposalCount: (sim.npcProposals || []).length };
+      return { auction, tournament, calamity, abode, escortCityIds, urgentGate, letters, leads: leadSignals(state), proposalCount: (sim.npcProposals || []).length };
     })(),
     worldFeed: Array.isArray(sim.worldFeed) ? [...sim.worldFeed].slice(-6).reverse() : []
   };
@@ -928,7 +993,7 @@ function doExplore(state, codeOrId) {
   const realm = resolveRealm(codeOrId);
   if (!realm) throw new SimError('mystic.realm', 'Không có bí cảnh này.');
   const tier = state.cultivation?.realmTier ?? 0;
-  if (tier < realm.minRealmTier) throw new SimError('mystic.tier', `${realm.nameVi} chỉ mở với cảnh giới bậc ${realm.minRealmTier} trở lên.`);
+  if (tier < realm.minRealmTier) throw new SimError('mystic.tier', `${realm.nameVi} chỉ mở với tu sĩ ${realmTierName(realm)} trở lên.`);
   if ((state.player?.fatigue ?? 0) >= 92) throw new SimError('mystic.fatigue', 'Mệt từ 92 trở lên, chưa đủ sức vào bí cảnh.');
   if ((state.player?.stamina ?? 0) < 8) throw new SimError('mystic.stamina', 'Thể lực không đủ để tham ngộ.');
   if (cooldownDays(state, realm) > 0) throw new SimError('mystic.cooldown', `${realm.nameVi} còn ${cooldownDays(state, realm)} ngày phong ấn sau lần khai mở trước.`);
@@ -955,7 +1020,7 @@ function doExplore(state, codeOrId) {
     bonusNotes.push('Huyết Nguyệt x2 linh thạch');
   }
   if (celestial.code === 'azure_dragon') {
-    if (realm.code === 'donghai_dragon_palace' || realm.code === 'penglai_isle') {
+    if (realm.code === 'eastern_sea_dragon_palace' || realm.code === 'immortal_mist_isle') {
       fame += 40;
       bonusNotes.push('Thanh Long +40 danh vọng');
     } else {
@@ -963,7 +1028,7 @@ function doExplore(state, codeOrId) {
     }
   }
   if (celestial.code === 'heavenly_thunder') {
-    if (realm.code === 'starfall_desert' || realm.code === 'shushan_sword_pavilion') {
+    if (realm.code === 'starfall_desert' || realm.code === 'jade_sword_pavilion') {
       attrs.war = Math.min(150, (attrs.war ?? 50) + 2);
       attrs.wil = Math.min(150, (attrs.wil ?? 50) + 2);
       state.player.attributes = attrs;
@@ -973,7 +1038,7 @@ function doExplore(state, codeOrId) {
     }
   }
   if (celestial.code === 'purple_qi') {
-    if (realm.code === 'zhongnan_grotto' || realm.code === 'taishan_altar') {
+    if (realm.code === 'southern_ridge_grotto' || realm.code === 'eastern_peak_altar') {
       state.player.stress = 0;
       attrs.int = Math.min(150, (attrs.int ?? 50) + 2);
       state.player.attributes = attrs;
@@ -982,7 +1047,7 @@ function doExplore(state, codeOrId) {
       qi = Math.min(50, qi + 8);
     }
   }
-  if (qtyAt(state, state.player.currentCityId, 9) > 0) {
+  if (isEquipped(state, 9)) {
     cash = Math.round(cash * 1.2);
     bonusNotes.push('Dạ Minh Châu +20% linh thạch');
   }
@@ -995,7 +1060,7 @@ function doExplore(state, codeOrId) {
   const drop = findItem(pool[rng.nextInt(0, pool.length - 1)]);
   commitRng(state, rng);
   const c = ensureCultivationState(state);
-  const rootMult = getSpiritRootTier(c.rootGrade).expMult;
+  const rootMult = getSpiritRootTier(c.rootGrade).expMult * constitutionExpMult(state);
   exp = Math.round(exp * rootMult);
   c.foundation = clamp((c.foundation ?? 80) + 4, 0, 100);
   c.daoInsights = clamp((c.daoInsights ?? 0) + 1, 0, 99);
@@ -1023,14 +1088,14 @@ function doMeditate(state, codeOrId) {
   if (!realm) throw new SimError('mystic.realm', 'Không có bí cảnh này để tĩnh tọa.');
   const c = ensureCultivationState(state);
   const tier = c.realmTier ?? 0;
-  if (tier < realm.minRealmTier) throw new SimError('mystic.tier', `Tĩnh tọa ${realm.nameVi} cần cảnh giới bậc ${realm.minRealmTier}.`);
+  if (tier < realm.minRealmTier) throw new SimError('mystic.tier', `Tĩnh tọa ${realm.nameVi} cần cảnh giới ${realmTierName(realm)}.`);
   const isAtAnchor = realm.anchorCitadelId === state.player.currentCityId;
   const celestial = getCelestialPhenomenon(state.clock.dayIndex);
   let exp = isAtAnchor ? 38 : 26;
   if (celestial.code === 'nine_stars') exp = Math.floor(exp * 3 / 2);
-  exp = Math.round(exp * getSpiritRootTier(c.rootGrade).expMult);
+  exp = Math.round(exp * getSpiritRootTier(c.rootGrade).expMult * constitutionExpMult(state));
   let qi = isAtAnchor ? 25 : 16;
-  const hasIncense = qtyAt(state, state.player.currentCityId, 8) > 0;
+  const hasIncense = isEquipped(state, 8);
   if (hasIncense) qi += 4;
   const finish = state.clock.dayIndex + 1;
   if (!readVisit(state, realm.id)) ensureVisit(state, realm, finish);
@@ -1090,7 +1155,7 @@ function doBreakthrough(state, modeRaw = 'steady') {
     addQty(state, cityId, pillId, -1);
     score += 24;
     c.foundation = clamp((c.foundation ?? 80) + 10, 0, 100);
-    const toxGain = c.daoPath === 'alchemy' ? 3 : 6;
+    const toxGain = scalePillToxicity(state, c.daoPath === 'alchemy' ? 3 : 6);
     c.pillToxicity = clamp((c.pillToxicity ?? 0) + toxGain, 0, 100);
     usedNote = ` · Phục ${pillItem?.nameVi ?? 'đan dược'} (+24 đạo tâm, +10 căn cơ, +${toxGain} đan độc)`;
   } else if (mode === 'dao') {
@@ -1134,7 +1199,7 @@ function doBreakthrough(state, modeRaw = 'steady') {
       const expLoss = Math.round(c.cultivationExp * 0.15 * backlashMult);
       c.cultivationExp = Math.max(tierDef(state).minExp, c.cultivationExp - expLoss);
       c.spiritQi = Math.max(0, c.spiritQi - Math.round(20 * backlashMult));
-      c.heartDemon = clamp(c.heartDemon + Math.round(18 * backlashMult), 0, 100);
+      c.heartDemon = clamp(c.heartDemon + scaleHeartDemonGain(state, Math.round(18 * backlashMult)), 0, 100);
       c.foundation = clamp(c.foundation - Math.round(8 * backlashMult), 20, 100);
       addFatigue(state, Math.round(24 * backlashMult));
       return {
@@ -1144,11 +1209,11 @@ function doBreakthrough(state, modeRaw = 'steady') {
     }
 
     const qiLoss = Math.round(10 * backlashMult);
-    const fatGain = Math.round(12 * backlashMult);
-    const demonGain = Math.round(10 * backlashMult);
+    const fatGain = scaleFatigueGain(state, Math.round(12 * backlashMult));
+    const demonGain = scaleHeartDemonGain(state, Math.round(10 * backlashMult));
     c.spiritQi = Math.max(0, c.spiritQi - qiLoss);
     c.heartDemon = clamp(c.heartDemon + demonGain, 0, 100);
-    addFatigue(state, fatGain);
+    addFatigue(state, Math.round(12 * backlashMult));
     addStress(state, demonGain);
     return {
       message: `Độ kiếp chưa thành (${score}/${f.target})${usedNote}. Hao ${qiLoss} linh khí, mệt +${fatGain}, tâm ma +${demonGain}; lần sau +14 đạo tâm.`,
@@ -1215,7 +1280,7 @@ function doSeclude(state, daysRaw) {
     throw new SimError('mystic.fatigue', 'Kinh mạch đang quá mệt mỏi (≥95%), hãy tĩnh tọa nghỉ ngắn trước.');
   }
   const c = ensureCultivationState(state);
-  const rootMult = getSpiritRootTier(c.rootGrade).expMult;
+  const rootMult = getSpiritRootTier(c.rootGrade).expMult * constitutionExpMult(state);
   const abodeBonus = state.abode?.founded ? 1 + (state.abode.facilities?.spiritArray || 1) * 0.12 : 1;
   let pool = Math.max(0, Math.min(100, Math.trunc(c.experiencePoints ?? 100)));
   let totalExp = 0;
@@ -1245,7 +1310,7 @@ function doSeclude(state, daysRaw) {
 
   const city = cityOf(state);
   const warnNote = lowDays > 0
-    ? ` (Cạn lịch luyện ${lowDays} ngày nên tu chậm — hãy du hành, buôn bán hoặc dọn Liệt Phùng để làm đầy!)`
+    ? ` (Cạn lịch luyện ${lowDays} ngày nên tu chậm — hãy du hành, buôn bán hoặc phong ấn Liệt Phùng để làm đầy!)`
     : '';
   logChronicle(state, `Bế quan ${days} ngày`, `Bế quan tại ${city.nameVi}: +${gainedExp} Tu Vi, +${gainedQi} linh khí. Lịch luyện còn ${pool}/100.`);
   return {
@@ -1336,8 +1401,299 @@ function visitWonder(state, city, wonder) {
   });
 }
 
+/** Upper limits of the 0-99 roll for what a stroll meets; the rest goes to the teahouse. */
+const STROLL_LIMITS = { peaceful: 18, story: 58, market: 71, npc: 81, beast: 89, epiphany: 95 };
+
+const STORY_REWARD = { exp: 8, qi: 12, fame: 4, virtue: 5, sin: 6, greedCash: 45, cash: 28, stress: 8 };
+/** Reward factors: a mystery pays at every act, a heard tale pays less, a passed check pays more. */
+const STORY_FACTOR = { mystery: 0.6, repeat: 0.5, check: 1.5 };
+const STORY_COST = { cash: 25, fatigue: 6 };
+const FIRST_TIME_EXP = 5;
+const GOOD_END = { exp: 24, fame: 10 };
+const PLACE_REWARD = { exp: 28, fame: 12, stress: 10 };
+const CONTINENT_REWARD = { exp: 60, fame: 40 };
+const RANK_FAME = 20;
+const STORY_KIND_VI = { Tale: 'Chuyện lạ', Mystery: 'Kỳ án', Trace: 'Dấu vết', Hidden: 'Ẩn cảnh' };
+const ATTR_VI = { war: 'Chiến', ldr: 'Thống lĩnh', int: 'Trí tuệ', pol: 'Chính sự', com: 'Mị lực', wil: 'Ý chí', con: 'Căn cốt', lck: 'Khí vận' };
+const CITY_MARK_CAP = 24;
+const CITY_MARK_PRICE = { min: 940, mid: 1000, max: 1060, cheaper: 960, dearer: 1040 };
+
+/** Price tilt left on a city after a finished tale: mercy or rest eases the market, greed tightens it. */
+function cityMarkPricePermille(gains = []) {
+  const set = new Set(Array.isArray(gains) ? gains : []);
+  if (set.has('greed')) return CITY_MARK_PRICE.dearer;
+  if (set.has('mercy') || set.has('rest')) return CITY_MARK_PRICE.cheaper;
+  return CITY_MARK_PRICE.mid;
+}
+
+function cityMarkNoteVi(titleVi, cityNameVi, pricePermille) {
+  if (pricePermille < CITY_MARK_PRICE.mid) {
+    return `Người ${cityNameVi} còn kể lại ${titleVi}: sau việc ấy, chợ phố dễ thở hơn một chút.`;
+  }
+  if (pricePermille > CITY_MARK_PRICE.mid) {
+    return `Người ${cityNameVi} còn kể lại ${titleVi}: sau chuyện tham ấy, giá cả hơi đắt lên.`;
+  }
+  return `Người ${cityNameVi} còn kể lại ${titleVi}, chuyện vừa khép trên phố.`;
+}
+
+/** One mark per city, at most CITY_MARK_CAP cities; a later mark replaces the older one, then the oldest day drops. */
+function writeCityMark(state, cityId, { code, titleVi, gains = [] }) {
+  const id = Number(cityId);
+  if (!Number.isInteger(id) || id <= 0 || !code) return;
+  if (!state.cityMarks || typeof state.cityMarks !== 'object' || Array.isArray(state.cityMarks)) state.cityMarks = {};
+  const marks = state.cityMarks;
+  const pricePermille = clamp(cityMarkPricePermille(gains), CITY_MARK_PRICE.min, CITY_MARK_PRICE.max);
+  const cityNameVi = findCity(id)?.nameVi ?? 'thành này';
+  marks[id] = {
+    code: String(code),
+    day: Number(state.clock?.dayIndex) || 0,
+    pricePermille,
+    noteVi: cityMarkNoteVi(titleVi || STORY_KIND_VI.Tale, cityNameVi, pricePermille)
+  };
+  const keys = Object.keys(marks);
+  if (keys.length <= CITY_MARK_CAP) return;
+  keys.sort((a, b) => {
+    const dayA = Number(marks[a]?.day) || 0;
+    const dayB = Number(marks[b]?.day) || 0;
+    if (dayA !== dayB) return dayA - dayB;
+    return Number(a) - Number(b);
+  });
+  for (let i = 0; i < keys.length - CITY_MARK_CAP; i += 1) delete marks[keys[i]];
+}
+
+/** Records a find with everything that follows from it. Returns reward lines, none when it was found before. */
+function recordFind(state, continent, kind, code, name, relicCode = null) {
+  const rankBefore = loreRank(countDiscoveries(state));
+  if (!markFound(state, code)) return [];
+  const lines = [];
+  if (relicCode) {
+    const relic = findRelic(relicCode);
+    lines.push(`Dị vật: ${relic.nameVi}`);
+    logChronicle(state, `${STORY_KIND_VI[kind]}: ${name}`, `Giữ lại ${relic.nameVi}. ${relic.loreVi}`);
+    const { relics } = continentProgress(state, continent);
+    if (relics.found === relics.total) {
+      const c = ensureCultivationState(state);
+      addExp(state, CONTINENT_REWARD.exp);
+      addFame(state, CONTINENT_REWARD.fame);
+      c.daoInsights = clamp((c.daoInsights ?? 0) + 1, 0, 99);
+      const landVi = findContinent(continent).nameVi;
+      lines.push(`Đủ bộ dị vật ${landVi}: +${CONTINENT_REWARD.exp} Tu Vi, +${CONTINENT_REWARD.fame} danh, +1 ngộ đạo`);
+      logChronicle(state, `Thông hiểu ${landVi}`, `Gom đủ ${relics.total} dị vật của ${landVi}, lòng sáng thêm một tầng.`);
+    }
+  }
+  const rank = loreRank(countDiscoveries(state));
+  if (rank.min > rankBefore.min) {
+    addFame(state, RANK_FAME);
+    lines.push(`Danh xưng mới: ${rank.titleVi}, +${RANK_FAME} danh`);
+    logChronicle(state, `Danh xưng: ${rank.titleVi}`, `Dị Văn Lục đã ghi ${countDiscoveries(state)} điều, người đời gọi ngươi là ${rank.titleVi}.`);
+  }
+  return lines;
+}
+
+/** A secret place or the end of a trail: it always succeeds and always leaves a relic. */
+function visitFind(state, city, { kind, entry }) {
+  const name = entry.titleVi ?? entry.nameVi;
+  const locationName = `${STORY_KIND_VI[kind]} · ${city.nameVi}`;
+  state.pendingStroll = null;
+  addExp(state, PLACE_REWARD.exp);
+  addFame(state, PLACE_REWARD.fame);
+  addStress(state, -PLACE_REWARD.stress);
+  advanceClock(state, 1);
+  const lines = recordFind(state, entry.continent, kind, entry.code, name, entry.relic);
+  writeCityMark(state, city.id, { code: entry.code, titleVi: name });
+  const relic = findRelic(entry.relic);
+  const rewardSummary = [`+${PLACE_REWARD.exp} Tu Vi, +${PLACE_REWARD.fame} danh, tâm -${12 + PLACE_REWARD.stress}, mệt +5`, ...lines].join(' · ');
+  return outcome({
+    ok: true,
+    title: name,
+    locationName,
+    narrative: entry.arriveVi ?? entry.textVi,
+    rewardSummary,
+    eventType: kind,
+    fatigueDelta: 5,
+    stressRelief: 12 + PLACE_REWARD.stress,
+    art: city.art ?? '',
+    beats: [
+      { step: 1, phaseVi: STORY_KIND_VI[kind], actorVi: city.nameVi, tone: 'epic', textVi: entry.arriveVi ?? entry.textVi, deltaVi: '' },
+      { step: 2, phaseVi: 'Dị Vật', actorVi: relic.nameVi, tone: 'positive', textVi: relic.loreVi, deltaVi: '' }
+    ]
+  });
+}
+
+function storyChoices(state, stage, flags) {
+  const open = openChoices(stage, flags).map(({ entry, index }) => {
+    const notes = [];
+    if (entry.cost === 'coin') notes.push(`${STORY_COST.cash} linh thạch`);
+    if (entry.cost === 'effort') notes.push(`Mệt +${STORY_COST.fatigue}`);
+    if (entry.check) notes.push(`${ATTR_VI[entry.check.attr]} ${checkChance(state, entry.check)}%`);
+    return choice(`c${index}`, entry.label, entry.hintVi, notes.join(' · '), false);
+  });
+  open.push(choice('leave', 'Cáo từ', 'Để chuyện này lại, khi khác có duyên sẽ gặp.', '', false));
+  return open;
+}
+
+/** Shows the current stage of the pending story; before holds the beats that led to it. */
+function showStory(state, before = [], extra = {}) {
+  const pending = state.pendingStroll;
+  const { story, stage } = findStory(pending.eventType, pending.code, pending.stage);
+  const place = pending.locationName.split(' · ')[0];
+  const phaseVi = pending.eventType === 'Mystery' ? `${STORY_KIND_VI.Mystery} · Hồi ${pending.act}` : STORY_KIND_VI.Tale;
+  return outcome({
+    ok: true,
+    title: story.titleVi,
+    locationName: pending.locationName,
+    narrative: fillPlace(stage.textVi, place),
+    rewardSummary: '',
+    eventType: pending.eventType,
+    requiresChoice: true,
+    choices: storyChoices(state, stage, pending.flags),
+    beats: [...before, { step: before.length + 1, phaseVi, actorVi: pending.locationName, tone: 'info', textVi: fillPlace(stage.textVi, place), deltaVi: '' }],
+    ...extra
+  });
+}
+
+function startStory(state, city, strollSpot, { kind, code }) {
+  const { home, spot } = storyPlace(kind, code, city, strollSpot);
+  const locationName = `${spot} · ${home.nameVi}`;
+  state.pendingStroll = { eventType: kind, locationName, cityId: city.id, code, stage: kind === 'Mystery' ? 'start' : null, act: 1, flags: [] };
+  const trip = home.id === city.id
+    ? []
+    : [{ step: 1, phaseVi: 'Lên Đường', actorVi: city.nameVi, tone: 'info', textVi: `Theo một chuyến phi chu trong ngày, ngươi ghé ${home.nameVi}.`, deltaVi: '' }];
+  return showStory(state, trip, { fatigueDelta: 5, stressRelief: 12, art: home.art ?? '' });
+}
+
+/** A story left open in this city, e.g. by closing the window or reloading, goes on where it stopped. */
+function canResumeStory(state, city) {
+  const pending = state.pendingStroll;
+  return pending?.cityId === city.id && Boolean(findStory(pending.eventType, pending.code, pending.stage));
+}
+
+function payStoryGains(state, entry, factor, locationName) {
+  const amount = (value) => Math.max(1, Math.round(value * factor));
+  const lines = [];
+  for (const gain of entry.gains) {
+    if (gain === 'insight') {
+      addExp(state, amount(STORY_REWARD.exp));
+      lines.push(`+${amount(STORY_REWARD.exp)} Tu Vi`);
+    } else if (gain === 'qi') {
+      addQi(state, amount(STORY_REWARD.qi));
+      lines.push(`+${amount(STORY_REWARD.qi)} linh khí`);
+    } else if (gain === 'renown') {
+      addFame(state, amount(STORY_REWARD.fame));
+      lines.push(`+${amount(STORY_REWARD.fame)} danh`);
+    } else if (gain === 'mercy') {
+      recordKarmaAction(state, { virtueDelta: amount(STORY_REWARD.virtue), sinDelta: 0, delayDays: 8, reasonVi: `Việc thiện khi du ngoạn ${locationName}` });
+      lines.push(`+${amount(STORY_REWARD.virtue)} thiện duyên`);
+    } else if (gain === 'greed') {
+      source(state, amount(STORY_REWARD.greedCash), 'stroll.story', 'Lợi riêng khi du ngoạn');
+      recordKarmaAction(state, { virtueDelta: 0, sinDelta: amount(STORY_REWARD.sin), delayDays: 8, reasonVi: `Tham lợi khi du ngoạn ${locationName}` });
+      lines.push(`+${amount(STORY_REWARD.greedCash)} linh thạch`, `+${amount(STORY_REWARD.sin)} nghiệp`);
+    } else if (gain === 'coin') {
+      source(state, amount(STORY_REWARD.cash), 'stroll.story', 'Thù lao khi du ngoạn');
+      lines.push(`+${amount(STORY_REWARD.cash)} linh thạch`);
+    } else if (gain === 'rest') {
+      addStress(state, -amount(STORY_REWARD.stress));
+      lines.push(`tâm -${amount(STORY_REWARD.stress)}`);
+    } else if (gain === 'goods') {
+      addQty(state, state.player.currentCityId, entry.itemId, 1);
+      lines.push(`+1 ${findItem(entry.itemId).nameVi}`);
+    }
+  }
+  return lines;
+}
+
+/** One choice of a tale or mystery: cost, luck, reward, then the next act or the end. */
+function resolveStory(state, key) {
+  const pending = state.pendingStroll;
+  const { eventType, locationName, code } = pending;
+  const current = findStory(eventType, code, pending.stage);
+  if (!current) {
+    return finishChoice(state, { ok: true, title: 'Chuyện đã tan', locationName, narrative: 'Người trong chuyện đã đi từ lúc nào, chỉ còn gió qua chỗ cũ.', rewardSummary: '', eventType: 'Peaceful' });
+  }
+  const { story, stage } = current;
+  const picked = openChoices(stage, pending.flags).find(({ index }) => `c${index}` === key);
+  if (!picked) return showStory(state, [], { ok: false });
+  const { entry, index } = picked;
+  const lines = [];
+  if (entry.cost === 'coin') {
+    sink(state, STORY_COST.cash, 'stroll.story', `Chi tiêu khi du ngoạn: ${story.titleVi}`);
+    lines.push(`-${STORY_COST.cash} linh thạch`);
+  }
+  if (entry.cost === 'effort') {
+    addFatigue(state, STORY_COST.fatigue);
+    lines.push(`mệt +${STORY_COST.fatigue}`);
+  }
+  let isSuccess = true;
+  if (entry.check) {
+    const rng = rollRng(state, pending.cityId, 40 + pending.act * 4 + index);
+    isSuccess = rng.nextInt(0, 99) < checkChance(state, entry.check);
+    commitRng(state, rng);
+  }
+  const wasFound = isFound(state, code);
+  if (isSuccess) {
+    const factor = (eventType === 'Mystery' ? STORY_FACTOR.mystery : 1) * (wasFound ? STORY_FACTOR.repeat : 1) * (entry.check ? STORY_FACTOR.check : 1);
+    lines.push(...payStoryGains(state, entry, factor, locationName));
+  }
+  if (isSuccess && entry.flag && !pending.flags.includes(entry.flag)) pending.flags.push(entry.flag);
+
+  const nextStage = isSuccess ? entry.next : entry.failNext ?? entry.next;
+  const resultBeat = {
+    step: 1,
+    phaseVi: isSuccess ? 'Kết Quả' : 'Không Thành',
+    actorVi: entry.label,
+    tone: isSuccess ? 'positive' : 'warn',
+    textVi: isSuccess ? entry.okVi : entry.failVi,
+    deltaVi: lines.join(', ')
+  };
+  if (nextStage) {
+    pending.stage = nextStage;
+    pending.act += 1;
+    return showStory(state, [resultBeat]);
+  }
+
+  const beats = [resultBeat];
+  const isSolved = eventType === 'Mystery' && isSuccess && entry.end === 'good';
+  if (isSolved && !wasFound) {
+    addExp(state, GOOD_END.exp);
+    addFame(state, GOOD_END.fame);
+    lines.push(`phá án +${GOOD_END.exp} Tu Vi, +${GOOD_END.fame} danh`);
+    const relic = findRelic(story.relic);
+    beats.push({ step: 2, phaseVi: 'Dị Vật', actorVi: relic.nameVi, tone: 'epic', textVi: relic.loreVi, deltaVi: '' });
+    lines.push(...recordFind(state, story.continent, eventType, code, story.titleVi, story.relic));
+  }
+  if (eventType === 'Tale') {
+    if (!wasFound) {
+      addExp(state, FIRST_TIME_EXP);
+      lines.push(`chuyện mới +${FIRST_TIME_EXP} Tu Vi`);
+      lines.push(...recordFind(state, story.continent, eventType, code, story.titleVi));
+    }
+    const trace = isSuccess && entry.trace ? addLead(state, entry.trace) : null;
+    if (trace) {
+      beats.push({ step: beats.length + 1, phaseVi: 'Dấu Vết', actorVi: cityNameOf(trace.toCityId), tone: 'epic', textVi: trace.clueVi, deltaVi: '' });
+      lines.push(`Dấu vết mới: ${cityNameOf(trace.toCityId)}`);
+      logChronicle(state, `Dấu vết: ${trace.titleVi}`, trace.clueVi);
+    }
+  }
+  if (eventType === 'Mystery' && !isSolved) lines.push('Kỳ án còn bỏ ngỏ, có dịp sẽ gặp lại');
+  writeCityMark(state, pending.cityId, {
+    code,
+    titleVi: story.titleVi,
+    gains: isSuccess ? entry.gains : []
+  });
+  return finishChoice(state, {
+    ok: true,
+    title: story.titleVi,
+    locationName,
+    narrative: resultBeat.textVi,
+    rewardSummary: lines.join(' · '),
+    eventType,
+    beats
+  });
+}
+
 export function triggerStroll(state) {
   const city = cityOf(state);
+  if (canResumeStory(state, city)) return showStory(state);
   if ((state.player?.fatigue ?? 0) >= 95) {
     const locationName = city.nameVi;
     return outcome({
@@ -1358,24 +1714,31 @@ export function triggerStroll(state) {
   gainExperiencePoints(state, 10);
   const wonder = wonderOfCity(city.id);
   if (wonder && !readWonderDay(state, wonder.code)) return visitWonder(state, city, wonder);
+  ensureStrollLore(state);
+  const find = certainFind(state, city);
+  if (find) return visitFind(state, city, find);
   const rng = rollRng(state, city.id, 9);
   const roll = rng.nextInt(0, 99);
+  const isStoryDay = roll >= STROLL_LIMITS.peaceful && roll < STROLL_LIMITS.story;
+  const story = isStoryDay ? pickStory(state, city, rng) : null;
+  const ambient = pickAmbient(city.continent, spot, rng);
   commitRng(state, rng);
   advanceClock(state, 1);
-  if (roll < 50) {
+  if (story) return startStory(state, city, spot, story);
+  if (roll < STROLL_LIMITS.story) {
     state.pendingStroll = null;
     return outcome({
       ok: true,
       title: 'Phố thị thanh bình',
       locationName,
-      narrative: `Dạo qua ${locationName}, tiếng rao hàng và chuông đạo quán hòa vào gió. Không có biến, chỉ có một ngày thảnh thơi.`,
+      narrative: ambient ?? `Dạo qua ${locationName}, tiếng rao hàng và chuông đạo quán hòa vào gió. Không có biến, chỉ có một ngày thảnh thơi.`,
       rewardSummary: 'Mệt +5, tâm -12',
       eventType: 'Peaceful',
       fatigueDelta: 5,
       stressRelief: 12
     });
   }
-  if (roll < 65) {
+  if (roll < STROLL_LIMITS.market) {
     const offerRng = rollRng(state, city.id, 21);
     const count = offerRng.nextInt(2, 3);
     const offers = [];
@@ -1419,7 +1782,7 @@ export function triggerStroll(state) {
       merchantOffers: offers
     });
   }
-  if (roll < 77) {
+  if (roll < STROLL_LIMITS.npc) {
     const choices = [
       choice('consult', 'Xin một câu chỉ điểm', 'Nghe đạo ngôn, Tu Vi khẽ động.', '0 linh thạch', true),
       choice('gift', 'Tặng 40 linh thạch trà phí', 'Lấy lòng danh sĩ, danh và tu đều lên.', '40 linh thạch', false),
@@ -1439,7 +1802,7 @@ export function triggerStroll(state) {
       choices
     });
   }
-  if (roll < 87) {
+  if (roll < STROLL_LIMITS.beast) {
     const choices = [
       choice('subdue', 'Ra tay trấn yêu', 'Lấy võ và tu vi áp chế yêu thú ngoài thành.', 'Mệt thêm', (state.player?.attributes?.war ?? 50) >= 45),
       choice('appease', 'Bỏ 30 linh thạch hóa giải', 'Mua một đường lui cho bá tánh.', '30 linh thạch', false),
@@ -1459,7 +1822,7 @@ export function triggerStroll(state) {
       choices
     });
   }
-  if (roll < 94) {
+  if (roll < STROLL_LIMITS.epiphany) {
     const choices = [
       choice('comprehend', 'Ngộ kiếm ý', 'Đứng yên giữa phố, bắt lấy một đường kiếm trong gió.', '0 linh thạch', true),
       choice('circulate', 'Vận khí hộ thân', 'Không đuổi kiếm ý, chỉ gom linh khí.', '0 linh thạch', false)
@@ -1529,6 +1892,7 @@ export function resolveStrollChoice(state, choiceKey, param = null) {
       stressRelief: 0
     });
   }
+  if (pending.eventType === 'Tale' || pending.eventType === 'Mystery') return resolveStory(state, key);
   if (pending.eventType === 'MarketBargain' && (key.startsWith('offer:') || key === 'offer')) {
     const itemId = Number(key.startsWith('offer:') ? key.slice(6) : param);
     const offer = (pending.offers || []).find((entry) => entry.itemId === itemId);

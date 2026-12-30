@@ -57,10 +57,9 @@ textarea,
 .hud-overlay.hud-four-corner {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
   grid-template-areas:
     "hero hero"
-    "util util"
     "banner banner"
     "hint feed"
     "space space"
@@ -84,12 +83,14 @@ textarea,
   display: none;
 }
 
-/* Hero card: collapsed state keeps the numbers a turn depends on. */
+/* Hero card: collapsed state keeps stamina and fatigue so a turn stays readable. */
 .hero-card {
   grid-area: hero;
   width: 100%;
+  max-height: min(42dvh, 280px);
   padding: 7px 10px;
   gap: 5px;
+  overflow: hidden auto;
 }
 
 .hero-card-head {
@@ -99,6 +100,11 @@ textarea,
 .hero-id-col {
   position: relative;
   padding-right: 48px;
+}
+
+.hero-alert-btn {
+  min-width: 40px;
+  min-height: 40px;
 }
 
 .hero-month,
@@ -129,47 +135,38 @@ textarea,
 }
 
 .hero-card.is-collapsed .hero-card-actions,
-.hero-card.is-collapsed .vital-row:nth-child(1),
-.hero-card.is-collapsed .vital-row:nth-child(3) {
+.hero-card.is-collapsed .vital-row.is-pool {
   display: none;
 }
 
-.hero-card.is-collapsed .hero-vitals {
+.hero-card:not(.is-collapsed) {
+  max-height: min(48dvh, 340px);
+}
+
+.hero-card.is-collapsed .hero-vitals,
+.hero-card .hero-vitals {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hero-card .vital-row {
+  grid-template-columns: 68px minmax(0, 1fr) 64px;
+}
+
+.hero-card .hero-meta-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px 8px;
 }
 
-.hero-card.is-collapsed .vital-row {
-  grid-template-columns: auto minmax(0, 1fr) auto;
+@media (max-width: 420px) {
+  .hero-card .hero-meta-grid {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
-.hero-card.is-collapsed .hero-vitals .vital-label,
-.hero-card.is-collapsed .hero-vitals .vital-val {
-  min-width: 0;
-}
-
-.hero-card.is-collapsed .hero-meta-grid {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-}
-
-/* Utility row */
-.top-utility-bar {
-  grid-area: util;
-  display: flex;
-  padding: 3px;
-}
-
-.top-utility-bar .btn {
-  position: relative;
-  z-index: 1;
-  flex: 1 1 auto;
-  padding: 0 8px;
-}
-
-/* Sky + signals become one swipeable strip; cultivation numbers already live in the hero card. */
+/* Banner is the one cultivation strip: realm, tu vi, linh khí, plus sky and signals. */
 .hud-corner-right .mystic-banner {
   grid-area: banner;
   width: 100%;
@@ -190,9 +187,20 @@ textarea,
   display: none;
 }
 
-.mystic-cult-block,
-.mystic-cel-bonus {
+.mystic-cel-bonus,
+.mystic-micro-bars {
   display: none;
+}
+
+.mystic-cult-block {
+  display: flex;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.mystic-cult-title,
+.mystic-mini-meters {
+  white-space: nowrap;
 }
 
 .mystic-cel-block,
@@ -241,7 +249,7 @@ textarea,
 }
 
 .hud-overlay:has(.starter-hint-card:not(.hidden)) .world-feed-ticker,
-.hud-overlay:has(.hero-card:not(.is-collapsed)) :is(.mystic-banner, .hint-cluster, .world-feed-ticker) {
+.hud-overlay:has(.hero-card:not(.is-collapsed)) :is(.hint-cluster, .world-feed-ticker) {
   display: none;
 }
 
@@ -345,7 +353,7 @@ textarea,
   font-size: 12.5px;
 }
 
-.hud-overlay:has(.map-inspector:not(.hidden)) :is(.top-utility-bar, .mystic-banner, .map-controls, .hint-cluster, .world-feed-ticker) {
+.hud-overlay:has(.map-inspector:not(.hidden)) :is(.mystic-banner, .map-controls, .hint-cluster, .world-feed-ticker) {
   display: none;
 }
 
@@ -399,8 +407,8 @@ textarea,
 }
 
 .bottom-dock.top-dock .icon {
-  width: 20px;
-  height: 20px;
+  width: calc(var(--icon-size, 16px) + 4px);
+  height: calc(var(--icon-size, 16px) + 4px);
 }
 
 .dock-key {
@@ -522,11 +530,45 @@ textarea,
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 275px), 1fr));
 }
 
+.inv-equip-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.inv-bag-grid {
+  grid-template-columns: repeat(auto-fill, 58px);
+  gap: 5px;
+}
+
+.inv-bag-cell {
+  width: 58px;
+  height: 58px;
+  min-height: 58px;
+}
+
+.inv-glyph {
+  width: 30px;
+  height: 30px;
+}
+
+.inv-item-icon {
+  width: 44px;
+  height: 44px;
+}
+
+.inv-slot-effect {
+  display: none;
+}
+
+.inv-slot .btn {
+  min-height: 36px;
+}
+
 /* Detail panel: tall enough for its main actions, the list keeps the rest. */
 .appraisal-bar {
   gap: 4px;
-  max-height: 58%;
+  max-height: 48%;
   padding: 8px 12px;
+  box-shadow: 0 -6px 14px rgba(42, 33, 26, 0.08);
   overscroll-behavior: contain;
   flex-shrink: 0;
 }
@@ -540,8 +582,8 @@ textarea,
   font-size: 12px;
 }
 
-.appraisal-bar .appraisal-info {
-  padding-right: 48px;
+.appraisal-bar .appraisal-head {
+  padding-right: 44px;
 }
 
 .more-details .leader-row {
@@ -570,6 +612,10 @@ textarea,
 
 .portrait.is-large {
   --face: 52px;
+}
+
+.portrait-bust {
+  width: 70px;
 }
 
 .rank-podium {
@@ -607,6 +653,10 @@ textarea,
   padding: 3px 8px;
   line-height: 1.25;
   white-space: normal;
+}
+
+.appraisal-bar .action-btn-group.is-paired > .btn {
+  min-height: 40px;
 }
 
 .qty-controls {
@@ -655,17 +705,40 @@ textarea,
 
 .modal-body > .btn,
 .session-choice-btn,
-.seclude-grid .btn {
+.seclude-grid .btn,
+.clash-actions .btn {
   min-height: var(--tap);
   white-space: normal;
 }
 
-/* Toasts sit above the quick bar, clear of the tab bar and thumb area */
+.clash-arena {
+  min-height: 148px;
+  padding: 10px 4px;
+}
+
+.clash-seal {
+  width: 52px;
+  height: 52px;
+  font-size: 24px;
+}
+
+.clash-actions {
+  justify-content: stretch;
+}
+
+.clash-actions .btn {
+  flex: 1;
+}
+
+/* Toasts sit at the top, clear of the drawer list and the thumb area */
 .toast-stack {
+  top: calc(8px + var(--safe-t));
   right: 8px;
   left: 8px;
-  bottom: calc(var(--dock-h) + var(--safe-b) + 66px);
+  bottom: auto;
+  width: auto;
   max-width: none;
+  transform: none;
 }
 
 /* ----- Title screen ----- */
@@ -735,26 +808,40 @@ textarea,
     grid-template-columns: 280px minmax(0, 1fr) auto;
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      "hero hint util"
+      "hero banner banner"
       "hero space space"
       "quick quick quick";
   }
 
-  .hud-corner-right .mystic-banner,
   .hud-four-corner .world-feed-ticker {
     display: none;
   }
 
-  .hud-overlay:has(.starter-hint-card:not(.hidden)) .hint-cluster {
+  .hud-corner-right .mystic-banner {
+    display: block;
+    grid-area: banner;
+    align-self: start;
+  }
+
+  .hint-cluster {
+    grid-area: auto;
     grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+    z-index: 2;
+  }
+
+  .hud-overlay:has(.starter-hint-card:not(.hidden)) .hint-cluster {
+    grid-column: 2 / -1;
   }
 
   .hero-card {
     align-self: start;
+    max-height: calc(100dvh - var(--dock-h) - 72px);
   }
 
   .hero-card:not(.is-collapsed) {
-    max-height: 100%;
+    max-height: calc(100dvh - var(--dock-h) - 72px);
     overflow: hidden auto;
     scrollbar-width: none;
   }
@@ -782,10 +869,6 @@ textarea,
 
   .map-controls .map-region-select {
     min-width: 104px;
-  }
-
-  .top-utility-bar {
-    align-self: start;
   }
 
   .map-layers-popover.is-dropup {
@@ -877,7 +960,65 @@ textarea,
   }
 
   .toast-stack {
-    left: auto;
+    left: 50%;
+    right: auto;
+    width: min(320px, calc(100vw - 24px));
     max-width: 320px;
+    transform: translateX(-50%);
   }
+}
+
+.modal-card.is-chat {
+  width: min(100vw - 12px, 560px);
+  max-height: 90vh;
+}
+
+.npc-chat-header {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.npc-chat-affinity {
+  flex: 1 1 auto;
+}
+
+.npc-chat-feed {
+  max-height: 36vh;
+}
+
+.npc-chat-msg {
+  max-width: 92%;
+}
+
+.npc-chat-footer {
+  flex-wrap: wrap;
+}
+
+.clash-medallion,
+.clash-portrait {
+  width: 56px;
+  height: 56px;
+}
+
+.clash-portrait {
+  flex: 0 0 56px;
+}
+
+.clash-meta {
+  max-width: 112px;
+  font-size: 10.5px;
+}
+
+.clash-actions {
+  align-items: stretch;
+}
+
+.clash-action-btns {
+  flex: 1 1 100%;
+  margin-left: 0;
+}
+
+.clash-action-btns .btn {
+  flex: 1 1 auto;
 }

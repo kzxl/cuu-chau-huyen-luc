@@ -3,15 +3,36 @@ import { payLiquid } from '../core/ledger.js';
 import { SimError, ensureCultivationState, ensureGuildAndFavorState, ensureWorldSimState, getEffectiveLifespan } from '../core/state.js';
 import {
   CULTIVATION_TIERS,
-  MYSTIC_REALMS,
   WONDERS,
   findCity,
   findContinent,
   findFaction,
-  getCelestialPhenomenon,
 } from '../core/world-data.js';
-import { DAO_PATHS, HERO_NPCS, SUB_STAGE_NAMES, findDaoPath, findHero, getNpcPersona, getNpcRelations, getSpiritRootTier } from './character-data.js';
-import { ITEMS } from './economy-data.js';
+import { DAO_PATHS, DESTINY_PERKS, HERO_NPCS, SUB_STAGE_NAMES, findDaoPath, findHero, getNpcPersona, getNpcRelations, getReputationTitle, getSpiritRootTier } from './character-data.js';
+import { allLocalNpcs, localNpcsForCity, playerPortrait, portraitForHero } from './local-npcs.js';
+import { executeNpcChatCommand, previewNpcChatCommand } from './npc-dialogue.js';
+import { MAX_EQUIPPED_SKILLS, ensureEquippedSkills, executeSkillEquipCommand, previewSkillEquipCommand } from './combat-skills.js';
+import {
+  HIDDEN_NEEDS,
+  LORE_TOTAL,
+  RELIC_TOTAL,
+  STROLL_LORE,
+  continentProgress,
+  countDiscoveries,
+  isFound,
+  loreRank,
+  openLeads,
+  relicHolders,
+} from './stroll-lore/index.js';
+import { constitutionForHero, npcConstitutionDetails, npcConstitutionLabel, playerConstitutionView } from './constitutions.js';
+import { CATEGORY_VI, ITEMS, RARITY_VI, itemGroup } from './economy-data.js';
+import {
+  EQUIP_SLOTS,
+  equipmentView,
+  executeEquipmentCommand,
+  previewEquipmentCommand,
+  slotForItem,
+} from './equipment.js';
 import {
   executeEconomyCommand,
   getCityItemPrice,
@@ -19,13 +40,13 @@ import {
   renderBankScreen,
   renderCaravanScreen,
   renderFarmScreen,
-  renderItemHubScreen,
   renderMarketScreen,
   renderProfessionsScreen,
   renderWarehouseScreen,
 } from './economy.js';
 import {
   computeActiveGear,
+  computeCombatBreakdown,
   executeCharacterPowerCommand,
   previewCharacterPowerCommand,
   renderChronicleScreen,
@@ -39,11 +60,13 @@ import { evaluateBreakthrough, executeWorldCommand, readWonderDay } from './worl
 import { executeGuildCommand, previewGuildCommand, renderGuildEstateSections } from './guilds.js';
 import { executeAdventureCommand, previewAdventureCommand } from './adventures.js';
 import { executeAuctionCommand, renderAuctionSection } from './auction-nemesis.js';
-import { executeAbodeEventCommand, renderAbodeAndCommissionSections, renderTournamentSection } from './abode-events.js';
-import { executeGateCommand, renderGatesSection } from './gates.js';
+import { executeAbodeEventCommand, renderAbodeSection, renderCommissionSection, renderTournamentSection } from './abode-events.js';
+import { executeGateCommand } from './gates.js';
+import { renderRealmsHub } from './realms-screen.js';
 import {
   executeNpcInteractionCommand,
   previewNpcInteractionCommand,
+  reconcileNpcOutreach,
   renderNpcProposalsSection,
   renderNpcStallSection,
   renderWorldFeedSection,
@@ -58,11 +81,10 @@ import {
 import {
   executeExpansionCommand,
   previewExpansionCommand,
-  renderPlayerBankScreen,
   renderPlayerStallScreen,
+  renderSpiritVeinSection,
 } from './expansion-screens.js';
-
-const EXPLORE_COOLDOWN = 5;
+import { readSpiritVein } from './spirit-vein.js';
 
 const REALM_TIER_NAMES = [
   'Phàm Nhân',
@@ -73,12 +95,165 @@ const REALM_TIER_NAMES = [
   'Hóa Thần',
 ];
 
+const ATTRIBUTE_LABELS = [
+  ['war', 'Chiến'],
+  ['ldr', 'Thống lĩnh'],
+  ['int', 'Trí tuệ'],
+  ['pol', 'Chính sự'],
+  ['com', 'Mị lực'],
+  ['wil', 'Ý chí'],
+  ['con', 'Căn cốt'],
+  ['lck', 'Khí vận'],
+];
+
+const DAO_PATH_ATTR = {
+  sword: { war: 4 },
+  alchemy: { int: 4 },
+  merchant: { com: 4 },
+  formation: { wil: 4 },
+  forging: { int: 4 },
+  talisman: { int: 2, wil: 2 },
+  beast: { con: 2, lck: 2 },
+  body: { war: 2, con: 2 },
+};
+
+const ROOT_ELEMENTS = [
+  ['metal', 'Kim', 'metal_root'],
+  ['wood', 'Mộc', 'wood_root'],
+  ['water', 'Thủy', 'water_root'],
+  ['fire', 'Hỏa', 'fire_root'],
+  ['earth', 'Thổ', 'earth_root'],
+];
+
+const GEAR_SLOTS = EQUIP_SLOTS;
+
+function attributeSources(state, key, value) {
+  const sources = [];
+  let known = 0;
+  const owned = new Set(state.player?.destinyPerks || []);
+  for (const perk of DESTINY_PERKS) {
+    const gain = Number(perk.statBonus?.[key] || 0);
+    if (!gain || !owned.has(perk.code)) continue;
+    sources.push(`${perk.nameVi} +${gain}`);
+    known += gain;
+  }
+  const pathCode = state.cultivation?.daoPath;
+  const pathGain = Number(DAO_PATH_ATTR[pathCode]?.[key] || 0);
+  if (pathGain) {
+    sources.push(`${findDaoPath(pathCode)?.nameVi || 'Đạo lộ'} +${pathGain}`);
+    known += pathGain;
+  }
+  sources.unshift(`Tu tập ${Math.max(0, Number(value) - known)}`);
+  return sources;
+}
+
+function constitutionTraitLine(view) {
+  if (!view?.awakened) return view?.traitName || 'Đặc tính chưa lộ';
+  const extra = view.extra ? ` · ${view.extra}` : '';
+  const special = view.specialLabel ? ` · ${view.specialLabel} ${view.specialValue}` : '';
+  return `${view.traitName}: + ${view.traitPlus} · − ${view.traitMinus}${extra}${special}`;
+}
+
+function buildCharacterSheet(state, ctx) {
+  const { c, tier, tierIdx, subStageName, root, daoPath, forecast, exp, qi, maxQi, canBreakthrough, cityId, gear, combat, attrs, life, sectName, fameTitle, pathLine } = ctx;
+  const owned = new Set(state.player?.destinyPerks || []);
+  const notices = [];
+  if ((state.player?.fatigue ?? 0) >= 70) notices.push({ text: 'Mệt mỏi đang đè kinh mạch. Nghỉ một ngày trước khi đi xa.', tone: 'warn' });
+  if ((c.heartDemon ?? 0) >= 35) notices.push({ text: `Tâm ma ${c.heartDemon}. Tẩy tủy hoặc tĩnh tâm trước khi độ kiếp.`, tone: 'warn' });
+  if ((c.pillToxicity ?? 0) >= 40) notices.push({ text: `Đan độc ${c.pillToxicity}. Cơ thể đang đầy tạp chất.`, tone: 'warn' });
+  if (life.remainingYears <= 5) notices.push({ text: `Thọ nguyên còn ${life.remainingYears} năm.`, tone: 'warn' });
+  if ((c.experiencePoints ?? 100) <= 0) notices.push({ text: 'Lịch luyện đã cạn. Bế quan lúc này kém hiệu quả.', tone: 'warn' });
+  if (canBreakthrough) notices.push({ text: `Tu vi đã viên mãn. Dự kiến độ kiếp ${forecast.projectedQuality}.`, tone: 'info' });
+
+  return {
+    name: state.player?.name || 'Đạo thân',
+    honorific: state.player?.honorificVi || 'Đạo Hữu',
+    portrait: playerPortrait(state.player?.gender),
+    realm: `${REALM_TIER_NAMES[tierIdx] ?? tier.nameVi} ${subStageName}`,
+    path: pathLine,
+    sect: sectName,
+    fameTitle,
+    fame: state.player?.fame ?? 0,
+    cityName: findCity(cityId)?.nameVi ?? '',
+    bars: [
+      { key: 'exp', label: 'Tu vi', value: exp, max: Math.max(1, tier.expMax ?? 1), text: `${exp}/${tier.expMax ?? '—'}` },
+      { key: 'qi', label: 'Linh khí', value: qi, max: Math.max(1, maxQi), text: `${qi}/${maxQi}` },
+      { key: 'life', label: 'Thọ nguyên', value: life.remainingYears, max: Math.max(1, life.maxYears), text: `còn ${life.remainingYears} năm` },
+    ],
+    attributes: ATTRIBUTE_LABELS.map(([key, label]) => {
+      const value = attrs[key] ?? 0;
+      return { key, label, value, sources: attributeSources(state, key, value) };
+    }),
+    vitals: [
+      { label: 'Chiến lực', value: String(combat.total) },
+      { label: 'Căn cơ', value: `${c.foundation ?? 0}%` },
+      { label: 'Tâm ma', value: String(c.heartDemon ?? 0) },
+      { label: 'Đan độc', value: String(c.pillToxicity ?? 0) },
+      { label: 'Lịch luyện', value: `${Math.max(0, Math.trunc(c.experiencePoints ?? 100))}/100` },
+      { label: 'Linh thạch', value: formatInt(Math.round(Number(state.ledger?.liquid) || 0)) },
+      { label: 'Khí huyết', value: `${state.player?.stamina ?? 0}/${state.player?.maxStamina ?? 0}` },
+      { label: 'Tâm mệt', value: String(state.player?.fatigue ?? 0) },
+    ],
+    constitution: playerConstitutionView(state),
+    root: {
+      name: root.nameVi,
+      speed: `${root.expMult.toFixed(2)}×`,
+      desc: root.descVi || '',
+      points: state.player?.destinyPoints ?? 0,
+      elements: ROOT_ELEMENTS.map(([key, label, perkCode]) => {
+        const perk = DESTINY_PERKS.find((p) => p.code === perkCode);
+        return {
+          key,
+          label,
+          lit: owned.has(perkCode),
+          name: perk?.nameVi || label,
+          effect: perk?.effectVi || '',
+          cost: perk?.cost ?? 1,
+        };
+      }),
+      marks: DESTINY_PERKS.filter((p) => !ROOT_ELEMENTS.some((el) => el[2] === p.code)).map((p) => ({
+        name: p.nameVi,
+        lit: owned.has(p.code),
+        effect: p.effectVi,
+      })),
+    },
+    gear: GEAR_SLOTS.map((entry) => {
+      const item = ITEMS.find((it) => it.id === entry.itemId);
+      const worn = state.player?.equipment?.[entry.key] === entry.itemId;
+      return {
+        itemId: entry.itemId,
+        slot: entry.label,
+        name: item?.nameVi || entry.label,
+        effect: entry.effect,
+        qty: worn ? 1 : cityBagQty(state, cityId, entry.itemId),
+        carried: worn,
+      };
+    }),
+    effects: [
+      { label: 'Tốc tu', value: `${root.expMult.toFixed(2)}×` },
+      { label: 'Chiến lực', value: String(combat.total), hint: `Võ ${combat.war} · Cảnh ${combat.realmBonus} · Môn đồ ${combat.retainerBonus} · Kỹ ${combat.skillBonus} · Pháp bảo ${combat.gearBonus}` },
+      { label: 'Đột phá', value: canBreakthrough ? 'Sẵn sàng' : `Thiếu ${Math.max(0, (tier.expMax ?? 0) - exp)} Tu Vi` },
+      { label: 'Điểm mệnh', value: String(state.player?.destinyPoints ?? 0) },
+    ],
+    notices,
+    primary: canBreakthrough
+      ? { id: 'tribulation:start:steady', label: 'Độ Kiếp 3 Đợt', cost: '3 đợt' }
+      : { id: 'mystic:seclude:7', label: 'Bế Quan 7 ngày', cost: 'Lịch luyện' },
+    secondary: canBreakthrough ? [] : [
+      { id: 'mystic:seclude:15', label: '15 ngày', cost: 'Lịch luyện' },
+      { id: 'mystic:seclude:30', label: '30 ngày', cost: 'Lịch luyện' },
+    ],
+    activeGear: gear.activeNames,
+  };
+}
+
 export const HUB_SCREEN_IDS = new Set([
   'self.cultivation',
   'self.inventory',
   'self.journal',
   'trade.bazaar',
   'trade.estate',
+  'trade.crafts',
   'trade.treasury',
   'social.heroes',
   'social.letters',
@@ -106,13 +281,9 @@ function effectLabel(effect) {
   if (effect.qi) parts.push(`+${effect.qi} Linh khí`);
   if (effect.stamina) parts.push(`+${effect.stamina} Thể lực`);
   if (effect.fatigueRelief) parts.push(`-${effect.fatigueRelief} Mệt`);
+  if (effect.heartDemonRelief) parts.push(`-${effect.heartDemonRelief} Tâm ma`);
+  if (effect.toxicityRelief) parts.push(`-${effect.toxicityRelief} Đan độc`);
   return parts.join(', ');
-}
-
-function realmCooldown(state, realm) {
-  const visit = state.mysticVisits?.[realm.id] ?? state.mysticVisits?.[String(realm.id)];
-  if (!visit || visit.lastExploredDay == null) return 0;
-  return Math.max(0, visit.lastExploredDay + EXPLORE_COOLDOWN - (state.clock?.dayIndex ?? 0));
 }
 
 function renderCultivationHub(state) {
@@ -130,42 +301,21 @@ function renderCultivationHub(state) {
   const canBreakthrough = forecast.ready;
   const cityId = state.player?.currentCityId ?? 1;
 
-  const pillRows = ITEMS
-    .filter((item) => item.effect && cityBagQty(state, cityId, item.id) > 0)
-    .map((item) => {
-      const qty = cityBagQty(state, cityId, item.id);
-      return {
-        cells: [item.nameVi, `×${qty}`, effectLabel(item.effect), item.rarity],
-        commands: [{ id: `use:${item.id}`, label: 'Dùng', kind: 'Primary', requiresQuantity: true, hasPreview: true, cost: 'Tức thì' }],
-        title: item.nameVi,
-        details: [
-          { label: 'Công hiệu', value: effectLabel(item.effect) },
-          { label: 'Mô tả', value: item.descVi || '—' },
-        ],
-        iconHint: item.category,
-        rarityHint: item.rarity,
-        isMuted: false,
-      };
-    });
-
   const commands = [
-    { id: 'mystic:seclude:7', label: 'Bế Quan 7 ngày', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: 'Lịch luyện' },
-    { id: 'mystic:seclude:15', label: 'Bế Quan 15 ngày', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: 'Lịch luyện' },
-    { id: 'mystic:seclude:30', label: 'Bế Quan 30 ngày', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: 'Lịch luyện' },
-    { id: 'mystic:purify', label: 'Tẩy Tủy Củng Cố', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: '2 ngày' },
+    { id: 'mystic:seclude:7', label: 'Bế Quan 7 ngày', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: 'Lịch luyện', tags: ['tu'] },
+    { id: 'mystic:seclude:15', label: 'Bế Quan 15 ngày', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: 'Lịch luyện', tags: ['tu'] },
+    { id: 'mystic:seclude:30', label: 'Bế Quan 30 ngày', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: 'Lịch luyện', tags: ['tu'] },
   ];
   if (canBreakthrough) {
-    commands.push({ id: 'tribulation:start:steady', label: 'Độ Kiếp 3 Đợt (Thiên Kiếp)', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '3 đợt' });
-    commands.push({ id: 'mystic:breakthrough:steady', label: 'Độ Kiếp Nhanh (Ổn Đạo)', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: '1 ngày' });
-    commands.push({ id: 'mystic:breakthrough:pill', label: 'Phục Đan Độ Kiếp', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: forecast.hasRecommendedPill ? 'Có đan' : 'Thiếu đan' });
-    commands.push({ id: 'mystic:breakthrough:dao', label: 'Ngộ Đạo Hợp Thiên', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: `${c.daoInsights}/2 ngộ đạo` });
-    commands.push({ id: 'mystic:breakthrough:force', label: 'Cưỡng Hành Độ Kiếp', kind: 'Danger', requiresQuantity: false, hasPreview: true, cost: '-10 năm thọ' });
+    commands.push({ id: 'tribulation:start:steady', label: 'Độ Kiếp 3 Đợt (Thiên Kiếp)', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '3 đợt', tags: ['tu'] });
+    commands.push({ id: 'mystic:breakthrough:steady', label: 'Độ Kiếp Nhanh (Ổn Đạo)', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: '1 ngày', tags: ['tu'] });
+    commands.push({ id: 'mystic:breakthrough:pill', label: 'Phục Đan Độ Kiếp', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: forecast.hasRecommendedPill ? 'Có đan' : 'Thiếu đan', tags: ['tu'] });
+    commands.push({ id: 'mystic:breakthrough:dao', label: 'Ngộ Đạo Hợp Thiên', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: `${c.daoInsights}/2 ngộ đạo`, tags: ['tu'] });
+    commands.push({ id: 'mystic:breakthrough:force', label: 'Cưỡng Hành Độ Kiếp', kind: 'Danger', requiresQuantity: false, hasPreview: true, cost: '-10 năm thọ', tags: ['tu'] });
   }
-  for (const cmd of destiny.commands || []) commands.push(cmd);
+  for (const cmd of destiny.commands || []) commands.push({ ...cmd, tags: ['destiny'] });
 
-  const btCommands = [
-    { id: 'mystic:purify', label: 'Tẩy Tủy', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: '2 ngày' },
-  ];
+  const btCommands = [];
   if (canBreakthrough) {
     btCommands.push(
       { id: 'tribulation:start:steady', label: 'Thiên Kiếp 3 Đợt', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '3 đợt' },
@@ -196,7 +346,7 @@ function renderCultivationHub(state) {
       ],
       rarityHint: canBreakthrough ? 'legendary' : 'rare',
       isMuted: false,
-      tags: ['breakthrough'],
+      tags: ['tu'],
       progress: { value: Math.max(0, forecast.totalScore), max: Math.max(1, forecast.target), label: 'Đạo tâm' },
     },
     {
@@ -209,11 +359,13 @@ function renderCultivationHub(state) {
       title: 'Nội cảnh tu hành',
       details: [
         { label: 'Linh căn', value: `${root.nameVi} (tốc tu ${root.expMult.toFixed(2)}×)` },
+        { label: 'Thể chất', value: playerConstitutionView(state).name },
+        { label: 'Đặc tính', value: constitutionTraitLine(playerConstitutionView(state)) },
         { label: 'Phẩm chất đã ngưng', value: (c.realmQualities || []).map((q) => `${q.nameVi} [${q.quality}]`).join(' · ') || 'Chưa độ kiếp' },
       ],
       rarityHint: c.heartDemon >= 35 || c.pillToxicity >= 40 ? 'uncommon' : 'rare',
       isMuted: false,
-      tags: ['breakthrough'],
+      tags: ['tu'],
       progress: { value: Math.max(0, Math.min(100, c.foundation ?? 80)), max: 100, label: 'Căn cơ' },
     },
   ];
@@ -239,13 +391,14 @@ function renderCultivationHub(state) {
       ],
       rarityHint: tierIdx >= 1 ? 'epic' : 'common',
       isMuted: tierIdx < 1,
+      isMore: tierIdx < 1,
     }));
 
   const sim = ensureWorldSimState(state);
   const gear = computeActiveGear(state);
   const discoveredRealms = Object.keys(state.mysticVisits || {}).length;
   const totalWealth = (state.ledger?.liquid ?? 0) + (state.ledger?.safe ?? 0);
-  const bankBranches = sim.playerBank?.founded ? (sim.playerBank.branches?.length ?? 0) : 0;
+  const flagCount = sim.playerBank?.founded ? (sim.playerBank.branches?.length ?? 0) : 0;
   const officeRank = state.court?.officeRank ?? 0;
   const fame = state.player?.fame ?? 0;
   const clearedArena = (state.arena?.clearedIds ?? []).length;
@@ -259,9 +412,9 @@ function renderCultivationHub(state) {
       rarity: 'legendary',
     },
     {
-      name: 'Thương Đạo Cự Phú',
-      goal: `Tài sản ${formatInt(Math.round(Number(totalWealth) || 0))}/25.000 linh thạch · ${bankBranches}/3 chi nhánh ngân trang`,
-      done: totalWealth >= 25000 && sim.playerBank?.founded && bankBranches >= 3,
+      name: 'Linh Mạch Thông Thiên',
+      goal: `Tài sản ${formatInt(Math.round(Number(totalWealth) || 0))}/25.000 linh thạch · ${flagCount}/3 trận kỳ linh mạch`,
+      done: totalWealth >= 25000 && sim.playerBank?.founded && flagCount >= 3,
       rarity: 'epic',
     },
     {
@@ -285,12 +438,79 @@ function renderCultivationHub(state) {
     isMuted: false,
   }));
 
-  const gearSummary = gear.activeNames.length > 0
-    ? gear.activeNames.join(' · ')
-    : 'Chưa mang pháp bảo kích hoạt (Kiếm Phôi, Thiết Giáp, Chiến Mã, Trầm Hương, Dạ Minh Châu).';
-
   for (const r of daoPathRows) r.tags = ['path'];
+  for (const r of btRows) r.tags = ['tu'];
+  const life = getEffectiveLifespan(state);
+  const combat = computeCombatBreakdown(state);
+  const attrs = state.player?.attributes || {};
+  const attrLine = ATTRIBUTE_LABELS.map(([key, label]) => `${label} ${attrs[key] ?? 0}`).join(' · ');
+  const sectName = findFaction(state.court?.sectId)?.nameVi ?? 'Chưa quy tông';
+  const honorific = state.player?.honorificVi || 'Đạo Hữu';
+  const realmLine = `${honorific} · ${REALM_TIER_NAMES[tierIdx] ?? tier.nameVi} ${subStageName}`;
+  const ageLine = `${life.ageYears}/${life.maxYears} tuổi · còn ${life.remainingYears} năm`;
+  const fameTitle = getReputationTitle(state.player?.fame ?? 0).titleVi;
+  const pathLine = daoPath ? `${daoPath.nameVi} · ${daoPath.titleVi}` : 'Chưa định đạo';
+  const characterRows = [
+    {
+      cells: [
+        state.player?.name || 'Ngươi',
+        realmLine,
+        ageLine,
+      ],
+      commands: [],
+      title: state.player?.name || 'Đạo thân',
+      details: [
+        { label: 'Hiện trạng', value: realmLine },
+        { label: 'Tuổi', value: ageLine },
+        { label: 'Linh căn', value: `${root.nameVi} · tốc tu ${root.expMult.toFixed(2)}×` },
+        { label: 'Thể chất', value: playerConstitutionView(state).name },
+        { label: 'Đặc tính', value: constitutionTraitLine(playerConstitutionView(state)) },
+        { label: 'Thuộc tính', value: attrLine },
+        { label: 'Chiến lực', value: String(combat.total) },
+        { label: 'Danh vọng', value: `${fameTitle} · ${state.player?.fame ?? 0}` },
+        { label: 'Tông môn', value: `${sectName} · ${pathLine}` },
+      ],
+      rarityHint: 'rare',
+      tags: ['tu'],
+      isMuted: false,
+    },
+    {
+      cells: [root.nameVi, `Tốc tu ${root.expMult.toFixed(2)}×`, `Điểm mệnh ${state.player?.destinyPoints ?? 0}`],
+      commands: [],
+      title: 'Linh căn',
+      details: [
+        { label: 'Phẩm căn', value: root.nameVi },
+        { label: 'Mô tả', value: root.descVi || '—' },
+        { label: 'Linh khí', value: `${qi}/${maxQi}` },
+        { label: 'Tu vi', value: `${exp}/${tier.expMax ?? '—'}` },
+      ],
+      rarityHint: 'epic',
+      tags: ['tu'],
+      isMuted: false,
+    },
+    {
+      cells: [`Chiến lực ${combat.total}`, `Võ ${combat.war} · Cảnh ${combat.realmBonus}`, `Pháp bảo ${combat.gearBonus}`],
+      commands: [],
+      title: 'Thuộc tính & chiến lực',
+      details: [
+        { label: 'Thuộc tính', value: attrLine },
+        { label: 'Chiến lực', value: `${combat.total} = Võ ${combat.war} + Cảnh ${combat.realmBonus} + Môn đồ ${combat.retainerBonus} + Kỹ ${combat.skillBonus} + Pháp bảo ${combat.gearBonus}` },
+        { label: 'Thể lực', value: `${state.player?.stamina ?? 0}/${state.player?.maxStamina ?? 0}` },
+        { label: 'Mệt / Tâm ma', value: `${state.player?.fatigue ?? 0} / ${state.player?.stress ?? 0}` },
+        { label: 'Pháp bảo', value: gear.activeNames.length > 0 ? gear.activeNames.join(' · ') : 'Chưa mang pháp bảo' },
+      ],
+      rarityHint: 'rare',
+      tags: ['tu'],
+      isMuted: false,
+    },
+  ];
   const sections = [
+    {
+      heading: 'Đạo thân',
+      columns: ['Mục', 'Hiện trạng', 'Chỉ số'],
+      rows: characterRows,
+      viewMode: 'DefaultTable',
+    },
     {
       heading: 'Độ Kiếp & Củng Cố Căn Cơ',
       columns: ['Nội cảnh', 'Đánh giá', 'Trạng thái'],
@@ -301,35 +521,16 @@ function renderCultivationHub(state) {
       heading: daoPath ? 'Con Đường Đạo Tu (Đã Định)' : 'Chọn Con Đường Đạo Tu (Mở ở Luyện Khí)',
       columns: ['Đạo Tu', 'Tâm Pháp', 'Hiệu quả'],
       rows: daoPathRows,
+      moreLabel: daoPath ? undefined : 'Đạo tu mở ở Luyện Khí',
       viewMode: 'DefaultTable',
     },
     {
-      heading: 'Ấn Ký Pháp Bảo & Đạo Đồ',
+      heading: 'Đạo đồ',
       columns: ['Đạo đồ', 'Mục tiêu', 'Trạng thái'],
-      rows: [
-        {
-          cells: ['Pháp bảo mang theo', gearSummary, `${gear.activeNames.length} món`],
-          commands: [],
-          title: 'Pháp bảo kích hoạt tại thành',
-          details: [{ label: 'Hiệu ứng', value: gearSummary }],
-          rarityHint: gear.activeNames.length > 0 ? 'rare' : 'common',
-          isMuted: gear.activeNames.length === 0,
-          tags: ['gear'],
-        },
-        ...ambitionRows.map((a) => ({ ...a, tags: ['destiny'] })),
-      ],
+      rows: ambitionRows.map((a) => ({ ...a, tags: ['destiny'] })),
       viewMode: 'DefaultTable',
     },
   ];
-  if (pillRows.length > 0) {
-    for (const r of pillRows) r.tags = ['gear'];
-    sections.push({
-      heading: 'Đan dược & Linh vật dùng nhanh',
-      columns: ['Vật phẩm', 'Tồn túi', 'Công hiệu', 'Phẩm'],
-      rows: pillRows,
-      viewMode: 'DefaultTable',
-    });
-  }
   for (const sec of destiny.sections || []) {
     for (const r of sec.rows || []) {
       r.tags = Array.isArray(r.tags) && r.tags.length ? r.tags : ['destiny'];
@@ -337,29 +538,32 @@ function renderCultivationHub(state) {
     sections.push(sec);
   }
 
-  const life = getEffectiveLifespan(state);
   return {
     screenId: 'self.cultivation',
     title: 'Tu Luyện & Mệnh Cách',
-    statusLine: `${tier.nameVi} · ${subStageName} (${tier.nameHan}) · Thọ ${life.ageYears}/${life.maxYears} năm · Thế hệ ${life.generation}`,
+    statusLine: `${tier.nameVi} · ${subStageName} · Tu Vi ${exp}/${tier.expMax ?? '—'}`,
     recommendation: canBreakthrough
       ? `${forecast.breakdownVi}. Chọn phương thức độ kiếp phù hợp để ngưng phẩm chất cao!`
-      : destiny.recommendation,
+      : '',
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',
+    layout: 'dao-than',
+    characterSheet: buildCharacterSheet(state, {
+      c, tier, tierIdx, subStageName, root, daoPath, forecast, exp, qi, maxQi, canBreakthrough, cityId, gear, combat, attrs, life,
+      sectName,
+      fameTitle,
+      pathLine,
+    }),
+    defaultChip: 'tu',
     filterChips: [
-      { key: 'all', label: 'Tất cả' },
-      { key: 'breakthrough', label: 'Độ kiếp' },
+      { key: 'tu', label: 'Tu luyện' },
       { key: 'path', label: 'Đạo tu' },
-      { key: 'gear', label: 'Pháp bảo & Đan' },
       { key: 'destiny', label: 'Mệnh cách' },
     ],
     metrics: [
-      { label: 'Cảnh giới', value: `${tier.nameVi}`, hint: `${subStageName} · ${root.expMult.toFixed(2)}×`, tone: canBreakthrough ? 'Positive' : 'Neutral' },
-      { label: 'Thọ nguyên', value: `${life.ageYears}/${life.maxYears}`, hint: `Còn ${life.remainingYears} năm · Thế hệ ${life.generation}`, tone: life.remainingYears <= 15 ? 'Warning' : 'Positive' },
-      { label: 'Căn cơ / Ngộ đạo', value: `${c.foundation}%`, hint: `Ngộ đạo: ${c.daoInsights} · Độc: ${c.pillToxicity}`, tone: c.foundation >= 80 && c.pillToxicity < 40 ? 'Positive' : 'Warning' },
-      { label: 'Linh khí / Tâm ma', value: `${qi}/${maxQi}`, hint: `Tâm ma: ${c.heartDemon} · Lịch luyện ${c.experiencePoints ?? 100}/100`, tone: c.heartDemon >= 35 ? 'Warning' : 'Neutral' },
+      { label: 'Cảnh giới', value: `${tier.nameVi}`, hint: `${subStageName} · Linh khí ${qi}/${maxQi} · ${root.expMult.toFixed(2)}×`, tone: canBreakthrough ? 'Positive' : 'Neutral' },
+      { label: 'Căn cơ / Ngộ đạo', value: `${c.foundation}%`, hint: `Ngộ đạo: ${c.daoInsights} · Tâm ma ${c.heartDemon} · Độc ${c.pillToxicity}`, tone: c.foundation >= 80 && c.pillToxicity < 40 ? 'Positive' : 'Warning' },
     ],
     alerts: canBreakthrough
       ? [{ message: `Tu Vi đã viên mãn! Dự kiến độ kiếp đạt [${forecast.projectedQuality}].`, level: 'Info', screenId: 'self.cultivation' }]
@@ -369,72 +573,93 @@ function renderCultivationHub(state) {
   };
 }
 
+function inventoryGroup(item) {
+  return itemGroup(item.category);
+}
+
 function renderInventoryHub(state) {
-  const codex = renderItemHubScreen(state);
   const cityId = state.player?.currentCityId ?? 1;
   const city = findCity(cityId);
+  const equipment = equipmentView(state);
   const bagRows = ITEMS
     .map((item) => {
       const qty = cityBagQty(state, cityId, item.id);
       if (qty <= 0) return null;
       const pricing = getCityItemPrice(state, cityId, item);
+      const slot = slotForItem(item.id);
       const commands = [];
       if (item.effect) {
-        commands.push({ id: `use:${item.id}`, label: 'Dùng', kind: 'Primary', requiresQuantity: true, hasPreview: true, cost: 'Tức thì' });
+        commands.push({ id: `use:${item.id}`, label: 'Dùng', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: 'Tức thì' });
       }
+      if (slot) {
+        commands.push({ id: `equip:${item.id}`, label: 'Trang bị', kind: item.effect ? 'Secondary' : 'Primary', requiresQuantity: false, hasPreview: true, cost: slot.label });
+      }
+      const group = inventoryGroup(item);
+      const effect = slot ? slot.effect : effectLabel(item.effect);
       return {
-        cells: [item.nameVi, `×${qty}`, `${pricing.sellPrice} linh thạch`, effectLabel(item.effect)],
+        key: `item:${item.id}`,
+        qty,
+        glyph: item.category,
+        icon: item.code,
+        cells: [item.nameVi, `×${qty}`, CATEGORY_VI[item.category] || 'Vật phẩm', effect],
         commands,
         title: item.nameVi,
+        subtitle: `${CATEGORY_VI[item.category] || 'Vật phẩm'} · ${RARITY_VI[item.rarity] || ''}`.trim(),
         details: [
+          { label: 'Loại', value: `${CATEGORY_VI[item.category] || 'Vật phẩm'} · ${RARITY_VI[item.rarity] || ''}` },
+          { label: 'Công hiệu', value: effect },
           { label: 'Giá thu mua tại thành', value: `${pricing.sellPrice} linh thạch/đv` },
-          { label: 'Công hiệu', value: effectLabel(item.effect) },
           { label: 'Mô tả', value: item.descVi || '—' },
         ],
         iconHint: item.category,
         rarityHint: item.rarity,
         isMuted: false,
-        tags: [item.category === 'pill' ? 'pill' : ['herb', 'ore', 'incense'].includes(item.category) ? 'material' : ['weapon', 'armor', 'mount', 'talisman'].includes(item.category) ? 'gear' : 'trade'],
+        tags: [group],
+        order: item.effect ? 0 : slot ? 1 : 2,
       };
     })
-    .filter(Boolean);
+    .filter(Boolean)
+    .sort((a, b) => a.order - b.order || String(a.title).localeCompare(String(b.title), 'vi'));
 
-  for (const sec of codex.sections || []) {
-    for (const r of sec.rows || []) {
-      const cat = String(r.iconHint || '');
-      r.tags = [cat === 'pill' ? 'pill' : ['herb', 'ore', 'incense'].includes(cat) ? 'material' : ['weapon', 'armor', 'mount', 'talisman'].includes(cat) ? 'gear' : 'trade'];
-    }
-  }
-
+  const countOf = (key) => bagRows.filter((row) => row.tags.includes(key)).length;
+  const overweight = equipment.overweight;
   return {
     screenId: 'self.inventory',
-    title: 'Hành Trang & Đồ Giám',
-    statusLine: `${city?.nameVi ?? 'Vô danh thành'} · ${bagRows.length} loại vật phẩm mang theo`,
-    recommendation: 'Hành trang đi theo người trong phạm vi sức chứa khi rời thành. Dùng đan dược ngay tại đây hoặc tra cứu Vạn Vật Phổ bên dưới.',
+    layout: 'inventory',
+    title: 'Hành Trang',
+    statusLine: `${city?.nameVi ?? 'Vô danh thành'} · ${bagRows.length} loại · ${equipment.load}/${equipment.capacity} đơn vị`,
+    recommendation: bagRows.length === 0
+      ? 'Túi đang trống. Mua đan dược, pháp bảo, nhẫn hoặc đai trữ vật ở Phường Thị.'
+      : overweight
+        ? `Đang mang ${equipment.load}/${equipment.capacity} đơn vị. Phần dư ở lại khi bộ hành rời thành.`
+        : '',
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',
+    equipment,
+    bagGrid: {
+      emptySlots: Math.max(0, equipment.capacity - equipment.load),
+      overflowSlots: Math.max(0, equipment.load - equipment.capacity),
+    },
     filterChips: [
-      { key: 'all', label: 'Tất cả' },
-      { key: 'pill', label: 'Đan dược' },
-      { key: 'material', label: 'Nguyên liệu' },
-      { key: 'gear', label: 'Trang bị' },
-      { key: 'trade', label: 'Thương phẩm' },
+      { key: 'all', label: 'Tất cả', count: bagRows.length },
+      { key: 'pill', label: 'Đan dược', count: countOf('pill') },
+      { key: 'material', label: 'Nguyên liệu', count: countOf('material') },
+      { key: 'gear', label: 'Trang bị', count: countOf('gear') },
+      { key: 'trade', label: 'Linh vật', count: countOf('trade') },
     ],
-    metrics: [
-      { label: 'Vật phẩm mang', value: String(bagRows.length), hint: city?.nameVi ?? '', tone: 'Neutral' },
-      { label: 'Linh thạch', value: `${formatInt(Math.round(Number(state.ledger?.liquid) || 0))} linh thạch`, hint: 'Trong túi', tone: 'Positive' },
-    ],
+    metrics: [],
     alerts: [],
     commands: [],
     sections: [
       {
-        heading: `Hành trang tại ${city?.nameVi ?? 'thành hiện tại'}`,
-        columns: ['Vật phẩm', 'Số lượng', 'Giá bán', 'Công hiệu'],
+        heading: 'Trong túi',
+        isHeadingHidden: true,
+        columns: ['Vật phẩm', 'Số lượng', 'Loại', 'Công hiệu'],
         rows: bagRows,
-        viewMode: 'DefaultTable',
+        viewMode: 'BagGrid',
+        emptyText: 'Túi đồ đang trống.',
       },
-      ...(codex.sections || []),
     ],
   };
 }
@@ -481,8 +706,8 @@ function renderJournalHub(state) {
       heading: `Đạo Lộ Tân Thủ (${starterDoneCount}/3)`,
       columns: ['Bước', 'Việc cần làm', 'Trạng thái'],
       rows: [
-        { cells: ['1. Thông thương', 'Mua/bán hoặc bày sạp tại Phường Thị', tradedDone ? 'Hoàn tất' : 'Chưa làm'], commands: [], title: 'Thông thương', details: [], isMuted: tradedDone },
-        { cells: ['2. Tu đạo', 'Tĩnh tọa hoặc khai mở 1 Huyền Cảnh trên bản đồ', mysticDone ? 'Hoàn tất' : 'Chưa làm'], commands: [], title: 'Tu đạo', details: [], isMuted: mysticDone },
+        { cells: ['1. Tu đạo', 'Tĩnh tọa hoặc khai mở 1 Huyền Cảnh trên bản đồ', mysticDone ? 'Hoàn tất' : 'Chưa làm'], commands: [], title: 'Tu đạo', details: [], isMuted: mysticDone },
+        { cells: ['2. Phường Thị', 'Mua, bán hoặc bày sạp ở Phường Thị', tradedDone ? 'Hoàn tất' : 'Chưa làm'], commands: [], title: 'Phường Thị', details: [], isMuted: tradedDone },
         { cells: ['3. Kết giao / Trừ yêu', 'Đàm đạo với danh sĩ hoặc thử sức Yêu Đài', socialOrArenaDone ? 'Hoàn tất' : 'Chưa làm'], commands: canClaimStarter ? [{ id: 'claim_starter_reward', label: 'Nhận thưởng tân thủ', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '+150 linh thạch · +1 đan' }] : [], title: 'Kết giao / Trừ yêu', details: [], isMuted: socialOrArenaDone && !canClaimStarter },
       ],
       viewMode: 'DefaultTable',
@@ -520,174 +745,206 @@ function renderJournalHub(state) {
   };
 }
 
+const tagRows = (section, tag) => ({ ...section, rows: (section.rows || []).map((r) => ({ ...r, tags: [tag] })) });
+
+function foldLongSideRows(sec, shown = 3) {
+  const rows = Array.isArray(sec?.rows) ? sec.rows : [];
+  if (rows.length <= shown) return sec;
+  return {
+    ...sec,
+    moreLabel: sec.moreLabel || 'Xem thêm',
+    rows: rows.map((r, i) => (r.isMore || i < shown ? r : { ...r, isMore: true })),
+  };
+}
+
+function localPriceStatus(city) {
+  const factor = city?.priceFactorPermille ?? 1000;
+  const delta = Math.round((factor - 1000) / 10);
+  return `Giá tại đây ${delta >= 0 ? '+' : ''}${delta}%`;
+}
+
+const SHOWN_GOODS = 10;
+
 function renderBazaarHub(state) {
   const market = renderMarketScreen(state);
   const stall = renderPlayerStallScreen(state);
-  const warehouse = renderWarehouseScreen(state);
-
+  const ships = renderCaravanScreen(state);
+  const [, loan] = renderBankScreen(state).sections;
   const city = findCity(state.player?.currentCityId ?? 1);
+  const isStallOpen = stall.commands.length === 0;
+
   const shock = state.cityMarketShocks?.[city?.id] ?? state.cityMarketShocks?.[String(city?.id)];
-  const activeShock = shock && typeof shock === 'object' && (shock.expiresDay == null || shock.expiresDay > (state.clock?.dayIndex ?? 0)) ? shock : null;
-
+  const isShocked = shock && typeof shock === 'object' && (shock.expiresDay == null || shock.expiresDay > (state.clock?.dayIndex ?? 0));
   const alerts = [...(market.alerts || [])];
-  if (activeShock) {
-    alerts.unshift({
-      message: `Biến động giá tại ${city?.nameVi}: ${activeShock.reasonVi}`,
-      level: 'Warning',
-      screenId: 'trade.bazaar',
-    });
+  if (isShocked) {
+    alerts.unshift({ message: `Giá ở ${city?.nameVi} đang biến động: ${shock.reasonVi}`, level: 'Warning', screenId: 'trade.bazaar' });
   }
 
-  const marketRows = market.sections?.[0]?.rows || [];
-  const cheapCount = marketRows.filter((r) => (r.tags || []).includes('cheap')).length;
-  const auctionSec = renderAuctionSection(state);
-  const npcStallSec = renderNpcStallSection(state);
-  const sideSections = [auctionSec, ...(npcStallSec ? [npcStallSec] : []), ...(stall.sections || []), ...(warehouse.sections || [])];
-  for (const sec of sideSections) {
-    for (const r of sec.rows || []) {
-      r.tags = Array.isArray(r.tags) && r.tags.length ? r.tags : ['trade'];
-    }
-  }
+  // One list of goods: buying, selling, using and putting on the stall all start from the same row.
+  const goods = market.sections[0];
+  let shownCount = 0;
+  const goodsRows = goods.rows.map((r) => {
+    const isOwned = r.tags.includes('owned');
+    const isCheap = r.tags.includes('cheap');
+    const itemId = Number(r.key.slice(5));
+    const isShown = isOwned || isCheap || shownCount < SHOWN_GOODS;
+    if (isShown) shownCount += 1;
+    return {
+      ...r,
+      commands: isOwned && isStallOpen
+        ? [...r.commands, { id: `list:${itemId}`, label: 'Bày sạp', kind: 'Secondary', requiresQuantity: true, hasPreview: true, cost: 'Bán dần, +12%' }]
+        : r.commands,
+      flag: isCheap ? { text: 'Giá hời', tone: 'good' } : null,
+      isMore: !isShown,
+    };
+  });
 
+  const npcStalls = renderNpcStallSection(state);
+  const sections = [
+    { ...goods, rows: goodsRows, moreLabel: 'Hàng khác' },
+    renderAuctionSection(state),
+    npcStalls ? { ...npcStalls, heading: 'Sạp của danh sĩ' } : null,
+    {
+      ...stall.sections[0],
+      heading: `Sạp của ta · ${city?.nameVi ?? ''}`,
+      emptyText: isStallOpen
+        ? 'Sạp đang trống. Chọn một món có trong túi rồi bấm Bày sạp.'
+        : 'Chưa có chỗ. Xin một chỗ bày sạp để đồ trong túi tự bán dần với giá cao hơn 12%.',
+    },
+    ...ships.sections,
+    loan,
+  ].filter(Boolean).map((sec, index) => (index === 0 ? sec : tagRows(foldLongSideRows(sec), 'trade')));
+
+  const debt = state.bank?.debt ?? 0;
   return {
     screenId: 'trade.bazaar',
     layout: 'trade-workspace',
     title: `Phường Thị · ${city?.nameVi ?? ''}`,
-    statusLine: market.statusLine,
-    recommendation: 'Chạm vào món hàng để mua hoặc bán. Đấu giá, sạp và kho nằm cùng bảng này.',
+    statusLine: debt > 0 ? `${localPriceStatus(city)} · Nợ ${formatInt(debt)}` : localPriceStatus(city),
+    recommendation: market.recommendation,
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',
     filterChips: [
-      { key: 'all', label: `Tất cả` },
-      { key: 'cheap', label: `Giá hời (${cheapCount})` },
+      { key: 'all', label: 'Tất cả' },
+      { key: 'owned', label: 'Trong túi' },
       { key: 'pill', label: 'Đan dược' },
       { key: 'material', label: 'Nguyên liệu' },
-      { key: 'gear', label: 'Trang bị' },
+      { key: 'gear', label: 'Pháp khí' },
     ],
-    metrics: [
-      ...(market.metrics || []).slice(0, 2),
-      stall.metrics?.[0] ?? { label: 'Sạp tư gia', value: '—', hint: '', tone: 'Neutral' },
-      warehouse.metrics?.[0] ?? { label: 'Kho bãi', value: '—', hint: '', tone: 'Neutral' },
-    ],
+    metrics: (market.metrics || []).filter((m) => m.label !== 'Linh thạch').slice(0, 2),
     alerts,
-    commands: [...(stall.commands || []), ...(warehouse.commands || [])],
-    sections: [
-      ...(market.sections || []),
-      ...sideSections,
-    ],
+    commands: stall.commands,
+    sections,
   };
 }
 
+/** Everything the player owns in place: the cave abode, the spirit vein, spirit fields and the vaults. */
 function renderEstateHub(state) {
-  const caravan = renderCaravanScreen(state);
   const farm = renderFarmScreen(state);
-  const prof = renderProfessionsScreen(state);
-
-  const cityNameToId = new Map();
-  const cityId = state.player?.currentCityId ?? 1;
-  const routesSec = caravan.sections?.[0];
-  if (routesSec?.rows) {
-    for (const r of routesSec.rows) {
-      const dispatchCmd = (r.commands || []).find((c) => String(c.id).startsWith('dispatch:'));
-      if (dispatchCmd) {
-        const targetId = Number(String(dispatchCmd.id).slice(9));
-        if (Number.isInteger(targetId) && targetId > 0) r.focusCityId = targetId;
-      }
-    }
-  }
-  cityNameToId.clear();
-
-  const readyCount = (farm.sections?.[0]?.rows || []).filter((r) => r.cells?.[4] === 'Đã chín').length;
-  const abodeCommSecs = renderAbodeAndCommissionSections(state);
-  const guildSecs = renderGuildEstateSections(state);
-  const tagSec = (secs, tag) => secs.map((s) => ({ ...s, rows: (s.rows || []).map((r) => ({ ...r, tags: [tag] })) }));
-  const taggedAbode = abodeCommSecs.map((s, idx) => ({ ...s, rows: (s.rows || []).map((r) => ({ ...r, tags: [idx === 0 ? 'abode' : 'guild'] })) }));
-  const estateCommands = [];
-  if (readyCount > 0) estateCommands.push({ id: 'harvest_all', label: `Thu hoạch tất cả (${readyCount})`, kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '2 ngày' });
-  for (const cmd of [...(farm.commands || []), ...(prof.commands || [])]) {
-    if (cmd.id === 'harvest_all') continue;
-    estateCommands.push(cmd);
-  }
+  const vault = renderWarehouseScreen(state);
+  const [stones] = renderBankScreen(state).sections;
+  const vein = readSpiritVein(state);
+  const readyCount = farm.sections[0].rows.filter((r) => r.commands.some((c) => c.id.startsWith('harvest:'))).length;
+  const ledger = renderLedgerScreen(state).sections[0];
+  const hasAbode = Boolean(state.abode?.founded);
 
   return {
     screenId: 'trade.estate',
-    title: 'Sản Nghiệp',
-    statusLine: `Thương đoàn · Linh điền · Lò luyện đan (${findCity(cityId)?.nameVi ?? ''})`,
+    title: 'Động Phủ',
+    statusLine: readyCount > 0
+      ? `${readyCount} thửa đã chín`
+      : vein.founded ? vein.gradeNameVi : (hasAbode ? 'Động phủ đã lập' : 'Chưa khai động phủ'),
     recommendation: readyCount > 0
-      ? `Có ${readyCount} thửa linh điền đã chín sẵn sàng thu hoạch!`
-      : 'Phái thương đoàn buôn liên thành, canh tác linh điền hoặc luyện đan tích trữ kỳ vật.',
+      ? `Có ${readyCount} thửa linh điền đã chín, thu hoạch được rồi.`
+      : hasAbode ? '' : 'Lên Luyện Khí là khai lập được động phủ. Trước đó cứ gieo linh điền và tích linh thạch.',
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',
     filterChips: [
       { key: 'all', label: 'Tất cả' },
       { key: 'abode', label: 'Động phủ' },
-      { key: 'guild', label: 'Công hội' },
+      { key: 'vein', label: 'Linh mạch' },
       { key: 'farm', label: 'Linh điền' },
-      { key: 'craft', label: 'Luyện chế' },
-      { key: 'caravan', label: 'Thương đoàn' },
+      { key: 'vault', label: 'Khố tàng' },
     ],
     metrics: [
-      caravan.metrics?.[0] ?? { label: 'Thương đoàn', value: '0', hint: '', tone: 'Neutral' },
-      farm.metrics?.[1] ?? { label: 'Linh điền', value: '0', hint: '', tone: 'Neutral' },
-      { label: 'Sẵn thu hoạch', value: String(readyCount), hint: 'Thửa đã chín', tone: readyCount > 0 ? 'Positive' : 'Neutral' },
-      prof.metrics?.[1] ?? { label: 'Thể lực', value: String(state.player?.stamina ?? 0), hint: '', tone: 'Neutral' },
+      { label: 'Linh thạch', value: formatInt(state.ledger?.liquid ?? 0), hint: `Linh khố ${formatInt(state.ledger?.safe ?? 0)}`, tone: 'Neutral' },
+      { label: 'Linh mạch', value: vein.founded ? vein.gradeNameVi : 'Chưa khai', hint: vein.founded ? `+${formatInt(vein.monthlyYield)} mỗi tháng` : '', tone: vein.founded ? 'Positive' : 'Neutral' },
     ],
-    alerts: caravan.alerts || [],
-    commands: estateCommands,
+    alerts: farm.alerts || [],
+    commands: [...farm.commands, ...vault.commands],
     sections: [
-      ...taggedAbode,
-      ...tagSec(guildSecs, 'guild'),
-      ...tagSec(farm.sections || [], 'farm'),
-      ...tagSec(prof.sections || [], 'craft'),
-      ...tagSec(caravan.sections || [], 'caravan'),
+      tagRows(renderAbodeSection(state), 'abode'),
+      tagRows(renderSpiritVeinSection(state), 'vein'),
+      ...farm.sections.map((s) => tagRows(s, 'farm')),
+      tagRows(stones, 'vault'),
+      ...vault.sections.map((s) => tagRows(s, 'vault')),
+      foldedLedger(ledger),
     ],
   };
 }
 
-function renderTreasuryHub(state) {
-  const bank = renderBankScreen(state);
-  const playerBank = renderPlayerBankScreen(state);
-  const ledger = renderLedgerScreen(state);
+function foldedLedger(ledger) {
+  return tagRows({ ...ledger, rows: ledger.rows.map((r, i) => ({ ...r, isMore: i >= 3 })), isHiddenWhenEmpty: true, moreLabel: 'Các khoản trước' }, 'vault');
+}
 
-  const branchSec = playerBank.sections?.[0];
-  if (branchSec?.rows) {
-    for (const r of branchSec.rows) {
-      const branchCmd = (r.commands || []).find((c) => String(c.id).startsWith('branch:'));
-      if (branchCmd) {
-        const cid = Number(String(branchCmd.id).slice(7));
-        if (Number.isInteger(cid) && cid > 0) r.focusCityId = cid;
-      }
-    }
-  }
+/** What the player does with their hands: commissions, alchemy and forging, gathering, the guilds. */
+function renderCraftsHub(state) {
+  const crafts = renderProfessionsScreen(state);
+  const [guilds, gathering, trips] = renderGuildEstateSections(state);
 
   return {
-    screenId: 'trade.treasury',
-    title: 'Ngân Khố & Sổ Cái',
-    statusLine: bank.statusLine,
-    recommendation: 'Quản lý mật khố, dư nợ tiền trang, cổ tức Linh Ngân Trang và lịch sử thu chi trong cùng một sổ.',
+    screenId: 'trade.crafts',
+    title: 'Bách Nghệ',
+    statusLine: `${crafts.metrics?.[0]?.value ?? 0} phương luyện được ngay`,
+    recommendation: '',
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',
-    metrics: [
-      ...(bank.metrics || []).slice(0, 3),
-      playerBank.metrics?.[0] ?? { label: 'Linh Ngân Trang', value: 'Chưa lập', hint: '', tone: 'Neutral' },
+    filterChips: [
+      { key: 'all', label: 'Tất cả' },
+      { key: 'craft', label: 'Luyện chế' },
+      { key: 'commission', label: 'Ủy thác' },
+      { key: 'gather', label: 'Thu thập' },
+      { key: 'guild', label: 'Công hội' },
     ],
-    alerts: bank.alerts || [],
-    commands: [...(bank.commands || []), ...(playerBank.commands || [])],
+    metrics: (crafts.metrics || []).filter((m) => m.label !== 'Mệt').slice(0, 2),
+    alerts: crafts.alerts || [],
+    commands: crafts.commands,
     sections: [
-      ...(bank.sections || []),
-      ...(playerBank.sections || []),
-      ...(ledger.sections || []),
+      ...crafts.sections.map((s) => tagRows(s, 'craft')),
+      tagRows(renderCommissionSection(state), 'commission'),
+      tagRows(gathering, 'gather'),
+      ...(trips ? [tagRows(trips, 'gather')] : []),
+      tagRows(guilds, 'guild'),
     ],
   };
 }
 
-/** Friendship word and the next thing it unlocks (40: learn the skill, 60: marry). */
-function friendshipProgress(affinity) {
+/** No longer a tab: its parts now live in the abode and the bazaar. Still answers for existing links. */
+function renderTreasuryHub(state) {
+  const bank = renderBankScreen(state);
+  return {
+    screenId: 'trade.treasury',
+    title: 'Linh Khố',
+    statusLine: `Linh khố ${formatInt(state.ledger?.safe ?? 0)} · Nợ ${formatInt(state.bank?.debt ?? 0)}`,
+    recommendation: '',
+    isUnlocked: true,
+    lockCondition: '',
+    lockAdvice: '',
+    metrics: bank.metrics,
+    alerts: bank.alerts || [],
+    commands: [],
+    sections: [...bank.sections, renderSpiritVeinSection(state), foldedLedger(renderLedgerScreen(state).sections[0])],
+  };
+}
+
+function friendshipProgress(affinity, isLocal = false) {
   const label = affinity >= 60 ? 'Tri kỷ' : affinity >= 40 ? 'Thân thiết' : affinity > 0 ? 'Quen biết' : 'Lạ mặt';
-  const hint = affinity >= 60 ? '' : affinity >= 40 ? 'Đến 60 có thể kết duyên đạo lữ' : 'Đến 40 có thể học tuyệt kỹ';
+  const hint = isLocal
+    ? (affinity >= 60 ? '' : affinity >= 40 ? 'Thân thiết, dễ mở lòng trò chuyện' : affinity >= 20 ? 'Đã quen thuộc tại bổn thành' : 'Chăm đàm đạo để thân quen hơn')
+    : (affinity >= 60 ? '' : affinity >= 40 ? 'Đến 60 có thể kết duyên đạo lữ' : 'Đến 40 có thể học tuyệt kỹ');
   return { value: affinity, max: 100, label, hint };
 }
 
@@ -819,7 +1076,7 @@ function renderHeroesHub(state) {
       subtitle: hero.titleVi,
       place: isHere ? 'Ở ngay đây' : locName,
       isHere,
-      portrait: hero.code,
+      portrait: portraitForHero(hero),
       chip: relation.chip,
       flag: escortPending ? { text: 'Cần hộ pháp', tone: 'warn' } : null,
       groupKeys: { relation: relation.key, faction: `faction:${hero.factionId}` },
@@ -828,6 +1085,8 @@ function renderHeroesHub(state) {
         { label: 'Đang ở', value: isHere ? `${locName} · cùng thành với bạn` : locName },
         { label: 'Thế lực', value: faction?.nameVi ?? '—' },
         { label: 'Tính cách', value: `${persona.labelVi} — ${persona.voiceVi}` },
+        { label: 'Thể chất', value: npcConstitutionLabel(constitutionForHero(hero).code, aff > 0 || favor > 0 || isRetainer) },
+        ...npcConstitutionDetails(constitutionForHero(hero).code, aff > 0 || favor > 0 || isRetainer).map((d) => ({ ...d, isMore: true })),
         { label: 'Cảnh giới', value: `${liveRealm} (Hội bậc ${dyn?.guildRank || 1})`, isMore: true },
         { label: 'Đang làm', value: goalNote || '—', isMore: true },
         { label: 'Quan hệ', value: `Đồng hữu: ${allyNames} · Đối thủ: ${rivalNames}`, isMore: true },
@@ -843,9 +1102,63 @@ function renderHeroesHub(state) {
       tags,
     };
   });
+  const localPool = [
+    ...localNpcsForCity(hereId),
+    ...allLocalNpcs().filter((person) => person.cityId !== hereId && (
+      Number(affinityMap[person.id] ?? affinityMap[String(person.id)] ?? 0) > 0
+      || Number(favorMap[person.id] ?? favorMap[String(person.id)] ?? 0) > 0
+    )),
+  ];
+  for (const person of localPool) {
+    const locName = findCity(person.cityId)?.nameVi ?? '—';
+    const aff = Number(affinityMap[person.id] ?? affinityMap[String(person.id)] ?? 0);
+    const favor = Number(favorMap[person.id] ?? favorMap[String(person.id)] ?? 0);
+    const isHere = person.cityId === hereId;
+    const tags = [];
+    if (isHere) { tags.push('here'); hereCount += 1; }
+    if (aff > 0 || favor > 0) { tags.push('known'); knownCount += 1; }
+    const hasChatted = lastChatDay[person.id] === (state.clock?.dayIndex ?? 0) || lastChatDay[String(person.id)] === (state.clock?.dayIndex ?? 0);
+    const friendship = friendshipProgress(aff, true);
+    const relation = relationOf({ isSpouse: false, isRetainer: false, isNemesis: false, affinity: aff, favor });
+    const faction = findFaction(person.factionId);
+    rows.push({
+      key: `local:${person.id}`,
+      sortRank: isHere ? 1 : 4,
+      cells: [
+        person.nameVi,
+        isHere ? `${locName} · Tại đây` : locName,
+        `${friendship.label} (${aff}/100)`,
+        person.titleVi,
+      ],
+      commands: isHere
+        ? [{ id: `local_chat:${person.id}`, label: 'Đàm đạo', kind: 'Primary', isMain: true, requiresQuantity: false, hasPreview: true, cost: hasChatted ? 'mai gặp lại' : '1 lần/ngày' }]
+        : [],
+      title: person.nameVi,
+      subtitle: person.titleVi,
+      place: isHere ? 'Ở ngay đây' : locName,
+      isHere,
+      portrait: person.portrait,
+      chip: relation.chip,
+      flag: null,
+      groupKeys: { relation: relation.key, faction: `faction:${person.factionId}` },
+      progress: friendship,
+      details: [
+        { label: 'Đang ở', value: isHere ? `${locName} · cùng thành với bạn` : locName },
+        { label: 'Thế lực', value: faction?.nameVi ?? '—' },
+        { label: 'Thể chất', value: npcConstitutionLabel(person.constitutionCode, aff > 0 || favor > 0) },
+        ...npcConstitutionDetails(person.constitutionCode, aff > 0 || favor > 0).map((d) => ({ ...d, isMore: true })),
+        { label: 'Tiểu sử', value: person.bioVi, isMore: true },
+      ],
+      iconHint: person.role,
+      rarityHint: isHere ? 'common' : 'common',
+      isMuted: false,
+      focusCityId: isHere ? null : person.cityId,
+      tags,
+    });
+  }
   const groupRank = (r) => RELATION_GROUPS.findIndex((g) => g.key === r.groupKeys.relation);
   rows.sort((a, b) => groupRank(a) - groupRank(b) || a.sortRank - b.sortRank || b.progress.value - a.progress.value);
-  const factionDefs = [...new Set(HERO_NPCS.map((h) => h.factionId))].sort((a, b) => a - b)
+  const factionDefs = [...new Set(rows.map((r) => Number(String(r.groupKeys.faction).replace('faction:', ''))).filter((id) => id > 0))].sort((a, b) => a - b)
     .map((id) => ({ key: `faction:${id}`, label: findFaction(id)?.nameVi ?? 'Tán tu' }));
   const cultivation = ensureCultivationState(state);
   const hereName = findCity(hereId)?.nameVi ?? '';
@@ -853,8 +1166,9 @@ function renderHeroesHub(state) {
   return {
     screenId: 'social.heroes',
     title: 'Anh Hùng & Giao Tình',
+    defaultChip: 'here',
     statusLine: [
-      hereCount > 0 ? `${hereCount} danh sĩ đang ở ${hereName}` : `Chưa có danh sĩ nào ở ${hereName}`,
+      hereCount > 0 ? `${hereCount} người đang ở ${hereName}` : `Chưa có ai ở ${hereName}`,
       escortCount > 0 ? `${escortCount} cần hộ pháp` : '',
     ].filter(Boolean).join(' · '),
     recommendation: '',
@@ -862,7 +1176,7 @@ function renderHeroesHub(state) {
     lockCondition: '',
     lockAdvice: '',
     filterChips: [
-      { key: 'all', label: `Tất cả (${HERO_NPCS.length})` },
+      { key: 'all', label: `Tất cả (${rows.length})` },
       { key: 'here', label: `Tại thành này (${hereCount})`, count: hereCount },
       { key: 'known', label: `Đã quen (${knownCount})`, count: knownCount },
       { key: 'retainer', label: `Môn đồ (${retainers.size})`, count: retainers.size },
@@ -881,7 +1195,7 @@ function renderHeroesHub(state) {
         root: {
           name: state.player?.name || 'Ngươi',
           note: `${REALM_TIER_NAMES[cultivation.realmTier] ?? REALM_TIER_NAMES[0]} · ${SUB_STAGE_NAMES[cultivation.subStage] ?? SUB_STAGE_NAMES[0]}`,
-          portrait: state.player?.gender === 'female' ? 'player_female' : 'player_male',
+          portrait: playerPortrait(state.player?.gender),
         },
         groupings: [
           { key: 'relation', label: 'Quan hệ', groups: relationGroups(rows, 'relation', RELATION_GROUPS) },
@@ -894,7 +1208,7 @@ function renderHeroesHub(state) {
 }
 
 function renderLettersHub(state) {
-  const sim = ensureWorldSimState(state);
+  const sim = reconcileNpcOutreach(state);
   const letters = Array.isArray(sim.letters) ? sim.letters : [];
   const unclaimed = letters.filter((l) => !l.claimed);
   const sortedLetters = [...unclaimed, ...letters.filter((l) => l.claimed)].slice(0, 20);
@@ -916,7 +1230,7 @@ function renderLettersHub(state) {
     const sender = letter.senderNameVi || 'Cố nhân';
     return {
       key: `letter:${letter.id}`,
-      portrait: findHero(letter.senderNpcId)?.code ?? null,
+      portrait: portraitForHero(findHero(letter.senderNpcId)),
       cells: [
         sender,
         letter.subjectVi || 'Thư thăm hỏi',
@@ -941,7 +1255,7 @@ function renderLettersHub(state) {
   const retainers = state.social?.retainers ?? [];
   const retainerRows = retainers.map((r) => ({
     key: `retainer:${r.npcId}`,
-    portrait: findHero(r.npcId)?.code ?? null,
+    portrait: portraitForHero(findHero(r.npcId)),
     cells: [r.nameVi, r.titleVi, `Trung thành ${r.loyalty ?? 70}`, `Ngày ${r.recruitedDay ?? 0}`],
     commands: [],
     title: r.nameVi,
@@ -954,18 +1268,31 @@ function renderLettersHub(state) {
   }));
 
   const skills = state.social?.learnedSkills ?? [];
-  const skillRows = skills.map((s) => ({
-    key: `skill:${s.code}`,
-    cells: [s.nameVi, s.teacherNameVi || '—', s.descVi || '—'],
-    commands: [],
-    title: s.nameVi,
-    subtitle: s.teacherNameVi ? `${s.teacherNameVi} truyền dạy` : '',
-    text: s.descVi || '',
-    details: [{ label: 'Sư phụ truyền dạy', value: s.teacherNameVi || '—' }, { label: 'Mô tả', value: s.descVi || '—' }],
-    rarityHint: 'rare',
-    tags: ['skill'],
-    isMuted: false,
-  }));
+  const equippedSet = new Set(ensureEquippedSkills(state));
+  const skillRows = skills.map((s) => {
+    const isEquipped = equippedSet.has(String(s.code));
+    return {
+      key: `skill:${s.code}`,
+      cells: [s.nameVi, s.teacherNameVi || '—', isEquipped ? 'Đang trang bị' : (s.descVi || '—')],
+      commands: [
+        isEquipped
+          ? { id: `unequip_skill:${s.code}`, label: 'Tháo', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: null }
+          : { id: `equip_skill:${s.code}`, label: 'Trang bị', kind: 'Primary', isMain: true, requiresQuantity: false, hasPreview: true, cost: `${equippedSet.size}/${MAX_EQUIPPED_SKILLS}` },
+      ],
+      title: s.nameVi,
+      subtitle: s.teacherNameVi ? `${s.teacherNameVi} truyền dạy` : '',
+      chip: isEquipped ? { text: 'Đang trang bị', tone: 'good' } : null,
+      text: s.descVi || '',
+      details: [
+        { label: 'Sư phụ truyền dạy', value: s.teacherNameVi || '—' },
+        { label: 'Trạng thái', value: isEquipped ? 'Đang trang bị tự động' : 'Chưa trang bị' },
+        { label: 'Mô tả', value: s.descVi || '—' },
+      ],
+      rarityHint: isEquipped ? 'epic' : 'rare',
+      tags: ['skill'],
+      isMuted: false,
+    };
+  });
 
   const proposalsSec = renderNpcProposalsSection(state);
   const activeProposalCount = (sim.npcProposals || []).filter((p) => (p.expiresDay ?? dayNow) >= dayNow).length;
@@ -981,7 +1308,7 @@ function renderLettersHub(state) {
       subtitle: `${name} · ${timeLeft}`,
       text: row.details.find((d) => d.label === 'Lời nhắn')?.value ?? '',
       note: reward ? `Thưởng: ${reward}` : '',
-      portrait: findHero(proposal?.npcId)?.code ?? null,
+      portrait: portraitForHero(findHero(proposal?.npcId)),
       focusCityId: proposal?.kind === 'trade_offer' ? null : row.focusCityId, // a trade is settled by letter, there is nowhere to go
       commands: row.commands.map((c) => {
         const action = String(c.id).split(':')[1];
@@ -999,9 +1326,10 @@ function renderLettersHub(state) {
     statusLine: [
       activeProposalCount > 0 ? `${activeProposalCount} lời mời chờ trả lời` : '',
       unclaimed.length > 0 ? `${unclaimed.length} thư có quà` : '',
+      skills.length > 0 ? `Trang bị ${equippedSet.size}/${MAX_EQUIPPED_SKILLS} tuyệt kỹ` : '',
     ].filter(Boolean).join(' · ') || 'Không có thư mới',
     recommendation: '',
-    emptyText: 'Trò chuyện và tặng lễ cho danh sĩ ở mục Anh Hùng, họ sẽ gửi thư, lời mời và quà.',
+    emptyText: 'Thư và lời mời chỉ đến từ danh sĩ đã quen, hoặc đang ở cùng thành với đạo hữu.',
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',
@@ -1022,114 +1350,6 @@ function renderLettersHub(state) {
       { heading: 'Hộp thư cố nhân', columns: ['Người gửi', 'Chủ đề', 'Lễ vật', 'Ngày gửi'], rows: letterRows, moreLabel: 'Thư đã xem', isHiddenWhenEmpty: true, viewMode: 'DefaultTable' },
       { heading: 'Môn đồ tùy tùng', columns: ['Danh sĩ', 'Danh hiệu', 'Trung thành', 'Gia nhập'], rows: retainerRows, isHiddenWhenEmpty: true, viewMode: 'DefaultTable' },
       { heading: 'Tuyệt kỹ đã lĩnh ngộ', columns: ['Tuyệt kỹ', 'Người truyền', 'Công hiệu'], rows: skillRows, isHiddenWhenEmpty: true, viewMode: 'DefaultTable' },
-    ],
-  };
-}
-
-function renderRealmsHub(state) {
-  const tierIdx = state.cultivation?.realmTier ?? 0;
-  const tier = CULTIVATION_TIERS.find((t) => t.tier === tierIdx) ?? CULTIVATION_TIERS[0];
-  const exp = state.cultivation?.cultivationExp ?? 0;
-  const canBreakthrough = tier.tier < 5 && exp >= tier.expMax;
-  const celestial = getCelestialPhenomenon(state.clock?.dayIndex ?? 0);
-
-  let readyCount = 0;
-  let unlockedCount = 0;
-  let boostedCount = 0;
-  const rows = MYSTIC_REALMS.map((realm) => {
-    const unlocked = tierIdx >= realm.minRealmTier;
-    const cd = realmCooldown(state, realm);
-    const ready = unlocked && cd === 0;
-    const boosted = realm.element === celestial.element
-      || celestial.code === 'nine_stars'
-      || celestial.code === 'qi_tide'
-      || (celestial.code === 'azure_dragon' && (realm.code === 'donghai_dragon_palace' || realm.code === 'penglai_isle'))
-      || (celestial.code === 'heavenly_thunder' && (realm.code === 'starfall_desert' || realm.code === 'shushan_sword_pavilion'))
-      || (celestial.code === 'purple_qi' && (realm.code === 'zhongnan_grotto' || realm.code === 'taishan_altar'));
-    if (unlocked) unlockedCount += 1;
-    if (ready) readyCount += 1;
-    if (boosted) boostedCount += 1;
-    const anchor = findCity(realm.anchorCitadelId);
-    const tags = [];
-    if (ready) tags.push('ready');
-    if (unlocked) tags.push('unlocked');
-    else tags.push('locked');
-    if (boosted) tags.push('boosted');
-
-    const commands = [];
-    if (ready) {
-      commands.push({ id: `delve:start:${realm.code}`, label: 'Thám Hiểm 3 Tầng', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '3 tầng' });
-      commands.push({ id: `mystic:explore:${realm.code}`, label: 'Thám Nhanh', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: 'Kỳ bảo' });
-    }
-    if (unlocked) {
-      commands.push({ id: `mystic:meditate:${realm.code}`, label: 'Tĩnh tọa', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: '1 ngày' });
-    }
-
-    const reqTier = REALM_TIER_NAMES[realm.minRealmTier] || 'Phàm Nhân';
-    const statusText = !unlocked ? `Cần ${reqTier}` : cd > 0 ? `Hồi ${cd} ngày` : 'Sẵn sàng';
-
-    return {
-      cells: [
-        `${realm.nameHan} · ${realm.nameVi}`,
-        realm.regionVi,
-        reqTier,
-        statusText,
-      ],
-      commands,
-      title: realm.nameVi,
-      details: [
-        { label: 'Thể loại', value: realm.kind || 'Huyền cảnh' },
-        { label: 'Kỳ bảo đặc hữu', value: realm.specialtyVi || '—' },
-        { label: 'Thành tiếp giáp', value: anchor?.nameVi ?? '—' },
-        { label: 'Truyền thuyết', value: realm.loreVi || '' },
-      ],
-      rarityHint: realm.minRealmTier >= 4 ? 'legendary' : realm.minRealmTier >= 2 ? 'epic' : unlocked ? 'rare' : 'common',
-      isMuted: !unlocked,
-      focusRealmCode: realm.code,
-      focusCityId: realm.anchorCitadelId,
-      tags,
-    };
-  });
-
-  const commands = canBreakthrough
-    ? [{ id: 'mystic:breakthrough', label: 'Đột phá cảnh giới', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: 'Tức thì' }]
-    : [];
-
-  const gatesSec = renderGatesSection(state);
-  const gateCount = gatesSec.rows.length;
-  return {
-    screenId: 'world.realms',
-    layout: 'realm-atlas',
-    title: 'Liệt Phùng & Huyền Cảnh Thiên Hạ',
-    statusLine: `${celestial.nameVi} · ${gateCount} cổng mở · ${readyCount} sẵn sàng · ${unlockedCount}/${MYSTIC_REALMS.length} đã mở`,
-    recommendation: 'Dọn Liệt Phùng (E→S) trước khi hết hạn gây Bạo Động! Bấm Định vị để bay thẳng tới cổng hoặc huyền cảnh trên bản đồ.',
-    isUnlocked: true,
-    lockCondition: '',
-    lockAdvice: '',
-    filterChips: [
-      { key: 'all', label: `Tất cả` },
-      { key: 'gate', label: `Liệt phùng (${gateCount})` },
-      { key: 'ready', label: `Sẵn sàng (${readyCount})` },
-      { key: 'boosted', label: `Cộng hưởng (${boostedCount})` },
-      { key: 'unlocked', label: `Đủ cảnh giới (${unlockedCount})` },
-      { key: 'locked', label: `Chưa mở (${MYSTIC_REALMS.length - unlockedCount})` },
-    ],
-    metrics: [
-      { label: 'Liệt phùng mở', value: String(gateCount), hint: 'Dọn trước khi Bạo Động', tone: gateCount > 0 ? 'Warning' : 'Neutral' },
-      { label: 'Cảnh giới', value: tier.nameVi, hint: `Tu Vi ${exp}/${tier.expMax}`, tone: canBreakthrough ? 'Positive' : 'Neutral' },
-      { label: 'Sẵn thám hiểm', value: String(readyCount), hint: 'Không vướng hồi chiêu', tone: readyCount > 0 ? 'Positive' : 'Neutral' },
-      { label: 'Thiên tượng', value: celestial.nameVi, hint: `Đổi sau ${celestial.daysRemaining} ngày`, tone: 'Positive' },
-    ],
-    alerts: [],
-    commands,
-    sections: [
-      gatesSec,
-      {
-        heading: `Danh mục ${MYSTIC_REALMS.length} Huyền Cảnh khắp thiên hạ`,
-        columns: ['Huyền cảnh', 'Vùng đất', 'Yêu cầu', 'Trạng thái'],
-        rows,
-        viewMode: 'DefaultTable',
-      },
     ],
   };
 }
@@ -1165,6 +1385,78 @@ function renderWonderSection(state) {
   };
 }
 
+/** Strange tales book: leads to follow, progress on every continent, and the relics kept so far. */
+function renderLoreSections(state) {
+  const leadRows = openLeads(state).map((trace) => ({
+    cells: [trace.titleVi, findCity(trace.toCityId).nameVi, findContinent(trace.continent).nameVi],
+    commands: [],
+    title: trace.titleVi,
+    details: [
+      { label: 'Manh mối', value: trace.clueVi },
+      { label: 'Cách tới', value: `Tới ${findCity(trace.toCityId).nameVi} rồi bấm Du ngoạn.` }
+    ],
+    rarityHint: 'epic',
+    focusCityId: trace.toCityId
+  }));
+
+  const share = ({ found, total }) => `${found}/${total}`;
+  const landRows = STROLL_LORE.map(({ continent, hidden }) => {
+    const progress = continentProgress(state, continent);
+    const land = findContinent(continent);
+    const hints = hidden.map((place, i) => {
+      if (isFound(state, place.code)) return { label: 'Ẩn cảnh', value: `${place.nameVi} · ${findCity(place.cityId).nameVi}` };
+      const missing = HIDDEN_NEEDS[i] - progress.tales.found;
+      return { label: 'Ẩn cảnh', value: missing > 0 ? `Nghe thêm ${missing} chuyện lạ ở đây để biết lối.` : `Lối đã mở: Du ngoạn tại ${findCity(place.cityId).nameVi}.` };
+    });
+    const open = hidden.find((place, i) => !isFound(state, place.code) && progress.tales.found >= HIDDEN_NEEDS[i]);
+    return {
+      cells: [land.nameVi, share(progress.tales), share(progress.mysteries), share(progress.hidden), share(progress.relics)],
+      commands: [],
+      title: land.nameVi,
+      details: [
+        ...hints,
+        { label: 'Dấu vết đã theo hết', value: share(progress.traces) },
+        { label: 'Đủ bộ dị vật', value: '+60 Tu Vi, +40 danh, +1 ngộ đạo' }
+      ],
+      rarityHint: progress.relics.found === progress.relics.total ? 'legendary' : 'common',
+      isMuted: progress.tales.found === 0 && progress.relics.found === 0,
+      ...(open ? { focusCityId: open.cityId } : {})
+    };
+  });
+
+  const relicRows = STROLL_LORE.flatMap(({ continent }) => relicHolders(continent)
+    .filter((holder) => isFound(state, holder.code))
+    .map(({ relic, kindVi, entry }) => ({
+      cells: [relic.nameVi, findContinent(continent).nameVi, kindVi],
+      commands: [],
+      title: relic.nameVi,
+      details: [
+        { label: 'Lai lịch', value: relic.loreVi },
+        { label: kindVi, value: entry.titleVi ?? entry.nameVi }
+      ],
+      rarityHint: 'legendary'
+    })));
+
+  const count = countDiscoveries(state);
+  const section = (heading, columns, rows, extra = {}) => ({
+    heading,
+    columns,
+    rows: rows.map((row) => ({ ...row, tags: ['lore'] })),
+    viewMode: 'DefaultTable',
+    ...extra
+  });
+  return {
+    count,
+    rankVi: loreRank(count).titleVi,
+    relicCount: relicRows.length,
+    sections: [
+      section(`Dấu vết đang theo (${leadRows.length})`, ['Dấu vết', 'Dẫn tới', 'Nghe được ở'], leadRows, { isHiddenWhenEmpty: true }),
+      section(`Dị Văn Lục (${count}/${LORE_TOTAL})`, ['Đại lục', 'Chuyện lạ', 'Kỳ án', 'Ẩn cảnh', 'Dị vật'], landRows),
+      section(`Dị vật đã giữ (${relicRows.length}/${RELIC_TOTAL})`, ['Dị vật', 'Đại lục', 'Nguồn'], relicRows, { isHiddenWhenEmpty: true })
+    ]
+  };
+}
+
 function renderChronicleHub(state) {
   const rankings = renderRankingsScreen(state);
   const chronicle = renderChronicleScreen(state);
@@ -1179,6 +1471,7 @@ function renderChronicleHub(state) {
   }
 
   const wonders = renderWonderSection(state);
+  const lore = renderLoreSections(state);
   const tSec = renderTournamentSection(state);
   const rankRows = rankings.sections?.[0]?.rows || [];
   const myRankRow = rankRows.find((r) => r.isSelf);
@@ -1189,12 +1482,13 @@ function renderChronicleHub(state) {
     screenId: 'world.chronicle',
     title: 'Phong Vân & Niên Giám',
     statusLine: `${rankLabel} · ${rankings.statusLine}`,
-    recommendation: 'Đối chiếu bảng xếp hạng anh hùng & thương thủ đối địch, theo dõi Đại Hội, biên niên biến cố và chọn kỳ quan cho chuyến du ngoạn kế tiếp.',
+    recommendation: 'Đối chiếu bảng xếp hạng anh hùng & thương thủ đối địch, theo dõi Đại Hội, biên niên biến cố, lần theo dấu vết trong Dị Văn Lục và chọn kỳ quan cho chuyến du ngoạn kế tiếp.',
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',
     filterChips: [
       { key: 'all', label: 'Tất cả' },
+      { key: 'lore', label: `Dị văn (${lore.count}/${LORE_TOTAL})` },
       { key: 'wonder', label: `Kỳ quan (${wonders.seen}/${WONDERS.length})` },
       { key: 'tournament', label: 'Đại hội' },
       { key: 'ranking', label: 'Xếp hạng' },
@@ -1203,6 +1497,7 @@ function renderChronicleHub(state) {
     metrics: [
       { label: 'Thứ hạng', value: rankLabel, hint: state.player?.name || 'Lữ khách', tone: 'Positive' },
       { label: 'Kỳ quan đã ngắm', value: `${wonders.seen}/${WONDERS.length}`, hint: 'Du ngoạn tại thành có kỳ quan', tone: 'Neutral' },
+      { label: 'Dị văn đã ghi', value: `${lore.count}/${LORE_TOTAL}`, hint: `${lore.rankVi} · ${lore.relicCount}/${RELIC_TOTAL} dị vật`, tone: 'Neutral' },
       ...(rankings.metrics || []),
     ],
     alerts: [],
@@ -1212,6 +1507,7 @@ function renderChronicleHub(state) {
       renderWorldFeedSection(state),
       ...(rankings.sections || []).map((s) => tagRows(s, 'ranking')),
       ...(chronicle.sections || []).map((s) => tagRows(s, 'chronicle')),
+      ...lore.sections,
       wonders.section,
     ],
   };
@@ -1224,6 +1520,7 @@ export function renderHubScreen(state, screenId) {
     case 'self.journal': return renderJournalHub(state);
     case 'trade.bazaar': return renderBazaarHub(state);
     case 'trade.estate': return renderEstateHub(state);
+    case 'trade.crafts': return renderCraftsHub(state);
     case 'trade.treasury': return renderTreasuryHub(state);
     case 'social.heroes': return renderHeroesHub(state);
     case 'social.letters': return renderLettersHub(state);
@@ -1233,9 +1530,23 @@ export function renderHubScreen(state, screenId) {
   }
 }
 
+// Any trade screen accepts any trade command, so links and commands from before the screens were regrouped keep working.
+const TRADE_VERB_SCREENS = {
+  open_stall: 'market.player_stall', list: 'market.player_stall', delist: 'market.player_stall',
+  found_bank: 'market.player_bank', invest: 'market.player_bank', branch: 'market.player_bank',
+  rent: 'market.warehouse', store: 'market.warehouse', take: 'market.warehouse',
+  deposit: 'market.bank', withdraw: 'market.bank', borrow: 'market.bank', repay: 'market.bank',
+  rent_plot: 'cultivation.farm', plant: 'cultivation.farm', water: 'cultivation.farm', harvest: 'cultivation.farm', harvest_all: 'cultivation.farm',
+  craft: 'professions.trades', work_labor: 'professions.trades',
+  dispatch: 'caravan.routes',
+  use: 'content.item_hub',
+};
+
 function routeHubTarget(screenId, commandId) {
   const v = verbOf(commandId);
   if (v === 'gate') return 'gates';
+  if (v === 'equip_skill' || v === 'unequip_skill') return 'combat_skills';
+  if (v === 'npc_chat') return 'npc_chat';
   if (['npc_prop', 'npc_coop', 'npc_rescue', 'npc_spar', 'npc_enc', 'npc_stall'].includes(v)) return 'npc_interactions';
   if (v === 'tribulation' || v === 'delve' || v === 'succession') return 'adventures';
   if (v === 'auction' || v === 'ambush' || v === 'duel_nemesis' || v === 'appease_nemesis') return 'auction';
@@ -1250,20 +1561,7 @@ function routeHubTarget(screenId, commandId) {
     return 'player.destiny';
   }
   if (screenId === 'self.inventory') return 'content.item_hub';
-  if (screenId === 'trade.bazaar') {
-    if (v === 'open_stall' || v === 'list' || v === 'delist') return 'market.player_stall';
-    if (v === 'rent' || v === 'store' || v === 'take') return 'market.warehouse';
-    return 'market.stall';
-  }
-  if (screenId === 'trade.estate') {
-    if (v === 'dispatch') return 'caravan.routes';
-    if (v === 'rent_plot' || v === 'plant' || v === 'water' || v === 'harvest' || v === 'harvest_all') return 'cultivation.farm';
-    return 'professions.trades';
-  }
-  if (screenId === 'trade.treasury') {
-    if (v === 'found_bank' || v === 'invest' || v === 'branch') return 'market.player_bank';
-    return 'market.bank';
-  }
+  if (screenId.startsWith('trade.')) return TRADE_VERB_SCREENS[v] ?? 'market.stall';
   if (screenId === 'social.heroes') return 'social.network';
   if (screenId === 'social.letters') return 'society.espionage';
   if (screenId === 'world.realms') return 'world.map';
@@ -1272,12 +1570,18 @@ function routeHubTarget(screenId, commandId) {
 
 export function previewHubCommand(state, screenId, commandId, quantity = 1) {
   if (commandId === 'claim_starter_reward') return 'Nhận thưởng tân thủ: +150 linh thạch, +1 Hồi Nguyên Đan, +15 danh vọng.';
+  const verb = verbOf(commandId);
+  if (screenId === 'self.inventory' && (verb === 'equip' || verb === 'unequip')) {
+    return previewEquipmentCommand(state, commandId);
+  }
   const target = routeHubTarget(screenId, commandId);
   if (target === 'gates') return 'Tiến vào Liệt Phùng Bí Cảnh (3 tầng, rơi Yêu Hạch & có thể gặp Song Trọng Bí Cảnh).';
+  if (target === 'combat_skills') return previewSkillEquipCommand(state, commandId);
+  if (target === 'npc_chat') return previewNpcChatCommand(state, commandId);
   if (target === 'npc_interactions') return previewNpcInteractionCommand(state, commandId, quantity);
   if (target === 'adventures') return previewAdventureCommand(state, commandId);
   if (target === 'auction') return 'Thực hiện sự kiện Đấu Giá / Phục Kích / Tử Địch.';
-  if (target === 'abode') return 'Thực hiện thao tác Động Phủ / Ủy Thác Công Hội / Đại Hội.';
+  if (target === 'abode') return 'Việc động phủ, ủy thác và đại hội có hiệu lực ngay.';
   if (target === 'guilds') return previewGuildCommand(state, commandId);
   if (target === 'world.map') return `Thực hiện ${commandId} trực tiếp qua linh mạch và thiên tượng.`;
   if (target === 'market.player_stall' || target === 'market.player_bank') {
@@ -1311,8 +1615,14 @@ export function executeHubCommand(state, screenId, commandId, quantity = 1) {
     state.starterRewardClaimed = true;
     return { message: 'Chúc mừng hoàn tất Đạo Lộ Tân Thủ! Nhận +150 linh thạch, +1 Hồi Nguyên Đan & +15 Danh vọng!', daysAdvanced: 0 };
   }
+  const verb = verbOf(commandId);
+  if (screenId === 'self.inventory' && (verb === 'equip' || verb === 'unequip')) {
+    return executeEquipmentCommand(state, commandId);
+  }
   const target = routeHubTarget(screenId, commandId);
   if (target === 'gates') return executeGateCommand(state, commandId);
+  if (target === 'combat_skills') return executeSkillEquipCommand(state, commandId);
+  if (target === 'npc_chat') return executeNpcChatCommand(state, commandId);
   if (target === 'npc_interactions') return executeNpcInteractionCommand(state, commandId, quantity);
   if (target === 'adventures') return executeAdventureCommand(state, commandId);
   if (target === 'auction') return executeAuctionCommand(state, commandId);

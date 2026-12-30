@@ -4,7 +4,7 @@ import { formatDateShort, fromDayIndex, getSeason, getSolarTerm } from '../core/
 import { buildFinancialReport, chargeLiquid, payLiquid, recentEntries } from '../core/ledger.js';
 import { SimError, ensureCultivationState, ensureGuildAndFavorState, ensureWorldSimState, syncSubStage } from '../core/state.js';
 import { CULTIVATION_TIERS, FACTIONS, findCity, findFaction, getCelestialPhenomenon } from '../core/world-data.js';
-import { findItem } from './economy-data.js';
+import { CATEGORY_VI, findItem } from './economy-data.js';
 import { getGuildRank } from './guilds.js';
 import { getNpcDynamicState, recordKarmaAction } from './world-sim.js';
 import {
@@ -20,6 +20,11 @@ import {
   getReputationTitle,
   getSpiritRootTier,
 } from './character-data.js';
+import { chatWithLocal, playerPortrait, portraitForHero, previewLocalChat } from './local-npcs.js';
+import { buildNpcChatDialogue, saveNpcChatLog } from './npc-dialogue.js';
+import { autoEquipIfSlotFree, buildCombatClash, selectCombatSkill } from './combat-skills.js';
+import { constitutionEffects, constitutionExpMult, ensurePlayerConstitution, scaleFatigueGain } from './constitutions.js';
+import { ensureEquipment, isEquipped } from './equipment.js';
 
 const ATTRIBUTE_KEYS = ['war', 'ldr', 'int', 'pol', 'com', 'wil', 'con', 'lck'];
 const TRAIN_FEE = 80;
@@ -109,6 +114,7 @@ function ensureCharacter(state) {
   state.player.attributes ??= { war: 1, ldr: 1, int: 1, pol: 1, com: 1, wil: 1, con: 1, lck: 1 };
   state.player.destinyPerks ??= [];
   ensureCultivationState(state);
+  ensurePlayerConstitution(state);
   state.social ??= { affinity: {}, retainers: [], learnedSkills: [] };
   state.social.affinity ??= {};
   state.social.retainers ??= [];
@@ -154,7 +160,7 @@ function addProgress(state, exp, qi) {
 }
 
 function addFatigue(state, amount) {
-  state.player.fatigue = Math.max(0, Math.min(100, Math.trunc((state.player.fatigue ?? 0) + amount)));
+  state.player.fatigue = Math.max(0, Math.min(100, Math.trunc((state.player.fatigue ?? 0) + scaleFatigueGain(state, amount))));
 }
 
 function addStress(state, amount) {
@@ -294,23 +300,26 @@ function heroDetails(state, hero) {
 }
 
 export function computeActiveGear(state) {
-  const cityId = state?.player?.currentCityId ?? 1;
-  const bag = state?.bag?.[cityId] ?? {};
-  const has = (id) => (bag[id] ?? bag[String(id)] ?? 0) > 0;
+  ensureEquipment(state);
+  const has = (id) => isEquipped(state, id);
   const gear = {
     hasSword: has(16),
     hasArmor: has(6),
     hasWarhorse: has(7),
     hasIncense: has(8),
     hasPearl: has(9),
+    hasRing: has(37),
+    hasBelt: has(38),
     combatBonus: 0,
     activeNames: [],
   };
   if (gear.hasSword) { gear.combatBonus += 12; gear.activeNames.push('Kiếm Phôi (+12 lực)'); }
-  if (gear.hasArmor) { gear.combatBonus += 10; gear.activeNames.push('Thiết Giáp (+10 lực, giảm mệt)'); }
+  if (gear.hasArmor) { gear.combatBonus += 10; gear.activeNames.push('Huyền Thiết Giáp (+10 lực, giảm mệt)'); }
   if (gear.hasWarhorse) { gear.activeNames.push('Chiến Mã (+15 mang, -20% ngày)'); }
   if (gear.hasIncense) { gear.activeNames.push('Trầm Hương (+4 khí tĩnh tọa)'); }
   if (gear.hasPearl) { gear.activeNames.push('Dạ Minh Châu (+20% thưởng bí cảnh)'); }
+  if (gear.hasRing) { gear.activeNames.push('Nhẫn Trữ Vật (+20 mang)'); }
+  if (gear.hasBelt) { gear.activeNames.push('Đai Trữ Vật (+30 mang)'); }
   if (state?.cultivation?.daoPath === 'forging' && gear.combatBonus > 0) {
     gear.combatBonus = Math.round(gear.combatBonus * 1.5);
     gear.activeNames.push('Khí Tu (pháp bảo ×1.5)');
@@ -341,6 +350,7 @@ export function computeCombatBreakdown(state) {
   const daoPath = state?.cultivation?.daoPath;
   const swordBonus = daoPath === 'sword' ? Math.round(rawTotal * 0.18) : 0;
   const bodyBonus = daoPath === 'body' ? Math.round(rawTotal * 0.12) : 0;
+  const constitutionBonus = constitutionEffects(state).combat || 0;
   return {
     war,
     realmBonus,
@@ -349,8 +359,9 @@ export function computeCombatBreakdown(state) {
     gearBonus: gear.combatBonus,
     swordBonus,
     bodyBonus,
+    constitutionBonus,
     gear,
-    total: rawTotal + swordBonus + bodyBonus,
+    total: rawTotal + swordBonus + bodyBonus + constitutionBonus,
   };
 }
 
@@ -373,6 +384,141 @@ function findChallenge(challengeId) {
   const key = String(challengeId ?? '').trim();
   const asNumber = Number(key);
   return ARENA_CHALLENGES.find((challenge) => challenge.code === key || challenge.id === asNumber) ?? null;
+}
+
+/** One readable combat technique per Dao path. Costs mutate state; power/threshold deltas do not roll. */
+const DAO_COMBAT_TECHNIQUES = {
+  sword: { nameVi: 'Nhất Kiếm Phá Yêu', costVi: '+14 lực, thua thì mệt thêm' },
+  alchemy: { nameVi: 'Đan Hộ Mạch', costVi: '1 đan hồi/trúc cơ' },
+  merchant: { nameVi: 'Kim Tiền Khai Lộ', costVi: '-6 lực, thắng thêm tiền' },
+  formation: { nameVi: 'Kỳ Môn Trấn Yêu', costVi: 'hạ ngưỡng 10' },
+  forging: { nameVi: 'Khí Linh Gia Trì', costVi: 'cần kiếm hoặc giáp' },
+  talisman: { nameVi: 'Nhất Phù Trấn Sát', costVi: '10 khí' },
+  beast: { nameVi: 'Ngự Thú Xuất Trận', costVi: 'môn đồ hoặc chiến mã' },
+  body: { nameVi: 'Kim Cang Hộ Thể', costVi: 'giảm mệt thắng/thua' },
+};
+
+const ALCHEMY_FIGHT_PILL_IDS = [11, 12]; // Hồi Nguyên Đan, Trúc Cơ Đan
+const TALISMAN_FIGHT_QI = 10;
+
+function bagQtyAt(state, cityId, itemId) {
+  const bag = state.bag?.[cityId];
+  if (!bag) return 0;
+  return Math.max(0, Math.trunc(Number(bag[itemId] ?? bag[String(itemId)] ?? 0)));
+}
+
+function spendBagItem(state, itemId) {
+  const cityId = state.player?.currentCityId ?? 1;
+  if (!state.bag) state.bag = {};
+  if (!state.bag[cityId]) state.bag[cityId] = {};
+  const qty = bagQtyAt(state, cityId, itemId);
+  if (qty < 1) return false;
+  const next = qty - 1;
+  if (next <= 0) {
+    delete state.bag[cityId][itemId];
+    delete state.bag[cityId][String(itemId)];
+  } else {
+    state.bag[cityId][itemId] = next;
+    if (state.bag[cityId][String(itemId)] != null) state.bag[cityId][String(itemId)] = next;
+  }
+  return true;
+}
+
+export function daoCombatTechnique(state) {
+  return DAO_COMBAT_TECHNIQUES[state?.cultivation?.daoPath] ?? null;
+}
+
+/**
+ * Apply the player's Dao-path combat technique.
+ * Mutates pills, qi, and a little recovery. Does not roll RNG so fights stay seeded.
+ */
+export function applyDaoCombatTechnique(state) {
+  const path = state?.cultivation?.daoPath;
+  const tech = DAO_COMBAT_TECHNIQUES[path];
+  if (!tech) return null;
+
+  const effect = {
+    path,
+    nameVi: tech.nameVi,
+    powerDelta: 0,
+    threatDelta: 0,
+    failFatigueDelta: 0,
+    failFatigueMult: 1,
+    winFatigueMult: 1,
+    extraCashMult: 1,
+    notes: [],
+  };
+
+  if (path === 'sword') {
+    effect.powerDelta = 14;
+    effect.failFatigueDelta = 8;
+    effect.notes.push('+14 lực, nếu thua mệt thêm 8');
+  } else if (path === 'alchemy') {
+    const pillId = ALCHEMY_FIGHT_PILL_IDS.find((id) => bagQtyAt(state, state.player?.currentCityId ?? 1, id) > 0);
+    if (pillId && spendBagItem(state, pillId)) {
+      const pill = findItem(pillId);
+      state.player.stamina = Math.min(state.player.maxStamina ?? 120, Math.trunc((state.player.stamina ?? 0) + 8));
+      state.player.fatigue = Math.max(0, Math.trunc((state.player.fatigue ?? 0) - 4));
+      effect.powerDelta = 6;
+      effect.failFatigueMult = 0.75;
+      effect.notes.push(`dùng 1 ${pill?.nameVi ?? 'đan'}, hồi 8 thể lực, giảm 4 mệt, +6 lực`);
+    } else {
+      effect.powerDelta = -4;
+      effect.notes.push('không có Hồi Nguyên Đan hay Trúc Cơ Đan, đan khí hụt, -4 lực');
+    }
+  } else if (path === 'merchant') {
+    effect.powerDelta = -6;
+    effect.extraCashMult = 1.35;
+    effect.notes.push('-6 lực, thắng thì linh thạch ×1.35');
+  } else if (path === 'formation') {
+    effect.threatDelta = -10;
+    effect.notes.push('hạ ngưỡng yêu 10');
+  } else if (path === 'forging') {
+    const gear = computeActiveGear(state);
+    if (gear.hasSword || gear.hasArmor) {
+      effect.powerDelta = 12;
+      effect.notes.push('kiếm hoặc giáp đang mang, +12 lực');
+    } else {
+      effect.notes.push('không mang kiếm hoặc giáp, không cộng lực');
+    }
+  } else if (path === 'talisman') {
+    const qi = Math.trunc(state.cultivation?.spiritQi ?? 0);
+    if (qi >= TALISMAN_FIGHT_QI) {
+      state.cultivation.spiritQi = qi - TALISMAN_FIGHT_QI;
+      effect.powerDelta = 8;
+      effect.failFatigueMult = 0.7;
+      effect.notes.push(`tiêu ${TALISMAN_FIGHT_QI} linh khí, +8 lực, thua ít mệt hơn`);
+    } else {
+      effect.notes.push(`thiếu ${TALISMAN_FIGHT_QI} linh khí, phù chưa khai`);
+    }
+  } else if (path === 'beast') {
+    const hasRetainer = (state.social?.retainers?.length ?? 0) > 0;
+    const hasHorse = computeActiveGear(state).hasWarhorse;
+    if (hasRetainer || hasHorse) {
+      effect.powerDelta = 12;
+      effect.notes.push(hasRetainer && hasHorse ? 'môn đồ và chiến mã trợ trận, +12 lực' : hasRetainer ? 'môn đồ trợ trận, +12 lực' : 'chiến mã trợ trận, +12 lực');
+    } else {
+      effect.notes.push('không có môn đồ hay chiến mã, không cộng lực');
+    }
+  } else if (path === 'body') {
+    effect.winFatigueMult = 0.55;
+    effect.failFatigueMult = 0.55;
+    effect.notes.push('giảm mệt cả khi thắng lẫn thua');
+  }
+  return effect;
+}
+
+export function formatDaoCombatNote(effect) {
+  if (!effect) return '';
+  return ` [${effect.nameVi}: ${effect.notes.join('; ')}]`;
+}
+
+export function scaleDaoCombatFatigue(base, effect, won) {
+  const amount = Math.trunc(Number(base) || 0);
+  if (!effect) return amount;
+  const mult = won ? effect.winFatigueMult : effect.failFatigueMult;
+  const extra = won ? 0 : effect.failFatigueDelta;
+  return Math.max(1, Math.round(amount * mult) + extra);
 }
 
 function findPerk(code) {
@@ -401,10 +547,11 @@ function bagRows(state) {
     if (count <= 0) continue;
     const item = findItem(Number(itemId));
     const name = item?.nameVi ?? `Vật phẩm ${itemId}`;
-    rows.push(row([name, String(count), item?.category ?? 'tạp vật'], [], {
+    const categoryVi = CATEGORY_VI[item?.category] ?? 'Tạp vật';
+    rows.push(row([name, String(count), categoryVi], [], {
       title: name,
       rarityHint: item?.rarity ?? null,
-      iconHint: item?.category ?? null,
+      iconHint: categoryVi,
       details: [detail('Mô tả', item?.descVi ?? 'Vật trong túi, chưa có chú giải.'), detail('Số lượng', count)],
     }));
   }
@@ -443,7 +590,7 @@ export function renderCityHubScreen(state) {
       ? 'Khí huyết đang đục. Hãy nghỉ trước khi dạo phố hay bước vào đấu trường.'
       : `${sky.nameVi} còn ${sky.daysRemaining} ngày. Có thể giao du danh sĩ, xem sổ cái, hoặc ngắm thiên hạ.`,
     metrics: [
-      metric('Mùa', season.label, season.key, 'Neutral'),
+      metric('Mùa', season.label, season.label, 'Neutral'),
       metric('Thể lực', `${state.player.stamina}/${state.player.maxStamina}`, 'Hồi khi nghỉ', fatigue >= 60 ? 'Warning' : 'Positive'),
       metric('Tu vi', `${state.cultivation.cultivationExp}/${tier.expMax ?? '—'}`, tier.nameVi, 'Neutral'),
       metric('Danh', title.titleVi, `${state.player.fame} danh tiếng`, 'Positive'),
@@ -537,11 +684,10 @@ export function renderLedgerScreen(state) {
     entry.dateShort ?? '',
     entry.direction === 'In' ? 'Thu' : 'Chi',
     linhThach(entry.amount),
-    entry.journalCode ?? '',
     entry.description ?? '',
     linhThach(entry.balanceAfter ?? 0),
   ], [], {
-    title: entry.description || entry.journalCode || 'Bút toán',
+    title: entry.description || entry.journalCode || 'Thu chi',
     details: [
       detail('Chiều', entry.direction === 'In' ? 'Thu' : 'Chi'),
       detail('Số linh thạch', entry.amount),
@@ -550,15 +696,15 @@ export function renderLedgerScreen(state) {
   }));
   return screenDto({
     screenId: 'core.ledger',
-    title: 'Sổ Cái',
+    title: 'Sổ Thu Chi',
     statusLine: report.income === 0 && report.spend === 0 ? 'Ba mươi ngày gần đây sổ còn mỏng.' : `30 ngày: thu ${linhThach(report.income)}, chi ${linhThach(report.spend)}.`,
-    recommendation: 'Giữ túi và mật khố tách nhau. Tiền thưởng trừ yêu và bổng lộc tông môn đều rơi vào túi.',
+    recommendation: 'Giữ túi và linh khố tách nhau. Tiền thưởng trừ yêu và bổng lộc tông môn đều rơi vào túi.',
     metrics: [
       metric('Túi', linhThach(state.ledger?.liquid ?? 0), 'Tiêu được ngay', 'Positive'),
-      metric('Mật khố', linhThach(state.ledger?.safe ?? 0), 'Gửi ở tiền trang', 'Neutral'),
+      metric('Linh khố', linhThach(state.ledger?.safe ?? 0), 'Cất trong khố', 'Neutral'),
       metric('Ròng 30 ngày', linhThach(report.net), `${report.days} ngày sổ`, report.net >= 0 ? 'Positive' : 'Negative'),
     ],
-    sections: [section('Bút toán mới', ['Ngày', 'Chiều', 'Số', 'Mã', 'Diễn giải', 'Số dư'], rows)],
+    sections: [section('Thu chi gần đây', ['Ngày', 'Chiều', 'Số', 'Diễn giải', 'Số dư'], rows)],
   });
 }
 
@@ -657,7 +803,7 @@ export function renderRankingsScreen(state) {
     const tierBonus = (dyn?.realmTier || 1) * 14 + (dyn?.powerBonus || 0);
     return {
       name: hero.nameVi,
-      portrait: hero.code,
+      portrait: portraitForHero(hero),
       note: dyn?.realmNameVi ?? hero.titleVi,
       title: dyn ? `${dyn.realmNameVi} · ${hero.titleVi}` : hero.titleVi,
       faction: findFaction(hero.factionId)?.nameVi ?? '',
@@ -668,7 +814,7 @@ export function renderRankingsScreen(state) {
   });
   board.push({
     name: state.player.name || 'Ngươi',
-    portrait: state.player.gender === 'female' ? 'player_female' : 'player_male',
+    portrait: playerPortrait(state.player.gender),
     note: `${selfTier} · ${SUB_STAGE_NAMES[state.cultivation.subStage] ?? SUB_STAGE_NAMES[0]}`,
     title: syncReputation(state).titleVi,
     faction: findFaction(state.court.sectId)?.nameVi ?? '',
@@ -702,7 +848,7 @@ export function renderRankingsScreen(state) {
       rarityHint: entry.self ? 'legendary' : index < 3 ? 'epic' : null,
       details: [detail('Chiến lực danh sách', entry.score), detail('Phe', entry.faction)],
     }),
-    key: `rank:${entry.portrait ?? entry.name}`,
+    key: `rank:${index}:${entry.name}`,
     rank: index + 1,
     score: entry.score,
     portrait: entry.portrait,
@@ -801,12 +947,14 @@ export function renderArenaScreen(state) {
     const done = cleared.has(challenge.id);
     const cdEnd = Number(cooldowns[challenge.id] ?? cooldowns[String(challenge.id)] ?? -999);
     const cdLeft = Math.max(0, cdEnd - today);
+    const technique = daoCombatTechnique(state);
     const commands = cdLeft > 0
       ? []
       : [
         command(`fight:${challenge.id}:steady`, 'Trảm (Vững)', 'Secondary', '1 ngày'),
         command(`fight:${challenge.id}:fierce`, 'Cường Công (+10)', 'Danger', '+6 mệt'),
         command(`fight:${challenge.id}:qi`, 'Ngự Khí Trảm', 'Primary', '20 khí'),
+        ...(technique ? [command(`fight:${challenge.id}:path`, technique.nameVi, 'Primary', technique.costVi)] : []),
       ];
     const threat = threatOf(challenge);
     const estWinPct = (bonus) => {
@@ -830,7 +978,9 @@ export function renderArenaScreen(state) {
         detail('Tích', challenge.loreVi),
         detail('Tỷ lệ ước tính', oddsLine),
         detail('Thưởng', `${linhThach(challenge.rewardCash)} · ${challenge.rewardExp} tu vi · ${challenge.rewardFame} danh · ${challenge.rewardQi} linh khí`),
-        detail('Chiến thuật', 'Vững (giảm mệt thua) · Cường Công (+10 lực, +6 mệt) · Ngự Khí (20 linh khí đổi bạo phát lực)'),
+        detail('Chiến thuật', technique
+          ? `Vững (giảm mệt thua) · Cường Công (+10 lực, +6 mệt) · Ngự Khí (20 linh khí đổi bạo phát lực) · ${technique.nameVi} (${technique.costVi})`
+          : 'Vững (giảm mệt thua) · Cường Công (+10 lực, +6 mệt) · Ngự Khí (20 linh khí đổi bạo phát lực)'),
         detail('Hồi đài', cdLeft > 0 ? `Còn ${cdLeft} ngày` : 'Sẵn sàng'),
       ],
     });
@@ -935,7 +1085,7 @@ function grantNpcFavor(state, npcId, kind) {
 
   if (kind === 'gear') {
     const pick = [16, 6, 28, 17].find((id) => (bag[id] ?? bag[String(id)] ?? 0) > 0);
-    if (!pick) throw new SimError('favor.no_gear', 'Trong túi không có pháp bảo/phù lục (Kiếm Phôi, Thiết Giáp, Phù Hộ Mạch/Thân) để tặng.');
+    if (!pick) throw new SimError('favor.no_gear', 'Trong túi không có pháp bảo/phù lục (Kiếm Phôi, Huyền Thiết Giáp, Phù Hộ Mạch/Thân) để tặng.');
     const item = findItem(pick);
     bag[pick] = (bag[pick] ?? bag[String(pick)] ?? 0) - 1;
     if (bag[pick] <= 0) delete bag[pick];
@@ -1002,6 +1152,7 @@ function callNpcFavor(state, rawArg) {
       teacherNameVi: hero.nameVi,
       learnedDay: state.clock.dayIndex ?? 0,
     });
+    autoEquipIfSlotFree(state, hero.skillCode);
     c.daoInsights = Math.min(99, (c.daoInsights ?? 0) + 1);
     addProgress(state, 20, 4);
     return { message: `${hero.nameVi} trả ân tình: truyền ngay tuyệt kỹ ${hero.skillNameVi} (+1 Ngộ đạo, +20 Tu Vi)!`, daysAdvanced: 0 };
@@ -1043,7 +1194,7 @@ function trainRoot(state, quantity) {
     throw new SimError('character.exhausted', `Không đủ thể lực để khổ tu (cần ${staminaNeed}, còn ${state.player.stamina ?? 0}). Hãy nghỉ ngơi trước.`);
   }
   const fee = TRAIN_FEE * qty;
-  const rootMult = getSpiritRootTier(ensureCultivationState(state).rootGrade).expMult;
+  const rootMult = getSpiritRootTier(ensureCultivationState(state).rootGrade).expMult * constitutionExpMult(state);
   let daysAdvanced = 1;
   let exp = Math.round(14 * qty * rootMult);
   let qi = 3 * qty;
@@ -1084,11 +1235,20 @@ function chatWith(state, npcId) {
   }
   spendStamina(state, 4);
   state.social.lastChatDay[hero.id] = today;
+  const before = affinityOf(state, hero.id);
   const bonus = hero.cityId === state.player.currentCityId ? 4 : 0;
-  const next = setAffinity(state, hero.id, affinityOf(state, hero.id) + 6 + bonus);
+  const next = setAffinity(state, hero.id, before + 6 + bonus);
   addStress(state, -3);
   const where = bonus ? ' ngay tại thành này' : '';
-  return { message: `Ngươi đàm đạo với ${hero.nameVi}${where}. Giao tình lên ${next}/100.`, daysAdvanced: 0 };
+  const dialogue = buildNpcChatDialogue(state, hero.id, {
+    kind: 'hero',
+    affinityBefore: before,
+    affinityAfter: next,
+    staminaCost: 4,
+    isReplay: false,
+  });
+  saveNpcChatLog(state, dialogue);
+  return { message: `Ngươi đàm đạo với ${hero.nameVi}${where}. Giao tình lên ${next}/100.`, daysAdvanced: 0, dialogue };
 }
 
 function giftHero(state, npcId, quantity) {
@@ -1140,6 +1300,7 @@ function learnSkill(state, npcId) {
     teacherNameVi: hero.nameVi,
     learnedDay: state.clock.dayIndex ?? 0,
   });
+  autoEquipIfSlotFree(state, hero.skillCode);
   addAttributes(state, { com: 1 });
   addProgress(state, 12, 2);
   addFatigue(state, 4);
@@ -1211,9 +1372,17 @@ function promoteOffice(state, rankId) {
   return { message: `Tông môn phong ngươi làm ${office.titleVi}. Bổng ${linhThach(office.monthlyStipend)} sẽ về vào ngày mùng một.`, daysAdvanced: 0 };
 }
 
+function arenaEnemyGlyph(challenge) {
+  const code = String(challenge?.code || '').toLowerCase();
+  if (code.includes('puppet')) return '傀';
+  if (code.includes('beast') || code.includes('jiao')) return '獸';
+  if (code.includes('general') || code.includes('overlord')) return '魔';
+  return '妖';
+}
+
 function fightChallenge(state, rawArg) {
   const [challengeId, rawStance] = String(rawArg ?? '').split(':');
-  const stance = rawStance === 'fierce' || rawStance === 'qi' ? rawStance : 'steady';
+  const stance = rawStance === 'fierce' || rawStance === 'qi' || rawStance === 'path' ? rawStance : 'steady';
   const challenge = findChallenge(challengeId);
   if (!challenge) throw new SimError('arena.unknown', 'Yêu đài không có trận này.');
   assertCanExert(state);
@@ -1227,6 +1396,7 @@ function fightChallenge(state, rawArg) {
   const tier = state.cultivation?.realmTier ?? 0;
   let stanceBonus = 0;
   let stanceLabel = 'Vững';
+  let daoEffect = null;
   if (stance === 'fierce') {
     stanceBonus = 10;
     stanceLabel = 'Cường Công';
@@ -1236,31 +1406,63 @@ function fightChallenge(state, rawArg) {
     state.cultivation.spiritQi = curQi - 20;
     stanceBonus = 18 + tier * 4;
     stanceLabel = 'Ngự Khí Trảm';
+  } else if (stance === 'path') {
+    const technique = daoCombatTechnique(state);
+    if (!technique) throw new SimError('dao.no_path', 'Chưa định đạo nên chưa dùng được tuyệt kỹ đạo lộ.');
+    stanceLabel = technique.nameVi;
+    daoEffect = applyDaoCombatTechnique(state);
   }
   const gear = computeActiveGear(state);
   const roll = rollInt(state, 0, 15);
-  const power = basePower(state) + stanceBonus + roll;
-  const threat = threatOf(challenge);
+  const autoSkill = selectCombatSkill(state, {
+    contextKey: `arena:${challenge.id}`,
+    floor: 1,
+    preferredDaoTech: daoEffect ?? (stance === 'path' ? daoCombatTechnique(state) : null),
+    allowAuto: true,
+  });
+  const autoSkillBonus = autoSkill?.source === 'equipped_skill' ? (autoSkill.powerBonus ?? 0) : 0;
+  const power = basePower(state) + stanceBonus + roll + (daoEffect?.powerDelta ?? 0) + autoSkillBonus;
+  const threat = Math.max(1, threatOf(challenge) + (daoEffect?.threatDelta ?? 0));
   const won = power >= threat;
+  const daoNote = formatDaoCombatNote(daoEffect);
+  const autoSkillNote = autoSkillBonus > 0 ? ` · Tự tung ${autoSkill.nameVi} (+${autoSkillBonus} lực)` : '';
+  const clash = buildCombatClash(state, {
+    kind: 'arena',
+    action: stance,
+    isSkillAction: stance === 'qi' || stance === 'path',
+    floor: 1,
+    titleVi: challenge.nameVi,
+    stanceLabelVi: stanceLabel,
+    enemyName: challenge.nameVi,
+    enemyGlyph: arenaEnemyGlyph(challenge),
+    playerPower: power,
+    enemyPower: threat,
+    win: won,
+    daoEffect,
+    autoSkill,
+  });
   state.arena.lastChallengeDay = today;
   state.arena.challengeCooldowns[challenge.id] = today + 3;
   if (!won) {
-    let failFatigue = stance === 'fierce' ? 22 : stance === 'steady' ? 12 : 16;
+    let failFatigue = stance === 'fierce' ? 22 : stance === 'qi' ? 16 : 12;
     if (gear.hasArmor) failFatigue = Math.max(4, Math.round(failFatigue * 0.7));
-    if (state.cultivation?.daoPath === 'body') failFatigue = Math.max(3, Math.round(failFatigue * 0.65));
+    // The body path already eases fatigue; the path technique replaces that cut instead of stacking on it.
+    if (!daoEffect && state.cultivation?.daoPath === 'body') failFatigue = Math.max(3, Math.round(failFatigue * 0.65));
+    failFatigue = scaleDaoCombatFatigue(failFatigue, daoEffect, false);
     addFatigue(state, failFatigue);
     spendStamina(state, 18);
     addStress(state, 12);
     return {
-      message: `[${stanceLabel}] ${challenge.nameVi} áp đảo. Chiến lực ${power} không qua ngưỡng ${threat} (quẻ +${roll}). Mệt +${failFatigue}, rút lui 1 ngày.`,
+      message: `[${stanceLabel}] ${challenge.nameVi} áp đảo. Chiến lực ${power} không qua ngưỡng ${threat} (quẻ +${roll}). Mệt +${failFatigue}, rút lui 1 ngày.${daoNote}${autoSkillNote}`,
       daysAdvanced: 1,
+      clash,
     };
   }
   const repeat = (state.arena.clearedIds ?? []).map(Number).includes(challenge.id);
   const factor = repeat ? 0.5 : 1;
   const c = ensureCultivationState(state);
   const isSword = c.daoPath === 'sword';
-  const cash = Math.max(1, Math.round(challenge.rewardCash * factor));
+  const cash = Math.max(1, Math.round(challenge.rewardCash * factor * (daoEffect?.extraCashMult ?? 1)));
   const exp = Math.max(1, Math.round(challenge.rewardExp * factor * (isSword ? 1.15 : 1)));
   const fame = Math.max(1, Math.round(challenge.rewardFame * factor));
   const qi = Math.max(1, Math.round(challenge.rewardQi * factor));
@@ -1284,13 +1486,15 @@ function fightChallenge(state, rawArg) {
   }
   state.arena.wins = Math.trunc((state.arena.wins ?? 0) + 1);
   let winFatigue = stance === 'fierce' ? (isSword ? 10 : 14) : 8;
-  if (c.daoPath === 'body') winFatigue = Math.max(2, Math.round(winFatigue * 0.65));
+  if (!daoEffect && c.daoPath === 'body') winFatigue = Math.max(2, Math.round(winFatigue * 0.65));
+  winFatigue = scaleDaoCombatFatigue(winFatigue, daoEffect, true);
   addFatigue(state, winFatigue);
   spendStamina(state, 6);
   if (!repeat) chronicleNow(state, `arena:${challenge.id}`, 'Trừ yêu', `${challenge.nameVi} gục dưới thế ${stanceLabel}. ${challenge.loreVi}`);
   return {
-    message: `[${stanceLabel}] Hạ ${challenge.nameVi}! Chiến lực ${power}/${threat} (quẻ +${roll}). +${linhThach(cash)}, +${exp} tu vi, +${qi} linh khí, +${fame} danh${destinyNote}${swordNote}. Danh hiệu: ${title.titleVi}.`,
+    message: `[${stanceLabel}] Hạ ${challenge.nameVi}! Chiến lực ${power}/${threat} (quẻ +${roll}). +${linhThach(cash)}, +${exp} tu vi, +${qi} linh khí, +${fame} danh${destinyNote}${swordNote}.${daoNote}${autoSkillNote} Danh hiệu: ${title.titleVi}.`,
     daysAdvanced: 1,
+    clash,
   };
 }
 
@@ -1303,6 +1507,7 @@ export function executeCharacterPowerCommand(state, screenId, commandId, quantit
     if (name === 'train_root') return trainRoot(state, quantity);
     if (name === 'choose_path') return chooseDaoPath(state, arg);
   } else if (screen === 'social.network' || screen === 'npc.directory') {
+    if (name === 'local_chat') return chatWithLocal(state, arg);
     if (name === 'chat') return chatWith(state, arg);
     if (name === 'gift') return giftHero(state, arg, quantity);
     if (name === 'recruit') return recruitHero(state, arg);
@@ -1339,6 +1544,9 @@ export function previewCharacterPowerCommand(state, screenId, commandId, quantit
   if (screen === 'player.destiny' && name === 'choose_path') {
     const path = findDaoPath(arg);
     return path ? `Định đạo ${path.nameVi} (${path.titleVi}). ${path.descVi}` : 'Không có đạo lộ này.';
+  }
+  if ((screen === 'social.network' || screen === 'npc.directory') && name === 'local_chat') {
+    return previewLocalChat(state, arg);
   }
   if ((screen === 'social.network' || screen === 'npc.directory') && name === 'chat') {
     const hero = findHero(arg);
@@ -1381,7 +1589,14 @@ export function previewCharacterPowerCommand(state, screenId, commandId, quantit
     const [challengeId, stance] = String(arg ?? '').split(':');
     const challenge = findChallenge(challengeId);
     if (!challenge) return 'Không có yêu đài này.';
-    const extra = stance === 'fierce' ? ' +10 (Cường Công)' : stance === 'qi' ? ` +${18 + (state.cultivation?.realmTier ?? 0) * 4} (Ngự Khí, tốn 20 khí)` : ' (Vững)';
+    const technique = daoCombatTechnique(state);
+    const extra = stance === 'fierce'
+      ? ' +10 (Cường Công)'
+      : stance === 'qi'
+        ? ` +${18 + (state.cultivation?.realmTier ?? 0) * 4} (Ngự Khí, tốn 20 khí)`
+        : stance === 'path'
+          ? (technique ? ` (${technique.nameVi}: ${technique.costVi})` : ' (chưa định đạo)')
+          : ' (Vững)';
     return `Một ngày quyết ${challenge.nameVi}. Nền ${basePower(state)}${extra} + quẻ 0–15, ngưỡng ${threatOf(challenge)}.`;
   }
   return 'Lệnh này không đổi sổ.';

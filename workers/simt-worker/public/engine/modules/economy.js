@@ -1,33 +1,31 @@
+import { formatInt } from '@kzxl/zerojs/text';
 import { createRng } from '../core/rng.js';
 import { addDays, formatDateLong, formatDateShort, fromDayIndex, getSeason, toDayIndex } from '../core/clock.js';
 import { chargeLiquid, payLiquid, transferToSafe, withdrawFromSafe } from '../core/ledger.js';
-import { SimError, ensureCultivationState, syncSubStage } from '../core/state.js';
+import { SimError, ensureCultivationState, ensureWorldSimState, syncSubStage } from '../core/state.js';
 import { clampFinite as clamp, logChronicle } from '../core/state-utils.js';
-import { CITIES, CULTIVATION_TIERS, ROUTES, findCity, findShortestPath, getConnectedCityIds } from '../core/world-data.js';
+import { CITIES, CULTIVATION_TIERS, ROUTES, findCity, findShortestPath, getCelestialPhenomenon, getConnectedCityIds } from '../core/world-data.js';
 import { findHero } from './character-data.js';
-import { ITEMS, RECIPES, SEEDS, findItem } from './economy-data.js';
+import { CATEGORY_VI, ITEMS, RARITY_VI, RECIPES, SEEDS, findItem, isSoldAt, itemGroup } from './economy-data.js';
 import { awardGuildXp, getGuildRank } from './guilds.js';
+import { scaleFatigueGain, scalePillToxicity } from './constitutions.js';
 
 const MAX_STACK = 9999;
 const MAX_QTY = 99;
 const MAX_MONEY = 1_000_000;
 const SELL_PERCENT = 82;
 const PRICE_CAP_MULT = 3;
-const WAREHOUSE_RENT = 80;
-const PLOT_RENT = 120;
+const VAULT_FEE = 80;
+const VAULT_CAPACITY = 200;
+const PLOT_FEE = 120;
 const MAX_PLOTS_PER_CITY = 4;
-const MAX_CARAVANS = 3;
-const LABOR_PAY = 55;
+const MAX_SHIPS = 3;
+const SHOWN_DESTINATIONS = 5;
+const CHORE_PAY = 55;
 const DEBT_CEILING = 50_000;
 const INTEREST_CAP = 400;
 const SAFE_INTEREST_CAP = 80;
 const CHRONICLE_CAP = 120;
-
-const CATEGORY_VI = {
-  grain: 'Lương', tea: 'Trà', silk: 'Tơ lụa', salt: 'Muối', herb: 'Dược thảo',
-  armor: 'Giáp', mount: 'Chiến mã', incense: 'Trầm', gem: 'Châu ngọc', pill: 'Đan dược',
-  ore: 'Khoáng ngọc', weapon: 'Binh khí', talisman: 'Bùa', scripture: 'Đạo kinh', relic: 'Dị bảo'
-};
 
 function cityOf(state) {
   const city = findCity(state.player?.currentCityId);
@@ -154,6 +152,72 @@ function cityShockPermille(state, cityId) {
   return clamp(1000 + Math.round(Number(entry.factorPermilleDelta) || 0), 750, 1450);
 }
 
+const WAR_BUY_PERMILLE = 1120;
+const BLOOD_MOON_RARE_PERMILLE = 1120;
+const QI_TIDE_CHEAP_PERMILLE = 960;
+const PRESSURE_MIN = 750;
+const PRESSURE_MAX = 1450;
+
+function cityHasActiveWar(state, city) {
+  const factionId = Number(city?.factionId);
+  if (!factionId) return false;
+  const wars = state?.worldSim?.wars;
+  if (!Array.isArray(wars) || wars.length === 0) return false;
+  for (let i = 0; i < wars.length; i += 1) {
+    const war = wars[i];
+    if (!war || typeof war !== 'object') continue;
+    if (Number(war.attackerId) === factionId || Number(war.defenderId) === factionId) return true;
+  }
+  return false;
+}
+
+function isEpicOrLegendary(item) {
+  return item?.rarity === 'epic' || item?.rarity === 'legendary';
+}
+
+function isQiTideCheapGood(item) {
+  if (!item) return false;
+  if (item.rarity === 'common') return true;
+  if (item.category === 'mount') return true;
+  return Boolean(item.effect?.fatigueRelief);
+}
+
+function cityMarkPricePermille(state, cityId) {
+  const marks = state?.cityMarks;
+  if (!marks || typeof marks !== 'object') return 1000;
+  const entry = marks[cityId] ?? marks[String(cityId)];
+  if (!entry || typeof entry !== 'object') return 1000;
+  if (!Object.prototype.hasOwnProperty.call(entry, 'pricePermille')) return 1000;
+  const numeric = Number(entry.pricePermille);
+  if (!Number.isFinite(numeric)) return 1000;
+  return Math.round(numeric);
+}
+
+function marketPressurePermille(state, city, item) {
+  let factor = 1000;
+  if (cityHasActiveWar(state, city)) factor = Math.round(factor * WAR_BUY_PERMILLE / 1000);
+  const sky = getCelestialPhenomenon(state?.clock?.dayIndex ?? 0).code;
+  if (sky === 'blood_moon' && isEpicOrLegendary(item)) {
+    factor = Math.round(factor * BLOOD_MOON_RARE_PERMILLE / 1000);
+  } else if (sky === 'qi_tide' && isQiTideCheapGood(item)) {
+    factor = Math.round(factor * QI_TIDE_CHEAP_PERMILLE / 1000);
+  }
+  factor = Math.round(factor * cityMarkPricePermille(state, city?.id) / 1000);
+  return clamp(factor, PRESSURE_MIN, PRESSURE_MAX);
+}
+
+function marketPressureLineVi(state, city) {
+  const war = cityHasActiveWar(state, city);
+  const sky = getCelestialPhenomenon(state?.clock?.dayIndex ?? 0).code;
+  const moon = sky === 'blood_moon';
+  const tide = sky === 'qi_tide';
+  if (war && (moon || tide)) return 'Chiến sự và thiên tượng đang làm giá phường thị đổi.';
+  if (war) return 'Chiến sự đang khiến hàng tại đây đắt hơn.';
+  if (moon) return 'Huyết nguyệt đang đẩy giá trân bảo quý.';
+  if (tide) return 'Linh triều đang dâng, hàng thường và đồ đi đường rẻ hơn một chút.';
+  return '';
+}
+
 /** Deterministic buy/sell quote with cross-pillar trade, spy & sect modifiers. Same-stall sell stays below buy. */
 const ITEM_ORIGIN_SETS = ITEMS.map((item) => (
   Array.isArray(item.originCityIds) && item.originCityIds.length > 0 ? new Set(item.originCityIds) : null
@@ -202,6 +266,7 @@ export function getCityItemPrice(state, cityId, item) {
   buy = Math.round(buy * cityShockPermille(state, cId) / 1000);
   buy = Math.round(buy * scarcity / 1000);
   buy = Math.round(buy * jitter / 1000);
+  buy = Math.round(buy * marketPressurePermille(state, city, def) / 1000);
 
   // Sect territory discount when player holds rank in the owning faction
   const ownerId = state?.worldSim?.cityOwners?.[cId] ?? city?.factionId;
@@ -282,7 +347,7 @@ function fatigueAlerts(state) {
     alerts.push({ message: 'Thể xác đã nặng mệt. Hãy nghỉ hoặc dùng bùa, trà trước khi gánh thêm việc.', level: 'Warning', screenId: 'city.hub' });
   }
   if ((state.bank?.debt ?? 0) > (state.bank?.creditLimit ?? 1500)) {
-    alerts.push({ message: 'Nợ tiền trang đã vượt hạn mức. Lãi đầu tháng sẽ đè thêm.', level: 'Warning', screenId: 'market.bank' });
+    alerts.push({ message: 'Nợ Vạn Bảo Lâu đã vượt hạn mức, đầu tháng còn cộng thêm lãi.', level: 'Warning', screenId: 'trade.bazaar' });
   }
   return alerts;
 }
@@ -297,10 +362,14 @@ function effectHint(item) {
   return parts.join(', ');
 }
 
+function kindOf(item) {
+  return `${CATEGORY_VI[item.category]} · ${RARITY_VI[item.rarity]}`;
+}
+
 function itemDetails(item, extra = []) {
   return [
     { label: 'Mô tả', value: item.descVi },
-    { label: 'Loại', value: CATEGORY_VI[item.category] || item.category },
+    { label: 'Loại', value: kindOf(item) },
     { label: 'Công hiệu', value: effectHint(item) },
     ...extra
   ];
@@ -308,37 +377,51 @@ function itemDetails(item, extra = []) {
 
 export function renderMarketScreen(state) {
   const city = cityOf(state);
-  const rows = ITEMS.map((item) => {
-    const price = getCityItemPrice(state, city.id, item);
+  const rows = [];
+  for (const item of ITEMS) {
     const owned = cityItemQty(state, city.id, item.id);
-    const commands = [cmd(`buy:${item.id}`, 'Mua', 'Primary', { requiresQuantity: true, cost: `${price.buyPrice} linh thạch/đv · 2 ngày` })];
-    if (owned > 0) commands.push(cmd(`sell:${item.id}`, 'Bán', 'Secondary', { requiresQuantity: true, cost: `${price.sellPrice} linh thạch/đv · 2 ngày` }));
+    const isSold = isSoldAt(item, city.id);
+    if (!isSold && owned <= 0) continue;
+    const price = getCityItemPrice(state, city.id, item);
+    const commands = [];
+    if (isSold) commands.push(cmd(`buy:${item.id}`, 'Mua', 'Primary', { requiresQuantity: true, cost: `${price.buyPrice} linh thạch/món · 2 ngày` }));
+    if (owned > 0) commands.push(cmd(`sell:${item.id}`, 'Bán', isSold ? 'Secondary' : 'Primary', { requiresQuantity: true, cost: `${price.sellPrice} linh thạch/món · 2 ngày` }));
     if (item.effect && owned > 0) commands.push(cmd(`use:${item.id}`, 'Dùng', 'Secondary', { requiresQuantity: true, cost: 'Tức thì' }));
     const hint = getBestExportHint(state, city.id, item);
-    const categoryTag = item.category === 'pill' ? 'pill' : ['herb', 'ore', 'incense'].includes(item.category) ? 'material' : ['weapon', 'armor', 'mount', 'talisman'].includes(item.category) ? 'gear' : 'trade';
-    return row({
-      cells: [item.nameVi, CATEGORY_VI[item.category] || item.category, String(price.buyPrice), String(price.sellPrice), String(owned)],
-      commands,
-      title: item.nameVi,
-      details: itemDetails(item, [{ label: 'Xuất xứ', value: item.originCityIds.map((id) => findCity(id)?.nameVi || String(id)).join(', ') }, ...(hint ? [{ label: 'Lợi nhuận xuất khẩu', value: `+${hint.marginPct}% tại ${hint.destCityNameVi}` }] : [])]),
-      tags: [categoryTag, ...(hint?.marginPct >= 18 ? ['cheap'] : [])],
-      iconHint: item.category,
-      rarityHint: item.rarity,
-      isMuted: owned <= 0 && (state.ledger?.liquid ?? 0) < price.buyPrice
+    rows.push({
+      ...row({
+        cells: [item.nameVi, kindOf(item), isSold ? String(price.buyPrice) : '—', String(price.sellPrice), String(owned)],
+        commands,
+        title: item.nameVi,
+        details: itemDetails(item, [
+          { label: 'Sản địa', value: item.originCityIds.map((id) => findCity(id)?.nameVi || String(id)).join(', ') },
+          ...(hint ? [{ label: 'Bán lời nhất', value: `${hint.destCityNameVi} (+${hint.marginPct}%)` }] : [])
+        ]),
+        tags: [itemGroup(item.category), ...(owned > 0 ? ['owned'] : []), ...(isSold && hint?.marginPct >= 18 ? ['cheap'] : [])],
+        iconHint: item.category,
+        rarityHint: item.rarity,
+        isMuted: owned <= 0 && (state.ledger?.liquid ?? 0) < price.buyPrice
+      }),
+      key: `item:${item.id}`
     });
-  });
+  }
+  // What the player carries comes first.
+  rows.sort((a, b) => Number(b.tags.includes('owned')) - Number(a.tags.includes('owned')));
+  const pressureLine = marketPressureLineVi(state, city);
+  const alerts = fatigueAlerts(state);
+  if (pressureLine) alerts.unshift({ message: pressureLine, level: 'Warning', screenId: 'trade.bazaar' });
   return screen({
     screenId: 'market.stall',
-    title: 'Chợ Thành',
+    title: 'Phường Thị',
     statusLine: statusLine(state, city),
-    recommendation: `Tại ${city.nameVi}, hàng gốc rẻ hơn. Mua nơi sản xuất, bán nơi giá cao — cùng một quầy thì bán luôn lỗ.`,
+    recommendation: 'Mua ở sản địa, bán nơi giá cao. Trân bảo Địa phẩm, Thiên phẩm chỉ bán ở sản địa hoặc lên sàn đấu giá.',
     metrics: [
-      metric('Linh thạch', state.ledger?.liquid ?? 0, 'Có trong túi', 'Neutral'),
-      metric('Hệ số giá', city.priceFactorPermille, '1000 là giá gốc vùng', city.priceFactorPermille > 1000 ? 'Warning' : 'Positive'),
-      metric('Mùa', getSeason(state.clock.month).label, 'Giá sóng theo mùa và ngày', 'Neutral')
+      metric('Linh thạch', formatInt(state.ledger?.liquid ?? 0), 'Có trong túi', 'Neutral'),
+      metric('Giá tại đây', `${city.priceFactorPermille >= 1000 ? '+' : ''}${Math.round((city.priceFactorPermille - 1000) / 10)}%`, 'So với giá gốc', city.priceFactorPermille > 1000 ? 'Warning' : 'Positive'),
+      metric('Mùa', getSeason(state.clock.month).label, 'Giá đổi theo mùa và ngày', 'Neutral')
     ],
-    alerts: fatigueAlerts(state),
-    sections: [{ heading: 'Gian hàng linh phù', columns: ['Vật phẩm', 'Loại', 'Mua', 'Bán', 'Trong túi'], rows, viewMode: 'ItemGrid' }]
+    alerts,
+    sections: [{ heading: 'Hàng ở phường thị', columns: ['Vật phẩm', 'Loại', 'Mua', 'Bán', 'Trong túi'], rows, viewMode: 'ItemGrid' }]
   });
 }
 
@@ -358,6 +441,7 @@ export function getBestExportHint(state, fromCityId, item) {
 export function getCityBestTradeHint(state, cityId) {
   let best = null;
   for (const item of ITEMS) {
+    if (!isSoldAt(item, cityId)) continue;
     const hint = getBestExportHint(state, cityId, item);
     if (hint && (!best || hint.marginPct > best.marginPct)) best = { ...hint, itemName: item.nameVi };
   }
@@ -378,6 +462,8 @@ export function buildCityBestTradeHintsMap(state) {
   const alchemyRank = getGuildRank(state, 'alchemist_guild');
   const cityOwners = state?.worldSim?.cityOwners;
   const spies = state?.worldSim?.spies;
+  const wars = state?.worldSim?.wars;
+  const cityMarks = state?.cityMarks;
   const mShocks = state?.marketShocks;
   const cmShocks = state?.cityMarketShocks;
 
@@ -418,6 +504,26 @@ export function buildCityBestTradeHintsMap(state) {
       }
     }
     if (cmSig) sig += `|c:${cmSig}`;
+  }
+  if (Array.isArray(wars) && wars.length > 0) {
+    let warSig = '';
+    for (let i = 0; i < wars.length; i += 1) {
+      const war = wars[i];
+      if (!war || typeof war !== 'object') continue;
+      warSig += `${war.attackerId ?? 0}:${war.defenderId ?? 0},`;
+    }
+    if (warSig) sig += `|w:${warSig}`;
+  }
+  if (cityMarks && typeof cityMarks === 'object') {
+    let markSig = '';
+    for (const k in cityMarks) {
+      if (!Object.prototype.hasOwnProperty.call(cityMarks, k)) continue;
+      const entry = cityMarks[k];
+      if (!entry || typeof entry !== 'object') continue;
+      if (!Object.prototype.hasOwnProperty.call(entry, 'pricePermille')) continue;
+      markSig += `${k}:${entry.pricePermille},`;
+    }
+    if (markSig) sig += `|k:${markSig}`;
   }
 
   const cached = state && typeof state === 'object' ? TRADE_HINTS_CACHE.get(state) : null;
@@ -499,6 +605,7 @@ export function buildCityBestTradeHintsMap(state) {
       buy = Math.round(buy * cShock / 1000);
       buy = Math.round(buy * scarcity / 1000);
       buy = Math.round(buy * jitter / 1000);
+      buy = Math.round(buy * marketPressurePermille(state, CITIES[ci], ITEMS[ii]) / 1000);
       if (cSect < 100) buy = Math.round(buy * cSect / 100);
       if (buy < 1) buy = 1;
       else if (buy > itemCap[ii]) buy = itemCap[ii];
@@ -531,6 +638,7 @@ export function buildCityBestTradeHintsMap(state) {
     let bestItemIdx = -1;
     let bestDestId = 0;
     for (let ii = 0; ii < itemCount; ii += 1) {
+      if (!isSoldAt(ITEMS[ii], city.id)) continue;
       const localBuy = buys[localRow + ii];
       const denom = localBuy > 1 ? localBuy : 1;
       let itemBestMargin = 0;
@@ -569,8 +677,13 @@ function warehouseOf(state, cityId, create) {
     if (!create) return null;
     state.warehouses = {};
   }
-  if (!state.warehouses[cityId] && create) state.warehouses[cityId] = { rented: false, capacity: 200, items: {} };
+  if (!state.warehouses[cityId] && create) state.warehouses[cityId] = { rented: false, capacity: VAULT_CAPACITY, items: {} };
   return state.warehouses[cityId] ?? null;
+}
+
+/** The vault is free in the city of the player's own cave abode. */
+function isVaultOpen(state, cityId) {
+  return Boolean(warehouseOf(state, cityId, false)?.rented) || (Boolean(state.abode?.founded) && state.abode.cityId === cityId);
 }
 
 function storedQty(warehouse, itemId) {
@@ -586,42 +699,52 @@ function storedTotal(warehouse) {
 
 export function renderWarehouseScreen(state) {
   const city = cityOf(state);
-  const warehouse = warehouseOf(state, city.id, false);
-  const rented = Boolean(warehouse?.rented);
-  const used = storedTotal(warehouse);
-  const capacity = warehouse?.capacity ?? 200;
+  const vault = warehouseOf(state, city.id, false);
+  const isOpen = isVaultOpen(state, city.id);
+  const used = storedTotal(vault);
+  const capacity = vault?.capacity ?? VAULT_CAPACITY;
   const rows = [];
   for (const item of ITEMS) {
     const inBag = cityItemQty(state, city.id, item.id);
-    const stored = storedQty(warehouse, item.id);
-    if (inBag <= 0 && stored <= 0) continue;
+    const stored = storedQty(vault, item.id);
+    if (stored <= 0 && (inBag <= 0 || !isOpen)) continue;
     const commands = [];
-    if (rented && inBag > 0) commands.push(cmd(`store:${item.id}`, 'Cất kho', 'Primary', { requiresQuantity: true, cost: 'Tức thì' }));
+    if (isOpen && inBag > 0) commands.push(cmd(`store:${item.id}`, 'Cất vào', 'Primary', { requiresQuantity: true, cost: 'Tức thì' }));
     if (stored > 0) commands.push(cmd(`take:${item.id}`, 'Lấy ra', 'Secondary', { requiresQuantity: true, cost: 'Tức thì' }));
-    rows.push(row({
-      cells: [item.nameVi, String(inBag), String(stored)],
-      commands,
-      title: item.nameVi,
-      details: itemDetails(item),
-      iconHint: item.category,
-      rarityHint: item.rarity,
-      isMuted: !rented && stored <= 0
-    }));
+    rows.push({
+      ...row({
+        cells: [item.nameVi, String(stored), String(inBag)],
+        commands,
+        title: item.nameVi,
+        details: itemDetails(item),
+        iconHint: item.category,
+        rarityHint: item.rarity
+      }),
+      key: `vault:${item.id}`,
+      isMore: stored <= 0
+    });
   }
   return screen({
     screenId: 'market.warehouse',
-    title: 'Kho Bãi',
+    title: 'Tàng Bảo Các',
     statusLine: statusLine(state, city),
-    recommendation: rented
-      ? `Kho ${city.nameVi} còn ${Math.max(0, capacity - used)} chỗ. Hàng trong kho không đi theo khi rời thành.`
-      : `Thuê kho ${WAREHOUSE_RENT} linh thạch để giữ hàng lại ${city.nameVi} khi lên đường.`,
+    recommendation: '',
     metrics: [
-      metric('Kho', rented ? 'Đã thuê' : 'Chưa thuê', `${used}/${capacity}`, rented ? 'Positive' : 'Warning'),
-      metric('Linh thạch', state.ledger?.liquid ?? 0, 'Có trong túi', 'Neutral')
+      metric('Tàng Bảo Các', isOpen ? `${used}/${capacity}` : 'Chưa mở', city.nameVi, isOpen ? 'Positive' : 'Neutral'),
+      metric('Linh thạch', formatInt(state.ledger?.liquid ?? 0), 'Có trong túi', 'Neutral')
     ],
     alerts: fatigueAlerts(state),
-    commands: rented ? [] : [cmd('rent', 'Thuê kho', 'Primary', { cost: `${WAREHOUSE_RENT} linh thạch · 1 ngày` })],
-    sections: [{ heading: 'Hàng trong thành', columns: ['Vật phẩm', 'Túi', 'Trong kho'], rows, viewMode: 'DefaultTable' }]
+    commands: isOpen ? [] : [cmd('rent', 'Mở Tàng Bảo Các', 'Secondary', { cost: `${VAULT_FEE} linh thạch · 1 ngày` })],
+    sections: [{
+      heading: `Tàng Bảo Các · ${city.nameVi}${isOpen ? ` (${used}/${capacity})` : ''}`,
+      columns: ['Vật phẩm', 'Trong các', 'Trong túi'],
+      rows,
+      emptyText: isOpen
+        ? 'Các còn trống. Đồ cất ở đây không tính vào sức mang khi lên đường.'
+        : 'Chưa mở. Nơi cất vật phẩm lại thành này khi lên đường, miễn phí ở thành đặt động phủ.',
+      moreLabel: 'Đồ trong túi có thể cất',
+      viewMode: 'DefaultTable'
+    }]
   });
 }
 
@@ -632,36 +755,72 @@ export function renderBankScreen(state) {
   const debt = state.bank?.debt ?? 0;
   const limit = state.bank?.creditLimit ?? 1500;
   const room = Math.max(0, limit - debt);
+  const storeCommands = [];
+  if (liquid > 0) {
+    storeCommands.push(
+      cmd('deposit:all', 'Cất hết', 'Secondary', { cost: 'Tức thì' }),
+      cmd('deposit', 'Cất vào', 'Primary', { requiresQuantity: true, cost: 'Tức thì' })
+    );
+  }
+  if (safe > 0) {
+    storeCommands.push(
+      cmd('withdraw:all', 'Lấy hết', 'Secondary', { cost: 'Tức thì' }),
+      cmd('withdraw', 'Lấy ra', 'Secondary', { requiresQuantity: true, cost: 'Tức thì' })
+    );
+  }
+  const loanCommands = [];
+  if (room > 0) loanCommands.push(cmd('borrow', 'Mượn', 'Secondary', { requiresQuantity: true, cost: 'Lãi đầu tháng' }));
+  if (debt > 0) {
+    loanCommands.push(
+      cmd('repay:all', 'Trả hết', 'Primary', { cost: `${debt} linh thạch` }),
+      cmd('repay', 'Trả bớt', 'Secondary', { requiresQuantity: true, cost: 'Tức thì' })
+    );
+  }
   return screen({
     screenId: 'market.bank',
-    title: 'Tiền Trang',
+    title: 'Linh Khố',
     statusLine: statusLine(state, city),
-    recommendation: debt > 0
-      ? 'Hãy trả nợ trước ngày mùng một. Lãi nhập gốc, túi và két không bao giờ âm.'
-      : 'Gửi mật khố để giữ của. Vay không quá hạn mức, lãi cộng gốc mỗi đầu tháng.',
+    recommendation: '',
     metrics: [
-      metric('Túi', liquid, 'Chi tiêu ngay', 'Neutral'),
-      metric('Mật khố', safe, 'Đã gửi', safe > 0 ? 'Positive' : 'Neutral'),
-      metric('Nợ', debt, `Hạn mức ${limit}`, debt > 0 ? 'Warning' : 'Positive'),
-      metric('Còn vay được', room, 'Linh thạch', room > 0 ? 'Neutral' : 'Negative')
+      metric('Trong túi', liquid, 'Tiêu được ngay', 'Neutral'),
+      metric('Linh khố', safe, 'Đã cất', safe > 0 ? 'Positive' : 'Neutral'),
+      metric('Nợ Vạn Bảo Lâu', debt, `Hạn mức ${limit}`, debt > 0 ? 'Warning' : 'Neutral')
     ],
     alerts: fatigueAlerts(state),
-    commands: [
-      cmd('deposit', 'Gửi két', 'Primary', { requiresQuantity: true, cost: 'Tức thì' }),
-      cmd('withdraw', 'Rút két', 'Secondary', { requiresQuantity: true, cost: 'Tức thì' }),
-      cmd('borrow', 'Vay', 'Secondary', { requiresQuantity: true, cost: 'Tức thì · lãi đầu tháng' }),
-      cmd('repay', 'Trả nợ', 'Danger', { requiresQuantity: true, cost: 'Tức thì' })
-    ],
-    sections: [{
-      heading: 'Sổ tiền trang',
-      columns: ['Khoản', 'Số linh thạch', 'Ghi chú'],
-      rows: [
-        row({ cells: ['Linh thạch mang theo', String(liquid), 'Tiêu được ngay'], title: 'Túi', details: [] }),
-        row({ cells: ['Mật khố', String(safe), 'Lãi két có trần mỗi tháng'], title: 'Két', details: [] }),
-        row({ cells: ['Dư nợ', String(debt), '2% mỗi tháng, trần lãi 400 linh thạch'], title: 'Nợ', details: [], isMuted: debt <= 0 })
-      ],
-      viewMode: 'DefaultTable'
-    }]
+    sections: [
+      {
+        heading: 'Linh khố',
+        columns: ['Khố', 'Trong khố', 'Trong túi'],
+        rows: [{
+          ...row({
+            cells: ['Linh khố', `${formatInt(safe)} linh thạch`, `${formatInt(liquid)} linh thạch`],
+            commands: storeCommands,
+            title: 'Linh thạch cất giữ',
+            details: [
+              { label: 'An toàn', value: 'Linh thạch trong khố không bị cướp đường lấy mất.' },
+              { label: 'Dưỡng linh', value: `Mỗi đầu tháng sinh thêm 0,5%, nhiều nhất ${SAFE_INTEREST_CAP} linh thạch.` }
+            ]
+          }),
+          key: 'spirit-stones'
+        }],
+        viewMode: 'DefaultTable'
+      },
+      {
+        heading: 'Vạn Bảo Lâu ứng linh thạch',
+        columns: ['Khoản', 'Đang nợ', 'Còn mượn được'],
+        rows: [{
+          ...row({
+            cells: ['Ứng linh thạch', `${formatInt(debt)} linh thạch`, `${formatInt(room)} linh thạch`],
+            commands: loanCommands,
+            title: 'Ứng linh thạch',
+            details: [{ label: 'Lãi', value: `2% mỗi đầu tháng, nhiều nhất ${INTEREST_CAP} linh thạch.` }],
+            isMuted: debt <= 0
+          }),
+          key: 'loan'
+        }],
+        viewMode: 'DefaultTable'
+      }
+    ]
   });
 }
 
@@ -696,43 +855,44 @@ export function renderFarmScreen(state) {
         commands.push(cmd(`plant:${plot.id}:${seed.id}`, `Gieo ${seed.nameVi}`, 'Primary', { cost: `${seed.cost} linh thạch · 2 ngày` }));
       }
     }
-    if (progress.seed && !progress.ready) commands.push(cmd(`water:${plot.id}`, 'Tưới linh thủy', 'Secondary', { cost: '5 linh thạch' }));
+    if (progress.seed && !progress.ready) commands.push(cmd(`water:${plot.id}`, 'Dẫn linh thủy', 'Secondary', { cost: '5 linh thạch' }));
     if (progress.ready) commands.push(cmd(`harvest:${plot.id}`, 'Thu hoạch', 'Primary', { cost: '2 ngày' }));
-    const status = !rented ? 'Chưa thuê' : !progress.seed ? 'Bỏ trống' : progress.ready ? 'Đã chín' : `${progress.grown}/${progress.need} ngày`;
+    const status = !rented ? 'Chưa khai khẩn' : !progress.seed ? 'Bỏ trống' : progress.ready ? 'Đã chín' : `${progress.grown}/${progress.need} ngày`;
     return row({
-      cells: [`Thửa ${plot.id}`, city.nameVi, progress.seed?.nameVi || '—', progress.seed ? `${progress.grown}/${progress.need}` : '—', status],
+      cells: [`Thửa ${plot.id}`, progress.seed?.nameVi || '—', status],
       commands,
       title: `Thửa ${plot.id}`,
-      details: progress.seed ? [{ label: 'Giống', value: progress.seed.descVi }] : [{ label: 'Thửa', value: rented ? 'Đã thuê, chờ gieo.' : 'Cần thuê trước khi gieo.' }],
+      details: progress.seed ? [{ label: 'Giống', value: progress.seed.descVi }] : [{ label: 'Thửa', value: rented ? 'Đất đã khai khẩn, chờ gieo.' : 'Cần khai khẩn trước khi gieo.' }],
       isMuted: !rented
     });
   });
   const readyHere = here.filter((plot) => measurePlot(plot, state.clock.dayIndex, state).ready).length;
   const farmCommands = [];
-  if (readyHere > 0) farmCommands.push(cmd('harvest_all', `Thu hoạch tất cả (${readyHere})`, 'Primary', '2 ngày'));
+  if (readyHere > 0) farmCommands.push(cmd('harvest_all', `Thu hoạch tất cả (${readyHere})`, 'Primary', { cost: '2 ngày' }));
   if (here.filter((plot) => plot.rented).length < MAX_PLOTS_PER_CITY) {
-    farmCommands.push(cmd('rent_plot', 'Thuê thêm thửa', 'Primary', { cost: `${PLOT_RENT} linh thạch · 1 ngày` }));
+    farmCommands.push(cmd('rent_plot', 'Khai khẩn linh điền', 'Secondary', { cost: `${PLOT_FEE} linh thạch · 1 ngày` }));
   }
   return screen({
     screenId: 'cultivation.farm',
     title: 'Linh Điền',
     statusLine: statusLine(state, city),
-    recommendation: `Mùa ${getSeason(state.clock.month).label}. Thuê thửa, gieo giống, tưới để rút ngắn ngày, rồi gặt khi chín.`,
+    recommendation: `Mùa ${getSeason(state.clock.month).label}. Khai khẩn, gieo giống, dẫn linh thủy cho mau chín rồi thu hoạch.`,
     metrics: [
       metric('Thửa tại đây', here.length, `Tối đa ${MAX_PLOTS_PER_CITY}`, 'Neutral'),
-      metric('Đã thuê', here.filter((plot) => plot.rented).length, 'Thửa đang canh', 'Positive')
+      metric('Đã khai khẩn', here.filter((plot) => plot.rented).length, 'Thửa gieo được', 'Positive')
     ],
     alerts: fatigueAlerts(state),
     commands: farmCommands,
-    sections: [{ heading: 'Thửa linh điền', columns: ['Thửa', 'Thành', 'Giống', 'Tiến độ', 'Trạng thái'], rows, viewMode: 'DefaultTable' }]
+    sections: [{ heading: `Linh điền · ${city.nameVi}`, columns: ['Thửa', 'Giống', 'Trạng thái'], rows, emptyText: 'Thành này chưa có thửa nào. Khai khẩn một thửa để gieo linh thảo.', viewMode: 'DefaultTable' }]
   });
 }
 
 function ingredientText(recipe) {
-  return recipe.ingredients.map((part) => {
-    const item = findItem(part.itemId);
-    return `${item?.nameVi || part.itemId} ×${part.qty}`;
-  }).join(', ');
+  return recipe.ingredients.map((part) => `${findItem(part.itemId)?.nameVi || part.itemId} ×${part.qty}`).join(', ');
+}
+
+function realmName(tier) {
+  return CULTIVATION_TIERS.find((entry) => entry.tier === tier)?.nameVi ?? `Bậc ${tier}`;
 }
 
 export function renderProfessionsScreen(state) {
@@ -740,33 +900,57 @@ export function renderProfessionsScreen(state) {
   const tier = state.cultivation?.realmTier ?? 0;
   const rows = RECIPES.map((recipe) => {
     const output = findItem(recipe.outputItemId);
-    const locked = tier < recipe.minRealmTier;
-    return row({
-      cells: [recipe.nameVi, output?.nameVi || '?', String(recipe.outputQty), `${recipe.fee} linh thạch`, `Cảnh ${recipe.minRealmTier}`],
-      commands: locked ? [] : [cmd(`craft:${recipe.id}`, 'Luyện', 'Primary', { cost: `${recipe.fee} linh thạch · 1 ngày` })],
-      title: recipe.nameVi,
-      details: [
-        { label: 'Cách luyện', value: recipe.descVi },
-        { label: 'Nguyên liệu', value: ingredientText(recipe) }
-      ],
-      iconHint: recipe.category,
-      rarityHint: output?.rarity ?? null,
-      isMuted: locked
-    });
-  });
+    const isLocked = tier < recipe.minRealmTier;
+    const stock = recipe.ingredients.map((part) => ({
+      nameVi: findItem(part.itemId)?.nameVi || String(part.itemId),
+      need: part.qty,
+      have: cityItemQty(state, city.id, part.itemId)
+    }));
+    const isReady = !isLocked && stock.every((part) => part.have >= part.need);
+    return {
+      ...row({
+        cells: [
+          recipe.nameVi,
+          stock.map((part) => `${part.nameVi} ${part.have}/${part.need}`).join(', '),
+          `${output?.nameVi || '?'} ×${recipe.outputQty}`,
+          isLocked ? `Cần ${realmName(recipe.minRealmTier)}` : `Phí lò ${recipe.fee}`
+        ],
+        commands: isReady ? [cmd(`craft:${recipe.id}`, recipe.category === 'alchemy' ? 'Luyện' : 'Rèn', 'Primary', { cost: `${recipe.fee} linh thạch · 1 ngày` })] : [],
+        title: recipe.nameVi,
+        details: [
+          { label: 'Cách luyện', value: recipe.descVi },
+          { label: 'Công hiệu', value: output ? effectHint(output) : '—' }
+        ],
+        iconHint: recipe.category,
+        rarityHint: output?.rarity ?? null,
+        isMuted: !isReady,
+        tags: [recipe.category]
+      }),
+      key: `recipe:${recipe.id}`,
+      flag: isReady ? { text: 'Đủ nguyên liệu', tone: 'good' } : null,
+      isMore: isLocked,
+      order: isReady ? 0 : isLocked ? 2 : 1
+    };
+  }).sort((a, b) => a.order - b.order);
   return screen({
     screenId: 'professions.trades',
-    title: 'Luyện Đan',
+    title: 'Luyện Chế',
     statusLine: statusLine(state, city),
-    recommendation: 'Làm thuê lấy 55 linh thạch nếu mệt còn dưới 90. Luyện đan tiêu nguyên liệu trong túi thành này và một khoản phí lò.',
+    recommendation: '',
     metrics: [
-      metric('Cảnh giới', tier, 'Bậc tu hiện tại', 'Neutral'),
+      metric('Luyện được ngay', rows.filter((entry) => entry.order === 0).length, 'Đủ nguyên liệu trong túi', 'Positive'),
       metric('Thể lực', state.player?.stamina ?? 0, `Tối đa ${state.player?.maxStamina ?? 120}`, (state.player?.stamina ?? 0) < 15 ? 'Warning' : 'Positive'),
-      metric('Mệt', state.player?.fatigue ?? 0, 'Chạm 90 thì không làm thuê', (state.player?.fatigue ?? 0) >= 90 ? 'Negative' : 'Neutral')
+      metric('Mệt', state.player?.fatigue ?? 0, 'Từ 90 thì không làm việc được', (state.player?.fatigue ?? 0) >= 90 ? 'Negative' : 'Neutral')
     ],
     alerts: fatigueAlerts(state),
-    commands: [cmd('work_labor', 'Làm thuê một ngày', 'Secondary', { cost: '1 ngày · +55 linh thạch · +8 mệt' })],
-    sections: [{ heading: 'Đan phương và lò rèn', columns: ['Phương', 'Thành phẩm', 'Số', 'Phí lò', 'Cảnh'], rows, viewMode: 'DefaultTable' }]
+    commands: [cmd('work_labor', 'Làm tạp dịch', 'Secondary', { cost: `1 ngày · +${CHORE_PAY} linh thạch · +8 mệt` })],
+    sections: [{
+      heading: 'Đan phương & Khí phổ',
+      columns: ['Phương', 'Nguyên liệu', 'Thành phẩm', 'Điều kiện'],
+      rows,
+      moreLabel: 'Phương chưa đủ cảnh giới',
+      viewMode: 'DefaultTable'
+    }]
   });
 }
 
@@ -776,7 +960,7 @@ export function renderItemHubScreen(state) {
     const owned = cityItemQty(state, city.id, item.id);
     const commands = item.effect && owned > 0 ? [cmd(`use:${item.id}`, 'Dùng', 'Primary', { requiresQuantity: true, cost: 'Tức thì' })] : [];
     return row({
-      cells: [item.nameVi, CATEGORY_VI[item.category] || item.category, item.rarity, String(item.basePrice), String(owned)],
+      cells: [item.nameVi, CATEGORY_VI[item.category], RARITY_VI[item.rarity], String(item.basePrice), String(owned)],
       commands,
       title: item.nameVi,
       details: itemDetails(item),
@@ -798,41 +982,87 @@ export function renderItemHubScreen(state) {
 
 export function renderCaravanScreen(state) {
   const city = cityOf(state);
-  const active = (state.caravans || []).filter((caravan) => caravan.status === 'enroute');
-  const rows = CITIES.filter((other) => other.id !== city.id).map((other) => {
-    const path = findShortestPath(city.id, other.id);
-    const open = path.pathNodeIds.length >= 2 && path.baseDays > 0;
-    const fee = open ? Math.max(20, path.baseDays * 12) : 0;
+  const active = (state.caravans || []).filter((ship) => ship.status === 'enroute');
+  const today = state.clock.dayIndex;
+  const known = new Set(ensureWorldSimState(state).discoveredCityIds);
+  const rows = CITIES
+    .filter((other) => other.id !== city.id && known.has(other.id))
+    .map((other) => {
+      const path = findShortestPath(city.id, other.id);
+      if (path.pathNodeIds.length < 2 || path.baseDays <= 0) return null;
+      const fee = shipFee(path);
+      const cargo = bestCargo(state, city.id, other.id);
+      const net = cargo ? cargo.revenue - fee : null;
+      return {
+        ...row({
+          cells: [
+            other.nameVi,
+            cargo ? `${cargo.send} ${cargo.item.nameVi}` : 'Không có hàng lời',
+            cargo ? `${cargo.revenue} linh thạch` : '—',
+            `${path.baseDays} ngày`
+          ],
+          commands: [cmd(`dispatch:${other.id}`, 'Cho linh chu đi', net > 0 ? 'Primary' : 'Secondary', { cost: `${fee} linh thạch · 1 ngày chuẩn bị` })],
+          title: other.nameVi,
+          details: [
+            { label: 'Lộ trình', value: path.pathNodeIds.map((id) => findCity(id)?.nameVi || id).join(' → ') },
+            { label: 'Độ hiểm', value: `${path.danger}/5` }
+          ],
+          isMuted: !cargo
+        }),
+        key: `ship:${other.id}`,
+        focusCityId: other.id,
+        net,
+        days: path.baseDays
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => (b.net ?? -Infinity) - (a.net ?? -Infinity) || a.days - b.days)
+    .map(({ net, days, ...entry }, index) => ({ ...entry, isMore: index >= (net === null ? 2 : SHOWN_DESTINATIONS) }));
+  const fleet = (state.caravans || []).slice(-8).reverse().map((ship) => {
+    const isActive = ship.status === 'enroute';
     return row({
-      cells: [other.nameVi, open ? String(path.baseDays) : '—', open ? String(path.danger) : '—', open ? `${fee} linh thạch` : 'Không lộ'],
-      commands: open ? [cmd(`dispatch:${other.id}`, 'Phái đoàn', 'Primary', { cost: `${fee} linh thạch · 1 ngày chuẩn bị` })] : [],
-      title: other.nameVi,
-      details: [{ label: 'Lộ trình', value: open ? path.pathNodeIds.map((id) => findCity(id)?.nameVi || id).join(' → ') : 'Chưa có đường thông thương.' }],
-      isMuted: !open
+      cells: [
+        findCity(ship.toCityId)?.nameVi || String(ship.toCityId),
+        isActive ? `Còn ${Math.max(0, ship.arriveDayIndex - today)} ngày` : `Đã về, thu ${ship.payout ?? 0} linh thạch`,
+        ship.cargoItemId ? `${ship.cargoQty} ${findItem(ship.cargoItemId)?.nameVi || 'món'}` : 'Không chở hàng'
+      ],
+      title: `Linh chu ${ship.id}`,
+      isMuted: !isActive
     });
-  });
-  const fleet = (state.caravans || []).slice(-8).reverse().map((caravan) => row({
-    cells: [findCity(caravan.toCityId)?.nameVi || String(caravan.toCityId), caravan.status === 'enroute' ? 'Đang đi' : 'Đã về sổ', String(caravan.cargoQty || 0)],
-    commands: [],
-    title: `Đoàn ${caravan.id}`,
-    details: [{ label: 'Hàng', value: caravan.cargoItemId ? (findItem(caravan.cargoItemId)?.nameVi || 'Hàng') : 'Đoàn không hàng' }],
-    isMuted: caravan.status !== 'enroute'
-  }));
+  }).map((entry) => ({ ...entry, isMore: entry.isMuted }));
   return screen({
     screenId: 'caravan.routes',
-    title: 'Thương Đoàn',
+    title: 'Linh Chu',
     statusLine: statusLine(state, city),
-    recommendation: `Đang có ${active.length}/${MAX_CARAVANS} đoàn trên đường. Phái đoàn chở tối đa 5 món lời nhất; tiền hàng về khi đoàn tới nơi.`,
+    recommendation: '',
     metrics: [
-      metric('Đoàn đang đi', active.length, `Trần ${MAX_CARAVANS}`, active.length >= MAX_CARAVANS ? 'Warning' : 'Neutral'),
-      metric('Linh thạch', state.ledger?.liquid ?? 0, 'Trả phí cử đoàn', 'Neutral')
+      metric('Linh chu đang bay', `${active.length}/${MAX_SHIPS}`, 'Tối đa cùng lúc', active.length >= MAX_SHIPS ? 'Warning' : 'Neutral'),
+      metric('Linh thạch', formatInt(state.ledger?.liquid ?? 0), 'Có trong túi', 'Neutral')
     ],
     alerts: fatigueAlerts(state),
     sections: [
-      { heading: 'Tuyến phái đi', columns: ['Đến', 'Ngày đường', 'Hiểm', 'Phí cử'], rows, viewMode: 'DefaultTable' },
-      { heading: 'Sổ đoàn', columns: ['Nơi đến', 'Trạng thái', 'Số hàng'], rows: fleet, viewMode: 'DefaultTable' }
+      {
+        heading: `Linh chu chở hàng (${active.length}/${MAX_SHIPS})`,
+        columns: ['Đến', 'Chở', 'Dự thu', 'Đường bay'],
+        rows,
+        emptyText: 'Chưa biết thành nào khác. Đi thêm vài nơi để mở đường bay.',
+        moreLabel: 'Nơi khác đã biết',
+        viewMode: 'DefaultTable'
+      },
+      {
+        heading: 'Linh chu đã phái',
+        columns: ['Đến', 'Hành trình', 'Hàng'],
+        rows: fleet,
+        isHiddenWhenEmpty: true,
+        moreLabel: 'Chuyến đã về',
+        viewMode: 'DefaultTable'
+      }
     ]
   });
+}
+
+function shipFee(path) {
+  return Math.max(20, path.baseDays * 12);
 }
 
 function effectRoom(state, effect) {
@@ -873,7 +1103,7 @@ function applyRoom(state, room, item = null) {
   }
   let toxAdded = 0;
   if (item && item.category === 'pill' && item.effect?.exp) {
-    toxAdded = c.daoPath === 'alchemy' ? 5 : 10;
+    toxAdded = scalePillToxicity(state, c.daoPath === 'alchemy' ? 5 : 10);
     c.pillToxicity = clamp((c.pillToxicity || 0) + toxAdded, 0, 100);
     if (c.pillToxicity >= 40) {
       c.foundation = clamp((c.foundation || 80) - 3, 20, 100);
@@ -928,9 +1158,10 @@ function bestCargo(state, fromId, toId) {
     const owned = cityItemQty(state, fromId, item.id);
     if (owned <= 0) continue;
     const send = Math.min(5, owned);
-    const margin = getCityItemPrice(state, toId, item).sellPrice * send - getCityItemPrice(state, fromId, item).buyPrice * send;
+    const revenue = getCityItemPrice(state, toId, item).sellPrice * send;
+    const margin = revenue - getCityItemPrice(state, fromId, item).buyPrice * send;
     if (margin <= 0) continue;
-    if (!best || margin > best.margin) best = { item, send, margin };
+    if (!best || margin > best.margin) best = { item, send, margin, revenue };
   }
   return best;
 }
@@ -943,7 +1174,7 @@ function plotById(state, plotId) {
 }
 
 function bumpFatigue(state, delta) {
-  state.player.fatigue = clamp((state.player.fatigue || 0) + delta, 0, 100);
+  state.player.fatigue = clamp((state.player.fatigue || 0) + scaleFatigueGain(state, delta), 0, 100);
 }
 
 function commandPlan(state, screenId, commandId, quantity) {
@@ -955,8 +1186,13 @@ function commandPlan(state, screenId, commandId, quantity) {
     const qty = resolveQty(quantity);
     const price = getCityItemPrice(state, city.id, item);
     if (verb === 'buy' && screenId === 'market.stall') {
+      if (!isSoldAt(item, city.id)) {
+        const origins = item.originCityIds.slice(0, 3).map((id) => findCity(id)?.nameVi).join(', ');
+        throw new SimError('market.not_sold', `${item.nameVi} là trân bảo, chỉ bán ở sản địa (${origins}…).`);
+      }
       const total = price.buyPrice * qty;
-      return { text: `Mua ${qty} ${item.nameVi} tại ${city.nameVi}, ${price.buyPrice} linh thạch mỗi đơn vị, tổng ${total} linh thạch, tốn 2 ngày.`, apply: () => {
+      const pressureLine = marketPressureLineVi(state, city);
+      return { text: `Mua ${qty} ${item.nameVi} tại ${city.nameVi}, ${price.buyPrice} linh thạch mỗi món, tổng ${total} linh thạch, tốn 2 ngày.${pressureLine ? ` ${pressureLine}` : ''}`, apply: () => {
         sink(state, total, 'market.buy', `Mua ${qty} ${item.nameVi}`);
         addQty(state, city.id, item.id, qty);
         const cBuy = ensureCultivationState(state);
@@ -969,7 +1205,7 @@ function commandPlan(state, screenId, commandId, quantity) {
       const owned = cityItemQty(state, city.id, item.id);
       if (owned < qty) throw new SimError('bag.insufficient', `Túi chỉ còn ${owned} ${item.nameVi}.`);
       const total = price.sellPrice * qty;
-      return { text: `Bán ${qty} ${item.nameVi} cho chợ ${city.nameVi}, thu ${total} linh thạch, tốn 2 ngày. Cùng quầy này giá bán thấp hơn giá mua.`, apply: () => {
+      return { text: `Bán ${qty} ${item.nameVi} ở phường thị ${city.nameVi}, thu ${total} linh thạch, tốn 2 ngày. Cùng quầy này giá bán thấp hơn giá mua.`, apply: () => {
         addQty(state, city.id, item.id, -qty);
         source(state, total, 'market.sell', `Bán ${qty} ${item.nameVi}`);
         const cSell = ensureCultivationState(state);
@@ -999,37 +1235,38 @@ function commandPlan(state, screenId, commandId, quantity) {
   }
   if (screenId === 'market.warehouse') {
     if (verb === 'rent') {
-      return { text: `Thuê kho tại ${city.nameVi}, ${WAREHOUSE_RENT} linh thạch, 1 ngày, sức chứa 200.`, apply: () => {
+      return { text: `Mở Tàng Bảo Các tại ${city.nameVi}, ${VAULT_FEE} linh thạch, 1 ngày, chứa được ${VAULT_CAPACITY} món.`, apply: () => {
         const warehouse = warehouseOf(state, city.id, true);
-        if (warehouse.rented) throw new SimError('warehouse.rented', 'Kho thành này đã thuê rồi.');
-        sink(state, WAREHOUSE_RENT, 'warehouse.rent', `Thuê kho ${city.nameVi}`);
+        if (isVaultOpen(state, city.id)) throw new SimError('warehouse.rented', 'Tàng Bảo Các ở thành này đã mở rồi.');
+        sink(state, VAULT_FEE, 'warehouse.rent', `Mở Tàng Bảo Các ${city.nameVi}`);
         warehouse.rented = true;
         advanceClock(state, 1);
-        return { message: `Đã thuê kho ${city.nameVi}.`, daysAdvanced: 1 };
+        return { message: `Đã mở Tàng Bảo Các ở ${city.nameVi}.`, daysAdvanced: 1 };
       } };
     }
     const item = requireItem(parts[1]);
-    const warehouse = warehouseOf(state, city.id, false);
+    const isOpen = isVaultOpen(state, city.id);
+    const warehouse = warehouseOf(state, city.id, isOpen);
     if (verb === 'store') {
-      if (!warehouse?.rented) throw new SimError('warehouse.not_rented', 'Hãy thuê kho trước khi cất hàng.');
+      if (!isOpen) throw new SimError('warehouse.not_rented', 'Hãy mở Tàng Bảo Các trước khi cất đồ.');
       const qty = Math.min(resolveQty(quantity), cityItemQty(state, city.id, item.id));
       if (qty < 1) throw new SimError('bag.insufficient', `Không có ${item.nameVi} để cất.`);
-      const free = (warehouse.capacity || 200) - storedTotal(warehouse);
+      const free = (warehouse.capacity || VAULT_CAPACITY) - storedTotal(warehouse);
       const moved = Math.min(qty, free);
-      if (moved < 1) throw new SimError('warehouse.full', 'Kho đã đầy.');
-      return { text: `Cất ${moved} ${item.nameVi} vào kho ${city.nameVi}. Còn ${free} chỗ.`, apply: () => {
+      if (moved < 1) throw new SimError('warehouse.full', 'Tàng Bảo Các đã đầy.');
+      return { text: `Cất ${moved} ${item.nameVi} vào Tàng Bảo Các ${city.nameVi}. Còn ${free} chỗ.`, apply: () => {
         if (!warehouse.items) warehouse.items = {};
         addQty(state, city.id, item.id, -moved);
         const next = storedQty(warehouse, item.id) + moved;
         warehouse.items[item.id] = next;
-        return { message: `Đã cất ${moved} ${item.nameVi} vào kho.`, daysAdvanced: 0 };
+        return { message: `Đã cất ${moved} ${item.nameVi} vào Tàng Bảo Các.`, daysAdvanced: 0 };
       } };
     }
     if (verb === 'take') {
-      if (!warehouse) throw new SimError('warehouse.not_rented', 'Thành này chưa có kho.');
+      if (!warehouse) throw new SimError('warehouse.not_rented', 'Thành này chưa mở Tàng Bảo Các.');
       const qty = Math.min(resolveQty(quantity), storedQty(warehouse, item.id));
-      if (qty < 1) throw new SimError('warehouse.empty', `Kho không có ${item.nameVi}.`);
-      return { text: `Lấy ${qty} ${item.nameVi} từ kho về túi ${city.nameVi}.`, apply: () => {
+      if (qty < 1) throw new SimError('warehouse.empty', `Tàng Bảo Các không có ${item.nameVi}.`);
+      return { text: `Lấy ${qty} ${item.nameVi} từ Tàng Bảo Các về túi.`, apply: () => {
         warehouse.items[item.id] = storedQty(warehouse, item.id) - qty;
         if (warehouse.items[item.id] <= 0) delete warehouse.items[item.id];
         addQty(state, city.id, item.id, qty);
@@ -1040,39 +1277,39 @@ function commandPlan(state, screenId, commandId, quantity) {
   if (screenId === 'market.bank') {
     const bank = state.bank || { debt: 0, creditLimit: 1500, lastInterestDayIndex: state.clock?.dayIndex ?? 0 };
     if (verb === 'deposit') {
-      const amount = Math.min(resolveMoney(quantity, 100), state.ledger?.liquid ?? 0);
-      if (amount < 1) throw new SimError('ledger.insufficient', 'Túi không còn linh thạch để gửi.');
-      return { text: `Gửi ${amount} linh thạch vào mật khố.`, apply: () => {
+      const amount = Math.min(parts[1] === 'all' ? Infinity : resolveMoney(quantity, 100), state.ledger?.liquid ?? 0);
+      if (amount < 1) throw new SimError('ledger.insufficient', 'Túi không còn linh thạch để cất.');
+      return { text: `Cất ${amount} linh thạch vào linh khố.`, apply: () => {
         try { transferToSafe(state, amount); }
         catch (error) { throw new SimError(error.code || 'ledger.insufficient', error.message || 'Không đủ linh thạch.'); }
-        return { message: `Đã gửi ${amount} linh thạch vào mật khố.`, daysAdvanced: 0 };
+        return { message: `Đã cất ${amount} linh thạch vào linh khố.`, daysAdvanced: 0 };
       } };
     }
     if (verb === 'withdraw') {
-      const amount = Math.min(resolveMoney(quantity, 100), state.ledger?.safe ?? 0);
-      if (amount < 1) throw new SimError('ledger.insufficient', 'Mật khố không còn linh thạch để rút.');
-      return { text: `Rút ${amount} linh thạch từ mật khố về túi.`, apply: () => {
+      const amount = Math.min(parts[1] === 'all' ? Infinity : resolveMoney(quantity, 100), state.ledger?.safe ?? 0);
+      if (amount < 1) throw new SimError('ledger.insufficient', 'Linh khố không còn linh thạch.');
+      return { text: `Lấy ${amount} linh thạch từ linh khố về túi.`, apply: () => {
         try { withdrawFromSafe(state, amount); }
-        catch (error) { throw new SimError(error.code || 'ledger.insufficient', error.message || 'Mật khố không đủ.'); }
-        return { message: `Đã rút ${amount} linh thạch về túi.`, daysAdvanced: 0 };
+        catch (error) { throw new SimError(error.code || 'ledger.insufficient', error.message || 'Linh khố không đủ.'); }
+        return { message: `Đã lấy ${amount} linh thạch về túi.`, daysAdvanced: 0 };
       } };
     }
     if (verb === 'borrow') {
       const room = Math.max(0, (bank.creditLimit ?? 1500) - (bank.debt ?? 0));
       const amount = Math.min(resolveMoney(quantity, 100), room);
-      if (amount < 1) throw new SimError('bank.credit', 'Đã chạm hạn mức vay.');
-      return { text: `Vay ${amount} linh thạch. Nợ thành ${(bank.debt ?? 0) + amount}. Lãi 2% nhập gốc vào ngày mùng một.`, apply: () => {
+      if (amount < 1) throw new SimError('bank.credit', 'Vạn Bảo Lâu không cho mượn thêm.');
+      return { text: `Mượn Vạn Bảo Lâu ${amount} linh thạch, thành nợ ${(bank.debt ?? 0) + amount}. Mỗi đầu tháng cộng thêm 2% lãi.`, apply: () => {
         if (!state.bank) state.bank = { debt: 0, creditLimit: 1500, lastInterestDayIndex: state.clock.dayIndex };
-        source(state, amount, 'bank.borrow', `Vay ${amount} linh thạch`);
+        source(state, amount, 'bank.borrow', `Mượn Vạn Bảo Lâu ${amount} linh thạch`);
         state.bank.debt = (state.bank.debt || 0) + amount;
-        return { message: `Đã vay ${amount} linh thạch. Nợ hiện là ${state.bank.debt}.`, daysAdvanced: 0 };
+        return { message: `Đã mượn ${amount} linh thạch. Nợ hiện là ${state.bank.debt}.`, daysAdvanced: 0 };
       } };
     }
     if (verb === 'repay') {
-      const amount = Math.min(resolveMoney(quantity, 100), bank.debt || 0, state.ledger?.liquid ?? 0);
+      const amount = Math.min(parts[1] === 'all' ? Infinity : resolveMoney(quantity, 100), bank.debt || 0, state.ledger?.liquid ?? 0);
       if ((bank.debt || 0) <= 0) throw new SimError('bank.debt', 'Không có nợ để trả.');
       if (amount < 1) throw new SimError('ledger.insufficient', 'Không đủ linh thạch để trả nợ.');
-      return { text: `Trả ${amount} linh thạch vào sổ nợ. Nợ còn ${Math.max(0, (state.bank.debt || 0) - amount)}.`, apply: () => {
+      return { text: `Trả Vạn Bảo Lâu ${amount} linh thạch. Nợ còn ${Math.max(0, (state.bank.debt || 0) - amount)}.`, apply: () => {
         sink(state, amount, 'bank.repay', `Trả nợ ${amount} linh thạch`);
         state.bank.debt = Math.max(0, (state.bank.debt || 0) - amount);
         return { message: `Đã trả ${amount} linh thạch. Nợ còn ${state.bank.debt}.`, daysAdvanced: 0 };
@@ -1081,17 +1318,17 @@ function commandPlan(state, screenId, commandId, quantity) {
   }
   if (screenId === 'caravan.routes' && verb === 'dispatch') {
     const dest = findCity(Number(parts[1]));
-    if (!dest) throw new SimError('world.city', 'Không có thành này để phái đoàn.');
-    if (dest.id === city.id) throw new SimError('caravan.same_city', 'Đoàn không đi vòng trong cùng một thành.');
+    if (!dest) throw new SimError('world.city', 'Không có thành này để phái linh chu.');
+    if (dest.id === city.id) throw new SimError('caravan.same_city', 'Linh chu không bay vòng trong cùng một thành.');
     const path = findShortestPath(city.id, dest.id);
-    if (path.pathNodeIds.length < 2 || path.baseDays <= 0) throw new SimError('caravan.blocked', 'Chưa có đường cho thương đoàn.');
+    if (path.pathNodeIds.length < 2 || path.baseDays <= 0) throw new SimError('caravan.blocked', 'Chưa có đường bay cho linh chu.');
     const enroute = (state.caravans || []).filter((caravan) => caravan.status === 'enroute');
-    if (enroute.length >= MAX_CARAVANS) throw new SimError('caravan.limit', `Chỉ giữ ${MAX_CARAVANS} đoàn trên đường.`);
-    const fee = Math.max(20, path.baseDays * 12);
+    if (enroute.length >= MAX_SHIPS) throw new SimError('caravan.limit', `Chỉ có ${MAX_SHIPS} linh chu, hãy đợi một chiếc về.`);
+    const fee = shipFee(path);
     const cargo = bestCargo(state, city.id, dest.id);
-    const cargoText = cargo ? `${cargo.send} ${cargo.item.nameVi}` : 'không hàng, chỉ nhận tiền công mỏng';
-    return { text: `Phái đoàn tới ${dest.nameVi}, ${path.baseDays} ngày đường, phí ${fee} linh thạch, chở ${cargoText}. Tiền về khi đoàn tới.`, apply: () => {
-      sink(state, fee, 'caravan.fee', `Phí đoàn tới ${dest.nameVi}`);
+    const cargoText = cargo ? `${cargo.send} ${cargo.item.nameVi}` : 'thư từ, tiền công ít';
+    return { text: `Phái linh chu tới ${dest.nameVi}, bay ${path.baseDays} ngày, phí ${fee} linh thạch, chở ${cargoText}. Linh thạch về khi tới nơi.`, apply: () => {
+      sink(state, fee, 'caravan.fee', `Phí linh chu tới ${dest.nameVi}`);
       if (cargo) addQty(state, city.id, cargo.item.id, -cargo.send);
       advanceClock(state, 1);
       if (!Array.isArray(state.caravans)) state.caravans = [];
@@ -1107,7 +1344,7 @@ function commandPlan(state, screenId, commandId, quantity) {
         danger: path.danger,
         status: 'enroute'
       });
-      return { message: `Đoàn ${id} đã lên đường tới ${dest.nameVi}, dự tới sau ${path.baseDays} ngày.`, daysAdvanced: 1 };
+      return { message: `Linh chu ${id} đã bay tới ${dest.nameVi}, dự tới sau ${path.baseDays} ngày.`, daysAdvanced: 1 };
     } };
   }
   if (screenId === 'cultivation.farm' && verb === 'harvest_all') {
@@ -1147,10 +1384,10 @@ function commandPlan(state, screenId, commandId, quantity) {
     if (verb === 'rent_plot') {
       const plots = farmList(state, false).filter((plot) => plot.cityId === city.id);
       if (plots.filter((plot) => plot.rented).length >= MAX_PLOTS_PER_CITY) {
-        throw new SimError('farm.limit', `Mỗi thành chỉ thuê ${MAX_PLOTS_PER_CITY} thửa.`);
+        throw new SimError('farm.limit', `Mỗi thành chỉ khai khẩn được ${MAX_PLOTS_PER_CITY} thửa.`);
       }
-      return { text: `Thuê một thửa linh điền tại ${city.nameVi}, ${PLOT_RENT} linh thạch, 1 ngày.`, apply: () => {
-        sink(state, PLOT_RENT, 'farm.rent', `Thuê linh điền ${city.nameVi}`);
+      return { text: `Khai khẩn một thửa linh điền tại ${city.nameVi}, ${PLOT_FEE} linh thạch, 1 ngày.`, apply: () => {
+        sink(state, PLOT_FEE, 'farm.rent', `Khai khẩn linh điền ${city.nameVi}`);
         const open = farmList(state, true).find((plot) => plot.cityId === city.id && plot.rented !== true && !plot.seedId);
         if (open) open.rented = true;
         else {
@@ -1158,14 +1395,14 @@ function commandPlan(state, screenId, commandId, quantity) {
           state.farms.push({ id, cityId: city.id, items: {}, rented: true, seedId: null, plantedDayIndex: null, waterCount: 0, growthDays: 0 });
         }
         advanceClock(state, 1);
-        return { message: `Đã thuê thửa linh điền tại ${city.nameVi}.`, daysAdvanced: 1 };
+        return { message: `Đã khai khẩn một thửa linh điền tại ${city.nameVi}.`, daysAdvanced: 1 };
       } };
     }
     if (verb === 'plant') {
       const plot = plotById(state, parts[1]);
       const seed = findSeed(parts[2]);
       if (!seed) throw new SimError('farm.seed', 'Không có giống này.');
-      if (plot.rented !== true) throw new SimError('farm.plot', 'Thửa chưa thuê, chưa gieo được.');
+      if (plot.rented !== true) throw new SimError('farm.plot', 'Thửa chưa khai khẩn, chưa gieo được.');
       if (plot.seedId) throw new SimError('farm.plot', 'Thửa đang có cây.');
       return { text: `Gieo ${seed.nameVi} trên thửa ${plot.id}, ${seed.cost} linh thạch, 2 ngày. Chín sau ${seed.growDays} ngày, tưới rút bớt.`, apply: () => {
         sink(state, seed.cost, 'farm.plant', `Gieo ${seed.nameVi}`);
@@ -1224,14 +1461,14 @@ function commandPlan(state, screenId, commandId, quantity) {
   }
   if (screenId === 'professions.trades') {
     if (verb === 'work_labor') {
-      if ((state.player?.fatigue ?? 0) >= 90) throw new SimError('profession.fatigue', 'Quá mệt, không làm thuê được.');
+      if ((state.player?.fatigue ?? 0) >= 90) throw new SimError('profession.fatigue', 'Quá mệt, không làm tạp dịch được.');
       if ((state.player?.stamina ?? 0) < 15) throw new SimError('profession.stamina', 'Thể lực không đủ một ngày công. Hãy dùng hồi nguyên đan hoặc nghỉ.');
-      return { text: `Làm thuê một ngày tại ${city.nameVi}, nhận ${LABOR_PAY} linh thạch, mệt +8, thể lực -15.`, apply: () => {
-        source(state, LABOR_PAY, 'profession.labor', 'Công nhật xưởng thành');
+      return { text: `Làm tạp dịch một ngày ở ${city.nameVi}, nhận ${CHORE_PAY} linh thạch, mệt +8, thể lực -15.`, apply: () => {
+        source(state, CHORE_PAY, 'profession.labor', 'Công tạp dịch');
         bumpFatigue(state, 8);
         state.player.stamina = clamp((state.player.stamina || 0) - 15, 0, state.player.maxStamina || 120);
         advanceClock(state, 1);
-        return { message: `Làm xong một ngày công, nhận ${LABOR_PAY} linh thạch.`, daysAdvanced: 1 };
+        return { message: `Làm xong một ngày tạp dịch, nhận ${CHORE_PAY} linh thạch.`, daysAdvanced: 1 };
       } };
     }
     if (verb === 'craft') {
@@ -1302,7 +1539,7 @@ function commandPlan(state, screenId, commandId, quantity) {
       } };
     }
   }
-  throw new SimError('economy.unknown_command', 'Lệnh thương nghiệp không hợp.');
+  throw new SimError('economy.unknown_command', 'Lệnh không hợp lệ.');
 }
 
 export function previewEconomyCommand(state, screenId, commandId, quantity) {
@@ -1345,11 +1582,11 @@ function settleCaravans(state, start, end) {
       const travelDays = Math.max(1, caravan.arriveDayIndex - caravan.departDayIndex);
       payout = Math.min(24, travelDays * 4);
     }
-    if (payout > 0) source(state, payout, 'caravan.sale', `Đoàn ${caravan.id} về sổ tại ${dest?.nameVi || 'thành'}`);
+    if (payout > 0) source(state, payout, 'caravan.sale', `Linh chu ${caravan.id} bán hàng ở ${dest?.nameVi || 'thành'}`);
     state.player.fame = clamp((state.player?.fame || 0) + 1, 0, 99999);
     caravan.status = 'settled';
     caravan.payout = payout;
-    logChronicle(state, 'Thương đoàn về sổ', `Đoàn ${caravan.id} tới ${dest?.nameVi || 'nơi hẹn'}, thu ${payout} linh thạch.`);
+    logChronicle(state, 'Linh chu cập bến', `Linh chu ${caravan.id} tới ${dest?.nameVi || 'nơi hẹn'}, thu ${payout} linh thạch.`);
   }
   const settled = (state.caravans || []).filter((caravan) => caravan.status === 'settled');
   if (settled.length > 24) {
@@ -1381,11 +1618,11 @@ function compoundInterest(state, start, end) {
     if (debt > 0 && debt < DEBT_CEILING) {
       const interest = Math.min(INTEREST_CAP, Math.max(1, Math.floor(debt * 2 / 100)));
       state.bank.debt = Math.min(DEBT_CEILING, debt + interest);
-      if (interest >= 20) logChronicle(state, 'Lãi tiền trang', `Nợ nhập thêm ${interest} linh thạch lãi. Dư nợ ${state.bank.debt}.`);
+      if (interest >= 20) logChronicle(state, 'Lãi Vạn Bảo Lâu', `Nợ cộng thêm ${interest} linh thạch lãi, thành ${state.bank.debt}.`);
     }
     const safe = Math.max(0, Math.round(state.ledger?.safe || 0));
     const bonus = Math.min(SAFE_INTEREST_CAP, Math.floor(safe * 5 / 1000));
-    if (bonus > 0) source(state, bonus, 'bank.interest', 'Lãi mỏng của mật khố');
+    if (bonus > 0) source(state, bonus, 'bank.interest', 'Linh khố dưỡng linh');
   }
 }
 

@@ -2,6 +2,7 @@ import { ZeroError } from '@kzxl/zerojs/result';
 import { createRng } from './rng.js';
 import { createDate, formatDateShort, getEraTitle, toDayIndex } from './clock.js';
 import { CITIES, FACTIONS, SCENARIOS, STARTER_VILLAGE_IDS, findCity, getConnectedCityIds } from './world-data.js';
+import { ensurePlayerConstitution } from '../modules/constitutions.js';
 
 export function seedInitialDiscoveredCities(startCityId) {
   const start = Number(startCityId) || 1;
@@ -79,7 +80,9 @@ export function getEffectiveLifespan(state) {
   const c = ensureCultivationState(state);
   const tier = Math.max(0, Math.min(REALM_LIFESPAN_MAX.length - 1, Math.trunc(c.realmTier || 0)));
   const penalty = Math.max(0, Math.trunc(c.lifespanPenalty || 0));
-  const maxYears = Math.max(40, (REALM_LIFESPAN_MAX[tier] ?? 80) - penalty);
+  ensurePlayerConstitution(state);
+  const bodyBonus = Math.trunc(Number(state.player?.constitutionLifespanBonus) || 0);
+  const maxYears = Math.max(40, (REALM_LIFESPAN_MAX[tier] ?? 80) - penalty + bodyBonus);
   const ageYears = Math.max(12, Math.trunc(c.ageYears ?? 22));
   const remainingYears = Math.max(0, maxYears - ageYears);
   const generation = Math.max(1, Math.trunc(c.generation || 1));
@@ -416,7 +419,8 @@ export function createCampaignState({ campaignId, name = 'Lữ Khách', scenario
       reputationTier: 1,
       destinyPoints: 2,
       destinyPerks: [],
-      spiritRoot: 'Ngũ Hành Tạp Linh Căn'
+      spiritRoot: 'Ngũ Hành Tạp Linh Căn',
+      equipment: { sword: null, armor: null, mount: null, incense: null, pearl: null, ring: null, belt: null }
     },
     ledger: { liquid: 2000, safe: 0, nextId: 1, entries: [] },
     bag: { [cityId]: { 1: 5 } },

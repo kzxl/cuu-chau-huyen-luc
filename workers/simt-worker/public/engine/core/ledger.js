@@ -40,7 +40,7 @@ export function payLiquid(state, amount, journalCode, description, moduleId = 'c
 }
 
 export function transferToSafe(state, amount) {
-  const entry = chargeLiquid(state, amount, 'SAFE.DEPOSIT', 'Gửi linh thạch vào mật khố', 'bank');
+  const entry = chargeLiquid(state, amount, 'SAFE.DEPOSIT', 'Cất linh thạch vào linh khố', 'bank');
   state.ledger.safe += Math.round(amount);
   entry.balanceAfter = state.ledger.liquid + state.ledger.safe;
   return entry;
@@ -49,12 +49,12 @@ export function transferToSafe(state, amount) {
 export function withdrawFromSafe(state, amount) {
   const rounded = Math.round(amount);
   if (state.ledger.safe < rounded) {
-    const error = new Error('Mật khố không đủ linh thạch.');
+    const error = new Error('Linh khố không đủ linh thạch.');
     error.code = 'ledger.insufficient';
     throw error;
   }
   state.ledger.safe -= rounded;
-  return payLiquid(state, rounded, 'SAFE.WITHDRAW', 'Rút linh thạch khỏi mật khố', 'bank');
+  return payLiquid(state, rounded, 'SAFE.WITHDRAW', 'Rút linh thạch khỏi linh khố', 'bank');
 }
 
 export function buildFinancialReport(state, fromIdx, toIdx) {

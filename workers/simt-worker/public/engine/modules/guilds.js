@@ -6,6 +6,7 @@ import { SimError, ensureCultivationState, ensureGuildAndFavorState } from '../c
 import { CULTIVATION_TIERS, findCity } from '../core/world-data.js';
 import { logChronicle } from '../core/state-utils.js';
 import { findItem } from './economy-data.js';
+import { scaleFatigueGain } from './constitutions.js';
 
 export const GUILD_RANK_XP = [0, 0, 40, 110, 220, 380, 600];
 export const GUILD_RANK_REALM = [0, 0, 0, 1, 2, 3, 4];
@@ -70,7 +71,7 @@ export const GUILDS = [
   {
     code: 'formation_guild',
     nameVi: 'Thiên Cơ Trận Minh',
-    roleVi: 'Trận Pháp & Thương Đạo',
+    roleVi: 'Trận Pháp & Vạn Bảo',
     joinFee: 140,
     stipendPerRank: 35,
     matchPaths: ['formation', 'merchant'],
@@ -83,7 +84,7 @@ export const GUILDS = [
       'Ngũ Phẩm Trận Vương',
       'Lục Phẩm Trận Thánh',
     ],
-    perkVi: '+3/bậc Đạo Tâm độ kiếp · -5%/bậc phí thuê nhân công & hộ pháp.',
+    perkVi: '+3/bậc Đạo Tâm độ kiếp · -5%/bậc phí mời tán tu & hộ pháp.',
   },
 ];
 
@@ -158,7 +159,7 @@ export function promoteGuild(state, guildCode) {
     throw new SimError('guild.xp_short', `Cần ${needXp} cống hiến để lên ${guild.ranks[nextRank]} (hiện có ${m.xp || 0}).`);
   }
   if ((state.cultivation?.realmTier ?? 0) < needTier) {
-    const reqName = CULTIVATION_TIERS.find((t) => t.tier === needTier)?.nameVi ?? `bậc ${needTier}`;
+    const reqName = realmName(needTier);
     throw new SimError('guild.realm_short', `Cần cảnh giới ${reqName} để khảo hạch ${guild.ranks[nextRank]}.`);
   }
   m.rank = nextRank;
@@ -222,6 +223,7 @@ export function gatherMaterials(state, nodeKind) {
 
   let fatigue = gRank > 0 ? 6 : 8;
   if (c.daoPath === 'body') fatigue = Math.max(2, Math.round(fatigue * 0.65));
+  fatigue = scaleFatigueGain(state, fatigue);
   state.player.fatigue = Math.min(100, (state.player.fatigue ?? 0) + fatigue);
   state.player.stamina = Math.max(0, (state.player.stamina ?? 0) - 12);
 
@@ -269,19 +271,19 @@ export function hireContract(state, rawKind) {
   }
 
   if (rawKind !== 'herb' && rawKind !== 'ore') {
-    throw new SimError('contract.invalid', 'Chỉ thuê được đội thái dược (herb), khai khoáng (ore) hoặc hộ pháp (escort).');
+    throw new SimError('contract.invalid', 'Chỉ thuê được nhóm thái dược (herb), khai khoáng (ore) hoặc hộ pháp (escort).');
   }
 
   const active = state.contracts.filter((x) => x.status === 'active');
   if (active.length >= MAX_ACTIVE_CONTRACTS) {
-    throw new SimError('contract.limit', `Tối đa ${MAX_ACTIVE_CONTRACTS} đoàn nhân công hoạt động cùng lúc.`);
+    throw new SimError('contract.limit', `Tối đa ${MAX_ACTIVE_CONTRACTS} nhóm tán tu đi thu thập cùng lúc.`);
   }
 
   const baseFee = rawKind === 'herb' ? 90 : 130;
   const fee = Math.round(baseFee * mult);
   const cityId = state.player?.currentCityId ?? 1;
   const cityName = findCity(cityId)?.nameVi ?? '';
-  chargeLiquid(state, fee, 'CONTRACT.HIRE', `Thuê đội ${rawKind === 'herb' ? 'thái dược' : 'khai khoáng'} tại ${cityName}`, 'economy');
+  chargeLiquid(state, fee, 'CONTRACT.HIRE', `Thuê nhóm ${rawKind === 'herb' ? 'thái dược' : 'khai khoáng'} tại ${cityName}`, 'economy');
 
   const id = state.nextContractId++;
   const dayNow = state.clock?.dayIndex ?? 0;
@@ -295,7 +297,7 @@ export function hireContract(state, rawKind) {
     status: 'active',
     summaryVi: rawKind === 'herb' ? 'Thái dược rừng sâu (4 ngày)' : 'Khai khoáng mạch linh (4 ngày)',
   });
-  return { message: `Đã thuê đội ${rawKind === 'herb' ? 'thái dược' : 'khai khoáng'} (-${fee} linh thạch). Hàng sẽ giao về ${cityName} sau 4 ngày!`, daysAdvanced: 0 };
+  return { message: `Đã thuê nhóm ${rawKind === 'herb' ? 'thái dược' : 'khai khoáng'} (-${fee} linh thạch). Vật liệu sẽ đưa về ${cityName} sau 4 ngày!`, daysAdvanced: 0 };
 }
 
 export function tickGuildDays(state, days) {
@@ -324,7 +326,7 @@ export function tickGuildDays(state, days) {
     }
     job.status = 'completed';
     awardGuildXp(state, 'gatherer_guild', 12);
-    logChronicle(state, 'Nhân công giao hàng', `Hợp đồng #${job.id} tại ${cityName}: ${job.summaryVi}.`);
+    logChronicle(state, 'Tán tu giao vật liệu', `Chuyến #${job.id} tại ${cityName}: ${job.summaryVi}.`);
   }
   if (state.contracts.length > 20) {
     const completed = state.contracts.filter((j) => j.status === 'completed');
@@ -366,14 +368,14 @@ export function previewGuildCommand(state, commandId) {
     if (!g) return 'Không có công hội này.';
     const m = state.guilds?.memberships?.[g.code];
     const next = m ? Math.min(6, m.rank + 1) : 1;
-    return `Khảo hạch ${g.ranks[next]} cần ${GUILD_RANK_XP[next]} EXP và cảnh giới bậc ${GUILD_RANK_REALM[next]}.`;
+    return `Khảo hạch ${g.ranks[next]} cần ${GUILD_RANK_XP[next]} cống hiến và cảnh giới ${realmName(GUILD_RANK_REALM[next])}.`;
   }
   if (verb === 'gather') {
     return `Thu thập ${arg === 'herb' ? 'dược thảo' : arg === 'ore' ? 'linh khoáng' : 'cổ vật'} (1 ngày, -12 thể lực).`;
   }
   if (verb === 'hire_gatherer') {
     const base = arg === 'herb' ? 90 : 130;
-    return `Thuê đội ${arg === 'herb' ? 'thái dược' : 'khai khoáng'} 4 ngày (${Math.round(base * mult)} linh thạch).`;
+    return `Thuê nhóm ${arg === 'herb' ? 'thái dược' : 'khai khoáng'} 4 ngày (${Math.round(base * mult)} linh thạch).`;
   }
   if (verb === 'hire_escort') {
     return `Thuê Tán Tu Hộ Pháp độ kiếp (${Math.round(260 * mult)} linh thạch, +12 Đạo Tâm lần tới).`;
@@ -391,6 +393,10 @@ export function executeGuildCommand(state, commandId) {
   throw new SimError('guild.unknown_command', `Lệnh công hội không hợp lệ: ${commandId}`);
 }
 
+function realmName(tier) {
+  return CULTIVATION_TIERS.find((t) => t.tier === tier)?.nameVi ?? `bậc ${tier}`;
+}
+
 export function renderGuildEstateSections(state) {
   ensureGuildAndFavorState(state);
   const mult = workerFeeDiscountMult(state);
@@ -405,20 +411,20 @@ export function renderGuildEstateSections(state) {
     const commands = !m
       ? [{ id: `join_guild:${g.code}`, label: 'Nhập hội', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: `${g.joinFee} linh thạch` }]
       : rank < 6
-        ? [{ id: `promote_guild:${g.code}`, label: 'Khảo hạch thăng bậc', kind: xp >= needXp ? 'Primary' : 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${xp}/${needXp} EXP` }]
+        ? [{ id: `promote_guild:${g.code}`, label: 'Khảo hạch thăng bậc', kind: xp >= needXp ? 'Primary' : 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${xp}/${needXp} cống hiến` }]
         : [];
     return {
       cells: [
         g.nameVi,
         m ? g.ranks[rank] : 'Chưa gia nhập',
-        m ? (rank < 6 ? `${xp}/${needXp} EXP` : 'Viên mãn') : `${g.joinFee} linh thạch`,
+        m ? (rank < 6 ? `${xp}/${needXp} cống hiến` : 'Viên mãn') : `${g.joinFee} linh thạch`,
         m ? `${g.stipendPerRank * rank} linh thạch/tháng` : g.roleVi,
       ],
       commands,
       title: `${g.nameVi} · ${g.roleVi}`,
       details: [
         { label: 'Quyền lợi', value: g.perkVi },
-        { label: 'Yêu cầu thăng bậc kế', value: rank < 6 ? `${needXp} EXP & Cảnh giới bậc ${GUILD_RANK_REALM[nextRank]}` : 'Đã đạt đỉnh' },
+        { label: 'Yêu cầu thăng bậc kế', value: rank < 6 ? `${needXp} cống hiến và cảnh giới ${realmName(GUILD_RANK_REALM[nextRank])}` : 'Đã đạt đỉnh' },
       ],
       rarityHint: rank >= 5 ? 'legendary' : rank >= 3 ? 'epic' : m ? 'rare' : 'common',
       isMuted: !m,
@@ -431,34 +437,34 @@ export function renderGuildEstateSections(state) {
 
   const gatherRows = [
     {
-      cells: ['Thái Dược (Linh Thảo)', 'Dược Thảo · Trầm Hương · Linh Trà', '1 ngày · -12 thể lực', 'Tự đi / Thuê 4 ngày'],
+      cells: ['Hái linh thảo', 'Dược Thảo, Trầm Hương, linh trà', '1 ngày, -12 thể lực'],
       commands: [
         { id: 'gather:herb', label: 'Tự hái', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '1 ngày' },
-        { id: 'hire_gatherer:herb', label: 'Thuê đội', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${gatherFeeHerb} linh thạch` },
+        { id: 'hire_gatherer:herb', label: 'Thuê tán tu', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${gatherFeeHerb} linh thạch` },
       ],
-      title: 'Khu vực Thái Dược',
-      details: [{ label: 'Thưởng công hội', value: '+18 EXP Bách Thảo · +10 EXP Đan Đỉnh' }],
+      title: 'Hái linh thảo',
+      details: [{ label: 'Thưởng công hội', value: '+18 cống hiến Bách Thảo · +10 cống hiến Đan Đỉnh' }],
       rarityHint: 'uncommon',
       isMuted: false,
     },
     {
-      cells: ['Khai Khoáng (Linh Ngọc)', 'Tụ Linh Ngọc · Hỏa Linh · Huyền Băng', '1 ngày · -12 thể lực', 'Tự đi / Thuê 4 ngày'],
+      cells: ['Đào linh khoáng', 'Tụ Linh Ngọc, Hỏa Linh, Huyền Băng', '1 ngày, -12 thể lực'],
       commands: [
         { id: 'gather:ore', label: 'Tự khai', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '1 ngày' },
-        { id: 'hire_gatherer:ore', label: 'Thuê đội', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${gatherFeeOre} linh thạch` },
+        { id: 'hire_gatherer:ore', label: 'Thuê tán tu', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${gatherFeeOre} linh thạch` },
       ],
-      title: 'Mỏ Linh Khoáng',
-      details: [{ label: 'Thưởng công hội', value: '+18 EXP Bách Thảo · +10 EXP Thần Binh' }],
+      title: 'Đào linh khoáng',
+      details: [{ label: 'Thưởng công hội', value: '+18 cống hiến Bách Thảo · +10 cống hiến Thần Binh' }],
       rarityHint: 'rare',
       isMuted: false,
     },
     {
-      cells: ['Tầm Bảo Cổ Tích', 'Bùa Hộ Thân · Ngân Ti · Dạ Minh Châu · Hộ Mạch Phù', '1 ngày · -12 thể lực', 'Tự đi thám tra'],
+      cells: ['Tầm bảo cổ tích', 'Bùa Hộ Thân, Ngân Ti, Dạ Minh Châu, Hộ Mạch Phù', '1 ngày, -12 thể lực'],
       commands: [
         { id: 'gather:relic', label: 'Tầm bảo', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '1 ngày' },
-        { id: 'hire_escort', label: 'Thuê Hộ Pháp', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${escortFee} linh thạch` },
+        { id: 'hire_escort', label: 'Mời hộ pháp', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${escortFee} linh thạch` },
       ],
-      title: 'Tầm bảo & Thuê Hộ Pháp',
+      title: 'Tầm bảo cổ tích',
       details: [{ label: 'Hộ pháp', value: 'Tăng +12 Đạo Tâm cho lần độ kiếp kế tiếp.' }],
       rarityHint: 'epic',
       isMuted: false,
@@ -473,29 +479,29 @@ export function renderGuildEstateSections(state) {
       j.summaryVi,
     ],
     commands: [],
-    title: `Hợp đồng #${j.id}`,
+    title: `Chuyến #${j.id}`,
     details: [{ label: 'Phí đã trả', value: `${j.fee} linh thạch` }],
     isMuted: j.status !== 'active',
   }));
 
   const sections = [
     {
-      heading: 'Tứ Đại Công Hội (Cấp bậc Nhất – Lục Phẩm)',
+      heading: 'Tứ Đại Công Hội',
       columns: ['Công hội', 'Cấp bậc', 'Tiến độ / Phí', 'Bổng lộc'],
       rows: guildRows,
       viewMode: 'DefaultTable',
     },
     {
-      heading: 'Thu Thập Nguyên Liệu & Thuê Nhân Công',
-      columns: ['Hoạt động', 'Sản vật', 'Chi phí', 'Hình thức'],
+      heading: 'Thu Thập Nguyên Liệu',
+      columns: ['Hoạt động', 'Sản vật', 'Chi phí'],
       rows: gatherRows,
       viewMode: 'DefaultTable',
     },
   ];
   if (activeContracts.length > 0) {
     sections.push({
-      heading: 'Hợp đồng nhân công đang chạy',
-      columns: ['Hợp đồng', 'Giao tại', 'Trạng thái', 'Chi tiết'],
+      heading: 'Tán tu đang đi thu thập',
+      columns: ['Chuyến', 'Đưa về', 'Trạng thái', 'Chi tiết'],
       rows: activeContracts,
       viewMode: 'DefaultTable',
     });

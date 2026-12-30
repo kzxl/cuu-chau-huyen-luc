@@ -33,6 +33,7 @@ export function collectMapEvents(scene) {
   if (signals.tournament) add(signals.tournament.cityId, signals.tournament.titleVi, 'jade');
   if (signals.abode?.hasLoot) add(signals.abode.cityId, `Thu hoạch ${signals.abode.nameVi}`, 'jade');
   for (const c of scene.cities || []) if (c.underSiege && c.discovered !== false) add(c.id, 'Chiến sự', 'danger');
+  for (const lead of signals.leads || []) add(lead.cityId, `Dấu vết: ${lead.titleVi}`, 'gold');
   gates.filter((g) => !isUrgent(g) && g.isRecommended).forEach(addGate);
 
   const seen = new Set();

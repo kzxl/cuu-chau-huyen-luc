@@ -77,7 +77,7 @@ test('Package A: 3-wave tribulation promotes realm and raises lifespan; 3-floor 
   assert.equal(getEffectiveLifespan(e.state).maxYears, 140);
 
   // 3-floor delve with ward talisman full clear
-  const startDelve = e.executeCommand('world.realms', 'delve:start:taishan_altar');
+  const startDelve = e.executeCommand('world.realms', 'delve:start:eastern_peak_altar');
   assert.equal(startDelve.ok, true, startDelve.message);
   assert.equal(startDelve.session?.kind, 'delve');
   const d2 = e.executeCommand('world.realms', 'delve:act:use_ward');
@@ -227,7 +227,7 @@ test('Package D: Worker API returns interactive session and live map signals', a
   const map = await mapRes.json();
   assert.ok(map.signals && 'auction' in map.signals && 'tournament' in map.signals && 'calamity' in map.signals && 'abode' in map.signals);
 
-  const cmdRes = await worker.fetch(req('/api/commands', 'POST', { screenId: 'world.realms', commandId: 'delve:start:taishan_altar' }), {});
+  const cmdRes = await worker.fetch(req('/api/commands', 'POST', { screenId: 'world.realms', commandId: 'delve:start:eastern_peak_altar' }), {});
   assert.equal(cmdRes.status, 200);
   const cmdData = await cmdRes.json();
   assert.equal(cmdData.ok, true, cmdData.message);

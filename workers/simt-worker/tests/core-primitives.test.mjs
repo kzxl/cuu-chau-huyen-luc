@@ -48,14 +48,14 @@ test('world catalogs have required counts, unique lore, and connected routes', (
   assert.equal(WORLD_CANVAS.height, 4200);
   assert.equal(SCENARIOS.length, 4);
   assert.equal(FACTIONS.length, 12);
-  assert.equal(CITIES.length, 113);
+  assert.equal(CITIES.length, 132);
   assert.equal(STARTER_VILLAGE_IDS.length, 6);
-  assert.equal(MYSTIC_REALMS.length, 40);
+  assert.equal(MYSTIC_REALMS.length, 51);
   assert.equal(LEY_LINES.length, 13);
   assert.equal(CULTIVATION_TIERS.length, 6);
   assert.equal(CELESTIAL_PHENOMENA.length, 6);
-  assert.equal(findMysticRealm('kunlun_jade_peak').id, 1);
-  assert.equal(findMysticRealm('guixu_maelstrom').id, 13);
+  assert.equal(findMysticRealm('jade_pool_peak').id, 1);
+  assert.equal(findMysticRealm('returning_ruin_maelstrom').id, 13);
   assert.equal(findMysticRealm('thunder_pool').id, 19);
   assert.equal(getCelestialPhenomenon(0).daysRemaining, 10);
   assert.ok(ROUTES.length >= 75);
@@ -72,7 +72,7 @@ test('campaign state is serializable and seeded from its scenario', () => {
   assert.equal(state.bag[state.player.currentCityId][1], 5);
   assert.equal(state.farms.length, 2);
   assert.equal(state.worldSim.rivals.length, 6);
-  assert.equal(Object.keys(state.worldSim.cityOwners).length, 113);
+  assert.equal(Object.keys(state.worldSim.cityOwners).length, CITIES.length);
   assert.doesNotThrow(() => JSON.stringify(state));
 });
 

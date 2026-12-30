@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { access } from 'node:fs/promises';
 import { SimEngine } from '../src/modules/engine.js';
 import { HERO_NPCS } from '../src/modules/character-data.js';
+import { localNpcsForCity, PORTRAIT_ARCHETYPES, portraitForHero, portraitVariant } from '../src/modules/local-npcs.js';
 
 function newGame() {
   return SimEngine.createNew({ campaignId: 'rel', name: 'Lâm Trần', scenarioCode: '184', seed: 77 });
@@ -29,7 +30,9 @@ function groupingsOf(engine) {
 test('Every hero sits in exactly one group on both axes and the counts match', () => {
   for (const engine of [newGame(), withRelations()]) {
     const { rows, by } = groupingsOf(engine);
-    assert.equal(rows.length, HERO_NPCS.length);
+    const localCount = localNpcsForCity(engine.state.player.currentCityId).length;
+    assert.equal(rows.length, HERO_NPCS.length + localCount);
+    assert.equal(rows.filter((r) => r.key.startsWith('hero:')).length, HERO_NPCS.length);
     for (const axis of ['relation', 'faction']) {
       const keys = by[axis].map((g) => g.key);
       assert.equal(new Set(keys).size, keys.length);
@@ -62,10 +65,21 @@ test('Factions group heroes by their own faction', () => {
   }
 });
 
-test('Every portrait code has a picture', async () => {
-  for (const code of [...HERO_NPCS.map((h) => h.code), 'player_male', 'player_female']) {
+test('Every shared portrait code has a picture and a half-body bust', async () => {
+  const codes = PORTRAIT_ARCHETYPES.flatMap((code) => [0, 1, 2].map((variant) => portraitVariant(code, variant)));
+  for (const code of codes) {
     await access(new URL(`../public/assets/scenes/portraits/${code}.webp`, import.meta.url));
+    await access(new URL(`../public/assets/scenes/portraits/bust/${code}.webp`, import.meta.url));
   }
+});
+
+test('NPC detail panel shows the half-body bust while lists keep the round face', async () => {
+  const renderer = await import('node:fs/promises').then((fs) => fs.readFile(new URL('../public/js/screen-renderer.js', import.meta.url), 'utf8'));
+  const utils = await import('node:fs/promises').then((fs) => fs.readFile(new URL('../public/js/dom-utils.js', import.meta.url), 'utf8'));
+  assert.match(utils, /export function bustPortrait/);
+  assert.match(utils, /portraits\/bust\//);
+  assert.match(renderer, /bustPortrait\(row\.portrait, row\.title\)/);
+  assert.match(renderer, /portrait\(row\.portrait, row\.title\)/);
 });
 
 test('Family tree shows only people from the save, at most four below the player', () => {
@@ -78,7 +92,7 @@ test('Family tree shows only people from the save, at most four below the player
   e.state.worldSim.lineage.heirs = [1, 2, 3].map((id) => ({ id, nameVi: `Đệ Tử ${id}`, age: 12, talent: 60, realmExp: 10 }));
   e.state.social.retainers.push({ npcId: 8, nameVi: 'Người Thứ Năm', titleVi: '' });
   const tree = e.getScreen('lineage.family').familyTree;
-  assert.equal(tree.spouse.portrait, HERO_NPCS.find((h) => h.id === 6).code);
+  assert.equal(tree.spouse.portrait, portraitForHero(HERO_NPCS.find((h) => h.id === 6)));
   assert.equal(tree.below.length + tree.hiddenCount, 5);
   assert.ok(tree.below.length <= 4);
 });

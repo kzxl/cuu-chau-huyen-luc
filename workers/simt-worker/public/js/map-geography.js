@@ -329,6 +329,41 @@ function offshoreRocks(coast, seed) {
   return rocks;
 }
 
+/** Bounding box of a list of [x, y] points. */
+export function boundsOf(pts) {
+  const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  for (const [x, y] of pts) {
+    if (x < box.x0) box.x0 = x;
+    if (x > box.x1) box.x1 = x;
+    if (y < box.y0) box.y0 = y;
+    if (y > box.y1) box.y1 = y;
+  }
+  return box;
+}
+
+/** The part of a closed ring inside a box (Sutherland-Hodgman); its cut edges run along the box sides. */
+export function clipRing(ring, { x0, y0, x1, y1 }) {
+  let pts = ring;
+  for (const [axis, limit, sign] of [[0, x0, 1], [0, x1, -1], [1, y0, 1], [1, y1, -1]]) {
+    if (!pts.length) break;
+    const kept = [];
+    let prev = pts[pts.length - 1];
+    let prevIn = (prev[axis] - limit) * sign >= 0;
+    for (const pt of pts) {
+      const isIn = (pt[axis] - limit) * sign >= 0;
+      if (isIn !== prevIn) {
+        const t = (limit - prev[axis]) / (pt[axis] - prev[axis]);
+        kept.push([prev[0] + (pt[0] - prev[0]) * t, prev[1] + (pt[1] - prev[1]) * t]);
+      }
+      if (isIn) kept.push(pt);
+      prev = pt;
+      prevIn = isIn;
+    }
+    pts = kept;
+  }
+  return pts;
+}
+
 export function isInside(ring, x, y) {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
@@ -406,6 +441,8 @@ const WIDE_ISLANDS = [
   ['Lôi Vực', 4560, 945, 205, 88, 0, 'ink'],
   ['Phượng Hoàng Lĩnh', 4180, 2295, 112, 62, 0, 'volcanic'],
   ['Thanh Khâu', 4205, 1310, 128, 62, 0, 'jade'],
+  ['Cự Tích Đảo', 4340, 3560, 78, 44, 0, 'jade'],
+  ['Huyền Vũ Đảo', 5160, 2900, 64, 38, 0, 'volcanic'],
 ];
 
 const WIDE_RANGES = [
@@ -713,15 +750,15 @@ export const REGION_LABELS = [...HOME_LABELS.map(fromHome), ...OCEAN_LABELS];
 
 // Shown when the camera is too far out for region names.
 export const CONTINENT_LABELS = [
-  { code: 'trung_tho', text: 'Trung Thổ Cửu Châu', x: 3240, y: 1700 },
-  { code: 'bac_cuc', text: 'Cực Bắc Tuyết Nguyên', x: 3520, y: 300 },
-  { code: 'pham_am', text: 'Phạm Âm Phật Thổ', x: 2680, y: 3300 },
-  { code: 'van_dao', text: 'Nam Minh Vạn Đảo', x: 3860, y: 3230 },
-  { code: 'tinh_sa', text: 'Tinh Sa Đại Mạc', x: 1420, y: 2070 },
-  { code: 'vu_an', text: 'Vụ Ẩn Cổ Lục', x: 1440, y: 560 },
-  { code: 'xich_duong', text: 'Xích Dương Đại Lục', x: 1000, y: 3230 },
-  { code: 'loi_nguyen', text: 'Lôi Điểu Thần Châu', x: 6080, y: 1080 },
-  { code: 'vu_xa', text: 'Vũ Xà Lâm Châu', x: 6560, y: 2420 },
-  { code: 'hong_hoang', text: 'Hồng Hoang Thạch Châu', x: 5440, y: 3390 },
-  { code: 'vinh_da', text: 'Vĩnh Dạ Băng Uyên', x: 2060, y: 3960 },
+  { code: 'central_earth', text: 'Trung Thổ Cửu Châu', x: 3240, y: 1700 },
+  { code: 'far_north', text: 'Cực Bắc Tuyết Nguyên', x: 3520, y: 300 },
+  { code: 'sacred_chant', text: 'Phạm Âm Phật Thổ', x: 2680, y: 3300 },
+  { code: 'myriad_isles', text: 'Nam Minh Vạn Đảo', x: 3860, y: 3230 },
+  { code: 'star_sands', text: 'Tinh Sa Đại Mạc', x: 1420, y: 2070 },
+  { code: 'mist_hidden', text: 'Vụ Ẩn Cổ Lục', x: 1440, y: 560 },
+  { code: 'crimson_sun', text: 'Xích Dương Đại Lục', x: 1000, y: 3230 },
+  { code: 'thunder_plain', text: 'Lôi Điểu Thần Châu', x: 6080, y: 1080 },
+  { code: 'feathered_serpent', text: 'Vũ Xà Lâm Châu', x: 6560, y: 2420 },
+  { code: 'primordial_wilds', text: 'Hồng Hoang Thạch Châu', x: 5440, y: 3390 },
+  { code: 'endless_night', text: 'Vĩnh Dạ Băng Uyên', x: 2060, y: 3960 },
 ];

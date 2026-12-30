@@ -31,11 +31,13 @@ test('All 8 Xianxia Dao paths exist and apply distinct mechanical effects', () =
   eForge.state.cultivation.realmTier = 1;
   eForge.state.bag[cForge][16] = 1; // +12
   eForge.state.bag[cForge][6] = 1;  // +10 -> 22
+  assert.equal(eForge.executeCommand('self.inventory', 'equip:16').ok, true);
+  assert.equal(eForge.executeCommand('self.inventory', 'equip:6').ok, true);
   const beforeGear = computeCombatBreakdown(eForge.state).gearBonus;
   assert.equal(eForge.executeCommand('self.cultivation', 'choose_path:forging').ok, true);
   assert.equal(computeCombatBreakdown(eForge.state).gearBonus, Math.round(beforeGear * 1.5));
 
-  // Talisman grants +1 guaranteed bonus talisman on recipe_bua (base 2 -> 3)
+  // Talisman grants +1 guaranteed bonus talisman on recipe_ward (base 2 -> 3)
   const eTal = SimEngine.createNew({ campaignId: 'd_tal', scenarioCode: '184', seed: 12 });
   const cTal = eTal.state.player.currentCityId;
   eTal.state.cultivation.realmTier = 1;
@@ -52,7 +54,7 @@ test('All 8 Xianxia Dao paths exist and apply distinct mechanical effects', () =
   eBeast.state.cultivation.realmTier = 1;
   assert.equal(eBeast.executeCommand('self.cultivation', 'choose_path:beast').ok, true);
   assert.equal(eBeast.executeCommand('cultivation.farm', 'plant:1:1').ok, true);
-  eBeast.advanceDays(4); // seed_lua is 6 - 2 = 4 days for Beast path
+  eBeast.advanceDays(4); // seed_spirit_rice is 6 - 2 = 4 days for Beast path
   const expBefore = eBeast.state.cultivation.cultivationExp;
   const riceBefore = eBeast.state.bag[cBeast][1] || 0;
   const harv = eBeast.executeCommand('cultivation.farm', 'harvest:1');
@@ -141,7 +143,7 @@ test('NPC favors (Nợ Ân Tình) support pill/gear/fund gifting and escort/gath
   assert.equal(engine.executeCommand('self.cultivation', 'choose_path:alchemy').ok, true);
 
   // Gift pill as Alchemy path -> 25 * 1.5 = 38 favor
-  state.bag[cityId][10] = 2; // luyen_khi_dan
+  state.bag[cityId][10] = 2; // qi_refining_pill
   const fPill = engine.executeCommand('social.heroes', 'favor_pill:1');
   assert.equal(fPill.ok, true, fPill.message);
   assert.equal(state.social.favors[1], 38);
@@ -162,30 +164,31 @@ test('NPC favors (Nợ Ân Tình) support pill/gear/fund gifting and escort/gath
   assert.equal(engine.executeCommand('social.heroes', 'call_favor:2:escort').ok, true);
   assert.equal(state.cultivation.hiredProtectorBonus, 16);
   assert.equal(engine.executeCommand('social.heroes', 'call_favor:2:gather').ok, true);
-  assert.ok((state.bag[cityId][8] || 0) >= 2); // Hero 2 is mộc -> tram_huong (8)
+  assert.ok((state.bag[cityId][8] || 0) >= 2); // Hero 2 is mộc -> agarwood (8)
 
   // Recruit at 50% discount via 30 favor
-  state.bag[cityId][24] = 1; // pha_canh_dan (basePrice 360 -> 40 * 1.5 = 60 favor)
+  state.bag[cityId][24] = 1; // breakthrough_pill (basePrice 360 -> 40 * 1.5 = 60 favor)
   assert.equal(engine.executeCommand('social.heroes', 'favor_pill:3').ok, true);
   const cashBefore = state.ledger.liquid;
   assert.equal(engine.executeCommand('social.heroes', 'call_favor:3:recruit').ok, true);
   assert.equal(state.ledger.liquid, cashBefore - 400); // Hero 3 recruitFee = 800 -> 50% = 400
 });
 
-test('Worker API renders guilds in trade.estate, favors in social.heroes, and 8 Dao paths in self.cultivation', async () => {
+test('Worker API renders guilds in trade.crafts, favors in social.heroes, and 8 Dao paths in self.cultivation', async () => {
   clearMemoryStores();
   const hud = await (await worker.fetch(req('/api/saves', 'POST', { name: 'Hội Chủ', scenarioCode: '184' }))).json();
   assert.equal(hud.navGroups.length, 5);
   assert.equal(hud.navGroups.reduce((s, g) => s + g.screens.length, 0), 14);
 
-  const estate = await (await worker.fetch(req('/api/screens/trade.estate'))).json();
-  assert.ok(estate.sections.some((s) => s.heading.includes('Tứ Đại Công Hội')));
-  assert.ok(estate.sections.some((s) => s.heading.includes('Thu Thập Nguyên Liệu')));
+  const crafts = await (await worker.fetch(req('/api/screens/trade.crafts'))).json();
+  assert.ok(crafts.sections.some((s) => s.heading.includes('Tứ Đại Công Hội')));
+  assert.ok(crafts.sections.some((s) => s.heading.includes('Thu Thập Nguyên Liệu')));
 
   const cult = await (await worker.fetch(req('/api/screens/self.cultivation'))).json();
   const daoSec = cult.sections.find((s) => s.heading.includes('Con Đường Đạo Tu'));
   assert.ok(daoSec && daoSec.rows.length === 8);
 
   const heroes = await (await worker.fetch(req('/api/screens/social.heroes'))).json();
-  assert.ok(heroes.sections[0].rows[0].commands.some((c) => c.id.startsWith('favor_pill:')));
+  const heroRow = heroes.sections[0].rows.find((row) => String(row.key).startsWith('hero:'));
+  assert.ok(heroRow.commands.some((c) => c.id.startsWith('favor_pill:')));
 });

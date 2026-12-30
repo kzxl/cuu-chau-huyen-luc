@@ -45,6 +45,34 @@ export function portrait(code, name, className = '') {
   return node;
 }
 
+/** Half-body ink portrait for the NPC detail panel. Falls back to the round face if the bust is missing. */
+export function bustPortrait(code, name) {
+  const node = el('figure', 'portrait-bust');
+  const initial = String(name || '?').trim().charAt(0).toUpperCase();
+  if (!code) {
+    node.textContent = initial;
+    node.setAttribute('aria-hidden', 'true');
+    return node;
+  }
+  const img = document.createElement('img');
+  img.alt = name ? `Chân dung ${name}` : '';
+  img.width = 480;
+  img.height = 640;
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  img.addEventListener('error', () => {
+    if (img.dataset.fallback === 'face') {
+      node.replaceChildren(document.createTextNode(initial));
+      return;
+    }
+    img.dataset.fallback = 'face';
+    img.src = `/assets/scenes/portraits/${encodeURIComponent(code)}.webp`;
+  });
+  img.src = `/assets/scenes/portraits/bust/${encodeURIComponent(code)}.webp`;
+  node.appendChild(img);
+  return node;
+}
+
 /** Scenic picture by art code; it removes itself if the file cannot be loaded, e.g. offline. */
 export function artFigure(code, captionText = '') {
   const figure = el('figure', 'art-figure');

@@ -15,6 +15,7 @@ import {
 } from '../core/state.js';
 import { CULTIVATION_TIERS, findCity, findMysticRealm } from '../core/world-data.js';
 import { getSpiritRootTier } from './character-data.js';
+import { constitutionExpMult, scaleFatigueGain, scaleHeartDemonGain, scalePillToxicity } from './constitutions.js';
 import { findItem } from './economy-data.js';
 import { computeCombatBreakdown } from './character-power.js';
 import { evaluateBreakthrough } from './world-mystic.js';
@@ -150,7 +151,7 @@ export function startTribulation(state, modeRaw = 'steady') {
     addBagItem(state, cityId, pillId, -1);
     initialScore += 20;
     c.foundation = clamp((c.foundation ?? 80) + 8, 0, 100);
-    const toxGain = c.daoPath === 'alchemy' ? 3 : 6;
+    const toxGain = scalePillToxicity(state, c.daoPath === 'alchemy' ? 3 : 6);
     c.pillToxicity = clamp((c.pillToxicity ?? 0) + toxGain, 0, 100);
     log.push(`Phục ${pillItem?.nameVi ?? 'đan dược'}: +20 Đạo tâm nền, +8 Căn cơ, +${toxGain} Đan độc.`);
   } else if (mode === 'dao') {
@@ -264,7 +265,7 @@ export function actTribulation(state, choiceKey) {
     } else if (key === 'martial_break') {
       const gain = (c.daoPath === 'sword' || c.daoPath === 'body') ? 18 : 12;
       session.accumulatedScore += gain;
-      state.player.fatigue = clamp((state.player.fatigue || 0) + 8, 0, 100);
+      state.player.fatigue = clamp((state.player.fatigue || 0) + scaleFatigueGain(state, 8), 0, 100);
       pushSessionBeat(session, { step: 2, phaseVi: 'Đợt 2 · Địa Hỏa', actorVi: 'Ngươi', tone: 'info', textVi: 'Xung thẳng qua biển lửa bằng cương kình, mở toang đường thông mạch.', deltaVi: `+${gain} Đạo tâm · +8 mệt` });
     } else if (key === 'alchemy_shield') {
       const gain = c.daoPath === 'alchemy' ? 18 : 10;
@@ -274,7 +275,7 @@ export function actTribulation(state, choiceKey) {
     } else if (key === 'endure') {
       session.accumulatedScore += 6;
       session.backlashMult *= 0.75;
-      state.player.fatigue = clamp((state.player.fatigue || 0) + 12, 0, 100);
+      state.player.fatigue = clamp((state.player.fatigue || 0) + scaleFatigueGain(state, 12), 0, 100);
       pushSessionBeat(session, { step: 2, phaseVi: 'Đợt 2 · Địa Hỏa', actorVi: 'Ngươi', tone: 'warn', textVi: 'Thu liễm chân nguyên cố thủ giữa biển lửa rực nóng.', deltaVi: '+6 Đạo tâm · -25% phản phệ' });
     } else {
       throw new SimError('tribulation.choice', `Lựa chọn Đợt 2 không hợp lệ: ${key}`);
@@ -293,7 +294,7 @@ export function actTribulation(state, choiceKey) {
   } else if (key === 'all_out') {
     session.accumulatedScore += 18;
     c.lifespanPenalty = (c.lifespanPenalty || 0) + 8;
-    state.player.fatigue = clamp((state.player.fatigue || 0) + 10, 0, 100);
+    state.player.fatigue = clamp((state.player.fatigue || 0) + scaleFatigueGain(state, 10), 0, 100);
     pushSessionBeat(session, { step: 3, phaseVi: 'Đợt 3 · Thần Lôi', actorVi: 'Ngươi', tone: 'danger', textVi: 'Dốc cạn sinh cơ nghênh đón cột lôi cuối cùng!', deltaVi: '+18 Đạo tâm · -8 năm thọ' });
   } else if (key === 'brace') {
     session.accumulatedScore += 8;
@@ -318,8 +319,8 @@ export function actTribulation(state, choiceKey) {
   if (score < target) {
     c.breakthroughAttempts = (c.breakthroughAttempts || 0) + 1;
     const qiLoss = Math.round(14 * mult);
-    const demonGain = Math.round(14 * mult);
-    const fatGain = Math.round(16 * mult);
+    const demonGain = scaleHeartDemonGain(state, Math.round(14 * mult));
+    const fatGain = scaleFatigueGain(state, Math.round(16 * mult));
     c.spiritQi = Math.max(0, (c.spiritQi || 0) - qiLoss);
     c.heartDemon = clamp((c.heartDemon || 0) + demonGain, 0, 100);
     state.player.fatigue = clamp((state.player.fatigue || 0) + fatGain, 0, 100);
@@ -430,14 +431,14 @@ export function startDelve(state, realmCode) {
   const realm = findMysticRealm(realmCode);
   if (!realm) throw new SimError('mystic.realm', 'Không tìm thấy bí cảnh này.');
   const tier = state.cultivation?.realmTier ?? 0;
-  if (tier < realm.minRealmTier) throw new SimError('mystic.tier', `${realm.nameVi} yêu cầu cảnh giới bậc ${realm.minRealmTier}.`);
+  if (tier < realm.minRealmTier) throw new SimError('mystic.tier', `${realm.nameVi} yêu cầu cảnh giới ${tierDef(realm.minRealmTier).nameVi}.`);
   if ((state.player?.fatigue ?? 0) >= 92) throw new SimError('mystic.fatigue', 'Mệt ≥92%, chưa đủ sức vào bí cảnh.');
   if ((state.player?.stamina ?? 0) < 10) throw new SimError('mystic.stamina', 'Cần tối thiểu 10 thể lực.');
   const visit = state.mysticVisits?.[realm.id] ?? state.mysticVisits?.[String(realm.id)];
   const cd = visit?.lastExploredDay != null ? Math.max(0, visit.lastExploredDay + EXPLORE_COOLDOWN - (state.clock?.dayIndex ?? 0)) : 0;
   if (cd > 0) throw new SimError('mystic.cooldown', `${realm.nameVi} còn ${cd} ngày phong ấn.`);
 
-  const rootMult = getSpiritRootTier(ensureCultivationState(state).rootGrade).expMult;
+  const rootMult = getSpiritRootTier(ensureCultivationState(state).rootGrade).expMult * constitutionExpMult(state);
   const baseExp = Math.round((14 + realm.dangerLevel * 7) * rootMult);
   const baseQi = 8 + realm.dangerLevel * 3;
   const baseCash = 30 + realm.dangerLevel * 18;
@@ -519,7 +520,7 @@ export function actDelve(state, choiceKey) {
     } else {
       const lostCash = Math.round(session.loot.cash * 0.2);
       session.loot.cash = Math.max(0, session.loot.cash - lostCash);
-      state.player.fatigue = clamp((state.player.fatigue || 0) + 14, 0, 100);
+      state.player.fatigue = clamp((state.player.fatigue || 0) + scaleFatigueGain(state, 14), 0, 100);
       state.player.stamina = Math.max(0, (state.player.stamina || 0) - 14);
       session.narrativeVi = `Sập bẫy cổ trận ở Nội Điện! Mệt +14, rơi ${lostCash} linh thạch. Nên rút lui hay mạo hiểm tiến vào Cấm Địa?`;
       pushSessionBeat(session, { step: 2, phaseVi: 'Tầng 2 · Cạm Bẫy', actorVi: 'Cổ Trận', tone: 'danger', textVi: `Vấp phải sát trận ẩn dưới gạch đá, buộc phải xả linh lực thoát thân.`, deltaVi: `-${lostCash} linh thạch · +14 mệt` });
@@ -551,7 +552,7 @@ export function actDelve(state, choiceKey) {
   session.loot.qi = Math.round(session.loot.qi * 0.45);
   session.loot.cash = Math.round(session.loot.cash * 0.45);
   session.loot.items = session.loot.items.slice(0, Math.max(1, Math.floor(session.loot.items.length / 2)));
-  state.player.fatigue = clamp((state.player.fatigue || 0) + 22, 0, 100);
+  state.player.fatigue = clamp((state.player.fatigue || 0) + scaleFatigueGain(state, 22), 0, 100);
   state.player.stamina = Math.max(0, (state.player.stamina || 0) - 20);
   return finalizeDelve(state, session, 'Bị thủ hộ thú Cấm Địa đẩy lùi, giữ lại 45% chiến lợi phẩm.');
 }

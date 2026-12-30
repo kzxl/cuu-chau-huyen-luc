@@ -123,7 +123,7 @@ for (const sub of ['core', 'modules']) {
   const srcDir = path.join(workerRoot, 'src', sub);
   const dstDir = path.join(publicDir, 'engine', sub);
   await fs.mkdir(dstDir, { recursive: true });
-  for (const name of await fs.readdir(srcDir)) {
+  for (const name of await fs.readdir(srcDir, { recursive: true })) {
     if (!name.endsWith('.js')) continue;
     const changed = await copyIfChanged(path.join(srcDir, name), path.join(dstDir, name));
     if (changed) syncedEngine += 1;
