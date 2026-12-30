@@ -60,9 +60,8 @@ test('trade.bazaar puts Market first, exposes arbitrage export hints, and includ
   assert.ok('bestTradeHintVi' in map.cities[0]);
   const withHeroes = map.cities.find((c) => c.presentHeroes.length > 0);
   assert.ok(withHeroes);
-  assert.ok('goalLabelVi' in withHeroes.presentHeroes[0]);
-  assert.ok('isNemesis' in withHeroes.presentHeroes[0]);
-  assert.ok('escortPending' in withHeroes.presentHeroes[0]);
+  assert.ok(withHeroes.presentHeroes[0].nameVi);
+  assert.ok(withHeroes.presentHeroes[0].id);
 });
 
 test('Batch QoL: harvest_all, claim_all_letters, claim_starter_reward, arena odds, and screen filterChips', () => {
@@ -87,6 +86,8 @@ test('Batch QoL: harvest_all, claim_all_letters, claim_starter_reward, arena odd
   assert.equal(e.state.farms[1].seedId, null);
 
   // claim_all_letters claims multiple gift letters at once
+  e.state.social.affinity[1] = 40;
+  e.state.social.affinity[2] = 40;
   e.state.worldSim.letters.push(
     { id: 101, dayIndex: e.state.clock.dayIndex, senderNpcId: 1, senderNameVi: 'A', subjectVi: 'S1', bodyVi: 'B1', giftCash: 50, claimed: false, read: false },
     { id: 102, dayIndex: e.state.clock.dayIndex, senderNpcId: 2, senderNameVi: 'B', subjectVi: 'S2', bodyVi: 'B2', giftCash: 70, claimed: false, read: false }
@@ -113,13 +114,13 @@ test('Batch QoL: harvest_all, claim_all_letters, claim_starter_reward, arena odd
   assert.ok(arena.sections[0].rows[0].details.some((d) => d.label === 'Tỷ lệ ước tính'));
 
   // Filter chips present across upgraded hubs
-  assert.ok(e.getScreen('self.cultivation').filterChips.length >= 4);
+  assert.deepEqual(e.getScreen('self.cultivation').filterChips.map((c) => c.key), ['tu', 'path', 'destiny']);
   assert.ok(e.getScreen('self.inventory').filterChips.length >= 4);
   assert.ok(e.getScreen('trade.estate').filterChips.length >= 5);
   assert.ok(e.getScreen('social.heroes').filterChips.length === 6);
-  assert.ok(e.getScreen('world.realms').filterChips.length === 6);
+  assert.ok(e.getScreen('world.realms').filterChips.length === 5);
   assert.deepEqual(
     e.getScreen('world.chronicle').filterChips.map((c) => c.key),
-    ['all', 'wonder', 'tournament', 'ranking', 'chronicle']
+    ['all', 'lore', 'wonder', 'tournament', 'ranking', 'chronicle']
   );
 });

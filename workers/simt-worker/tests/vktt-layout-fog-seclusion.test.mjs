@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hashCanonical } from '@kzxl/zerojs/hash';
 import { SimEngine } from '../src/modules/engine.js';
-import { getConnectedCityIds } from '../src/core/world-data.js';
+import { CITIES, getConnectedCityIds } from '../src/core/world-data.js';
 
 test('Fog of War starts around starter village (2 hops) and expands on travel & spy deployment', () => {
   const e = SimEngine.createNew({ campaignId: 'fog_1', name: 'Thanh Phong', scenarioCode: '184', seed: 12345 });
   const map0 = e.getMapScene();
   assert.ok(map0.exploration.discoveredCount >= 2);
   assert.ok(map0.exploration.discoveredCount < 60, `Expected partial discovery, got ${map0.exploration.discoveredCount}`);
-  assert.equal(map0.exploration.totalCities, 113);
+  assert.equal(map0.exploration.totalCities, CITIES.length);
 
   const cur = map0.cities.find((c) => c.id === map0.currentCityId);
   assert.equal(cur.discovered, true);
@@ -86,7 +86,7 @@ test('HUD exposes cultivation, exploration, and starterGuide; seclusion is deter
   const hud = a.getHudState();
   assert.equal(hud.cultivation.experiencePoints, 100);
   assert.equal(hud.cultivation.maxExperiencePoints, 100);
-  assert.equal(hud.exploration.totalCities, 113);
+  assert.equal(hud.exploration.totalCities, CITIES.length);
   assert.ok(hud.starterGuide.hintVi.length > 0);
 
   a.executeCommand('self.cultivation', 'mystic:seclude:7');

@@ -1,5 +1,60 @@
 import { stripDiacritics } from '@kzxl/zerojs/text';
-import { el, isCompactLayout, leaderRow, portrait } from './dom-utils.js';
+import { bustPortrait, el, isCompactLayout, leaderRow, portrait } from './dom-utils.js';
+import { previewEnabled } from './settings.js';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** Category marks for the bag grid. Each item still waits on its own drawn icon. */
+const BAG_GLYPHS = {
+  grain: ['M6 10.5h12l-1.2 8.2H7.2z', 'M8.2 10.5c.3-3 1.8-5 3.8-5s3.5 2 3.8 5', 'M10 14.2h4'],
+  tea: ['M6.2 10h8.6v4.2A3.6 3.6 0 0 1 7.4 14.4V10', 'M14.8 11.2h2a1.8 1.8 0 0 1 0 3.6h-2', 'M8.4 7.4c.4-1.3 1.1-2 2-2', 'M12 7.4c.4-1.3 1.1-2 2-2'],
+  silk: ['M5.5 8h13', 'M7 8c0 3.2 2 4.4 5 4.4s5-1.2 5-4.4', 'M8.2 12.4c0 3.2 1.6 5 3.8 5s3.8-1.8 3.8-5'],
+  salt: ['M12 4.2l5.2 3.4-1.7 10.2H8.5L6.8 7.6z', 'M9.4 12h5.2', 'M12 8.4v7.2'],
+  herb: ['M12 19.5v-6.2', 'M12 13.3c-2.4.2-4.4-1.4-4.8-4.2 2.8-.4 4.6 1 4.8 3.2', 'M12 12.2c2.6-.6 4.6-2.4 4.8-5.2-2.8.2-4.6 1.8-4.8 4.2', 'M12 8.2c0-2.2 1.2-3.6 3.2-4.2'],
+  armor: ['M12 3.2l7.2 2.6v5.4c0 4.8-2.9 7.8-7.2 9.6-4.3-1.8-7.2-4.8-7.2-9.6V5.8z', 'M12 8.2v7.4'],
+  mount: ['M4.8 15.6c1.3-3.4 3.4-5.6 6.4-5.6h3.2l2.8 2.4 1.6-.4', 'M7.6 15.6v3', 'M15 15.6v3', 'M5.6 12.8h11.2', 'M14.6 10V6.6h2.6l.8 2.2'],
+  incense: ['M12 19.6V12', 'M8.6 19.6h6.8', 'M12 12c-2-1.5-1.4-3.6.2-5.4 1.8 1.6 1.6 3.6-.2 5.4', 'M13.4 7.2c1.2-.6 1.4-1.8.8-2.8'],
+  gem: ['M7.6 9.4L12 4.4l4.4 5-4.4 9.8z', 'M7.6 9.4h8.8', 'M12 4.4v14.8'],
+  pill: ['M12 5a7 7 0 1 1 0 14 7 7 0 0 1 0-14z', 'M8.2 12h7.6', 'M12 8.2v7.6'],
+  ore: ['M4.8 15.4l3-6.8 4.4-2.4 6.2 3.4-1.8 7.2H6.6z', 'M9.4 10.2l3.2 2.8 2.4-1.6'],
+  weapon: ['M6.6 17.6L16.8 7.4', 'M14.4 5.6l4 4', 'M5.4 18.6l2.6-1.4', 'M8.2 15.2l1.6 1.6'],
+  talisman: ['M7.6 3.8h8.8v15.6l-4.4-2-4.4 2z', 'M10 8.6h4', 'M12 8.6v5.2', 'M10.2 15.2h3.6'],
+  scripture: ['M5.8 6h8.8A2.6 2.6 0 0 1 17.2 8.6V18H8.6A2.6 2.6 0 0 0 6 20.4', 'M5.8 6v12.2', 'M9 9.4h5.2', 'M9 12.2h4'],
+  relic: ['M12 4.6a7.4 7.4 0 1 1 0 14.8 7.4 7.4 0 0 1 0-14.8z', 'M12 8.4a3.6 3.6 0 1 1 0 7.2 3.6 3.6 0 0 1 0-7.2z', 'M12 4.6v2.2', 'M12 17.2v2.2'],
+  ring: ['M12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10z', 'M9.6 6.2L12 3.6l2.4 2.6', 'M12 3.6v2.2'],
+  belt: ['M3.8 9.6h16.4v4.8H3.8z', 'M10.4 9.6v4.8', 'M13.2 10.8h2.6v2.4h-2.6z'],
+};
+
+function bagIcon(row) {
+  if (!row.icon) return bagGlyph(row.glyph || row.iconHint);
+  const img = document.createElement('img');
+  img.className = 'inv-item-icon';
+  img.src = `/assets/icons/items/${row.icon}.webp`;
+  img.alt = '';
+  img.decoding = 'async';
+  img.addEventListener('error', () => {
+    img.replaceWith(bagGlyph(row.glyph || row.iconHint));
+  }, { once: true });
+  return img;
+}
+
+function bagGlyph(category) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('inv-glyph');
+  for (const d of BAG_GLYPHS[category] || BAG_GLYPHS.relic) {
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '1.8');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(path);
+  }
+  return svg;
+}
 
 function cmdClass(kind) {
   if (kind === 'Primary') return 'btn btn-sm btn-seal';
@@ -7,7 +62,29 @@ function cmdClass(kind) {
   return 'btn btn-sm';
 }
 
-const QTY_PRESETS = [5, 10, 25];
+/** Screen commands follow the open chip when they carry tags; untagged commands stay on every chip. */
+export function commandsForChip(commands, chip) {
+  const list = Array.isArray(commands) ? commands : [];
+  if (!chip || chip === 'all') return list;
+  return list.filter((cmd) => {
+    const tags = Array.isArray(cmd?.tags) ? cmd.tags : [];
+    return tags.length === 0 || tags.includes(chip);
+  });
+}
+
+/** Hide the drawer search once a list is short enough to scan without it. */
+export const DRAWER_SEARCH_ROW_LIMIT = 8;
+
+/** Compact metric strips keep the first two boxes unless a screen opts out. */
+export function visibleMetrics(screen) {
+  const metrics = Array.isArray(screen?.metrics) ? screen.metrics : [];
+  if (screen?.metricsCompact === false) return metrics;
+  return metrics.slice(0, 2);
+}
+
+export function shouldHideDrawerSearch(rowCount, query = '') {
+  return Number(rowCount) < DRAWER_SEARCH_ROW_LIMIT && !String(query || '').trim();
+}
 
 /** Optional command fields: isMain (the one recommended action), group (label it is filed under, behind "Việc khác"). */
 function planCommands(cmds) {
@@ -136,7 +213,7 @@ function quickCommands(cmds) {
 }
 
 export class ScreenRenderer {
-  constructor({ bodyEl, appraisalEl, filterChipsEl, onCommand, onPreview, onRetry, onClearFilter, onFocusCity, onFocusRealm, onFocusGate }) {
+  constructor({ bodyEl, appraisalEl, filterChipsEl, onCommand, onPreview, onRetry, onClearFilter, onFocusCity, onFocusRealm, onFocusGate, onOpenScreen }) {
     this.bodyEl = bodyEl;
     this.appraisalEl = appraisalEl;
     this.filterChipsEl = filterChipsEl;
@@ -147,6 +224,7 @@ export class ScreenRenderer {
     this.onFocusCity = onFocusCity;
     this.onFocusRealm = onFocusRealm;
     this.onFocusGate = onFocusGate;
+    this.onOpenScreen = onOpenScreen;
 
     this.screen = null;
     this.query = '';
@@ -159,6 +237,8 @@ export class ScreenRenderer {
     this.rowHaystackCache = new WeakMap();
     this.openDisclosures = new Map(); // key -> whether the player left it open
     this.groupBy = null;
+    this.sheetAttrKey = null;
+    this.sheetRootKey = null;
   }
 
   setLoading() {
@@ -167,11 +247,13 @@ export class ScreenRenderer {
     for (let i = 0; i < 4; i++) {
       this.bodyEl.appendChild(el('div', 'skeleton-row'));
     }
+    this.syncDrawerSearchChrome(0);
   }
 
   setError(message) {
     this.appraisalEl.classList.add('hidden');
     this.bodyEl.innerHTML = '';
+    this.syncDrawerSearchChrome(0);
     const panel = el('div', 'state-panel');
     panel.append(
       el('strong', '', 'Không thể tải màn hình'),
@@ -203,7 +285,10 @@ export class ScreenRenderer {
     }
     this.filterChipsEl.classList.remove('hidden');
     this.filterChipsEl.innerHTML = '';
-    if (!chips.some((c) => c.key === this.activeChip)) this.activeChip = 'all';
+    if (!chips.some((c) => c.key === this.activeChip)) {
+      const fallback = this.screen?.defaultChip;
+      this.activeChip = fallback && chips.some((c) => c.key === fallback) ? fallback : (chips[0]?.key || 'all');
+    }
     // Chips that carry a count disappear at 0; a lone "all" chip filters nothing.
     const shown = chips.filter((c) => c.count !== 0 || c.key === this.activeChip);
     if (shown.length < 2) this.filterChipsEl.classList.add('hidden');
@@ -224,6 +309,75 @@ export class ScreenRenderer {
     node.open = isForced || (this.openDisclosures.get(key) ?? isOpen);
     if (!isForced) node.addEventListener('toggle', () => this.openDisclosures.set(key, node.open));
     return node;
+  }
+
+  /** Hide search chrome on short lists so the first screen stays on the rows. */
+  syncDrawerSearchChrome(rowCount) {
+    if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+    const search = document.getElementById('drawer-search');
+    if (!search) return;
+    const hide = shouldHideDrawerSearch(rowCount, this.query);
+    search.classList.toggle('hidden', hide);
+    search.hidden = hide;
+    const toolbar = search.closest?.('.drawer-toolbar') || document.querySelector?.('.drawer-toolbar');
+    const toolbarLeft = toolbar?.querySelector?.('.toolbar-left') || document.querySelector?.('.toolbar-left');
+    const chipsVisible = Boolean(this.filterChipsEl && !this.filterChipsEl.classList.contains('hidden') && this.filterChipsEl.childElementCount > 0);
+    const hideToolbar = hide && !chipsVisible;
+    if (toolbar) {
+      toolbar.classList.toggle('hidden', hideToolbar);
+      toolbar.hidden = hideToolbar;
+    }
+    if (toolbarLeft && hide && !chipsVisible) toolbarLeft.classList.add('hidden');
+    else toolbarLeft?.classList.remove('hidden');
+  }
+
+  /** First side task stays open; later trade tasks share one disclosure and open one at a time. */
+  placeTradeSideSections(tradeSide, sideBlocks, isFiltering, keepSelection) {
+    if (!tradeSide || sideBlocks.length === 0) return;
+    const [first, ...rest] = sideBlocks;
+    tradeSide.appendChild(first.block);
+    if (rest.length === 0) return;
+
+    const selectedRest = keepSelection && rest.some((item) => item.sIdx === this.selectedSectionIdx);
+    const more = this.disclosure('trade-side-more', `Việc khác (${rest.length})`, 'more', {
+      isOpen: selectedRest,
+      isForced: isFiltering
+    });
+    const panes = [];
+    for (const item of rest) {
+      const heading = item.sec.heading || 'Việc khác';
+      const paneKey = `trade-side:${item.sIdx}`;
+      const pane = this.disclosure(paneKey, heading, 'more', {
+        isOpen: keepSelection && item.sIdx === this.selectedSectionIdx,
+        isForced: isFiltering
+      });
+      pane.dataset.disclosureKey = paneKey;
+      const innerHeading = item.block.querySelector?.('.section-heading');
+      if (innerHeading) innerHeading.classList.add('hidden');
+      pane.appendChild(item.block);
+      more.appendChild(pane);
+      panes.push(pane);
+    }
+    if (!isFiltering) {
+      for (const pane of panes) {
+        pane.addEventListener('toggle', () => {
+          if (!pane.open) return;
+          for (const other of panes) {
+            if (other !== pane && other.open) {
+              other.open = false;
+              this.openDisclosures.set(other.dataset.disclosureKey, false);
+            }
+          }
+        });
+      }
+      const openPane = panes.find((pane) => pane.open);
+      if (openPane) {
+        for (const pane of panes) {
+          if (pane !== openPane) pane.open = false;
+        }
+      }
+    }
+    tradeSide.appendChild(more);
   }
 
   /** 'tap' = a row opens the detail panel (default), 'none' = cards hold everything. */
@@ -256,15 +410,18 @@ export class ScreenRenderer {
 
     if (!keepSelection) {
       this.selectedSectionIdx = 0;
-      this.selectedRowIdx = 0;
+      this.selectedRowIdx = screen?.layout === 'dao-than' ? -1 : 0;
       this.selectedRow = null;
       this.qty = 1;
       this.openDisclosures.clear();
+      this.sheetAttrKey = null;
+      this.sheetRootKey = null;
     }
 
     if (!screen) {
       this.renderFilterChips([]);
       this.appraisalEl.classList.add('hidden');
+      this.syncDrawerSearchChrome(0);
       return;
     }
 
@@ -275,9 +432,11 @@ export class ScreenRenderer {
       this.bodyEl.appendChild(warn);
     }
 
-    if (screen.metrics && screen.metrics.length > 0) {
+    const showSheet = screen.layout === 'dao-than' && screen.characterSheet && this.activeChip === 'tu' && !this.query;
+    const metrics = screen.layout === 'dao-than' && this.activeChip !== 'tu' && !this.query ? [] : visibleMetrics(screen);
+    if (metrics.length > 0) {
       const strip = el('div', 'metrics-strip');
-      for (const m of screen.metrics) {
+      for (const m of metrics) {
         const box = el('div', `metric-box is-${m.tone || 'Neutral'}`);
         box.append(el('div', 'metric-label', m.label), el('div', 'metric-value', m.value));
         if (m.hint) box.appendChild(el('div', 'metric-hint', m.hint));
@@ -290,6 +449,10 @@ export class ScreenRenderer {
       this.bodyEl.appendChild(el('div', 'advice-bar', screen.recommendation));
     }
 
+    if (screen.layout === 'inventory' && screen.equipment) {
+      this.bodyEl.appendChild(this.renderEquipmentFrame(screen.equipment));
+    }
+
     for (const alert of screen.alerts || []) {
       const cls = alert.level === 'Critical' || alert.level === 'Warning' ? 'advice-bar is-warn' : 'advice-bar';
       this.bodyEl.appendChild(el('div', cls, alert.message));
@@ -297,9 +460,10 @@ export class ScreenRenderer {
 
     if (screen.familyTree) this.bodyEl.appendChild(familyTree(screen.familyTree));
 
-    if (screen.commands && screen.commands.length > 0) {
+    const chipCommands = showSheet ? [] : commandsForChip(screen.commands, this.activeChip);
+    if (chipCommands.length > 0) {
       const bar = el('div', 'global-cmd-bar');
-      for (const cmd of screen.commands) {
+      for (const cmd of chipCommands) {
         const label = cmd.cost ? `${cmd.label} (${cmd.cost})` : cmd.label;
         const btn = el('button', cmdClass(cmd.kind), label);
         btn.type = 'button';
@@ -318,6 +482,7 @@ export class ScreenRenderer {
       );
       this.bodyEl.appendChild(empty);
       this.appraisalEl.classList.add('hidden');
+      this.syncDrawerSearchChrome(0);
       return;
     }
 
@@ -340,6 +505,7 @@ export class ScreenRenderer {
     let tradeGrid = null;
     let tradeMain = null;
     let tradeSide = null;
+    const tradeSideBlocks = [];
     if (isTradeWorkspace) {
       tradeGrid = el('div', 'trade-workspace-grid');
       tradeMain = el('div', 'trade-col-main');
@@ -347,23 +513,43 @@ export class ScreenRenderer {
       tradeGrid.append(tradeMain, tradeSide);
       this.bodyEl.appendChild(tradeGrid);
     }
+    if (showSheet) this.bodyEl.appendChild(this.renderCharacterSheet(screen.characterSheet));
 
     sections.forEach((sec, sIdx) => {
       const allRows = sec.rows || [];
       totalRowsCount += allRows.length;
+      if (showSheet && sec.heading === 'Đạo thân') return;
       const filteredRows = this.filterRows(allRows);
       renderedRowsCount += filteredRows.length;
       const isFiltering = Boolean(this.query) || this.activeChip !== 'all';
-      if (filteredRows.length === 0 && (sec.isHiddenWhenEmpty || isFiltering)) return;
+      const isBagGrid = sec.viewMode === 'BagGrid';
+      if (filteredRows.length === 0 && (sec.isHiddenWhenEmpty || isFiltering) && !isBagGrid) return;
 
       const block = el('div', 'section-block');
       if (!sec.isHeadingHidden) block.appendChild(el('h3', 'section-heading', sec.heading));
 
-      const targetContainer = isTradeWorkspace ? (sIdx === 0 ? tradeMain : tradeSide) : this.bodyEl;
+      const targetContainer = isTradeWorkspace ? (sIdx === 0 ? tradeMain : null) : this.bodyEl;
+      const placeSection = (node) => {
+        if (isTradeWorkspace && sIdx > 0) tradeSideBlocks.push({ sec, block: node, sIdx });
+        else targetContainer.appendChild(node);
+      };
+
+      if (isBagGrid) {
+        filteredRows.forEach((entry) => {
+          if (!firstVisibleRow) firstVisibleRow = { row: entry.row, sIdx, rIdx: entry.origIdx };
+          if (sIdx === this.selectedSectionIdx && entry.origIdx === this.selectedRowIdx) {
+            this.selectedRow = entry.row;
+            selectionValid = true;
+          }
+        });
+        block.appendChild(this.renderBagGrid(sec, filteredRows, sIdx, isFiltering));
+        placeSection(block);
+        return;
+      }
 
       if (filteredRows.length === 0) {
         block.appendChild(el('p', 'section-note', sec.emptyText || 'Danh sách hiện đang trống.'));
-        targetContainer.appendChild(block);
+        placeSection(block);
         return;
       }
 
@@ -391,8 +577,14 @@ export class ScreenRenderer {
         block.appendChild(more);
       }
 
-      targetContainer.appendChild(block);
+      placeSection(block);
     });
+
+    if (isTradeWorkspace) {
+      this.placeTradeSideSections(tradeSide, tradeSideBlocks, Boolean(this.query) || this.activeChip !== 'all', keepSelection);
+    }
+
+    this.syncDrawerSearchChrome(renderedRowsCount);
 
     if (renderedRowsCount === 0 && totalRowsCount > 0 && (this.query || this.activeChip !== 'all')) {
       const clearBtn = el('button', 'btn btn-sm', 'Xóa bộ lọc');
@@ -415,7 +607,7 @@ export class ScreenRenderer {
     if (!selectionValid && opensOnTap) {
       this.selectedRow = null;
       this.selectedRowIdx = -1;
-    } else if (!selectionValid && firstVisibleRow) {
+    } else if (!selectionValid && firstVisibleRow && !showSheet) {
       this.selectedRow = firstVisibleRow.row;
       this.selectedSectionIdx = firstVisibleRow.sIdx;
       this.selectedRowIdx = firstVisibleRow.rIdx;
@@ -452,6 +644,54 @@ export class ScreenRenderer {
       }
     });
     return out;
+  }
+
+  /** Bag cells: glyph, rarity wash, and stack count. Empty cells show the carry room still free. */
+  renderBagGrid(sec, items, sIdx, isFiltering) {
+    const wrap = el('div', 'inv-bag');
+    const grid = el('div', 'inv-bag-grid');
+    grid.setAttribute('role', 'list');
+    for (const { row, origIdx } of items) {
+      const cell = el('button', 'inv-bag-cell');
+      cell.type = 'button';
+      cell.dataset.sidx = String(sIdx);
+      cell.dataset.ridx = String(origIdx);
+      if (row.rarityHint) cell.dataset.rarity = String(row.rarityHint).toLowerCase();
+      const qty = Number(row.qty) || 0;
+      cell.title = row.title || '';
+      cell.setAttribute('aria-label', `${row.title || 'Vật phẩm'}, ${row.subtitle || ''}, ${qty}`.replace(/,\s*,/g, ','));
+      cell.appendChild(bagIcon(row));
+      if (qty > 0) cell.appendChild(el('span', 'inv-bag-qty tabular-nums', `×${qty}`));
+      cell.addEventListener('click', () => this.selectRow(row, sIdx, origIdx));
+      grid.appendChild(cell);
+    }
+
+    const bag = this.screen?.bagGrid || {};
+    if (!isFiltering) {
+      const emptySlots = Math.max(0, Number(bag.emptySlots) || 0);
+      const overflowSlots = Math.max(0, Number(bag.overflowSlots) || 0);
+      const capacity = Math.max(0, Number(this.screen?.equipment?.capacity) || 0);
+      for (let i = 0; i < emptySlots; i++) {
+        const cell = el('div', 'inv-bag-cell is-empty');
+        cell.setAttribute('aria-hidden', 'true');
+        grid.appendChild(cell);
+      }
+      const shownOverflow = capacity > 0 ? Math.min(overflowSlots, capacity) : overflowSlots;
+      for (let i = 0; i < shownOverflow; i++) {
+        const cell = el('div', 'inv-bag-cell is-overflow');
+        cell.title = 'Dư sức mang';
+        cell.setAttribute('aria-hidden', 'true');
+        grid.appendChild(cell);
+      }
+    }
+
+    if (items.length === 0 && (isFiltering || grid.childElementCount === 0)) {
+      wrap.appendChild(el('p', 'section-note', sec.emptyText || 'Túi đồ đang trống.'));
+    } else {
+      wrap.appendChild(grid);
+    }
+    wrap.appendChild(el('p', 'inv-bag-hint', 'Chạm một ô để xem món. Ô mờ là chỗ còn trống trong sức mang.'));
+    return wrap;
   }
 
   /** The one list style: name and key figures on a compact row, everything else a tap away in the detail panel. */
@@ -743,7 +983,7 @@ export class ScreenRenderer {
     close.addEventListener('click', () => this.closeDetail());
     bar.appendChild(close);
     const head = el('div', 'appraisal-head');
-    if (row.portrait !== undefined) head.appendChild(portrait(row.portrait, row.title, 'is-large'));
+    if (row.portrait !== undefined) head.appendChild(bustPortrait(row.portrait, row.title));
     const names = el('div', 'rel-text');
     names.appendChild(title);
     if (row.subtitle) names.appendChild(el('div', 'appraisal-sub', row.subtitle));
@@ -752,8 +992,9 @@ export class ScreenRenderer {
     head.appendChild(names);
     left.appendChild(head);
     if (row.progress) {
-      left.appendChild(progressBar(row.progress));
-      if (row.progress.hint) left.appendChild(el('div', 'appraisal-hint', row.progress.hint));
+      const target = row.portrait !== undefined ? names : left;
+      target.appendChild(progressBar(row.progress));
+      if (row.progress.hint) target.appendChild(el('div', 'appraisal-hint', row.progress.hint));
     }
 
     const detailsWrap = el('div', 'appraisal-details');
@@ -809,21 +1050,35 @@ export class ScreenRenderer {
       return group;
     };
 
-    // The stepper stands right next to the commands that use it.
+    // The stepper stands right next to the one quantity action that stays visible.
     const qtyCmds = cmds.filter((c) => c.requiresQuantity);
+    const groupedCmds = new Set([...plan.groups.values()].flat());
+    const primaryQty = plan.main?.requiresQuantity
+      ? plan.main
+      : qtyCmds.find((c) => c.kind === 'Primary') || qtyCmds[0] || null;
+    const visibleQty = primaryQty ? [primaryQty] : [];
+    const extraQty = qtyCmds.filter((c) => c !== primaryQty && !groupedCmds.has(c));
     const qtyBlock = () => {
       const block = el('div', 'qty-action');
       block.append(this.renderQtyStepper(qtyCmds, () => {
         for (const entry of qtyButtons) entry.btn.textContent = formatCmdLabel(entry.cmd);
         this.refreshPreview(cmds, previewEl);
-      }), buttonGroup(qtyCmds));
+      }), buttonGroup(visibleQty));
       return block;
     };
 
     const hasPreview = cmds.some((c) => c.hasPreview);
     const isMainQty = Boolean(plan.main?.requiresQuantity);
     const locateBtn = this.createLocateBtn(row);
-    if (plan.main && !isMainQty) right.appendChild(buttonGroup([plan.main]));
+    const rest = plan.common.filter((c) => !c.requiresQuantity);
+    const pairMain = Boolean(plan.main && !isMainQty && rest.length === 1 && !locateBtn);
+    if (pairMain) {
+      const group = buttonGroup([plan.main, rest[0]]);
+      group.classList.add('is-paired');
+      right.appendChild(group);
+    } else if (plan.main && !isMainQty) {
+      right.appendChild(buttonGroup([plan.main]));
+    }
     if (qtyCmds.length > 0 && (isMainQty || !plan.isPlanned)) right.appendChild(qtyBlock());
     if (hasPreview) {
       right.appendChild(previewEl);
@@ -831,11 +1086,11 @@ export class ScreenRenderer {
       this.refreshPreviewCmd(first.hasPreview ? first : null, previewEl);
     }
     if (qtyCmds.length > 0 && plan.isPlanned && !isMainQty) right.appendChild(qtyBlock());
-    const rest = plan.common.filter((c) => !c.requiresQuantity);
-    if (rest.length > 0 || locateBtn) right.appendChild(buttonGroup(rest, locateBtn));
+    if (!pairMain && (rest.length > 0 || locateBtn)) right.appendChild(buttonGroup(rest, locateBtn));
 
-    if (plan.groups.size > 0) {
+    if (plan.groups.size > 0 || extraQty.length > 0) {
       const more = this.disclosure('detail:actions', 'Việc khác');
+      if (extraQty.length > 0) more.appendChild(buttonGroup(extraQty));
       for (const [label, list] of plan.groups) {
         more.append(el('div', 'cmd-group-label', label), buttonGroup(list));
       }
@@ -874,9 +1129,6 @@ export class ScreenRenderer {
     input.addEventListener('blur', () => updateQty(parseInt(input.value, 10)));
 
     wrap.append(el('span', 'vital-label', 'Số lượng:'), stepBtn('−', 'Bớt 1', -1), input, stepBtn('+', 'Thêm 1', 1));
-    for (const step of QTY_PRESETS) {
-      if (step * 2 <= max) wrap.appendChild(stepBtn(`+${step}`, `Thêm ${step}`, step));
-    }
     return wrap;
   }
 
@@ -889,7 +1141,7 @@ export class ScreenRenderer {
 
   async refreshPreviewCmd(previewCmd, targetEl) {
     this.activePreviewCmd = previewCmd;
-    if (!previewCmd || !this.screen) {
+    if (!previewEnabled() || !previewCmd || !this.screen) {
       targetEl.textContent = '';
       return;
     }
@@ -911,5 +1163,219 @@ export class ScreenRenderer {
     if (!this.screen) return;
     const qty = cmd.requiresQuantity ? this.qty : null;
     this.onCommand(this.screen.screenId, cmd.id, qty);
+  }
+
+  /** Equipment slots and carry load sit above the bag on Hành Trang. */
+  renderEquipmentFrame(equipment) {
+    const wrap = el('section', 'inv-equip');
+    const head = el('div', 'inv-equip-head');
+    head.append(
+      el('h3', 'section-heading', 'Đang trang bị'),
+      el('span', `inv-carry tabular-nums${equipment.overweight ? ' is-over' : ''}`, `${equipment.load}/${equipment.capacity} đơn vị`)
+    );
+    wrap.appendChild(head);
+    const grid = el('div', 'inv-equip-grid');
+    for (const slot of equipment.slots || []) {
+      const card = el('div', `inv-slot${slot.equipped ? ' is-worn' : ''}`);
+      card.append(
+        el('span', 'inv-slot-label', slot.label),
+        el('strong', '', slot.equipped ? slot.name : 'Trống'),
+        el('span', 'inv-slot-effect', slot.equipped ? slot.effect : slot.name)
+      );
+      if (slot.equipped && slot.command) {
+        const btn = el('button', 'btn btn-sm btn-ghost', slot.command.label);
+        btn.type = 'button';
+        btn.addEventListener('click', () => this.triggerCommand(slot.command));
+        card.appendChild(btn);
+      }
+      grid.appendChild(card);
+    }
+    wrap.appendChild(grid);
+    return wrap;
+  }
+
+  /** Dao Than sheet: identity, bars, attributes, spirit root, and carried gear. */
+  renderCharacterSheet(sheet) {
+    const root = el('section', 'dao-sheet');
+    const head = el('header', 'dao-sheet-head');
+    head.appendChild(portrait(sheet.portrait, sheet.name, 'dao-sheet-face'));
+    const id = el('div', 'dao-sheet-id');
+    id.append(
+      el('strong', 'dao-sheet-name', sheet.name),
+      el('span', 'dao-sheet-realm', sheet.realm),
+      el('span', 'dao-sheet-meta', [sheet.fameTitle, sheet.cityName].filter(Boolean).join(' · ')),
+      el('span', 'dao-sheet-meta', `${sheet.honorific} · ${sheet.sect}`)
+    );
+    head.appendChild(id);
+    root.appendChild(head);
+
+    const bars = el('div', 'dao-sheet-bars');
+    for (const bar of sheet.bars || []) {
+      const row = el('div', 'dao-bar');
+      const pct = Math.max(0, Math.min(100, Math.round((Number(bar.value) / Math.max(1, Number(bar.max))) * 100)));
+      const track = el('div', 'dao-bar-track');
+      const fill = el('div', `dao-bar-fill is-${bar.key}`);
+      fill.style.width = `${pct}%`;
+      track.appendChild(fill);
+      row.append(el('span', 'dao-bar-label', bar.label), track, el('span', 'dao-bar-text tabular', bar.text));
+      bars.appendChild(row);
+    }
+    root.appendChild(bars);
+
+    if ((sheet.notices || []).length > 0) {
+      const notes = el('div', 'dao-sheet-notices');
+      for (const note of sheet.notices) notes.appendChild(el('p', `dao-notice is-${note.tone || 'info'}`, note.text));
+      root.appendChild(notes);
+    }
+
+    const vitals = el('div', 'dao-vital-grid dao-core-grid');
+    for (const vital of sheet.vitals || []) {
+      const cell = el('div', 'dao-vital');
+      cell.append(el('span', '', vital.label), el('strong', 'tabular', vital.value));
+      vitals.appendChild(cell);
+    }
+    root.appendChild(vitals);
+
+    const grid = el('div', 'dao-sheet-grid');
+    const attrs = el('div', 'dao-sheet-attrs');
+    attrs.appendChild(el('h3', 'section-heading', 'Thuộc tính'));
+    const attrGrid = el('div', 'dao-attr-grid');
+    for (const attr of sheet.attributes || []) {
+      const btn = el('button', `dao-attr${this.sheetAttrKey === attr.key ? ' is-open' : ''}`);
+      btn.type = 'button';
+      btn.append(el('span', 'dao-attr-label', attr.label), el('strong', 'dao-attr-value tabular', String(attr.value)));
+      btn.addEventListener('click', () => {
+        this.sheetAttrKey = this.sheetAttrKey === attr.key ? null : attr.key;
+        this.render(this.screen, { keepSelection: true });
+      });
+      attrGrid.appendChild(btn);
+    }
+    attrs.appendChild(attrGrid);
+    const openAttr = (sheet.attributes || []).find((a) => a.key === this.sheetAttrKey);
+    if (openAttr) attrs.appendChild(el('p', 'dao-sheet-note', `${openAttr.label}: ${(openAttr.sources || []).join(' · ')}`));
+    grid.appendChild(attrs);
+
+    const roots = el('div', 'dao-sheet-root');
+    roots.appendChild(el('h3', 'section-heading', 'Linh căn'));
+    if (sheet.constitution?.name) {
+      roots.appendChild(el('p', 'dao-sheet-note', `Thể chất: ${sheet.constitution.name}`));
+      if (sheet.constitution.desc) roots.appendChild(el('p', 'dao-sheet-note', sheet.constitution.desc));
+      if (sheet.constitution.traitName) {
+        roots.appendChild(el('p', 'dao-sheet-note', `Đặc tính · ${sheet.constitution.traitName}`));
+      }
+      if (sheet.constitution.traitPlus) {
+        roots.appendChild(el('p', 'dao-trait-plus', `+ ${sheet.constitution.traitPlus}`));
+      }
+      if (sheet.constitution.traitMinus) {
+        roots.appendChild(el('p', 'dao-trait-minus', `− ${sheet.constitution.traitMinus}`));
+      }
+      if (sheet.constitution.extra) {
+        roots.appendChild(el('p', 'dao-sheet-note', sheet.constitution.extra));
+      }
+      if (sheet.constitution.specialLabel) {
+        roots.appendChild(el('p', 'dao-trait-special', `Chỉ số đặc biệt · ${sheet.constitution.specialLabel} ${sheet.constitution.specialValue}`));
+      }
+    }
+    const ring = el('div', 'dao-root-ring');
+    for (const element of sheet.root?.elements || []) {
+      const btn = el('button', `dao-root-node is-${element.key}${element.lit ? ' is-lit' : ''}${this.sheetRootKey === element.key ? ' is-open' : ''}`, element.label);
+      btn.type = 'button';
+      btn.title = element.name;
+      btn.addEventListener('click', () => {
+        this.sheetRootKey = this.sheetRootKey === element.key ? null : element.key;
+        this.render(this.screen, { keepSelection: true });
+      });
+      ring.appendChild(btn);
+    }
+    const core = el('div', 'dao-root-core');
+    core.append(el('strong', '', `${sheet.root?.name || 'Linh căn'} · ${sheet.root?.speed || '—'} · ${sheet.root?.points ?? 0} điểm mệnh`));
+    ring.appendChild(core);
+    roots.appendChild(ring);
+    const openRoot = (sheet.root?.elements || []).find((e) => e.key === this.sheetRootKey);
+    if (openRoot) {
+      roots.appendChild(el('p', 'dao-sheet-note', `${openRoot.name}: ${openRoot.lit ? 'Đã khai. ' : `Chưa khai, cần ${openRoot.cost} điểm mệnh. `}${openRoot.effect}`));
+      if (!openRoot.lit) {
+        const go = el('button', 'btn btn-sm', 'Mở Mệnh cách');
+        go.type = 'button';
+        go.addEventListener('click', () => this.setFilterChip('destiny'));
+        roots.appendChild(go);
+      }
+    } else if (sheet.root?.desc) {
+      roots.appendChild(el('p', 'dao-sheet-note dao-root-desc', sheet.root.desc));
+    }
+    const marks = el('div', 'dao-root-marks');
+    const visibleMarks = (sheet.root?.marks || []).filter((mark) => mark.lit || !isCompactLayout());
+    for (const mark of visibleMarks) {
+      marks.appendChild(el('span', `dao-mark${mark.lit ? ' is-lit' : ''}`, mark.name));
+    }
+    if (visibleMarks.length > 0) roots.appendChild(marks);
+    grid.appendChild(roots);
+
+    const gearCol = el('div', 'dao-sheet-gear');
+    const gearHead = el('div', 'dao-gear-head');
+    const openBag = el('button', 'btn btn-sm btn-ghost', 'Hành trang');
+    openBag.type = 'button';
+    openBag.addEventListener('click', () => this.onOpenScreen?.('self.inventory'));
+    gearHead.append(el('h3', 'section-heading', 'Pháp bảo'), openBag);
+    gearCol.appendChild(gearHead);
+    const worn = (sheet.gear || []).filter((item) => item.carried);
+    const gearRow = el('div', 'dao-gear-row');
+    if (worn.length === 0) {
+      gearRow.appendChild(el('p', 'dao-sheet-note', 'Chưa mang món nào.'));
+    } else {
+      for (const item of worn) {
+        const row = el('button', 'dao-gear is-carried');
+        row.type = 'button';
+        row.title = `${item.name} · ${item.effect}`;
+        row.append(
+          el('strong', '', item.name),
+          el('span', 'dao-gear-effect', item.effect)
+        );
+        row.addEventListener('click', () => this.onOpenScreen?.('self.inventory'));
+        gearRow.appendChild(row);
+      }
+    }
+    gearCol.appendChild(gearRow);
+    grid.appendChild(gearCol);
+    root.appendChild(grid);
+
+    const identity = el('div', 'dao-sheet-identity');
+    const bodyName = sheet.constitution?.name || 'Chưa rõ thể chất';
+    for (const [label, value] of [
+      ['Thể chất', bodyName],
+      ['Đạo lộ', sheet.path || 'Chưa định đạo'],
+      ['Tông môn', sheet.sect || 'Chưa quy tông'],
+      ['Danh hiệu', sheet.fameTitle || '—'],
+    ]) {
+      const cell = el('div', 'dao-identity');
+      cell.append(el('span', '', label), el('strong', '', value));
+      identity.appendChild(cell);
+    }
+    root.appendChild(identity);
+
+    const effects = el('div', 'dao-sheet-effects');
+    for (const effect of sheet.effects || []) {
+      const cell = el('div', 'dao-effect');
+      cell.append(el('span', '', effect.label), el('strong', '', effect.value));
+      if (effect.hint) cell.appendChild(el('span', 'dao-effect-hint', effect.hint));
+      effects.appendChild(cell);
+    }
+    root.appendChild(effects);
+
+    const actions = el('div', 'dao-sheet-actions');
+    if (sheet.primary) {
+      const main = el('button', 'btn btn-seal', sheet.primary.cost ? `${sheet.primary.label} (${sheet.primary.cost})` : sheet.primary.label);
+      main.type = 'button';
+      main.addEventListener('click', () => this.triggerCommand(sheet.primary));
+      actions.appendChild(main);
+    }
+    for (const cmd of sheet.secondary || []) {
+      const btn = el('button', 'btn btn-sm', cmd.label);
+      btn.type = 'button';
+      btn.addEventListener('click', () => this.triggerCommand(cmd));
+      actions.appendChild(btn);
+    }
+    root.appendChild(actions);
+    return root;
   }
 }
