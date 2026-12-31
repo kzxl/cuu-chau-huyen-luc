@@ -40,6 +40,7 @@ import {
   openLeads,
   relicHolders,
 } from '../stroll-lore/index.js';
+import { buildMethodSlots, buildNatalView } from '../gear-loadout.js';
 import { constitutionForHero, npcConstitutionDetails, npcConstitutionLabel, playerConstitutionView } from '../constitutions.js';
 import { activeMeal } from '../cooking-data.js';
 import { CATEGORY_VI, ITEMS, RARITY_VI, itemGroup } from '../economy-data.js';
@@ -258,14 +259,16 @@ function buildCharacterSheet(state, ctx) {
       })),
     },
     gear: GEAR_SLOTS.map((entry) => {
-      const item = ITEMS.find((it) => it.id === entry.itemId);
-      const worn = state.player?.equipment?.[entry.key] === entry.itemId;
+      const wornId = state.player?.equipment?.[entry.key] ?? null;
+      const itemId = wornId ?? entry.itemId;
+      const item = ITEMS.find((it) => it.id === itemId);
+      const worn = wornId != null;
       return {
-        itemId: entry.itemId,
+        itemId,
         slot: entry.label,
         name: item?.nameVi || entry.label,
-        effect: entry.effect,
-        qty: worn ? 1 : cityBagQty(state, cityId, entry.itemId),
+        effect: slotForItem(itemId)?.effect ?? '',
+        qty: worn ? 1 : cityBagQty(state, cityId, itemId),
         carried: worn,
       };
     }),
@@ -676,7 +679,7 @@ export function renderInventoryHub(state) {
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',
-    equipment,
+    equipment: { ...equipment, natal: buildNatalView(state), methods: buildMethodSlots(state) },
     bagGrid: {
       emptySlots: Math.max(0, equipment.capacity - equipment.load),
       overflowSlots: Math.max(0, equipment.load - equipment.capacity),

@@ -44,7 +44,7 @@ test('new game starts with empty equipment slots and a base carry of 40', () => 
 test('catalog sells a storage ring and a storage belt', () => {
   const ring = findItem(37);
   const belt = findItem(38);
-  assert.equal(ITEMS.length, 63);
+  assert.equal(ITEMS.length, 70);
   assert.equal(ring?.nameVi, 'Nhẫn Trữ Vật');
   assert.equal(belt?.nameVi, 'Đai Trữ Vật');
   assert.match(ring.descVi, /20/);
@@ -214,9 +214,12 @@ test('an equipment slot offers what its state allows: wear from the bag, take of
     return equipment.slots.find((slot) => slot.key === 'sword');
   };
   assert.equal(sword().command, null);
+  assert.equal(sword().effect, null);
   const cityId = e.state.player.currentCityId;
   (e.state.bag[cityId] ??= {})[16] = 1;
   assert.deepEqual(sword().command, { id: 'equip:16', label: 'Trang bị' });
+  assert.equal(sword().effect, null);
   assert.equal(e.executeCommand('self.inventory', sword().command.id).ok, true);
   assert.deepEqual([sword().equipped, sword().command.id], [true, 'unequip:sword']);
+  assert.equal(sword().effect, '+12 chiến lực');
 });

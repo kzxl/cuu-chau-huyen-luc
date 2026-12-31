@@ -47,7 +47,7 @@ test('all 132 cities map to one of the 7 valid biomes', () => {
 test('11 Yêu tài (45-55) have beastpart category, wild source, webp icons, origin-only sales, and recipe sinks', () => {
   const wildItems = ITEMS.filter((it) => it.id >= 45 && it.id <= 55);
   assert.equal(wildItems.length, 11);
-  assert.equal(ITEMS.length, 63);
+  assert.equal(ITEMS.length, 70);
   assert.equal(RECIPES.length, 32);
 
   const usedInRecipes = new Set(RECIPES.flatMap((r) => r.ingredients.map((i) => i.itemId)));

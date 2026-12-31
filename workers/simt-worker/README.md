@@ -8,7 +8,7 @@ The world catalog contains **132 settlements across 11 continents**, including 6
 
 ## Cultivation, economy, and careers
 
-The game has **8 Dao paths**, **4 guilds**, **55 items**, **30 recipes**, and **6 seeds**. Its systems include:
+The game has **8 Dao paths**, **4 guilds**, **70 items**, **30 recipes**, and **6 seeds**. Its systems include:
 
 - Multi-slot cultivation methods (`src/modules/cultivation-methods.js`).
 - Scaling armor and elemental resistance mitigation (`src/modules/skills/mitigation.js`).

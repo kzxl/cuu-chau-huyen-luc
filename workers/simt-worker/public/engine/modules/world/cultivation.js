@@ -30,7 +30,7 @@ import { ensureCultivationState, ensureWorldSimState, syncSubStage } from '../..
 import { clampFinite as clamp, logChronicle } from '../../core/state-utils.js';
 import { HERO_NPCS, SUB_STAGE_NAMES, getSpiritRootTier } from '../character-data.js';
 import { localNpcsForCity } from '../local-npcs.js';
-import { isEquipped, storageCarryBonus } from '../equipment.js';
+import { wornGearStat } from '../equipment.js';
 import { computeSocketBonuses } from '../talisman-socketing.js';
 import { computeHeavenlyBoardBonuses } from '../heavenly-board.js';
 import { computeWoundPenalties } from '../soul-puppets-wounds.js';
@@ -241,9 +241,10 @@ function doExplore(state, codeOrId) {
       qi = Math.min(50, qi + 8);
     }
   }
-  if (isEquipped(state, 9)) {
-    cash = Math.round(cash * 1.2);
-    bonusNotes.push('Dạ Minh Châu +20% linh thạch');
+  const gearDelvePct = wornGearStat(state, 'delvePct');
+  if (gearDelvePct > 0) {
+    cash = Math.round(cash * (1 + gearDelvePct / 100));
+    bonusNotes.push(`Pháp bảo +${gearDelvePct}% linh thạch`);
   }
   if ((attrs.lck ?? 50) >= 60) {
     cash = Math.round(cash * 1.15);
@@ -301,8 +302,8 @@ function doMeditate(state, codeOrId) {
   const expScale = Math.max(0.5, 1 + (socketBonuses.expBonusPct + boardBonuses.expBonusPct + methodBonuses.expBonusPct + workshopBonuses.expBonusPct - woundPenalty) / 100);
   exp = Math.round(exp * getSpiritRootTier(c.rootGrade).expMult * constitutionExpMult(state) * expScale);
   let qi = isAtAnchor ? 25 : 16;
-  const hasIncense = isEquipped(state, 8);
-  if (hasIncense) qi += 4;
+  const gearQi = wornGearStat(state, 'meditationQi');
+  qi += gearQi;
   if (socketBonuses.qiRegenBonus > 0) qi += socketBonuses.qiRegenBonus;
   const finish = state.clock.dayIndex + 1;
   if (!readVisit(state, realm.id)) ensureVisit(state, realm, finish);
@@ -317,7 +318,7 @@ function doMeditate(state, codeOrId) {
   const methodUps = advanceEquippedMethodsXp(state, 10);
   const discoveredMethod = tryDiscoverCultivationMethod(state, { source: 'meditate', sourceLabelVi: `Tĩnh tọa ${realm.nameVi}` });
   const modeNote = isAtAnchor ? 'trực tiếp tại long mạch' : 'cảm ứng từ xa';
-  const incenseNote = hasIncense ? ' · Trầm Hương +4 linh khí' : '';
+  const incenseNote = gearQi > 0 ? ` · Pháp bảo +${gearQi} linh khí` : '';
   const methodNote = [
     discoveredMethod?.learned ? `Đốn ngộ tâm pháp ${discoveredMethod.method.nameVi}!` : '',
     methodUps.length > 0 ? `Tâm pháp tinh tiến: ${methodUps.join(', ')}` : '',
