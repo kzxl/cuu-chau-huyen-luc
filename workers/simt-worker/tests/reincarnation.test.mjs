@@ -365,6 +365,10 @@ test('command router preview/execute', () => {
   const pv = previewReincarnationCommand(s, 'reincarnate:preview_life');
   assert.equal(pv.ok, true);
   assert.ok(pv.lifeSummary.totalScore > 0);
+  assert.equal(pv.lifeSummary.isPreview, true);
+  assert.match(pv.lifeSummary.epitaphVi, /^Đang ở tuổi \d+, thọ nguyên còn \d+ năm\./);
+  assert.doesNotMatch(JSON.stringify(pv.lifeSummary), /đã hết|đã tận|bỏ mạng|đạo tiêu|mới của/i, 'a living character is never described as dead');
+  assert.equal(pv.lifeSummary.stamp.isNewRecord, false);
   assert.equal(executeReincarnationCommand(s, 'reincarnate:preview_life').ok, true);
   assert.equal(s.reincarnation.pendingDeath, null, 'preview does not mutate');
   assert.equal(previewReincarnationCommand(s, 'reincarnate:rebirth').ok, false);
@@ -466,4 +470,17 @@ test('zero banned currency word', () => {
   const reb = confirmReincarnation(s, { boonCodes: [] });
   const blob = JSON.stringify([end, reb, getPastLivesView(s), renderReincarnationSection(s), REINCARNATION_BOONS]);
   for (const word of blob.split(/[^\p{L}]+/u)) assert.ok(!banned.test(word), word);
+});
+
+test('ending a life early is recorded as a choice, and reading the scroll afterwards shows the real ending', () => {
+  const s = makeState();
+  const ended = executeReincarnationCommand(s, 'reincarnate:end_life:voluntary');
+  assert.equal(ended.lifeSummary.causeVi, DEATH_CAUSES.voluntary);
+  assert.equal(ended.lifeSummary.scoreItems.some((item) => item.code === 'ach:dao_perish'), false);
+  const reread = executeReincarnationCommand(s, 'reincarnate:preview_life').lifeSummary;
+  assert.equal(reread.isPreview, undefined);
+  assert.match(reread.titleVi, /đã hết$/);
+
+  const modals = readFileSync(new URL('../public/js/app-modals.js', import.meta.url), 'utf8');
+  assert.ok(modals.indexOf('if (!isArmed)') > 0 && modals.indexOf('if (!isArmed)') < modals.indexOf('reincarnate:end_life:voluntary'), 'ending a life asks twice');
 });

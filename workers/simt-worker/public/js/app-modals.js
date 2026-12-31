@@ -775,11 +775,18 @@ export function createAppModals(ctx) {
     nodes.push(status);
     const canRebirth = Boolean(data.pendingDeath);
     if (!canRebirth) {
-      status.textContent = 'Kiếp này chưa khép lại. Hãy kết thúc kiếp này trước khi nhập luân hồi.';
+      status.textContent = 'Kiếp này vẫn còn tiếp diễn. Muốn nhập luân hồi thì phải khép lại kiếp này trước.';
       const end = el('button', 'btn btn-danger', 'Kết thúc kiếp này'); end.type = 'button';
+      let isArmed = false;
       end.addEventListener('click', async () => {
+        if (!isArmed) {
+          isArmed = true;
+          end.textContent = 'Bấm lần nữa để kết thúc';
+          status.textContent = 'Nhân vật này sẽ mất và không lấy lại được. Đóng cửa sổ nếu muốn tu luyện tiếp.';
+          return;
+        }
         end.disabled = true;
-        const result = await executeCommand?.('self.cultivation', 'reincarnate:end_life', null);
+        const result = await executeCommand?.('self.cultivation', 'reincarnate:end_life:voluntary', null);
         if (!result?.ok) { end.disabled = false; status.textContent = result?.message || 'Chưa thể khép lại kiếp này.'; }
       });
       nodes.push(end);
@@ -816,18 +823,20 @@ export function createAppModals(ctx) {
     if (summary.stamp?.isNewRecord) stamp.append(el('span', 'life-record-banner', 'Kỷ lục mới'));
     header.append(stamp);
     scroll.append(header);
-    scroll.append(el('p', 'life-epitaph', `${summary.causeVi} ở tuổi ${summary.ageYears}, cảnh giới ${summary.realmFullVi}. Bỏ mạng ở ${summary.deathPlaceVi}.`));
+    scroll.append(el('p', 'life-epitaph', summary.epitaphVi || `${summary.causeVi} ở tuổi ${summary.ageYears}, cảnh giới ${summary.realmFullVi}. Nằm lại ở ${summary.deathPlaceVi}.`));
     scroll.append(el('p', 'life-comparison', summary.recordComparisonVi || ''), el('p', 'life-world-title', summary.worldTitleVi || ''));
     const ledger = el('div', 'life-ledger');
     for (const item of summary.scoreItems || []) {
       const row = el('div', `life-row${item.tone === 'loss' ? ' is-loss' : ''}`);
       row.append(el('span', '', item.labelVi), el('strong', 'tabular', `${item.delta > 0 ? '+' : ''}${formatInt(item.delta)}`)); ledger.append(row);
     }
-    const total = el('div', 'life-total'); total.append(el('strong', '', 'Điểm luân hồi'), el('strong', 'tabular', `+${formatInt(summary.totalScore || 0)}`)); ledger.append(total); scroll.append(ledger);
+    const total = el('div', 'life-total'); total.append(el('strong', '', summary.isPreview ? 'Điểm luân hồi tạm tính' : 'Điểm luân hồi'), el('strong', 'tabular', `+${formatInt(summary.totalScore || 0)}`)); ledger.append(total); scroll.append(ledger);
     const actions = el('div', 'life-actions');
-    const rebirth = el('button', 'btn btn-seal', 'Luân hồi'); rebirth.type = 'button'; rebirth.addEventListener('click', () => showReincarnationModal(pastLivesView, summary));
+    const rebirth = el('button', summary.isPreview ? 'btn' : 'btn btn-seal', summary.isPreview ? 'Khép lại sớm' : 'Luân hồi'); rebirth.type = 'button'; rebirth.addEventListener('click', () => showReincarnationModal(pastLivesView, summary));
     const past = el('button', 'btn', 'Phù Sinh Lục'); past.type = 'button'; past.addEventListener('click', () => showPastLivesModal(pastLivesView));
-    actions.append(rebirth, past); scroll.append(actions);
+    if (summary.isPreview) actions.append(past, rebirth);
+    else actions.append(rebirth, past);
+    scroll.append(actions);
     showModal('Thông Tin Một Đời', '', [scroll]);
   }
 
