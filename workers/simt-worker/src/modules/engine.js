@@ -157,10 +157,11 @@ const NAV_GROUPS = [
   {
     id: 'group.self',
     title: 'Đạo Thân',
-    subtitle: 'Tu luyện, hành trang & nhật trình',
+    subtitle: 'Tu luyện, đạo pháp, hành trang & nhật trình',
     defaultScreenId: 'self.cultivation',
     screens: [
       navScreen('self.cultivation', 'Tu Luyện', 'Cảnh giới, mệnh cách & đan dược'),
+      navScreen('self.arts', 'Đạo Pháp', 'Kỹ năng chiến đấu & tâm pháp'),
       navScreen('self.inventory', 'Hành Trang', 'Túi đồ hiện tại'),
       navScreen('self.journal', 'Nhật Trình', 'Sinh hoạt thành thị & nghiệp lực'),
     ],

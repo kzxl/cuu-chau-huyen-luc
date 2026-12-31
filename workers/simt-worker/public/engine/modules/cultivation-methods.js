@@ -917,7 +917,7 @@ function formatMethodStatsVi(def, layer, weight = 1) {
   return parts.join(' · ') || '—';
 }
 
-/** Compact view for characterSheet on Đạo Thân (only rendered when learnedCount > 0). */
+/** Learned methods for the Đạo Pháp screen, by the slot they sit in. */
 export function buildCultivationMethodsView(state) {
   const m = ensureCultivationMethodsState(state);
   const bonuses = computeMethodBonuses(state);
@@ -948,6 +948,8 @@ export function buildCultivationMethodsView(state) {
       statsVi: formatMethodStatsVi(def, prog.layer, weight),
       qiCost: 8 + prog.layer * 3,
       primaryPassiveVi: def.primaryPassiveVi,
+      descVi: def.descVi,
+      sourceVi: prog.sourceVi,
       comprehensionPct: comp.pct,
       comprehensionLabelVi: comp.labelVi,
       maxAffixSlots: 4,
@@ -972,103 +974,5 @@ export function buildCultivationMethodsView(state) {
     aux,
     reserve,
     resonances: bonuses.resonances,
-  };
-}
-
-/** Table section for self.cultivation — strictly shows ONLY learned methods (hidden when empty). */
-export function renderCultivationMethodsSection(state) {
-  const m = ensureCultivationMethodsState(state);
-  const bonuses = computeMethodBonuses(state);
-  const maxAux = maxAuxMethodSlots(state);
-  const learnedCodes = Object.keys(m.learned);
-
-  if (learnedCodes.length === 0) {
-    return {
-      heading: 'Tâm Pháp Chủ Tu & Phụ Tu',
-      columns: ['Tâm pháp', 'Vị trí', 'Tầng', 'Hiệu lực'],
-      rows: [],
-      isHiddenWhenEmpty: true,
-      viewMode: 'DefaultTable',
-    };
-  }
-
-  const ordered = [
-    ...(m.primary ? [m.primary] : []),
-    ...m.aux,
-    ...learnedCodes.filter((c) => c !== m.primary && !m.aux.includes(c)),
-  ];
-
-  const rows = ordered.map((code) => {
-    const def = METHOD_BY_CODE.get(code);
-    const prog = m.learned[code];
-    const isPrimary = m.primary === code;
-    const isAux = m.aux.includes(code);
-    const roleLabel = isPrimary ? '★ Chủ Tu (100%)' : isAux ? '◆ Phụ Tu (50%)' : 'Tàng kinh';
-    const weight = isAux ? 0.5 : 1.0;
-    const need = METHOD_LAYER_XP[prog.layer] || 0;
-    const qiCost = 8 + prog.layer * 3;
-    const comp = comprehensionMeta(prog.comprehensionPct);
-    const affixes = (prog.affixes || []).map((id, index) => {
-      const a = findMethodAffix(id);
-      return a ? { id: a.id, index, tier: a.tier, tierVi: a.tierVi, nameVi: a.nameVi, summaryVi: a.summaryVi } : null;
-    }).filter(Boolean);
-    const flawIdx = affixes.findIndex((a) => a.tier === 'flaw');
-    const commands = [];
-    if (!isPrimary) {
-      commands.push({ id: `method:equip_primary:${code}`, label: 'Đặt Chủ Tu', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '100% uy lực' });
-    }
-    if (!isPrimary && !isAux && maxAux > 0 && m.aux.length < maxAux) {
-      commands.push({ id: `method:equip_aux:${code}`, label: 'Lắp Phụ Tu', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${m.aux.length + 1}/${maxAux}` });
-    }
-    if (prog.layer < MAX_METHOD_LAYER) {
-      commands.push({ id: `method:train:${code}`, label: 'Luyện tầng', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${qiCost} khí · 1 ngày` });
-    }
-    if (comp.pct < 100) {
-      commands.push({ id: `method:comprehend:${code}`, label: 'Tham ngộ', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: 'Đạo Kinh / 2 Ngộ Đạo' });
-    }
-    if (flawIdx >= 0) {
-      commands.push({ id: `method:reforge:${code}:${flawIdx}`, label: 'Tẩy khuyết', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: 'Thanh Tâm Đan / 1 Ngộ Đạo' });
-    } else if (affixes.length > 0) {
-      commands.push({ id: `method:reforge:${code}:0`, label: 'Tẩy vận', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: 'Thanh Tâm Đan / 1 Ngộ Đạo' });
-    }
-    if (isPrimary || isAux) {
-      commands.push({ id: `method:unequip:${code}`, label: 'Tháo', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: 'Giữ tầng' });
-    }
-    const layerText = prog.layer >= MAX_METHOD_LAYER
-      ? `Tầng ${MAX_METHOD_LAYER} · Viên Mãn`
-      : `Tầng ${prog.layer}/${MAX_METHOD_LAYER} (${prog.xp}/${need})`;
-    return {
-      key: `method:${code}`,
-      cells: [
-        `${def.nameVi} (${METHOD_GRADES[def.grade].labelVi})`,
-        roleLabel,
-        `${layerText} · Lĩnh hội ${comp.pct}% (${affixes.length}/4)`,
-        formatMethodStatsVi(def, prog.layer, weight),
-      ],
-      commands,
-      title: `${def.nameVi} · ${METHOD_GRADES[def.grade].labelVi} · Hệ ${def.elementVi}`,
-      details: [
-        { label: 'Lĩnh hội', value: `${comp.pct}% (${comp.labelVi} · ${affixes.length}/4 dòng Đạo Vận)` },
-        ...affixes.map((a, idx) => ({ label: `Đạo Vận #${idx + 1} [${a.tierVi}]`, value: `${a.nameVi} (${a.summaryVi})` })),
-        { label: 'Hiệu lực nền', value: formatMethodStatsVi(def, prog.layer, weight) },
-        { label: 'Nội tại Chủ Tu', value: def.primaryPassiveVi },
-        { label: 'Nguồn lĩnh ngộ', value: prog.sourceVi },
-        { label: 'Đạo lý', value: def.descVi },
-        ...(bonuses.resonances.length > 0 ? [{ label: 'Cộng Hưởng Công Pháp', value: bonuses.resonances.map((r) => r.nameVi).join(' · ') }] : []),
-      ],
-      progress: prog.layer < MAX_METHOD_LAYER ? { value: prog.xp, max: Math.max(1, need), label: `Tầng ${prog.layer}` } : null,
-      rarityHint: METHOD_GRADES[def.grade].rarity,
-      tags: ['path'],
-      isMuted: !isPrimary && !isAux,
-    };
-  });
-
-  const resTag = bonuses.resonances.length > 0 ? ` · Cộng hưởng: ${bonuses.resonances.map((r) => r.nameVi).join(', ')}` : '';
-  return {
-    heading: `Tâm Pháp Chủ Tu & Phụ Tu (${m.primary ? 1 : 0} Chủ · ${m.aux.length}/${maxAux} Phụ${resTag})`,
-    columns: ['Tâm pháp', 'Vị trí', 'Tầng', 'Hiệu lực'],
-    rows,
-    isHiddenWhenEmpty: true,
-    viewMode: 'DefaultTable',
   };
 }

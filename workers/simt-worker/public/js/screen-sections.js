@@ -25,6 +25,11 @@ export const BAG_GLYPHS = {
   relic: ['M12 4.6a7.4 7.4 0 1 1 0 14.8 7.4 7.4 0 0 1 0-14.8z', 'M12 8.4a3.6 3.6 0 1 1 0 7.2 3.6 3.6 0 0 1 0-7.2z', 'M12 4.6v2.2', 'M12 17.2v2.2'],
   ring: ['M12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10z', 'M9.6 6.2L12 3.6l2.4 2.6', 'M12 3.6v2.2'],
   belt: ['M3.8 9.6h16.4v4.8H3.8z', 'M10.4 9.6v4.8', 'M13.2 10.8h2.6v2.4h-2.6z'],
+  sky: ['M12 8.4a3.6 3.6 0 1 1 0 7.2 3.6 3.6 0 0 1 0-7.2z', 'M12 3.4v2', 'M12 18.6v2', 'M3.4 12h2', 'M18.6 12h2', 'M5.9 5.9l1.4 1.4', 'M16.7 16.7l1.4 1.4', 'M18.1 5.9l-1.4 1.4', 'M7.3 16.7l-1.4 1.4'],
+  root: ['M12 3.6v9', 'M12 7.6c1.8-.2 3-1.2 3.4-3', 'M12 9.4c-1.8-.2-3-1.2-3.4-3', 'M12 12.6c0 3-2 5-5.4 6.4', 'M12 12.6c0 3 2 5 5.4 6.4', 'M12 12.6v7.8'],
+  sect: ['M4 9.4c3.4-.6 6-2.4 8-5 2 2.6 4.6 4.4 8 5', 'M6.4 9.4v9.4', 'M17.6 9.4v9.4', 'M4.4 18.8h15.2', 'M10 18.8v-4.6h4v4.6'],
+  fatigue: ['M19 14.6A7.6 7.6 0 1 1 9.4 5a6 6 0 0 0 9.6 9.6z', 'M14.4 4.6h4.2l-4.2 4.8h4.2'],
+  demon: ['M12 3.8c3.6 3.4 5.8 6 5.8 9.4a5.8 5.8 0 0 1-11.6 0c0-2 .9-3.6 2.4-5 .3 1.4.9 2.2 1.8 2.6-.2-2.6.4-4.8 1.6-7z', 'M9.8 14.4h.01', 'M14.2 14.4h.01'],
 };
 
 export function bagIcon(row) {
@@ -265,6 +270,22 @@ export function quickCommands(cmds) {
 export function itemTipLines(row) {
   const facts = (row.details || []).filter((d) => d.value && d.value !== '—' && d.value !== row.subtitle);
   return [row.subtitle, ...facts.map((d) => `${d.label}: ${d.value}`)].filter(Boolean);
+}
+
+/** Read-only facts as a strip of icons: the name and what it means wait in the tooltip. */
+export function renderStatusIcons(items) {
+  const strip = el('div', 'status-strip');
+  for (const { row } of items) {
+    const [label, value] = row.cells;
+    const btn = el('button', `status-icon${row.isWarning ? ' is-warning' : ''}`);
+    btn.type = 'button';
+    btn.setAttribute('aria-label', `${label}: ${value}`);
+    btn.appendChild(bagGlyph(row.iconHint));
+    if (row.badge) btn.appendChild(el('span', 'tabular', row.badge));
+    const lines = row.details.filter((d) => d.value).map((d) => `${d.label}: ${d.value}`);
+    strip.appendChild(attachTip(btn, lines, `${label}: ${value}`));
+  }
+  return strip;
 }
 
 export function renderBagGrid(sec, items, sIdx, isFiltering) {

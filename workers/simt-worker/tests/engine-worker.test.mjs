@@ -211,14 +211,14 @@ test('P1/P2 fixes: cityMarketShocks separated from marketShocks, invalid travell
   }
 });
 
-test('Standardized 5-pillar / 14-screen IA, hub commands, and legacy screen aliases', async () => {
+test('Standardized 5-pillar / 15-screen IA, hub commands, and legacy screen aliases', async () => {
   clearMemoryStores();
   const created = await (await worker.fetch(req('/api/saves', 'POST', { name: 'Tái Cấu Trúc', scenarioCode: '184' }))).json();
   assert.equal(created.navGroups.length, 5);
   const totalScreens = created.navGroups.reduce((sum, g) => sum + g.screens.length, 0);
-  assert.equal(totalScreens, 14);
+  assert.equal(totalScreens, 15);
   for (const g of created.navGroups) {
-    assert.ok(g.screens.length <= 3, `Group ${g.id} exceeds 3 screens (${g.screens.length})`);
+    assert.ok(g.screens.length <= 4, `Group ${g.id} exceeds 4 screens (${g.screens.length})`);
   }
 
   // Enriched map scene

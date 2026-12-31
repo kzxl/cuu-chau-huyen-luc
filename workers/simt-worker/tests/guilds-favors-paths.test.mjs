@@ -53,6 +53,7 @@ test('All 8 Xianxia Dao paths exist and apply distinct mechanical effects', () =
   const cBeast = eBeast.state.player.currentCityId;
   eBeast.state.cultivation.realmTier = 1;
   assert.equal(eBeast.executeCommand('self.cultivation', 'choose_path:beast').ok, true);
+  assert.equal(eBeast.executeCommand('cultivation.farm', 'rent_plot').ok, true);
   assert.equal(eBeast.executeCommand('cultivation.farm', 'plant:1:1').ok, true);
   eBeast.advanceDays(4); // seed_spirit_rice is 6 - 2 = 4 days for Beast path
   const expBefore = eBeast.state.cultivation.cultivationExp;
@@ -178,7 +179,7 @@ test('Worker API renders guilds in trade.crafts, favors in social.heroes, and 8 
   clearMemoryStores();
   const hud = await (await worker.fetch(req('/api/saves', 'POST', { name: 'Hội Chủ', scenarioCode: '184' }))).json();
   assert.equal(hud.navGroups.length, 5);
-  assert.equal(hud.navGroups.reduce((s, g) => s + g.screens.length, 0), 14);
+  assert.equal(hud.navGroups.reduce((s, g) => s + g.screens.length, 0), 15);
 
   const crafts = await (await worker.fetch(req('/api/screens/trade.crafts'))).json();
   assert.ok(crafts.sections.some((s) => s.heading.includes('Tứ Đại Công Hội')));

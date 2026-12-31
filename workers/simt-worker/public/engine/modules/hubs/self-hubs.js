@@ -122,7 +122,7 @@ import {
 import { readSpiritVein } from '../spirit-vein.js';
 import { renderWoundsSection } from '../soul-puppets-wounds.js';
 import { renderHeavenlyBoardSection } from '../heavenly-board.js';
-import { buildCultivationMethodsView, renderCultivationMethodsSection } from '../cultivation-methods.js';
+import { buildCultivationMethodsView } from '../cultivation-methods.js';
 import { buildSpiritBeastsView } from '../spirit-beasts.js';
 import { buildResistancesTitlesView, computeTitleBonuses, renderResistancesTitlesSection } from '../resistances-titles.js';
 
@@ -270,18 +270,8 @@ function buildCharacterSheet(state, ctx) {
         carried: worn,
       };
     }),
-    methods: buildCultivationMethodsView(state),
     beasts: buildSpiritBeastsView(state, { unlockedTitles: computeTitleBonuses(state).unlockedCodes }),
     resistancesTitles: buildResistancesTitlesView(state),
-    skills: {
-      maxSlots: MAX_EQUIPPED_SKILLS,
-      equipped: getEquippedSkillDetails(state),
-      unequipped: getLearnedUnequippedDetails(state),
-      comprehendable: getComprehendableBasicSkills(state),
-      combos: computeEquippedSkillCombos(state),
-      pinnedSkill: state.social?.pinnedSkill ?? null,
-      fusionCandidates: getFusionCandidates(state),
-    },
     effects: [
       { label: 'Tốc tu', value: `${root.expMult.toFixed(2)}×` },
       { label: 'Chiến lực', value: String(combat.total), hint: `Võ ${combat.war} · Cảnh ${combat.realmBonus} · Môn đồ ${combat.retainerBonus} · Kỹ ${combat.skillBonus} · Pháp bảo ${combat.gearBonus}` },
@@ -512,7 +502,7 @@ export function renderCultivationHub(state) {
         { label: 'Thuộc tính', value: attrLine },
         { label: 'Chiến lực', value: `${combat.total} = Võ ${combat.war} + Cảnh ${combat.realmBonus} + Môn đồ ${combat.retainerBonus} + Kỹ ${combat.skillBonus} + Pháp bảo ${combat.gearBonus}` },
         { label: 'Thể lực', value: `${state.player?.stamina ?? 0}/${state.player?.maxStamina ?? 0}` },
-        { label: 'Mệt / Tâm ma', value: `${state.player?.fatigue ?? 0} / ${state.player?.stress ?? 0}` },
+        { label: 'Mệt / Tâm ma', value: `${state.player?.fatigue ?? 0} / ${c.heartDemon ?? 0}` },
         ...(activeMeal(state) ? [{ label: 'Dư vị', value: `${activeMeal(state).nameVi}, còn ${activeMeal(state).daysLeft} ngày` }] : []),
         { label: 'Pháp bảo', value: gear.activeNames.length > 0 ? gear.activeNames.join(' · ') : 'Chưa mang pháp bảo' },
       ],
@@ -535,7 +525,6 @@ export function renderCultivationHub(state) {
       viewMode: 'DefaultTable',
     },
     tagRows(renderWoundsSection(state), 'tu'),
-    renderCultivationMethodsSection(state),
     {
       heading: daoPath ? 'Con Đường Đạo Tu (Đã Định)' : 'Chọn Con Đường Đạo Tu (Mở ở Luyện Khí)',
       columns: ['Đạo Tu', 'Tâm Pháp', 'Hiệu quả'],
@@ -596,6 +585,37 @@ export function renderCultivationHub(state) {
 
 function inventoryGroup(item) {
   return itemGroup(item.category);
+}
+
+/** Combat arts and cultivation methods: what is equipped, what is in store, and what can be learned. */
+export function renderArtsHub(state) {
+  const skills = {
+    maxSlots: MAX_EQUIPPED_SKILLS,
+    equipped: getEquippedSkillDetails(state),
+    unequipped: getLearnedUnequippedDetails(state),
+    comprehendable: getComprehendableBasicSkills(state),
+    combos: computeEquippedSkillCombos(state),
+    pinnedSkill: state.social?.pinnedSkill ?? null,
+    fusionCandidates: getFusionCandidates(state),
+  };
+  const methods = buildCultivationMethodsView(state);
+  return {
+    screenId: 'self.arts',
+    layout: 'dao-phap',
+    title: 'Đạo Pháp',
+    statusLine: `${skills.equipped.length}/${skills.maxSlots} ô kỹ năng · ${methods.learnedCount} tâm pháp`,
+    recommendation: '',
+    isUnlocked: true,
+    lockCondition: '',
+    lockAdvice: '',
+    filterChips: [],
+    metrics: [],
+    alerts: [],
+    commands: [],
+    skills,
+    methods,
+    sections: [],
+  };
 }
 
 export function renderInventoryHub(state) {

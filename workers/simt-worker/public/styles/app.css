@@ -4101,7 +4101,6 @@ html[data-motion="reduce"] *::after {
   text-align: left;
 }
 
-.dao-root-node.is-open,
 .dao-gear.is-carried {
   border-color: var(--jade);
   background: var(--jade-soft);
@@ -4277,32 +4276,93 @@ html[data-motion="reduce"] *::after {
   font-size: 12.5px;
 }
 
+.dao-root-head,
 .dao-root-ring {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
 }
 
+.dao-root-head {
+  margin-bottom: 6px;
+}
+
+.dao-root-head .section-heading {
+  margin: 0;
+}
+
+.dao-root-head .help-btn {
+  margin-left: 0;
+}
+
+.dao-root-name {
+  color: var(--ink-secondary, var(--ink-muted));
+  font-size: 12.5px;
+}
+
+/* One token per element: grey and dashed until opened, then its own colour. */
 .dao-root-node {
-  min-height: 36px;
-  font-family: var(--font-brush);
-  font-size: 18px;
+  --root-tone: var(--jade);
+  width: 38px;
+  height: 38px;
+  min-height: 0;
+  padding: 0;
+  border-style: dashed;
+  border-radius: 50%;
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .dao-root-node.is-lit {
-  border-color: var(--jade);
-  color: var(--jade);
+  border: 1.5px solid var(--root-tone);
+  background: color-mix(in srgb, var(--root-tone) 14%, var(--surface-elevated));
+  color: var(--root-tone);
 }
 
-.dao-root-core {
-  grid-column: 1 / -1;
+.dao-root-ring .btn {
+  margin-left: auto;
+}
+
+.status-strip {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px;
-  background: var(--surface-sunk);
-  border: 1px solid var(--border-subtle);
-  font-size: 12.5px;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.status-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 0;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: help;
+}
+
+.status-icon .inv-glyph {
+  width: 22px;
+  height: 22px;
+}
+
+.status-icon:hover,
+.status-icon[aria-describedby] {
+  border-color: var(--seal);
+}
+
+.status-icon.is-warning {
+  border-color: var(--seal);
+  color: var(--seal);
 }
 
 .dao-root-marks {
@@ -4350,10 +4410,88 @@ html[data-motion="reduce"] *::after {
   color: var(--amber);
 }
 
-.inv-equip-grid {
+/* Equipment on a standing figure: three slots each side, the mount at the feet. */
+.inv-doll {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  grid-template: repeat(3, auto) auto / 84px minmax(120px, 200px) 84px;
+  justify-content: center;
+  justify-items: center;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 12px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: radial-gradient(ellipse at 50% 42%, var(--surface-elevated) 30%, var(--surface-sunk) 100%);
+}
+
+.inv-doll-figure {
+  grid-area: 1 / 2 / 4 / 3;
+  width: 100%;
+  height: 290px;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+.inv-doll-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.inv-doll-slot.is-pearl { grid-area: 1 / 1; }
+.inv-doll-slot.is-sword { grid-area: 2 / 1; }
+.inv-doll-slot.is-incense { grid-area: 3 / 1; }
+.inv-doll-slot.is-armor { grid-area: 1 / 3; }
+.inv-doll-slot.is-belt { grid-area: 2 / 3; }
+.inv-doll-slot.is-ring { grid-area: 3 / 3; }
+.inv-doll-slot.is-mount { grid-area: 4 / 2; }
+
+.inv-doll-cell {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface-elevated);
+  overflow: hidden;
+}
+
+/* An empty slot only hints at what belongs there. */
+.inv-doll-slot.is-bare .inv-doll-cell > *,
+.inv-doll-slot.is-ready .inv-doll-cell > * {
+  opacity: 0.22;
+  filter: grayscale(1);
+}
+
+.inv-doll-slot.is-ready .inv-doll-cell {
+  border-color: var(--jade);
+}
+
+.inv-doll-slot.is-ready .inv-doll-cell > * {
+  opacity: 0.5;
+}
+
+.inv-doll-slot.is-worn .inv-doll-cell {
+  border: 1.5px solid var(--jade);
+}
+
+.inv-doll-slot:hover .inv-doll-cell {
+  border-color: var(--seal);
+}
+
+.inv-doll-slot.is-selected .inv-doll-cell {
+  outline: 2px solid var(--selected);
+  outline-offset: 1px;
 }
 
 .inv-slot {
@@ -4856,13 +4994,6 @@ html[data-motion="reduce"] *::after {
   .dao-vital {
     padding: 2px 0;
   }
-  .dao-root-desc,
-  .dao-root-marks {
-    display: none;
-  }
-  .dao-root-core {
-    padding: 6px;
-  }
   .dao-gear {
     margin-top: 4px;
     padding: 6px 8px;
@@ -4879,9 +5010,6 @@ html[data-motion="reduce"] *::after {
   }
   .dao-attr-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  .dao-root-ring {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
   .hud-top-row {
     flex-direction: column;
@@ -5579,6 +5707,10 @@ html[data-motion="reduce"] *::after {
   100% { opacity: 0; transform: translateX(55%) scaleX(1.2); }
 }
 
+.dao-sheet-skills + .dao-sheet-skills {
+  margin-top: 10px;
+}
+
 .dao-sheet-skills {
   display: flex;
   flex-direction: column;
@@ -5605,6 +5737,22 @@ html[data-motion="reduce"] *::after {
   gap: 8px;
 }
 
+.dao-slot-free {
+  display: flex;
+  gap: 8px;
+}
+
+.dao-slot-free span {
+  flex: 1 1 0;
+  padding: 12px 6px;
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-sunk);
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+}
+
 .dao-skill-slot {
   display: flex;
   flex-direction: column;
@@ -5617,18 +5765,6 @@ html[data-motion="reduce"] *::after {
 .dao-skill-slot.is-filled {
   border-color: var(--jade);
   background: var(--surface-elevated);
-}
-
-.dao-skill-slot.is-empty {
-  border-style: dashed;
-  justify-content: center;
-  min-height: 84px;
-}
-
-.dao-skill-empty-title {
-  color: var(--ink-muted);
-  font-size: 12.5px;
-  font-weight: 600;
 }
 
 .dao-skill-top {
@@ -5750,6 +5886,7 @@ html[data-motion="reduce"] *::after {
 
 .dao-skill-lib-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -5764,6 +5901,7 @@ html[data-motion="reduce"] *::after {
 
 .dao-skill-lib-info {
   display: flex;
+  flex: 1 1 150px;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
@@ -5774,18 +5912,12 @@ html[data-motion="reduce"] *::after {
   display: flex;
   gap: 6px;
   flex: 0 0 auto;
+  margin-left: auto;
 }
 
 @media (max-width: 900px) {
   .dao-skill-slots {
     grid-template-columns: 1fr;
-  }
-  .dao-skill-lib-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .dao-skill-lib-acts {
-    justify-content: flex-end;
   }
 }
 .life-scroll {

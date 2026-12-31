@@ -149,13 +149,14 @@ import { executeIntelAuctionCommand, previewIntelAuctionCommand } from './intel-
 import { adjustNpcGrudge, recordKarmaAction } from './world-sim.js';
 
 import { verbOf } from './hubs/shared.js';
-import { renderCultivationHub, renderInventoryHub, renderJournalHub } from './hubs/self-hubs.js';
+import { renderArtsHub, renderCultivationHub, renderInventoryHub, renderJournalHub } from './hubs/self-hubs.js';
 import { renderBazaarHub, renderCraftsHub, renderEstateHub, renderTreasuryHub } from './hubs/trade-hubs.js';
 import { renderHeroesHub, renderLettersHub } from './hubs/social-hubs.js';
 import { renderChronicleHub } from './hubs/chronicle-hub.js';
 
 export const HUB_SCREEN_IDS = new Set([
   'self.cultivation',
+  'self.arts',
   'self.inventory',
   'self.journal',
   'trade.bazaar',
@@ -172,6 +173,7 @@ export const HUB_SCREEN_IDS = new Set([
 export function renderHubScreen(state, screenId) {
   switch (screenId) {
     case 'self.cultivation': return renderCultivationHub(state);
+    case 'self.arts': return renderArtsHub(state);
     case 'self.inventory': return renderInventoryHub(state);
     case 'self.journal': return renderJournalHub(state);
     case 'trade.bazaar': return renderBazaarHub(state);

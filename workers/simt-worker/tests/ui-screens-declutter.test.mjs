@@ -124,3 +124,15 @@ test('bazaar still has layout trade-workspace, Market first, and 5 chips', () =>
   assert.ok(Array.isArray(bazaar.sections) && bazaar.sections.length > 1);
   assert.equal(bazaar.sections[0].viewMode, 'ItemGrid');
 });
+
+test('today\'s sky and body state are icons whose tooltips tell the real numbers', () => {
+  const e = SimEngine.createNew({ campaignId: 'status_icons', name: 'Thử', scenarioCode: '184', seed: 7 });
+  Object.assign(e.state.player, { fatigue: 72, stress: 90 });
+  e.state.cultivation.heartDemon = 20;
+  const strip = e.getScreen('self.journal').sections.find((s) => s.viewMode === 'StatusIcons');
+  assert.deepEqual(strip.rows.map((row) => row.iconHint), ['sky', 'root', 'sect', 'fatigue', 'demon']);
+  const [fatigue, demon] = strip.rows.slice(3);
+  assert.deepEqual([fatigue.badge, fatigue.isWarning], ['72', true]);
+  assert.deepEqual([demon.badge, demon.isWarning], ['20', false], 'heart demon, not stress');
+  assert.match(demon.details[0].value, /8% tỉ lệ đột phá/);
+});

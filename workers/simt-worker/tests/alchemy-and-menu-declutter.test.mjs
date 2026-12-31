@@ -152,8 +152,7 @@ test('Menu declutter: unlearned, locked, and inactive systems stay hidden until 
   addBag(e, 39, 1);
   assert.ok(e.getScreen('trade.crafts').sections.find((s) => /Phù Văn Trận Đồ/.test(s.heading)).rows.length > 0);
 
-  // UI renderer keeps Dao skills collapsed by default and filters locked skills out of Tự Lĩnh Ngộ
+  // UI renderer filters locked skills out of Tự Lĩnh Ngộ
   const renderer = await readFile(new URL('../public/js/screen-renderer.js', import.meta.url), 'utf8');
   assert.match(renderer, /const learnable = comprehendable\.filter\(\(sk\) => sk\.unlocked\)/);
-  assert.match(renderer, /const isOpen = Boolean\(this\.sheetSkillsOpen\)/);
 });

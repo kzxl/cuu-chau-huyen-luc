@@ -69,6 +69,11 @@ import {
 import { basePower, computeActiveGear, computeCombatBreakdown, daoCombatTechnique, fightChallenge, findChallenge, rollInt, threatOf } from './combat.js';
 import { alignSect, callNpcFavor, chatWith, favorOf, giftHero, grantNpcFavor, learnSkill, promoteOffice, recruitHero, serveSect } from './social-court.js';
 
+/** A 0-100 gauge shown as an icon with its number; it turns to a warning from `warnFrom`. */
+function meterRow(label, iconHint, value, warnFrom, effect) {
+  return { ...row([label, `${value}/100`], [], { iconHint, details: [effect] }), badge: String(value), isWarning: value >= warnFrom };
+}
+
 export function renderCityHubScreen(state) {
   ensureCharacter(state);
   const city = findCity(state.player.currentCityId);
@@ -77,6 +82,9 @@ export function renderCityHubScreen(state) {
   const title = syncReputation(state);
   const tier = currentTier(state);
   const fatigue = state.player.fatigue ?? 0;
+  const heartDemon = state.cultivation.heartDemon ?? 0;
+  const root = getSpiritRootTier(state.cultivation.rootGrade);
+  const sect = findFaction(state.court.sectId);
   const alerts = [];
   if (fatigue >= 70) alerts.push({ message: 'Mệt mỏi đã cao. Nghỉ ngơi trước khi trừ yêu hay lên đường.', level: 'Warning', screenId: 'city.hub' });
   if ((state.player.stamina ?? 0) <= 35) alerts.push({ message: 'Thể lực mỏng. Một ngày tĩnh tọa sẽ trả lại kinh mạch.', level: 'Warning', screenId: 'city.hub' });
@@ -102,11 +110,12 @@ export function renderCityHubScreen(state) {
     sections: [
       section('Trong túi tại thành này', ['Vật', 'Số', 'Loại'], bagRows(state), 'ItemGrid'),
       section('Khí trời hôm nay', ['Mục', 'Giá trị'], [
-        row(['Thiên tượng', sky.nameVi], [], { details: [detail('Khí', sky.bonusSummaryVi ?? '')] }),
-        row(['Linh căn', state.player.spiritRoot], []),
-        row(['Tông môn', findFaction(state.court.sectId)?.nameVi ?? 'Chưa quy tông'], []),
-        row(['Mệt / Tâm ma', `${state.player.fatigue} / ${state.player.stress}`], []),
-      ]),
+        row(['Thiên tượng', sky.nameVi], [], { iconHint: 'sky', details: [detail('Khí', sky.bonusSummaryVi ?? ''), detail('Còn', `${sky.daysRemaining} ngày`)] }),
+        row(['Linh căn', root.nameVi], [], { iconHint: 'root', details: [detail('Tốc tu', `${root.expMult.toFixed(2)}×`), detail('Đặc điểm', root.descVi)] }),
+        row(['Tông môn', sect?.nameVi ?? 'Chưa quy tông'], [], { iconHint: 'sect', details: sect ? [detail('Lai lịch', sect.descVi)] : [] }),
+        meterRow('Mệt mỏi', 'fatigue', fatigue, 70, detail('Ảnh hưởng', 'Từ 70 nên nghỉ. Từ 90 dần không làm việc nặng, vào bí cảnh hay lên đường được')),
+        meterRow('Tâm ma', 'demon', heartDemon, 35, detail('Ảnh hưởng', `Giảm ${Math.floor(heartDemon * 0.4)}% tỉ lệ đột phá`)),
+      ], 'StatusIcons'),
     ],
   });
 }

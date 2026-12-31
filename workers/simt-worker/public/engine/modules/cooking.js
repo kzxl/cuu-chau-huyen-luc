@@ -44,6 +44,10 @@ function verbVi(dish) {
   return TEA_IDS.has(dish.itemId) ? 'Pha' : 'Nấu';
 }
 
+function levelText(dish) {
+  return dish.level === 0 ? 'Tự tập được' : `Cấp ${dish.level} · ${COOKING_LEVEL_VI[dish.level]}`;
+}
+
 function costText(quantity = 1) {
   return `${COOKING_COST.fuel * quantity} linh thạch · ${COOKING_COST.stamina * quantity} thể lực`;
 }
@@ -145,7 +149,7 @@ function dishRow(state, dish, level) {
       item.nameVi,
       stock.map((p) => `${p.nameVi} ${p.have}/${p.need}`).join(', '),
       isOpen ? `Thành ${chance}%` : 'Chưa đủ tay nghề',
-      `Cấp ${dish.level} · ${COOKING_LEVEL_VI[dish.level]}`,
+      levelText(dish),
     ],
     commands: isReady
       ? [{ id: `cook:${dish.itemId}`, label: verbVi(dish), kind: 'Primary', requiresQuantity: true, hasPreview: true, cost: costText(1) }]
@@ -154,7 +158,7 @@ function dishRow(state, dish, level) {
     details: [
       { label: 'Công hiệu', value: effectHint(item) },
       ...(dish.buff ? [{ label: 'Dư vị', value: mealBuffText(dish.buff) }] : []),
-      { label: 'Cần tay nghề', value: `Cấp ${dish.level} · ${COOKING_LEVEL_VI[dish.level]}` },
+      { label: 'Cần tay nghề', value: levelText(dish) },
       { label: 'Mô tả', value: item.descVi },
     ],
     icon: item.code,

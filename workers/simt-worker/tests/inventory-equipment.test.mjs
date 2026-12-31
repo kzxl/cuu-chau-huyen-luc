@@ -205,3 +205,18 @@ test('using a pill from inventory consumes one without a quantity prompt', () =>
   assert.equal(e.state.bag[cityId][10], 1);
   assert.ok((e.state.cultivation.cultivationExp ?? 0) > 0);
 });
+
+test('an equipment slot offers what its state allows: wear from the bag, take off, or nothing', () => {
+  const e = SimEngine.createNew({ campaignId: 'doll', name: 'Thử', scenarioCode: '184', seed: 7, gender: 'female' });
+  const sword = () => {
+    const { equipment } = e.getScreen('self.inventory');
+    assert.equal(equipment.figure, 'player_female');
+    return equipment.slots.find((slot) => slot.key === 'sword');
+  };
+  assert.equal(sword().command, null);
+  const cityId = e.state.player.currentCityId;
+  (e.state.bag[cityId] ??= {})[16] = 1;
+  assert.deepEqual(sword().command, { id: 'equip:16', label: 'Trang bị' });
+  assert.equal(e.executeCommand('self.inventory', sword().command.id).ok, true);
+  assert.deepEqual([sword().equipped, sword().command.id], [true, 'unequip:sword']);
+});
