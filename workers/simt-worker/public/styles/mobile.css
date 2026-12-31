@@ -57,10 +57,9 @@ textarea,
 .hud-overlay.hud-four-corner {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   grid-template-areas:
     "hero hero"
-    "banner banner"
     "hint feed"
     "space space"
     "quick quick";
@@ -97,11 +96,6 @@ textarea,
   align-items: center;
 }
 
-.hero-id-col {
-  position: relative;
-  padding-right: 48px;
-}
-
 .hero-alert-btn {
   min-width: 40px;
   min-height: 40px;
@@ -120,13 +114,9 @@ textarea,
 }
 
 .hero-collapse-btn {
-  position: absolute;
-  top: 50%;
-  right: 0;
   width: 40px;
   height: 40px;
   min-height: 40px;
-  margin: -20px 0 0;
   font-size: 14px;
 }
 
@@ -156,68 +146,15 @@ textarea,
 
 .hero-card .hero-meta-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px 8px;
 }
 
-@media (max-width: 420px) {
+/* Landscape phones are wide too, but their card stays a narrow column. */
+@media (min-width: 560px) and (min-height: 481px) {
   .hero-card .hero-meta-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
-}
-
-/* Banner is the one cultivation strip: realm, tu vi, linh khí, plus sky and signals. */
-.hud-corner-right .mystic-banner {
-  grid-area: banner;
-  width: 100%;
-  min-width: 0;
-  padding: 3px;
-}
-
-.mystic-banner-inner {
-  flex-wrap: nowrap;
-  justify-content: flex-start;
-  gap: 6px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-
-.mystic-banner-inner::-webkit-scrollbar {
-  display: none;
-}
-
-.mystic-cel-bonus,
-.mystic-micro-bars {
-  display: none;
-}
-
-.mystic-cult-block {
-  display: flex;
-  flex: 0 0 auto;
-  min-width: 0;
-}
-
-.mystic-cult-title,
-.mystic-mini-meters {
-  white-space: nowrap;
-}
-
-.mystic-cel-block,
-.mystic-signal-strip {
-  flex: 0 0 auto;
-  flex-wrap: nowrap;
-}
-
-.mystic-cel-block,
-.signal-pill {
-  min-height: 36px;
-  white-space: nowrap;
-}
-
-.mystic-cel-badge,
-.signal-pill {
-  font-size: 12px;
 }
 
 .hint-cluster {
@@ -240,6 +177,55 @@ textarea,
   min-width: 0;
   min-height: 40px;
   font-size: 12px;
+}
+
+/* Folded card: four slim gauges in two columns, then spirit stones and lifespan on one line. */
+.hero-card.is-collapsed .hero-vitals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px 12px;
+}
+
+.hero-card.is-collapsed .vital-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 5px;
+}
+
+.hero-card.is-collapsed .hero-meta-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+  padding-top: 3px;
+}
+
+.hero-card.is-collapsed .hud-stat {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 5px;
+  padding: 0;
+}
+
+.hero-card.is-collapsed .hud-stat:not(:has(#hud-cash, #hud-lifespan)) {
+  display: none;
+}
+
+/* The hint is one line; a tap on it opens the full text. */
+.starter-hint-card:not(.is-open) {
+  flex-direction: row;
+  align-items: center;
+  padding: 4px 6px 4px 10px;
+}
+
+.starter-hint-card:not(.is-open) :is(.hint-explore, #btn-hint-dismiss) {
+  display: none;
+}
+
+.starter-hint-card:not(.is-open) .hint-text {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* An open hint takes the whole row and replaces the ticker. */
@@ -353,7 +339,7 @@ textarea,
   font-size: 12.5px;
 }
 
-.hud-overlay:has(.map-inspector:not(.hidden)) :is(.mystic-banner, .map-controls, .hint-cluster, .world-feed-ticker) {
+.hud-overlay:has(.map-inspector:not(.hidden)) :is(.map-controls, .hint-cluster, .world-feed-ticker) {
   display: none;
 }
 
@@ -376,6 +362,18 @@ textarea,
   min-height: var(--tap);
   padding: 0 6px;
   font-size: 13px;
+}
+
+.day-split {
+  flex: 1 1 auto;
+}
+
+.day-split .day-split-toggle {
+  min-width: 36px;
+}
+
+.day-split-menu .btn-sm {
+  padding: 0 16px;
 }
 
 /* Bottom tab bar */
@@ -530,8 +528,8 @@ textarea,
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 275px), 1fr));
 }
 
-.inv-equip-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.inv-doll {
+  grid-template-columns: 72px minmax(110px, 170px) 72px;
 }
 
 .inv-bag-grid {
@@ -555,10 +553,6 @@ textarea,
   height: 44px;
 }
 
-.inv-slot-effect {
-  display: none;
-}
-
 .inv-slot .btn {
   min-height: 36px;
 }
@@ -573,6 +567,10 @@ textarea,
   flex-shrink: 0;
 }
 
+.appraisal-bar.is-person {
+  padding-bottom: 4px;
+}
+
 .appraisal-title {
   font-size: 14.5px;
 }
@@ -584,6 +582,13 @@ textarea,
 
 .appraisal-bar .appraisal-head {
   padding-right: 44px;
+}
+
+/* On a narrow bar a smaller portrait lets the whole person panel fit without scrolling. */
+@container (max-width: 559px) {
+  .is-person .portrait-bust {
+    width: 46px;
+  }
 }
 
 .more-details .leader-row {
@@ -656,7 +661,7 @@ textarea,
 }
 
 .appraisal-bar .action-btn-group.is-paired > .btn {
-  min-height: 40px;
+  min-height: var(--tap);
 }
 
 .qty-controls {
@@ -808,19 +813,13 @@ textarea,
     grid-template-columns: 280px minmax(0, 1fr) auto;
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      "hero banner banner"
+      "hero space space"
       "hero space space"
       "quick quick quick";
   }
 
   .hud-four-corner .world-feed-ticker {
     display: none;
-  }
-
-  .hud-corner-right .mystic-banner {
-    display: block;
-    grid-area: banner;
-    align-self: start;
   }
 
   .hint-cluster {
@@ -1065,11 +1064,3 @@ textarea,
   grid-template-columns: 1fr;
 }
 
-.dao-skill-lib-row {
-  flex-direction: column;
-  align-items: stretch;
-}
-
-.dao-skill-lib-acts {
-  justify-content: flex-end;
-}

@@ -319,32 +319,6 @@
   background: var(--selected-soft);
 }
 
-/* Mystic Banner */
-.mystic-banner {
-  position: relative;
-  width: min(1040px, 100%);
-  padding: 5px 12px;
-  box-shadow: var(--shadow-card);
-  pointer-events: auto;
-}
-
-.mystic-banner-inner {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.mystic-cult-block,
-.mystic-cel-block {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-
 .mystic-realm-seal {
   display: inline-flex;
   align-items: center;
@@ -359,34 +333,6 @@
   font-family: var(--font-brush);
   font-size: 16px;
   line-height: 1;
-}
-
-.mystic-cult-title {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ink);
-}
-
-.mystic-mini-meters {
-  font-size: 12px;
-  color: var(--ink-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-.mystic-cel-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  font-size: 12px;
-  font-weight: 700;
-  border: 1px solid var(--mystic-violet);
-  border-radius: var(--radius-sm);
-  white-space: nowrap;
-}
-
-.mystic-cel-bonus {
-  font-size: 12px;
-  color: var(--ink-secondary);
 }
 
 .mystic-lore {
@@ -468,7 +414,7 @@
 
 .hud-name-row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
 }
 
@@ -994,6 +940,22 @@
   border-radius: var(--radius-sm);
 }
 
+.alert-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.alert-row {
+  justify-content: space-between;
+}
+
+.alert-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
 .advice-bar.is-warn {
   background: var(--amber-soft);
   color: var(--ink);
@@ -1003,6 +965,12 @@
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
+}
+
+/* Long rewards wrap instead of running off a phone screen. */
+.global-cmd-bar .btn {
+  max-width: 100%;
+  white-space: normal;
 }
 
 /* Section wrapper */
@@ -1138,6 +1106,10 @@
   font-size: 13.5px;
   font-weight: 700;
   line-height: 1.3;
+}
+
+.row-title .row-flag {
+  margin-left: 6px;
 }
 
 /* Quality of goods: a small square before the name. */
@@ -1944,8 +1916,38 @@
   text-align: left;
 }
 
-.appraisal-bar > .more {
+.detail-more {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 0 12px;
+  align-items: start;
+}
+
+.detail-more > .more[open] {
   grid-column: 1 / -1;
+}
+
+/* A person's panel: on a wide bar the facts sit in two columns and the gift row beside the main action. */
+.appraisal-bar.is-person {
+  container-type: inline-size;
+}
+
+@container (min-width: 560px) {
+  .is-person .appraisal-details {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+  }
+
+  .is-person .appraisal-actions:has(> .qty-action) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .is-person .appraisal-actions:has(> .qty-action) > .preview-line {
+    order: 1;
+    grid-column: 1 / -1;
+  }
 }
 
 .appraisal-bar .btn-main {
@@ -2258,24 +2260,10 @@
     padding: 2px 7px;
     font-size: 12px;
   }
-  .mystic-banner {
-    padding: 5px 10px;
-  }
-  .mystic-banner-inner {
-    gap: 6px;
-  }
   .mystic-realm-seal {
     width: 24px;
     height: 24px;
     font-size: 14px;
-  }
-  .mystic-cult-title,
-  .mystic-cel-badge {
-    font-size: 12px;
-  }
-  .mystic-mini-meters,
-  .mystic-cel-bonus {
-    font-size: 11.5px;
   }
   .map-controls {
     width: 94px;
@@ -2355,8 +2343,7 @@
 .dock-home-btn:focus-visible,
 .map-region-select:focus-visible,
 .filter-chip:focus-visible,
-.hero-pill:focus-visible,
-.mystic-banner-link:focus-visible {
+.hero-pill:focus-visible {
   outline: 2px solid var(--seal);
   outline-offset: 2px;
 }
@@ -2425,22 +2412,6 @@
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-}
-
-.mystic-banner-link {
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  padding: 2px 6px;
-  cursor: pointer;
-  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out);
-}
-
-.mystic-banner-link:hover {
-  background: var(--surface-hover);
-  border-color: var(--border-strong);
 }
 
 .city-present-heroes {
@@ -2552,7 +2523,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .dock-home-btn,
-  .mystic-banner-link,
   .hero-pill,
   .filter-chip {
     transition: none;
@@ -2592,8 +2562,7 @@
   background: var(--selected-soft);
 }
 
-.origin-card:focus-visible,
-.signal-pill:focus-visible {
+.origin-card:focus-visible {
   outline: 2px solid var(--seal);
   outline-offset: 2px;
 }
@@ -2647,68 +2616,6 @@
 .legend-glyph.is-jade { border-color: var(--jade); }
 .legend-glyph.is-danger { border-color: var(--seal); }
 .legend-glyph.is-violet { border-color: var(--mystic-violet); }
-
-.mystic-micro-bars {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.mystic-bar-row {
-  display: grid;
-  grid-template-columns: auto minmax(40px, 1fr) auto;
-  align-items: center;
-  gap: 6px;
-  color: var(--ink-secondary);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.mystic-bar-track {
-  height: 6px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-sunk);
-}
-
-.mystic-bar-fill {
-  width: 100%;
-  height: 100%;
-  transform: scaleX(var(--bar-fill, 0));
-  transform-origin: left center;
-  background: var(--mystic-azure);
-  transition: transform 180ms var(--ease-out), opacity 180ms var(--ease-out);
-}
-
-.mystic-bar-fill.is-qi { background: var(--mystic-jade); }
-.mystic-bar-fill.is-ready { background: var(--gold); }
-
-.mystic-signal-strip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-}
-
-.signal-pill {
-  display: inline-flex;
-  align-items: center;
-  min-height: 22px;
-  padding: 2px 7px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-elevated);
-  color: var(--ink-secondary);
-  font-size: 11.5px;
-  font-weight: 600;
-  transition: transform 120ms var(--ease-out), opacity 120ms var(--ease-out), background-color 120ms var(--ease-out), border-color 120ms var(--ease-out);
-}
-
-.signal-pill.is-gold { color: var(--amber); }
-.signal-pill.is-jade { color: var(--jade); }
-.signal-pill.is-danger { color: var(--seal); }
-.signal-pill.is-violet { color: var(--mystic-violet); }
 
 .paper-card.is-muted { opacity: 0.62; }
 
@@ -2822,9 +2729,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mystic-bar-fill,
-  .origin-card,
-  .signal-pill {
+  .origin-card {
     transition: none;
   }
 }
@@ -3139,6 +3044,22 @@
   to { opacity: 0; transform: translate(-50%, -18px); }
 }
 
+.clash-turn-tag {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border: 1px solid var(--seal);
+  border-radius: var(--radius-sm);
+  color: var(--seal);
+}
+
+/* Whose move it is. A steady mark, so it also reads with motion turned off. */
+.clash-fighter.is-acting .clash-name { color: var(--seal); }
+.clash-fighter.is-acting .clash-medallion,
+.clash-enemy-unit.is-acting {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
 /* Local-First tools & live World Feed ticker */
 .title-tools-row {
   display: flex;
@@ -3333,7 +3254,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 7px;
-  max-width: 256px;
+  max-width: 296px;
   pointer-events: none;
 }
 
@@ -3368,7 +3289,7 @@
 }
 
 .hero-card {
-  width: 248px;
+  width: 288px;
   padding: 9px 11px;
   pointer-events: auto;
   display: flex;
@@ -3437,10 +3358,6 @@
   color: var(--seal);
 }
 
-.btn-resume-session {
-  width: 100%;
-}
-
 .settings-actions {
   display: flex;
   flex-wrap: wrap;
@@ -3491,8 +3408,6 @@
 
 .settings-legal-row {
   flex-wrap: wrap;
-  padding-top: 10px;
-  border-top: 1px solid var(--border-subtle);
 }
 
 .modal-card.is-legal {
@@ -3803,7 +3718,7 @@ html[data-motion="reduce"] *::after {
 }
 
 .hero-vitals .vital-row {
-  grid-template-columns: 62px minmax(0, 1fr) 58px;
+  grid-template-columns: 62px minmax(0, 1fr) 66px;
   gap: 6px;
 }
 
@@ -3825,6 +3740,17 @@ html[data-motion="reduce"] *::after {
   background: var(--mystic-jade);
 }
 
+.vital-fill.is-gold,
+.vital-fill.is-ready {
+  background: var(--gold);
+}
+
+.vital-ready {
+  min-height: 26px;
+  padding: 0 4px;
+  font-size: 11.5px;
+}
+
 .vital-fill.is-calm {
   background: var(--ink-muted);
 }
@@ -3835,7 +3761,7 @@ html[data-motion="reduce"] *::after {
 
 .hero-meta-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   padding-top: 5px;
   border-top: 1px solid var(--border-subtle);
@@ -3876,7 +3802,7 @@ html[data-motion="reduce"] *::after {
 }
 
 .starter-hint-card {
-  width: 248px;
+  width: 288px;
   padding: 8px 10px;
   pointer-events: auto;
   display: flex;
@@ -3957,15 +3883,40 @@ html[data-motion="reduce"] *::after {
   box-shadow: none;
 }
 
-.hud-corner-right .mystic-banner {
-  pointer-events: auto;
-  max-width: 100%;
-  font-size: 12px;
-  padding: 4px 10px;
-}
-
 .city-quickbar #btn-rest.btn-seal {
   min-width: 5.5rem;
+}
+
+/* "Qua ngày" passes one day; the small arrow beside it opens the longer choice. */
+.day-split {
+  display: flex;
+}
+
+.day-split #btn-advance-1 {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.day-split .day-split-toggle {
+  flex: 0 0 auto;
+  min-width: 28px;
+  margin-left: -1px;
+  padding: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.day-split-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 12;
+  padding: 5px;
+  box-shadow: var(--shadow-card);
+}
+
+.day-split-menu .btn {
+  white-space: nowrap;
 }
 
 .hud-corner-right .map-inspector {
@@ -4061,18 +4012,10 @@ html[data-motion="reduce"] *::after {
 
 .dao-sheet-meta,
 .dao-sheet-note,
-.dao-effect-hint,
-.dao-gear-effect,
-.dao-trait-plus,
-.dao-trait-minus,
-.dao-trait-special {
+.dao-gear-effect {
   color: var(--ink-secondary);
   font-size: 12.5px;
 }
-
-.dao-trait-plus { color: var(--jade); }
-.dao-trait-minus { color: var(--seal); }
-.dao-trait-special { color: var(--ink); }
 
 .dao-sheet-bars {
   display: flex;
@@ -4107,6 +4050,8 @@ html[data-motion="reduce"] *::after {
 
 .dao-bar-fill.is-qi { background: var(--gold); }
 .dao-bar-fill.is-life { background: var(--border-strong); }
+.dao-bar-fill.is-fatigue { background: var(--amber); }
+.dao-bar-fill.is-blood-low { background: var(--seal); }
 
 .dao-bar-text {
   font-size: 12px;
@@ -4163,8 +4108,6 @@ html[data-motion="reduce"] *::after {
   text-align: left;
 }
 
-.dao-attr.is-open,
-.dao-root-node.is-open,
 .dao-gear.is-carried {
   border-color: var(--jade);
   background: var(--jade-soft);
@@ -4190,7 +4133,7 @@ html[data-motion="reduce"] *::after {
 
 .dao-core-grid {
   margin-top: 0;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px 10px;
   padding: 8px;
   border: 1px solid var(--border-subtle);
@@ -4233,6 +4176,104 @@ html[data-motion="reduce"] *::after {
   white-space: nowrap;
 }
 
+.dao-identity.has-help {
+  position: relative;
+  padding-right: 32px;
+}
+
+.dao-identity .help-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+
+/* Small "?" beside a fact. The hit area is larger than the drawn circle. */
+.help-btn {
+  position: relative;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin-left: 6px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: 1px;
+  cursor: help;
+}
+
+.help-btn::after {
+  content: '';
+  position: absolute;
+  inset: -6px -12px;
+}
+
+.help-btn:hover,
+.help-btn[aria-describedby] {
+  border-color: var(--seal);
+  color: var(--seal);
+}
+
+/* Text action beside a fact, for things too small to earn a full button. */
+.help-action {
+  position: relative;
+  min-height: 0;
+  margin-left: 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--seal);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.help-action::after {
+  content: '';
+  position: absolute;
+  inset: -6px -2px;
+}
+
+.help-tip {
+  position: fixed;
+  inset: auto;
+  max-width: min(280px, calc(100vw - 16px));
+  margin: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  color: var(--ink);
+  box-shadow: var(--shadow-card);
+  font-size: 12px;
+  line-height: 1.45;
+  pointer-events: none;
+}
+
+.help-tip strong {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 13px;
+}
+
+.help-tip p {
+  margin: 0;
+}
+
+.help-tip p + p {
+  margin-top: 3px;
+}
+
 .dao-vital {
   display: flex;
   justify-content: space-between;
@@ -4242,32 +4283,93 @@ html[data-motion="reduce"] *::after {
   font-size: 12.5px;
 }
 
+.dao-root-head,
 .dao-root-ring {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
 }
 
+.dao-root-head {
+  margin-bottom: 6px;
+}
+
+.dao-root-head .section-heading {
+  margin: 0;
+}
+
+.dao-root-head .help-btn {
+  margin-left: 0;
+}
+
+.dao-root-name {
+  color: var(--ink-secondary, var(--ink-muted));
+  font-size: 12.5px;
+}
+
+/* One token per element: grey and dashed until opened, then its own colour. */
 .dao-root-node {
-  min-height: 36px;
-  font-family: var(--font-brush);
-  font-size: 18px;
+  --root-tone: var(--jade);
+  width: 38px;
+  height: 38px;
+  min-height: 0;
+  padding: 0;
+  border-style: dashed;
+  border-radius: 50%;
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .dao-root-node.is-lit {
-  border-color: var(--jade);
-  color: var(--jade);
+  border: 1.5px solid var(--root-tone);
+  background: color-mix(in srgb, var(--root-tone) 14%, var(--surface-elevated));
+  color: var(--root-tone);
 }
 
-.dao-root-core {
-  grid-column: 1 / -1;
+.dao-root-ring .btn {
+  margin-left: auto;
+}
+
+.status-strip {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px;
-  background: var(--surface-sunk);
-  border: 1px solid var(--border-subtle);
-  font-size: 12.5px;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.status-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 0;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: help;
+}
+
+.status-icon .inv-glyph {
+  width: 22px;
+  height: 22px;
+}
+
+.status-icon:hover,
+.status-icon[aria-describedby] {
+  border-color: var(--seal);
+}
+
+.status-icon.is-warning {
+  border-color: var(--seal);
+  color: var(--seal);
 }
 
 .dao-root-marks {
@@ -4315,10 +4417,88 @@ html[data-motion="reduce"] *::after {
   color: var(--amber);
 }
 
-.inv-equip-grid {
+/* Equipment on a standing figure: three slots each side, the mount at the feet. */
+.inv-doll {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  grid-template: repeat(3, auto) auto / 84px minmax(120px, 200px) 84px;
+  justify-content: center;
+  justify-items: center;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 12px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: radial-gradient(ellipse at 50% 42%, var(--surface-elevated) 30%, var(--surface-sunk) 100%);
+}
+
+.inv-doll-figure {
+  grid-area: 1 / 2 / 4 / 3;
+  width: 100%;
+  height: 290px;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+.inv-doll-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.inv-doll-slot.is-pearl { grid-area: 1 / 1; }
+.inv-doll-slot.is-sword { grid-area: 2 / 1; }
+.inv-doll-slot.is-incense { grid-area: 3 / 1; }
+.inv-doll-slot.is-armor { grid-area: 1 / 3; }
+.inv-doll-slot.is-belt { grid-area: 2 / 3; }
+.inv-doll-slot.is-ring { grid-area: 3 / 3; }
+.inv-doll-slot.is-mount { grid-area: 4 / 2; }
+
+.inv-doll-cell {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface-elevated);
+  overflow: hidden;
+}
+
+/* An empty slot only hints at what belongs there. */
+.inv-doll-slot.is-bare .inv-doll-cell > *,
+.inv-doll-slot.is-ready .inv-doll-cell > * {
+  opacity: 0.22;
+  filter: grayscale(1);
+}
+
+.inv-doll-slot.is-ready .inv-doll-cell {
+  border-color: var(--jade);
+}
+
+.inv-doll-slot.is-ready .inv-doll-cell > * {
+  opacity: 0.5;
+}
+
+.inv-doll-slot.is-worn .inv-doll-cell {
+  border: 1.5px solid var(--jade);
+}
+
+.inv-doll-slot:hover .inv-doll-cell {
+  border-color: var(--seal);
+}
+
+.inv-doll-slot.is-selected .inv-doll-cell {
+  outline: 2px solid var(--selected);
+  outline-offset: 1px;
 }
 
 .inv-slot {
@@ -4758,22 +4938,6 @@ html[data-motion="reduce"] *::after {
   text-align: left;
 }
 
-.dao-sheet-effects {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.dao-effect {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px;
-  background: var(--surface-sunk);
-  border: 1px solid var(--border-subtle);
-  font-size: 12.5px;
-}
-
 .dao-sheet-actions {
   display: flex;
   flex-wrap: wrap;
@@ -4800,7 +4964,6 @@ html[data-motion="reduce"] *::after {
   .dao-sheet-realm {
     font-size: 18px;
   }
-  .dao-core-grid,
   .dao-sheet-identity {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -4822,32 +4985,12 @@ html[data-motion="reduce"] *::after {
   .dao-vital {
     padding: 2px 0;
   }
-  .dao-root-desc,
-  .dao-root-marks {
-    display: none;
-  }
-  .dao-root-core {
-    padding: 6px;
-  }
   .dao-gear {
     margin-top: 4px;
     padding: 6px 8px;
   }
-  .dao-sheet-effects {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
-  }
-  .dao-effect {
-    padding: 6px;
-  }
-  .dao-effect-hint {
-    display: none;
-  }
   .dao-attr-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  .dao-root-ring {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
   .hud-top-row {
     flex-direction: column;
@@ -5545,6 +5688,10 @@ html[data-motion="reduce"] *::after {
   100% { opacity: 0; transform: translateX(55%) scaleX(1.2); }
 }
 
+.dao-sheet-skills + .dao-sheet-skills {
+  margin-top: 10px;
+}
+
 .dao-sheet-skills {
   display: flex;
   flex-direction: column;
@@ -5571,6 +5718,22 @@ html[data-motion="reduce"] *::after {
   gap: 8px;
 }
 
+.dao-slot-free {
+  display: flex;
+  gap: 8px;
+}
+
+.dao-slot-free span {
+  flex: 1 1 0;
+  padding: 12px 6px;
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-sunk);
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+}
+
 .dao-skill-slot {
   display: flex;
   flex-direction: column;
@@ -5583,18 +5746,6 @@ html[data-motion="reduce"] *::after {
 .dao-skill-slot.is-filled {
   border-color: var(--jade);
   background: var(--surface-elevated);
-}
-
-.dao-skill-slot.is-empty {
-  border-style: dashed;
-  justify-content: center;
-  min-height: 84px;
-}
-
-.dao-skill-empty-title {
-  color: var(--ink-muted);
-  font-size: 12.5px;
-  font-weight: 600;
 }
 
 .dao-skill-top {
@@ -5716,6 +5867,7 @@ html[data-motion="reduce"] *::after {
 
 .dao-skill-lib-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -5730,6 +5882,7 @@ html[data-motion="reduce"] *::after {
 
 .dao-skill-lib-info {
   display: flex;
+  flex: 1 1 150px;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
@@ -5740,18 +5893,12 @@ html[data-motion="reduce"] *::after {
   display: flex;
   gap: 6px;
   flex: 0 0 auto;
+  margin-left: auto;
 }
 
 @media (max-width: 900px) {
   .dao-skill-slots {
     grid-template-columns: 1fr;
-  }
-  .dao-skill-lib-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .dao-skill-lib-acts {
-    justify-content: flex-end;
   }
 }
 .life-scroll {
@@ -5903,4 +6050,216 @@ html[data-motion="reduce"] *::after {
   .boon-cost { grid-column: 2; }
   .past-life-stats,
   .past-life-records { grid-template-columns: 1fr; }
+}
+
+/* Rank ladder: where the player stands and what the next step asks for */
+.rank-ladder {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  font-size: 13px;
+}
+
+.rank-ladder-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.rank-ladder-arrow,
+.rank-ladder-count {
+  color: var(--ink-muted);
+}
+
+.rank-ladder-count {
+  margin-left: auto;
+}
+
+.rank-ladder-steps {
+  display: flex;
+  gap: 4px;
+}
+
+.rank-ladder-steps span {
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--border-subtle);
+}
+
+.rank-ladder-steps .is-past {
+  background: var(--mystic-jade);
+}
+
+.rank-ladder-steps .is-now {
+  background: var(--selected);
+}
+
+/* Small daily acts */
+.action-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.action-chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 5px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+
+button.action-chip {
+  cursor: pointer;
+}
+
+button.action-chip:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+
+.action-chip.is-main {
+  border-color: var(--selected);
+}
+
+.action-chip strong {
+  font-weight: 600;
+}
+
+.action-chip span {
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+}
+
+.action-chip.is-done {
+  border-style: dashed;
+  background: transparent;
+}
+
+.action-chip.is-done strong {
+  color: var(--ink-muted);
+}
+
+/* Fate perks */
+.destiny {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.destiny-gifts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: min(460px, 100%);
+}
+
+.destiny-gift {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 68px;
+  padding: 8px 6px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.destiny-gift span,
+.destiny-node span {
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+
+.destiny-gift.is-lit {
+  border: 1.5px solid var(--jade);
+  background: color-mix(in srgb, var(--jade) 12%, var(--surface-elevated));
+}
+
+.destiny-ring {
+  position: relative;
+  width: 268px;
+  height: 256px;
+}
+
+.destiny-ring::before {
+  content: '';
+  position: absolute;
+  top: 38px;
+  left: 38px;
+  width: 192px;
+  height: 192px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 50%;
+}
+
+.destiny-centre {
+  position: absolute;
+  top: 134px;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%, -50%);
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+
+.destiny-centre strong {
+  color: var(--ink);
+  font-size: 26px;
+  line-height: 1.1;
+}
+
+.destiny-node.dao-root-node {
+  position: absolute;
+  top: 102px;
+  left: 102px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  font-size: 15px;
+  transform: rotate(var(--turn)) translateY(-96px) rotate(calc(-1 * var(--turn)));
+}
+
+:is(.destiny-node, .destiny-gift).is-selected {
+  outline: 2px solid var(--selected);
+  outline-offset: 2px;
+}
+
+button.hint-text {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
 }

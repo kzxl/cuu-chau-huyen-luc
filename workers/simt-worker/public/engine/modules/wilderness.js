@@ -10,7 +10,7 @@ import {
   syncSubStage,
 } from '../core/state.js';
 import { CULTIVATION_TIERS, findCity } from '../core/world-data.js';
-import { clampFinite as clamp, logChronicle } from '../core/state-utils.js';
+import { bloodMetric, clampFinite as clamp, logChronicle } from '../core/state-utils.js';
 import { HERO_NPCS } from './character-data.js';
 import { findItem } from './economy-data.js';
 import { awardGuildXp, getGuildRank } from './guilds.js';
@@ -46,6 +46,7 @@ import { pushSessionBeat } from './event-beats.js';
 import { recordKarmaAction } from './world-sim.js';
 import { applyNpcRipple, recordNpcMemory } from './npc-interactions.js';
 import {
+  MEATLESS_FAMILIES,
   BIOMES,
   MONSTER_FAMILIES,
   WILD_LAIRS,
@@ -53,6 +54,7 @@ import {
   buildWildPack,
   findWildLair,
   wildLairWorldPosition,
+  wildSiteOfCity,
 } from './bestiary-data.js';
 export { buildWildPack };
 
@@ -315,6 +317,7 @@ function refreshWildView(state, session) {
   const threat = Math.max(1, session.threat + (session.step - 1) * 10);
 
   session.metrics = [
+    bloodMetric(state),
     { label: 'Chiến lực bạn', value: String(power), tone: power >= threat ? 'Positive' : 'Warning' },
     { label: 'Uy áp vùng', value: String(threat), tone: 'Warning' },
     { label: 'Chiến lợi phẩm', value: `${session.loot.cash} linh thạch`, tone: 'Positive' },
@@ -338,21 +341,21 @@ function refreshWildView(state, session) {
       choices.push(
         { commandId: 'wild:act:gather_node', label: `Thu hái hoàn mỹ ${enc.itemNameVi}`, desc: 'Đủ dụng cụ & hộp ngọc: lấy nguyên vẹn 100%.', tone: 'Primary', screenId: 'world.chronicle' },
         { commandId: 'wild:act:bookmark_node', label: 'Đánh dấu mật tọa (30 ngày)', desc: 'Lưu vị trí để quay lại hoặc rao bán tin tức đấu giá.', tone: 'Secondary', screenId: 'world.chronicle' },
-        { commandId: 'wild:act:retreat', label: 'Rút Lui', desc: 'Trở về thành với chiến lợi phẩm hiện tại.', tone: 'Secondary', screenId: 'world.chronicle' }
+        { commandId: 'wild:act:retreat', label: 'Rút Lui', desc: 'Dừng chuyến này, giữ chiến lợi phẩm hiện tại.', tone: 'Secondary', screenId: 'world.chronicle' }
       );
     } else {
       session.narrativeVi = `Gặp ${enc.itemNameVi}! ${readiness.summaryVi} Có thể đánh dấu mật tọa quay lại sau hoặc rao bán tin tức đấu giá.`;
       choices.push(
         { commandId: 'wild:act:bookmark_node', label: 'Đánh dấu mật tọa (30 ngày)', desc: 'Khắc ngọc giản lưu vị trí; có thể rao bán tin đấu giá cho NPC!', tone: 'Primary', screenId: 'world.chronicle' },
         { commandId: 'wild:act:force_gather', label: 'Cưỡng ép hái tay không', desc: '35% giữ nguyên (+10 mệt), còn lại hao tổn thành mảnh vụn.', tone: 'Danger', screenId: 'world.chronicle' },
-        { commandId: 'wild:act:retreat', label: 'Rút Lui', desc: 'Trở về thành chuẩn bị dao ngọc & hộp ngọc.', tone: 'Secondary', screenId: 'world.chronicle' }
+        { commandId: 'wild:act:retreat', label: 'Rút Lui', desc: 'Dừng chuyến này để chuẩn bị dao ngọc & hộp ngọc.', tone: 'Secondary', screenId: 'world.chronicle' }
       );
     }
   } else if (enc.kind === 'npc_passing') {
     choices.push(
       { commandId: 'wild:act:npc_chat', label: `Đàm đạo với ${enc.heroNameVi}`, desc: 'Tăng +6 giao tình, giảm mệt và tâm ma.', tone: 'Primary', screenId: 'world.chronicle' },
       { commandId: 'wild:act:npc_trade', label: 'Giao dịch dã ngoại', desc: 'Bán Yêu tài +15% giá hoặc mua 1 Hồi Nguyên Đan giảm giá (50 linh thạch).', tone: 'Secondary', screenId: 'world.chronicle' },
-      { commandId: 'wild:act:retreat', label: 'Rút Lui', desc: 'Giữ trọn chiến lợi phẩm và về thành.', tone: 'Secondary', screenId: 'world.chronicle' }
+      { commandId: 'wild:act:retreat', label: 'Rút Lui', desc: 'Dừng chuyến này, giữ trọn chiến lợi phẩm.', tone: 'Secondary', screenId: 'world.chronicle' }
     );
   } else if (enc.kind === 'npc_distress') {
     choices.push(
@@ -378,6 +381,26 @@ function encounterNarrative(session) {
   return session.lairNameVi && session.step >= 3
     ? `Đã tới hang sâu ${session.lairNameVi}! Yêu Vương ${findWildLair(session.lairId)?.bossNameVi || ''} cùng bầy hộ vệ chặn đường!`
     : `Một bầy yêu thú ${BIOMES[session.biomeCode]?.nameVi || ''} xuất hiện chặn lối đi!`;
+}
+
+/** The wild site the player is standing at, or null inside the city walls. Old saves have no such field. */
+export function currentWildSite(state) {
+  const cityId = Number(state.player?.currentCityId);
+  return cityId && Number(state.player?.wildSiteCityId) === cityId ? wildSiteOfCity(cityId) : null;
+}
+
+/** Back inside the walls; also called whenever the player leaves for another city. */
+export function leaveWildSite(state) {
+  if (state.player) delete state.player.wildSiteCityId;
+}
+
+function goToWildSite(state, cityIdRaw) {
+  const city = findCity(Number(cityIdRaw));
+  const site = wildSiteOfCity(city);
+  if (!site) throw new SimError('wild.site', 'Không tìm thấy vùng hoang dã này.');
+  if (Number(state.player?.currentCityId) !== city.id) throw new SimError('wild.site_far', `Hãy tới ${city.nameVi} trước rồi mới ra vùng hoang dã quanh đó.`);
+  state.player.wildSiteCityId = city.id;
+  return { message: `Đã ra ${site.nameVi} ngoài ${city.nameVi}. Bấm Thám hiểm để vào sâu.`, daysAdvanced: 0 };
 }
 
 export function enterWild(state, targetRaw = '') {
@@ -459,6 +482,7 @@ export function enterWild(state, targetRaw = '') {
     deltaVi: `Hệ ${ELEMENT_LABELS_VI[session.biomeElement] || session.biomeElement} · Nguy cơ ${danger}/5`,
   });
   refreshWildView(state, session);
+  if (!lair && city.id === Number(state.player?.currentCityId)) state.player.wildSiteCityId = city.id;
   state.activeSession = session;
   return { message: `Bước vào ${session.titleVi}!`, daysAdvanced: 0 };
 }
@@ -645,6 +669,11 @@ function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutR
   const dropItemId = dropPool[roll(state, 0, dropPool.length - 1)];
   addLootItem(session.loot, dropItemId, dropItemId === 55 ? 1 : (session.step >= 3 ? 2 : 1));
   const droppedNames = [findItem(dropItemId)?.nameVi || `#${dropItemId}`];
+  const familyCode = lair?.familyCode ?? String(enemies[0]?.code).replace(/_(minion|elite|boss)$/, '');
+  if (!MEATLESS_FAMILIES.has(familyCode)) {
+    addLootItem(session.loot, 56, session.step >= 3 ? 2 : 1);
+    droppedNames.push(findItem(56).nameVi);
+  }
 
   if (lair && session.step >= 3) {
     addLootItem(session.loot, 55, 1); // King Beast Blood guaranteed from lair boss!
@@ -924,6 +953,8 @@ export function previewWildCommand(state, commandId) {
     const biome = biomeOfCity(city);
     return `Khám phá ${biome.quickLabelVi} quanh ${city?.nameVi ?? ''} (3 nhịp: bầy quái 1-vs-N, linh liệu, NPC gặp nạn).`;
   }
+  if (parts[0] === 'wild' && parts[1] === 'site') return 'Ra vùng hoang dã ngay ngoài thành, không tốn ngày.';
+  if (parts[0] === 'wild' && parts[1] === 'home') return 'Quay vào thành, không tốn ngày.';
   return 'Thực hiện hành động dã ngoại.';
 }
 
@@ -931,6 +962,11 @@ export function executeWildCommand(state, commandId) {
   const parts = String(commandId || '').split(':');
   if (parts[0] === 'wild' && parts[1] === 'enter') {
     return enterWild(state, parts.slice(2).join(':'));
+  }
+  if (parts[0] === 'wild' && parts[1] === 'site') return goToWildSite(state, parts[2]);
+  if (parts[0] === 'wild' && parts[1] === 'home') {
+    leaveWildSite(state);
+    return { message: `Đã về ${findCity(state.player?.currentCityId)?.nameVi ?? 'thành'}.`, daysAdvanced: 0 };
   }
   if (parts[0] === 'wild' && parts[1] === 'act') {
     return actWild(state, parts[2]);

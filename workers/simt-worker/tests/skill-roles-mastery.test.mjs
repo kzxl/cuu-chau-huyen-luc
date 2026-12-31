@@ -240,11 +240,11 @@ test('pickGateSkillDrop guarantees a basic skill early when learnedSkills < 2 wi
   assert.equal(e.state.rngState, rngBefore);
 });
 
-test('Dao Than exposes characterSheet.skills and renders 3 slots beneath Phap bao', async () => {
+test('Dao Phap is its own screen with 3 skill slots, and the character sheet no longer repeats them', async () => {
   const e = newGame('dao_than_skills', 99);
   learnBasicSkill(e.state, 'basic_pierce_sword', 'Phường Thị');
-  const cult = e.getScreen('self.cultivation');
-  const skills = cult.characterSheet?.skills;
+  const { skills } = e.getScreen('self.arts');
+  assert.equal('skills' in e.getScreen('self.cultivation').characterSheet, false);
   assert.ok(skills);
   assert.equal(skills.maxSlots, 3);
   assert.equal(skills.equipped.length, 1);

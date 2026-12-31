@@ -44,6 +44,7 @@ test('All 8 Xianxia Dao paths exist and apply distinct mechanical effects', () =
   assert.equal(eTal.executeCommand('self.cultivation', 'choose_path:talisman').ok, true);
   eTal.state.bag[cTal][5] = 2;
   eTal.state.bag[cTal][1] = 2;
+  eTal.state.player.workshop = { ...(eTal.state.player.workshop ?? {}), learnedRecipeIds: [6] };
   const craftRes = eTal.executeCommand('professions.trades', 'craft:6');
   assert.equal(craftRes.ok, true, craftRes.message);
   assert.ok((eTal.state.bag[cTal][17] || 0) >= 3, `Expected >= 3 talismans, got ${eTal.state.bag[cTal][17]}`);
@@ -53,6 +54,7 @@ test('All 8 Xianxia Dao paths exist and apply distinct mechanical effects', () =
   const cBeast = eBeast.state.player.currentCityId;
   eBeast.state.cultivation.realmTier = 1;
   assert.equal(eBeast.executeCommand('self.cultivation', 'choose_path:beast').ok, true);
+  assert.equal(eBeast.executeCommand('cultivation.farm', 'rent_plot').ok, true);
   assert.equal(eBeast.executeCommand('cultivation.farm', 'plant:1:1').ok, true);
   eBeast.advanceDays(4); // seed_spirit_rice is 6 - 2 = 4 days for Beast path
   const expBefore = eBeast.state.cultivation.cultivationExp;
@@ -92,6 +94,7 @@ test('4 Guilds support join, XP gain, x1.5 matching path bonus, promotion, and m
   // Craft alchemy recipe gives 16 * 1.5 = 24 -> total 39; gather once more -> >= 40 to promote
   state.bag[cityId][5] = 2;
   state.bag[cityId][13] = 2;
+  state.player.alchemy = { ...(state.player.alchemy ?? {}), learnedRecipeIds: [1], mustLearn: true };
   assert.equal(engine.executeCommand('trade.estate', 'craft:1').ok, true);
   assert.equal(engine.executeCommand('trade.estate', 'gather:herb').ok, true);
   assert.ok(state.guilds.memberships.alchemist_guild.xp >= 40);
@@ -178,7 +181,7 @@ test('Worker API renders guilds in trade.crafts, favors in social.heroes, and 8 
   clearMemoryStores();
   const hud = await (await worker.fetch(req('/api/saves', 'POST', { name: 'Hội Chủ', scenarioCode: '184' }))).json();
   assert.equal(hud.navGroups.length, 5);
-  assert.equal(hud.navGroups.reduce((s, g) => s + g.screens.length, 0), 14);
+  assert.equal(hud.navGroups.reduce((s, g) => s + g.screens.length, 0), 15);
 
   const crafts = await (await worker.fetch(req('/api/screens/trade.crafts'))).json();
   assert.ok(crafts.sections.some((s) => s.heading.includes('Tứ Đại Công Hội')));

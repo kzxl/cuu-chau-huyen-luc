@@ -1,9 +1,12 @@
+import { bloodOf } from '../core/state-utils.js';
 import { addDays, formatDateLong, formatDateShort, getEraTitle, getSeason, getSolarTerm, toDayIndex } from '../core/clock.js';
 import { migrateSaveCodes } from '../core/code-migrate.js';
 import { buildFinancialReport } from '../core/ledger.js';
 import { SimError, createCampaignState, ensureCultivationState, ensureWorldSimState, getEffectiveLifespan } from '../core/state.js';
 import { ensurePlayerConstitution } from './constitutions.js';
-import { CITIES, CULTIVATION_TIERS, SCENARIOS, findCity, getCelestialPhenomenon } from '../core/world-data.js';
+import { CITIES, CULTIVATION_TIERS, SCENARIOS, findCity, getCelestialPhenomenon, MYSTIC_REALMS } from '../core/world-data.js';
+import { readVisit } from './world/shared.js';
+import { assertCommandFitsSession, assertFreeToPassTime, isHeldByEvent } from './session-guard.js';
 import { SUB_STAGE_NAMES, findDaoPath } from './character-data.js';
 import { SEEDS } from './economy-data.js';
 import {
@@ -55,8 +58,10 @@ import {
 import { finalizeSessionSnapshot } from './event-beats.js';
 import { executeNpcChatCommand, previewNpcChatCommand } from './npc-dialogue.js';
 import { executeSkillEquipCommand, previewSkillEquipCommand } from './combat-skills.js';
-import { executeWildCommand, previewWildCommand } from './wilderness.js';
+import { currentWildSite, executeWildCommand, leaveWildSite, previewWildCommand } from './wilderness.js';
 import { executeTacticsCommand, previewTacticsCommand, tickTacticsAvatarQueueDays } from './tactics-avatar-queue.js';
+import { executeAppraisalCommand, previewAppraisalCommand } from './appraisal.js';
+import { executeCookingCommand, previewCookingCommand } from './cooking.js';
 import { executeLeisureCommand, previewLeisureCommand } from './leisure.js';
 import { executeWildMarkCommand, previewWildMarkCommand, readWildBookmarks, tickWildBookmarksDays } from './wild-harvest-marks.js';
 import { executeIntelAuctionCommand, previewIntelAuctionCommand, tickNpcWealthDays } from './intel-auction.js';
@@ -152,10 +157,11 @@ const NAV_GROUPS = [
   {
     id: 'group.self',
     title: 'Đạo Thân',
-    subtitle: 'Tu luyện, hành trang & nhật trình',
+    subtitle: 'Tu luyện, đạo pháp, hành trang & nhật trình',
     defaultScreenId: 'self.cultivation',
     screens: [
       navScreen('self.cultivation', 'Tu Luyện', 'Cảnh giới, mệnh cách & đan dược'),
+      navScreen('self.arts', 'Đạo Pháp', 'Kỹ năng chiến đấu & tâm pháp'),
       navScreen('self.inventory', 'Hành Trang', 'Túi đồ hiện tại'),
       navScreen('self.journal', 'Nhật Trình', 'Sinh hoạt thành thị & nghiệp lực'),
     ],
@@ -195,10 +201,10 @@ const NAV_GROUPS = [
   {
     id: 'group.world',
     title: 'Thiên Hạ',
-    subtitle: 'Chiến sự, tông môn & phong vân',
+    subtitle: 'Thiên cơ, tông môn & phong vân',
     defaultScreenId: 'society.espionage',
     screens: [
-      navScreen('society.espionage', 'Chiến Sự', 'Mặt trận, tin đồn & mật thám'),
+      navScreen('society.espionage', 'Thiên Cơ', 'Đại kiếp, dị tượng & tranh đoạt linh mạch'),
       navScreen('politics.court', 'Tông Môn', 'Phẩm trật & bổng lộc tông phái'),
       navScreen('world.chronicle', 'Phong Vân', 'Bảng xếp hạng & biên niên thiên hạ'),
     ],
@@ -308,26 +314,33 @@ function hudAlerts(state) {
   const tierIdx = state.cultivation?.realmTier ?? 0;
   const tier = CULTIVATION_TIERS.find((item) => item.tier === tierIdx) ?? CULTIVATION_TIERS[0];
   if (tier.tier < 5 && (state.cultivation?.cultivationExp ?? 0) >= tier.expMax) {
-    alerts.push({ message: 'Tu Vi đã viên mãn, có thể đột phá cảnh giới.', level: 'Info', screenId: 'self.cultivation' });
+    alerts.push({ group: 'self', message: 'Tu Vi đã viên mãn, có thể đột phá cảnh giới.', level: 'Info', screenId: 'self.cultivation' });
   }
   if ((state.player.fatigue ?? 0) >= 70) {
-    alerts.push({ message: 'Mệt mỏi đè kinh mạch. Hãy nghỉ trước khi trừ yêu.', level: 'Warning', screenId: 'self.journal' });
+    alerts.push({ group: 'self', message: 'Mệt mỏi đè kinh mạch. Hãy nghỉ trước khi trừ yêu.', level: 'Warning', screenId: 'self.journal' });
   }
   if ((state.player.stamina ?? 0) <= 35) {
-    alerts.push({ message: 'Thể lực sắp cạn.', level: 'Warning', screenId: 'self.journal' });
+    alerts.push({ group: 'self', message: 'Thể lực sắp cạn.', level: 'Warning', screenId: 'self.journal' });
   }
   if ((state.bank?.debt ?? 0) > (state.bank?.creditLimit ?? 1500)) {
-    alerts.push({ message: `Nợ Vạn Bảo Lâu quá hạn mức (${state.bank.debt}/${state.bank.creditLimit ?? 1500}), mỗi tháng sẽ xiết 15% Linh Khố!`, level: 'Warning', screenId: 'trade.estate' });
+    alerts.push({ group: 'estate', message: `Nợ Vạn Bảo Lâu quá hạn mức (${state.bank.debt}/${state.bank.creditLimit ?? 1500}), mỗi tháng sẽ xiết 15% Linh Khố!`, level: 'Warning', screenId: 'trade.estate' });
   }
   const dayForBm = state.clock?.dayIndex ?? 0;
   const urgentBm = readWildBookmarks(state).find((b) => b.status === 'active' && b.expiresDay - dayForBm <= 5 && b.expiresDay >= dayForBm);
   if (urgentBm) {
-    alerts.push({ message: `Mật tọa ${urgentBm.itemNameVi} tại ${urgentBm.cityNameVi} sắp bị tu sĩ khác dò ra (còn ${Math.max(0, urgentBm.expiresDay - dayForBm)} ngày)!`, level: 'Warning', screenId: 'trade.crafts' });
+    alerts.push({ group: 'estate', message: `Mật tọa ${urgentBm.itemNameVi} tại ${urgentBm.cityNameVi} sắp bị tu sĩ khác dò ra (còn ${Math.max(0, urgentBm.expiresDay - dayForBm)} ngày)!`, level: 'Warning', screenId: 'trade.crafts' });
+  }
+  if ((state.cultivation?.heartDemon ?? 0) >= 35) {
+    alerts.push({ group: 'self', message: `Tâm ma đã lên ${state.cultivation.heartDemon}, đột phá lúc này rất dễ hỏng.`, level: 'Warning', screenId: 'self.cultivation' });
+  }
+  if (state.abode?.founded && ((state.abode.storedExp || 0) > 0 || (state.abode.storedHerbs || 0) > 0)) {
+    alerts.push({ group: 'estate', message: `${state.abode.nameVi || 'Động Phủ'} có thu hoạch đang chờ.`, level: 'Info', screenId: 'trade.estate', cityId: state.abode.cityId });
   }
   const boardBonuses = computeHeavenlyBoardBonuses(state);
   const woundPenalties = computeWoundPenalties(state, { mitigationPct: boardBonuses.woundMitigationPct });
   if (woundPenalties.count > 0) {
     alerts.push({
+      group: 'self',
       message: `Đạo thương chưa lành (${woundPenalties.count}): -${woundPenalties.combatPenaltyPct}% chiến lực, -${woundPenalties.expPenaltyPct}% tu luyện.`,
       level: 'Warning',
       screenId: 'self.cultivation',
@@ -336,60 +349,61 @@ function hudAlerts(state) {
   const pendingSoul = ensurePuppetsState(state).pendingSoul;
   if (pendingSoul && (pendingSoul.expiresDay ?? -1) >= (state.clock?.dayIndex ?? 0)) {
     alerts.push({
+      group: 'estate',
       message: `Tàn hồn ${pendingSoul.nameVi} chưa luyện hóa! Mở Trừ Yêu để luyện Hồn Khôi.`,
       level: 'Info',
       screenId: 'military.arena',
     });
   }
   if (state.activeSession) {
-    alerts.push({ message: `Đang có sự kiện dở dang: ${state.activeSession.titleVi}.`, level: 'Warning', screenId: 'self.cultivation' });
+    alerts.push({ group: 'pending', message: `Đang có sự kiện dở dang: ${state.activeSession.titleVi}.`, level: 'Warning', screenId: 'self.cultivation' });
   }
   const life = getEffectiveLifespan(state);
   if (life.remainingYears <= 15) {
-    alerts.push({ message: `Thọ nguyên còn ${life.remainingYears} năm! Hãy đột phá hoặc truyền thừa tại Gia Tộc.`, level: 'Warning', screenId: 'lineage.family' });
+    alerts.push({ group: 'self', message: `Thọ nguyên còn ${life.remainingYears} năm! Hãy đột phá hoặc truyền thừa tại Gia Tộc.`, level: 'Warning', screenId: 'lineage.family' });
   }
   if (sim.auction?.active) {
-    alerts.push({ message: `Hội Đấu Giá Cửu Châu đang mở tại ${findCity(sim.auction.cityId)?.nameVi ?? ''}!`, level: 'Info', screenId: 'trade.bazaar' });
+    alerts.push({ group: 'event', message: `Hội Đấu Giá Cửu Châu đang mở tại ${findCity(sim.auction.cityId)?.nameVi ?? ''}!`, level: 'Info', screenId: 'trade.bazaar', cityId: sim.auction.cityId });
   }
   if (state.tournament?.active && !state.tournament?.participated) {
-    alerts.push({ message: `${state.tournament.kind === 'alchemy' ? 'Đại Hội Đấu Đan' : 'Cửu Châu Luận Kiếm'} đang khai mạc tại ${findCity(state.tournament.cityId)?.nameVi ?? ''}!`, level: 'Info', screenId: 'world.chronicle' });
+    alerts.push({ group: 'event', message: `${state.tournament.kind === 'alchemy' ? 'Đại Hội Đấu Đan' : 'Cửu Châu Luận Kiếm'} đang khai mạc tại ${findCity(state.tournament.cityId)?.nameVi ?? ''}!`, level: 'Info', screenId: 'world.chronicle', cityId: state.tournament.cityId });
   }
   if (sim.grandCalamity && !sim.grandCalamity.resolved) {
-    alerts.push({ message: `Đại Kiếp: ${sim.grandCalamity.titleVi} (${sim.grandCalamity.playerContribution || 0}/100)!`, level: 'Warning', screenId: 'society.espionage' });
+    alerts.push({ group: 'event', message: `Đại Kiếp: ${sim.grandCalamity.titleVi} (${sim.grandCalamity.playerContribution || 0}/100)!`, level: 'Warning', screenId: 'society.espionage', cityId: sim.grandCalamity.cityId });
   }
   const dayNow = state.clock?.dayIndex ?? 0;
   const escortPending = Object.entries(sim.npcStates || {}).find(([, st]) => Number(st?.escortExpiresDay || 0) >= dayNow);
   if (escortPending) {
-    alerts.push({ message: 'Có danh sĩ gửi thư mời bạn hộ pháp độ kiếp (+35 Ân Tình)!', level: 'Info', screenId: 'social.heroes' });
+    alerts.push({ group: 'people', message: 'Có danh sĩ gửi thư mời bạn hộ pháp độ kiếp (+35 Ân Tình)!', level: 'Info', screenId: 'social.heroes' });
   }
   if (sim.wars?.length > 0) {
     const w = sim.wars[0];
     const cityName = findCity(w.targetCityId)?.nameVi ?? `#${w.targetCityId}`;
-    alerts.push({ message: `Chiến sự đang nổ ra quanh ${cityName} (${sim.wars.length} mặt trận).`, level: 'Warning', screenId: 'society.espionage' });
+    alerts.push({ group: 'event', message: `Tông môn đang tranh linh mạch ở ${cityName}${sim.wars.length > 1 ? ` và ${sim.wars.length - 1} nơi khác` : ''}.`, level: 'Warning', screenId: 'society.espionage', cityId: w.targetCityId });
   }
   const unreadLetters = (sim.letters || []).filter((l) => !l.claimed).length;
   if (unreadLetters > 0) {
-    alerts.push({ message: `Có ${unreadLetters} bức thư & quà cố nhân chưa nhận.`, level: 'Info', screenId: 'social.letters' });
+    alerts.push({ group: 'people', message: `Có ${unreadLetters} bức thư & quà cố nhân chưa nhận.`, level: 'Info', screenId: 'social.letters' });
   }
   const urgentProp = (sim.npcProposals || []).find((p) => (p.kind === 'rescue_sos' || p.kind === 'gate_coop') && (p.expiresDay ?? dayNow) >= dayNow);
   if (urgentProp) {
-    alerts.push({ message: `Lời mời khẩn: ${urgentProp.titleVi}!`, level: urgentProp.kind === 'rescue_sos' ? 'Warning' : 'Info', screenId: 'social.letters' });
+    alerts.push({ group: 'people', message: `Lời mời khẩn: ${urgentProp.titleVi}!`, level: urgentProp.kind === 'rescue_sos' ? 'Warning' : 'Info', screenId: 'social.letters' });
   }
   if (state.pendingStroll) {
-    alerts.push({ message: 'Một duyên dạo phố còn treo, chưa chọn xong.', level: 'Info', screenId: 'self.journal' });
+    alerts.push({ group: 'pending', message: 'Một duyên dạo phố còn treo, chưa chọn xong.', level: 'Info', screenId: 'self.journal' });
   }
   const find = certainFind(state, findCity(state.player.currentCityId));
   if (find) {
-    alerts.push({ message: `Có điều lạ ngay tại ${findCity(state.player.currentCityId).nameVi}. Hãy Du ngoạn một vòng.`, level: 'Info', screenId: 'world.chronicle' });
+    alerts.push({ group: 'event', message: `Có điều lạ ngay tại ${findCity(state.player.currentCityId).nameVi}. Hãy Du ngoạn một vòng.`, level: 'Info', screenId: 'world.chronicle' });
   }
   const urgentGate = (sim.gates || []).find((g) => g.isRedGate || ((g.expiresDay ?? (state.clock?.dayIndex ?? 0)) - (state.clock?.dayIndex ?? 0)) <= 3);
   if (urgentGate) {
     const left = Math.max(0, (urgentGate.expiresDay ?? 0) - (state.clock?.dayIndex ?? 0));
-    alerts.push({ message: `Liệt Phùng khẩn: ${urgentGate.titleVi} (${gateGrade(urgentGate.rank).rankVi}, còn ${left} ngày)!`, level: 'Warning', screenId: 'world.realms' });
+    alerts.push({ group: 'event', message: `Liệt Phùng khẩn: ${urgentGate.titleVi} (${gateGrade(urgentGate.rank).rankVi}, còn ${left} ngày)!`, level: 'Warning', screenId: 'world.realms', gateId: urgentGate.id });
   }
   const sky = getCelestialPhenomenon(state.clock.dayIndex ?? 0);
-  alerts.push({ message: `${sky.nameVi}: ${sky.bonusSummaryVi ?? sky.summaryVi ?? ''}`.trim(), level: 'Info', screenId: 'world.realms' });
-  return alerts.slice(0, 8);
+  alerts.push({ group: 'sky', message: `${sky.nameVi}: ${sky.bonusSummaryVi ?? sky.summaryVi ?? ''} (còn ${sky.daysRemaining} ngày)`, level: 'Info', screenId: 'world.realms' });
+  return alerts;
 }
 
 const FLAME_TRIB_PREVIEW_VI = {
@@ -513,6 +527,7 @@ export class SimEngine {
       honorificVi: state.player?.honorificVi ?? ((state.player?.gender === 'female') ? 'Tiên Tử' : 'Đạo Hữu'),
       currentCityId: state.player.currentCityId,
       currentCityName: city?.nameVi ?? 'Vô danh thành',
+      wildSiteNameVi: currentWildSite(state)?.nameVi ?? '',
       regionName: city?.regionVi ?? '',
       dateShort: formatDateShort(state.clock),
       dateLong: formatDateLong(state.clock),
@@ -547,6 +562,9 @@ export class SimEngine {
           canBreakthrough: tier.tier < 5 && (c.cultivationExp ?? 0) >= (tier.expMax ?? 100),
           spiritQi: c.spiritQi ?? 0,
           maxSpiritQi,
+          foundation: c.foundation ?? 0,
+          realmsVisited: MYSTIC_REALMS.filter((realm) => readVisit(state, realm.id)).length,
+          totalRealms: MYSTIC_REALMS.length,
           experiencePoints: Math.max(0, Math.min(100, Math.trunc(c.experiencePoints ?? 100))),
           maxExperiencePoints: 100,
           daoPathNameVi: dao?.nameVi ?? '',
@@ -569,7 +587,7 @@ export class SimEngine {
         const expPool = Math.trunc(state.cultivation?.experiencePoints ?? 100);
         let hintVi = '';
         if (!mysticDone) hintVi = 'Bấm [Bế quan] để tích lũy Tu Vi, hoặc mở một Huyền Cảnh / Liệt Phùng trên bản đồ.';
-        else if (!tradedDone) hintVi = 'Bấm [Phường Thị] để mua bán chuyến hàng đầu tiên và nhận thêm Lịch luyện.';
+        else if (!tradedDone) hintVi = 'Mở [Cơ Nghiệp → Phường Thị] để mua bán chuyến hàng đầu tiên và nhận thêm Lịch luyện.';
         else if (!socialOrArenaDone) hintVi = 'Mở [Nhân Duyên] gặp gỡ danh sĩ hoặc nhận lời mời tương tác để kết ân tình.';
         else if (!completed) hintVi = 'Đủ 3 bước Đạo Lộ Tân Thủ! Mở [Đạo Thân → Nhật Trình] để nhận thưởng 150 linh thạch.';
         else if (expPool < 20) hintVi = 'Lịch luyện sắp cạn khiến bế quan chậm! Hãy du hành tới vùng sương mù, phong ấn Liệt Phùng hoặc giao thương.';
@@ -630,6 +648,8 @@ export class SimEngine {
     const verb = String(commandId ?? '').split(':')[0];
     if (verb === 'tactics') return previewTacticsCommand(this.state, commandId);
     if (verb === 'leisure') return previewLeisureCommand(this.state, commandId);
+    if (verb === 'cook') return previewCookingCommand(this.state, commandId, quantity);
+    if (verb === 'appraise') return previewAppraisalCommand(this.state, commandId, { isFree: hasTitle(this.state, 'dao_insight_sage') });
     if (verb === 'wild_mark') return previewWildMarkCommand(this.state, commandId)?.messageVi || 'Lệnh mật tọa.';
     if (verb === 'intel_auc') return previewIntelAuctionCommand(this.state, commandId)?.message || 'Lệnh đấu giá tin tức.';
     if (verb === 'reincarnate') return previewReincarnationCommand(this.state, splitReincarnationCommand(commandId).base)?.message ?? 'Lệnh luân hồi.';
@@ -694,7 +714,10 @@ export class SimEngine {
       if (this.state.reincarnation?.pendingDeath && verb !== 'reincarnate') {
         throw new SimError('life.ended', 'Thọ nguyên hoặc tính mệnh đã tận, hãy hoàn tất Luân Hồi.');
       }
+      assertCommandFitsSession(this.state, commandId);
+      const bloodBefore = bloodOf(this.state).value;
       const result = this.#dispatch(screenId, commandId, quantity);
+      const bloodAfter = bloodOf(this.state);
       const settled = this.#applyElapsed(before, result?.daysAdvanced ?? 0, false);
       if (String(screenId ?? '').trim() === 'world.map' && (verb === 'travel' || verb === 'teleport')) {
         checkProactiveCityEncounter(this.state, { trigger: 'travel' });
@@ -707,13 +730,15 @@ export class SimEngine {
         })
         : null;
       const sessionUpdated = Boolean(this.state.activeSession)
-        && (!prevSessionJson || JSON.stringify(this.state.activeSession) !== prevSessionJson);
+        && (Boolean(result?.resumed) || !prevSessionJson || JSON.stringify(this.state.activeSession) !== prevSessionJson);
       this.#touch();
       return {
         ...this.#ok(result?.message ?? '', settled, screenId, includeMap, mapOpts),
         completedSession,
         sessionUpdated,
-        clash: result?.clash ?? null,
+        clash: result?.clash
+          ? { ...result.clash, playerBlood: { before: bloodBefore, after: Math.min(bloodBefore, bloodAfter.value), max: bloodAfter.max } }
+          : null,
         dialogue: result?.dialogue ?? null,
         newMessages: result?.newMessages ?? null,
         lifeSummary: result?.lifeSummary ?? (verb === 'reincarnate' && result?.ok ? this.state.reincarnation?.pendingDeath : null) ?? settled.lifeSummary ?? null,
@@ -732,6 +757,7 @@ export class SimEngine {
     const count = clampAdvance(days);
     const before = this.state.clock.dayIndex ?? 0;
     try {
+      assertFreeToPassTime(this.state);
       const settled = this.#applyElapsed(before, count, true);
       if (count === 1) {
         checkProactiveCityEncounter(this.state, { trigger: 'day' });
@@ -747,6 +773,7 @@ export class SimEngine {
   }
 
   rest(options = {}) {
+    if (isHeldByEvent(this.state)) return this.advanceDays(1, options); // refuses, and nothing has healed yet
     const player = this.state.player;
     const tier = CULTIVATION_TIERS.find((item) => item.tier === (this.state.cultivation?.realmTier ?? 0)) ?? CULTIVATION_TIERS[0];
     const socketBonuses = computeSocketBonuses(this.state);
@@ -774,6 +801,8 @@ export class SimEngine {
     const mapOpts = options?.mapMode === 'compact' ? { compact: true, quotesKey: options?.quotesKey || null } : null;
     const before = this.state.clock?.dayIndex ?? 0;
     try {
+      assertFreeToPassTime(this.state);
+      leaveWildSite(this.state);
       const outcome = triggerStroll(this.state);
       if (!outcome || typeof outcome !== 'object') throw new SimError('stroll.failed', 'Dạo phố không thành.');
       this.#applyElapsed(before, outcome.daysAdvanced ?? 0, false);
@@ -804,8 +833,15 @@ export class SimEngine {
   #dispatch(screenId, commandId, quantity) {
     const id = String(screenId ?? '').trim();
     const verb = String(commandId ?? '').split(':')[0];
+    if (commandId === 'session:resume') {
+      const session = this.state.activeSession;
+      if (!session) throw new SimError('session.none', 'Không có chuyến đi nào đang dở.');
+      return { message: `Tiếp tục ${session.titleVi}.`, daysAdvanced: 0, resumed: true };
+    }
     if (verb === 'tactics') return executeTacticsCommand(this.state, commandId);
     if (verb === 'leisure') return executeLeisureCommand(this.state, commandId);
+    if (verb === 'cook') return executeCookingCommand(this.state, commandId, quantity);
+    if (verb === 'appraise') return executeAppraisalCommand(this.state, commandId, { isFree: hasTitle(this.state, 'dao_insight_sage') });
     if (verb === 'wild_mark') {
       const res = executeWildMarkCommand(this.state, commandId);
       if (!res?.ok) throw new SimError('wild_mark.invalid', res?.messageVi || res?.message || 'Lệnh mật tọa không thành.');
@@ -1070,6 +1106,7 @@ export class SimEngine {
       merchantOffers: [],
       message: error.message || 'Dạo phố không thành.',
       errorCode: error.code ?? 'stroll.failed',
+      session: this.state.activeSession || null,
       state: this.getHudState(),
     };
   }

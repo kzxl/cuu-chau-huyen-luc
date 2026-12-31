@@ -47,6 +47,7 @@ test('Tier A wiring: all abode synergies and queued production are visible and t
   };
   e.state.bag[1] = Object.fromEntries(RECIPES.flatMap((recipe) => (recipe.ingredients || []).map((part) => [part.itemId, 99])));
   const recipe = RECIPES[0];
+  e.state.player.alchemy = { ...(e.state.player.alchemy ?? {}), learnedRecipeIds: [recipe.id], mustLearn: true };
   assert.equal(e.executeCommand('trade.estate', `tactics:queue_craft:${recipe.id}`).ok, true);
   const screen = e.getScreen('trade.estate');
   assert.deepEqual(screen.filterChips.map((chip) => chip.key), ['all', 'abode', 'vein', 'farm', 'vault']);

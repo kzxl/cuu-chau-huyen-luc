@@ -1,0 +1,189 @@
+/**
+ * Turns a settled battle into a turn-by-turn script for the battle scene. The engine has already decided
+ * who wins; this only spreads the outcome over blows, so it holds no randomness and never changes a result.
+ */
+
+const MIN_TURNS = 3;
+const DOWN_IN_LOSS_HP = 42;
+/** Uneven blows read as a fight; an even split reads as a progress bar. */
+const BLOW_WEIGHTS = [1, 0.7, 1.35, 0.85, 1.15];
+const ENEMY_VERBS = ['lao tới đánh trả', 'dồn lực công tới', 'áp sát phản kích'];
+const DODGES = ['né được', 'đỡ gọn', 'hóa giải'];
+const PLAYER_VERBS = ['áp sát ra đòn vào', 'biến chiêu đánh tiếp', 'chớp sơ hở công vào'];
+
+export function normalizeClashEnemies(clash) {
+  if (Array.isArray(clash?.enemies) && clash.enemies.length > 0) {
+    return clash.enemies.slice(0, 4).map((e, idx) => ({
+      id: String(e?.id || `e${idx}`),
+      nameVi: String(e?.nameVi || clash.enemyName || 'Yêu vật'),
+      glyph: String(e?.glyph || (e?.isBoss ? '王' : (clash.enemyGlyph || '妖'))),
+      role: String(e?.role || (e?.isBoss ? 'boss' : 'minion')),
+      power: Math.max(1, Math.trunc(Number(e?.power) || 1)),
+      maxHp: Math.max(1, Math.trunc(Number(e?.maxHp) || Number(e?.power) || 100)),
+      isBoss: Boolean(e?.isBoss),
+    }));
+  }
+  const p = Math.max(1, Math.trunc(Number(clash?.enemyPower) || 100));
+  return [{
+    id: 'e0',
+    nameVi: String(clash?.enemyName || 'Yêu vật'),
+    glyph: String(clash?.enemyGlyph || '妖'),
+    role: 'solo',
+    power: p,
+    maxHp: p,
+    isBoss: false,
+  }];
+}
+
+/** Splits `total` into whole parts that follow `weights` and add up to exactly `total`. */
+function split(total, weights) {
+  const sum = weights.reduce((a, b) => a + b, 0) || 1;
+  let seen = 0;
+  let given = 0;
+  return weights.map((w) => {
+    seen += w;
+    const upTo = Math.round((total * seen) / sum);
+    const part = upTo - given;
+    given = upTo;
+    return part;
+  });
+}
+
+const weightAt = (i) => BLOW_WEIGHTS[i % BLOW_WEIGHTS.length];
+
+/** For each enemy: the turns it is hit in and the turn it falls in (null when the player loses). */
+function planTargets(clash, enemies, mode, hitIds) {
+  const ids = enemies.map((e) => e.id);
+  const primaryId = ids.includes(clash.primaryEnemyId)
+    ? clash.primaryEnemyId
+    : (enemies.find((e) => e.isBoss) ?? enemies.reduce((best, cur) => (cur.power > best.power ? cur : best))).id;
+  // Weakest first, the leader last: that is how a pack would really be worn down.
+  const order = enemies.filter((e) => e.id !== primaryId).sort((a, b) => a.power - b.power).map((e) => e.id);
+  order.push(primaryId);
+
+  if (ids.length === 1) return { turns: MIN_TURNS, targetsOf: () => ids, fallsAt: () => MIN_TURNS };
+  if (mode === 'single') {
+    const turns = Math.max(MIN_TURNS, ids.length);
+    const fall = new Map(order.map((id, i) => [id, turns - (order.length - 1 - i)]));
+    const targetsOf = (turn) => [order.find((id) => fall.get(id) >= turn) ?? primaryId];
+    return { turns, targetsOf, fallsAt: (id) => fall.get(id) };
+  }
+  const early = Math.floor(order.length / 2);
+  const fall = new Map(order.map((id, i) => [id, i < early ? 2 : MIN_TURNS]));
+  const first = hitIds.length > 0 ? hitIds : ids;
+  return {
+    turns: MIN_TURNS,
+    targetsOf: (turn) => (turn === 1 ? first : ids.filter((id) => fall.get(id) >= turn)),
+    fallsAt: (id) => fall.get(id),
+  };
+}
+
+/**
+ * Every turn the player strikes, then each enemy still standing strikes back on its own.
+ * A beat's `text` is the move, `outcome` what it did: shown when the blow lands, not before.
+ * Returns `{ turns, beats, playerStart, playerMax, playerHp, enemyHp }`; the last two are the end state. The
+ * player's points are the real vital energy when the battle carries it, enemies' are out of 100.
+ */
+export function buildClashTurns(clash, autoSkillOn = true) {
+  const enemies = normalizeClashEnemies(clash);
+  const isMulti = enemies.length >= 2;
+  const skill = autoSkillOn ? clash.autoSkill : null;
+  const dao = clash.daoTech && clash.daoTech.path && skill?.code !== `dao:${clash.daoTech.path}` ? clash.daoTech : null;
+  const mode = isMulti ? (skill?.targeting || clash.targeting?.mode || (clash.skill ? 'aoe' : 'single')) : 'single';
+  const isWide = mode === 'aoe' || mode === 'cleave';
+  const known = new Set(enemies.map((e) => e.id));
+  const plan = planTargets(clash, enemies, isWide ? mode : 'single', (clash.targeting?.hitIds || []).filter((id) => known.has(id)));
+  const win = Boolean(clash.win);
+  const nameOf = new Map(enemies.map((e) => [e.id, e.nameVi]));
+
+  const hits = [];
+  for (let turn = 1; turn <= plan.turns; turn += 1) for (const id of plan.targetsOf(turn)) hits.push({ turn, id });
+  const damage = new Map();
+  for (const e of enemies) {
+    const own = hits.filter((h) => h.id === e.id && (!win || h.turn <= plan.fallsAt(e.id)));
+    split(win ? 100 : 100 - DOWN_IN_LOSS_HP, own.map((h) => weightAt(h.turn - 1))).forEach((d, i) => damage.set(`${own[i].turn}:${e.id}`, d));
+  }
+
+  const blows = [];
+  for (let turn = 1; turn <= plan.turns; turn += 1) {
+    for (const e of enemies) if (!win || turn < plan.fallsAt(e.id)) blows.push({ turn, enemy: e });
+  }
+  const blood = clash.playerBlood;
+  const playerMax = blood ? Math.max(1, blood.max) : 100;
+  const playerStart = blood ? blood.before : 100;
+  const playerHp = blood ? blood.after : win ? Math.max(22, 100 - Math.round((Number(clash.enemyPower) || 0) * 0.4)) : 8;
+  const taken = split(playerStart - playerHp, blows.map((b, i) => weightAt(i) * Math.sqrt(b.enemy.power)));
+
+  const enemyHp = Object.fromEntries(enemies.map((e) => [e.id, 100]));
+  const beats = [];
+  let hp = playerStart;
+  let blowIndex = 0;
+  for (let turn = 1; turn <= plan.turns; turn += 1) {
+    const isLast = turn === plan.turns;
+    const move = turn === 2 && dao ? dao : skill;
+    const targets = plan.targetsOf(turn);
+    const strikes = targets.map((id) => {
+      const dealt = damage.get(`${turn}:${id}`) ?? 0;
+      enemyHp[id] = Math.max(0, enemyHp[id] - dealt);
+      return { enemyId: id, damage: dealt, hpAfter: enemyHp[id], downed: enemyHp[id] <= 0 };
+    });
+    const aim = targets.length > 1 ? `${targets.length} mục tiêu` : nameOf.get(targets[0]);
+    const verb = move ? `thi triển ${move.nameVi} vào` : `${PLAYER_VERBS[(turn - 1) % PLAYER_VERBS.length]}`;
+    const downed = strikes.filter((s) => s.downed).map((s) => nameOf.get(s.enemyId));
+    beats.push({
+      turn,
+      side: 'player',
+      kind: isLast && win ? 'finisher' : move ? 'skill' : 'strike',
+      mode: targets.length > 1 ? (mode === 'cleave' ? 'cleave' : 'aoe') : 'single',
+      vfx: move?.vfx || (clash.weaponTagVi ? 'slash' : 'palm'),
+      glyph: move?.glyph || (clash.weaponTagVi ? '劍' : '掌'),
+      skillCode: move === dao && dao ? `dao:${dao.path}` : move?.code || null,
+      skillName: move?.nameVi || '',
+      isAuto: Boolean(move && move === skill && (skill.source === 'equipped_skill' || skill.source === 'learned_skill')),
+      isCrit: (isLast && win) || Boolean(move),
+      text: `${clash.playerName} ${verb} ${aim}.`,
+      outcome: downed.length > 0 ? `${downed.join(', ')} gục ngã!` : '',
+      hits: strikes,
+      playerHp: hp,
+      playerDamage: 0,
+    });
+
+    while (blowIndex < blows.length && blows[blowIndex].turn === turn) {
+      const { enemy } = blows[blowIndex];
+      const dealt = taken[blowIndex];
+      hp -= dealt;
+      const isKnockdown = !win && blowIndex === blows.length - 1;
+      beats.push({
+        turn,
+        side: 'enemy',
+        kind: isKnockdown ? 'finisher' : 'counter',
+        mode: 'single',
+        vfx: 'enemy',
+        glyph: enemy.glyph,
+        skillCode: null,
+        skillName: '',
+        isAuto: false,
+        isCrit: isKnockdown,
+        text: isKnockdown
+          ? `${enemy.nameVi} đánh bật ${clash.playerName} khỏi thế công!`
+          : `${enemy.nameVi} ${ENEMY_VERBS[blowIndex % ENEMY_VERBS.length]}.`,
+        outcome: dealt > 0 ? `${clash.playerName} mất ${dealt} khí huyết.` : `${clash.playerName} ${DODGES[blowIndex % DODGES.length]}!`,
+        hits: [],
+        attackerIds: [enemy.id],
+        playerHp: hp,
+        playerDamage: dealt,
+      });
+      blowIndex += 1;
+    }
+  }
+  return { turns: plan.turns, beats, playerStart, playerMax, playerHp, enemyHp };
+}
+
+/** Wind-up and hold times of one beat, in milliseconds. A crowd's blows come quicker than a duel's. */
+export function clashBeatTiming(beat, enemyCount = 1, fast = false) {
+  const crowd = beat.side === 'enemy' && enemyCount >= 3;
+  const windUp = crowd ? 260 : 420;
+  const hold = beat.kind === 'finisher' ? 1000 : crowd ? 520 : 820;
+  const scale = fast ? 0.45 : 1;
+  return { windUp: Math.round(windUp * scale), hold: Math.round(hold * scale) };
+}

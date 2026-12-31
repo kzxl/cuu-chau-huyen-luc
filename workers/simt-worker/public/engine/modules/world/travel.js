@@ -39,7 +39,7 @@ import { awardGuildXp, getGuildRank } from '../guilds.js';
 import { gateFit, gateGrade } from '../gates.js';
 import { BIOMES, WILD_LAIRS, biomeOfCity, wildLairWorldPosition } from '../bestiary-data.js';
 import { ELEMENT_LABELS_VI } from '../combat-skills.js';
-import { getWildLairsMapData } from '../wilderness.js';
+import { getWildLairsMapData, leaveWildSite } from '../wilderness.js';
 import { computeBeastCombatBonus } from '../spirit-beasts.js';
 import { buildMapTravellers, getActiveRouteHazard, getCityOwnerFaction, recordKarmaAction } from '../world-sim.js';
 import {
@@ -267,6 +267,7 @@ export function doTravel(state, cityId, modeKey) {
   const missing = quote.rations - eaten;
   moveLuggage(state, origin.id, dest.id, quote.carryCapacity);
   state.player.currentCityId = dest.id;
+  leaveWildSite(state);
   revealAroundCity(state, dest.id, 1);
   const expPoolAfter = gainExperiencePoints(state, Math.min(25, Math.max(8, quote.actualDays * 4)));
   addFatigue(state, quote.fatigue + Math.min(20, missing * 2));

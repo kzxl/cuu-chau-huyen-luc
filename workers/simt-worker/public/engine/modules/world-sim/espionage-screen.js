@@ -62,6 +62,9 @@ import {
 import { helpNpcBreakthrough } from './npcs.js';
 import { supportGrandCalamity } from './politics.js';
 
+/** Cities listed before the rest fold away; cities with a talisman always show. */
+const SHOWN_SPY_CITIES = 4;
+
 function metric(label, value, hint, tone = 'Neutral') {
   return { label, value: String(value), hint: String(hint ?? ''), tone };
 }
@@ -83,6 +86,7 @@ function row(cells, commands = [], extra = {}) {
     iconHint: extra.iconHint ?? null,
     rarityHint: extra.rarityHint ?? null,
     isMuted: extra.isMuted ?? false,
+    isMore: extra.isMore ?? false,
     focusCityId: extra.focusCityId ?? null,
     focusRealmCode: extra.focusRealmCode ?? null,
     tags: extra.tags ?? [],
@@ -124,7 +128,10 @@ export function renderEspionageScreen(state) {
   const virtue = int(world.karma.virtue, 0);
   const sin = int(world.karma.sin, 0);
   const balance = virtue - sin;
-  const rumorRows = world.rumors.slice(-8).reverse().map((rumor) => {
+  // Omens lead, then sect strife and market news; newest first within each group.
+  const latest = world.rumors.slice(-8).reverse();
+  const ordered = [...latest.filter((r) => r.kind === 'mystic'), ...latest.filter((r) => r.kind !== 'mystic')];
+  const rumorRows = ordered.map((rumor) => {
     const hasConfidence = typeof rumor.confidence === 'number';
     const isVerified = rumor.verified === true || !hasConfidence;
     const trustText = !hasConfidence
@@ -134,11 +141,11 @@ export function renderEspionageScreen(state) {
         : `Tin cậy ${rumor.confidence}%`;
     const spyLv = spyOf(world, rumor.cityId).level;
     const cmds = !isVerified
-      ? [command(`verify_intel:${rumor.id}`, 'Kiểm chứng', 'Secondary', spyLv >= 1 ? '12 linh thạch · 0 ngày' : '25 linh thạch · 1 ngày')]
+      ? [command(`verify_intel:${rumor.id}`, 'Thôi diễn', 'Secondary', spyLv >= 1 ? '12 linh thạch · 0 ngày' : '25 linh thạch · 1 ngày')]
       : [];
     return row(
       [
-        RUMOR_KIND_LABEL[rumor.kind] || 'Tin',
+        RUMOR_KIND_LABEL[rumor.kind] || 'Thiên cơ',
         cityName(rumor.cityId),
         rumor.titleVi,
         `${trustText} · ${dateShort(rumor.expiresDay)}`
@@ -163,38 +170,21 @@ export function renderEspionageScreen(state) {
       details: [detail('Lời', letter.bodyVi), detail('Người gửi', findHero(letter.senderNpcId)?.nameVi || letter.senderNameVi)]
     }
   ));
-  rumorRows.push(row(
-    ['Tửu lâu', cityName(here), 'Mua một phong cơ mật', `${RUMOR_COST} linh thạch`],
-    [command('buy_rumor', 'Mua tin đồn', 'Primary', `${RUMOR_COST} linh thạch`)],
-    { title: 'Mua cơ mật', details: [detail('Phí', `${RUMOR_COST} linh thạch mỗi phong`)] }
-  ));
 
-  const warRows = world.wars.length
-    ? world.wars.map((war) => row(
+  const warRows = world.wars.map((war) => row(
       [
         `${cityName(war.fromCityId)} → ${cityName(war.targetCityId)}`,
         factionName(war.attackerId),
         factionName(war.defenderId),
         dateShort(war.resolveDay)
       ],
-      [command(`aid_war:${war.id}`, 'Tiếp tế mặt trận', 'Primary', `${AID_COST} linh thạch`)],
+      [command(`aid_war:${war.id}`, 'Trợ trận', 'Primary', `${AID_COST} linh thạch`)],
       {
-        title: `Chiến sự ${war.id}`,
-        details: [detail('Thế trận', String(int(war.strength, 0))), detail('Ngày nổ', dateShort(war.startDay))],
+        title: `${factionName(war.attackerId)} tranh linh mạch với ${factionName(war.defenderId)}`,
+        details: [detail('Mức giao tranh', `${int(war.strength, 0)}/100`), detail('Khởi tranh', dateShort(war.startDay))],
         focusCityId: isCityId(war.targetCityId) ? int(war.targetCityId, 0) : null
       }
-    ))
-    : [row(['Bát hoang tạm yên', '—', '—', '—'], [], { title: 'Chưa có chiến sự', isMuted: true })];
-
-  const rivalRows = world.rivals.map((rival) => row(
-    [rival.nameVi, rival.guildVi, `${int(rival.cash, 0)} linh thạch`, String(int(rival.fame, 0))],
-    [command(`sabotage_rival:${rival.id}`, 'Cắt linh lộ', 'Secondary', `${SABOTAGE_COST} linh thạch`)],
-    {
-      title: rival.nameVi,
-      details: [detail('Đang ở', cityName(rival.cityId)), detail('Hướng', cityName(rival.targetCityId))],
-      focusCityId: isCityId(rival.cityId) ? int(rival.cityId, 0) : null
-    }
-  ));
+    ));
 
   const watchIds = [];
   const pushWatch = (id) => {
@@ -205,24 +195,25 @@ export function renderEspionageScreen(state) {
   for (const war of world.wars || []) pushWatch(war.targetCityId);
   for (const rival of world.rivals || []) pushWatch(rival.cityId);
   for (const id of frontierCityIds(state)) pushWatch(id);
-  const spyRows = watchIds.map((cityId) => {
+  const spyRows = watchIds.map((cityId, index) => {
     const spy = spyOf(world, cityId);
     const frontier = cityId >= 21;
     const isWar = (world.wars || []).some((w) => int(w.targetCityId, 0) === cityId);
-    const tagLabel = isWar ? 'Mặt trận' : frontier ? 'Biên viễn' : cityId === here ? 'Thành hiện tại' : 'Linh lộ';
+    const tagLabel = isWar ? 'Đang tranh linh mạch' : frontier ? 'Biên viễn' : cityId === here ? 'Thành hiện tại' : 'Linh lộ';
     return row(
       [
         cityName(cityId),
-        spy.level > 0 ? `Cấp ${spy.level}` : 'Chưa cài',
+        spy.level > 0 ? `Cấp ${spy.level}` : 'Chưa đặt',
         spy.level > 0 ? dateShort(spy.placedDay) : '—',
         tagLabel
       ],
       spy.level >= SPY_MAX_LEVEL
         ? []
-        : [command(`deploy_spy:${cityId}`, 'Cài mật thám', 'Primary', `${SPY_COST} linh thạch`)],
+        : [command(`deploy_spy:${cityId}`, 'Đặt phù', 'Secondary', `${SPY_COST} linh thạch`)],
       {
         title: cityName(cityId),
         isMuted: spy.level >= SPY_MAX_LEVEL,
+        isMore: index >= SHOWN_SPY_CITIES && spy.level === 0,
         details: [detail('Cấp tối đa', String(SPY_MAX_LEVEL))],
         focusCityId: cityId
       }
@@ -231,9 +222,8 @@ export function renderEspionageScreen(state) {
 
   const alerts = [];
   const hot = world.wars.find((war) => int(war.strength, 0) >= BLOCK_STRENGTH);
-  if (hot) alerts.push({ message: `Lối quanh ${cityName(hot.targetCityId)} đang bị phong tỏa.`, level: 'Warning', screenId: 'society.espionage' });
+  if (hot) alerts.push({ message: `Hộ sơn đại trận đang phong tỏa lối quanh ${cityName(hot.targetCityId)}.`, level: 'Warning', screenId: 'society.espionage' });
   if (sin > virtue) alerts.push({ message: 'Ác nghiệp đang nặng hơn thiện căn. Quả báo sẽ gõ cửa.', level: 'Warning', screenId: 'society.espionage' });
-  if (!alerts.length) alerts.push({ message: `Thiên cơ ngày ${dateShort(dayIndex)} còn đọc được trong tửu lâu.`, level: 'Info', screenId: 'society.espionage' });
 
   const calamityRows = (world.grandCalamity && !world.grandCalamity.resolved)
     ? [row(
@@ -241,11 +231,11 @@ export function renderEspionageScreen(state) {
         world.grandCalamity.titleVi,
         cityName(world.grandCalamity.cityId),
         `${world.grandCalamity.playerContribution || 0}/100`,
-        dateShort(world.grandCalamity.endDay)
+        `Hạn chót ${dateShort(world.grandCalamity.endDay)}`
       ],
       [
-        command('calamity:support:fight', 'Xung Trận', 'Danger', '18 thể lực'),
-        command('calamity:support:supply', 'Tiếp Tế', 'Primary', '180 linh thạch'),
+        command('calamity:support:fight', 'Trừ Ma', 'Danger', '18 thể lực'),
+        command('calamity:support:supply', 'Góp Linh Thạch', 'Primary', '180 linh thạch'),
         command('calamity:support:ward', 'Gia Cố Trận', 'Secondary', '20 linh khí')
       ],
       {
@@ -256,36 +246,68 @@ export function renderEspionageScreen(state) {
         progress: { value: world.grandCalamity.playerContribution || 0, max: 100, label: 'Đẩy lùi đại kiếp' }
       }
     )]
-    : [row(['Thiên hạ tạm an', '—', '—', dateShort(int(world.nextCalamityDay, dayIndex + 60))], [], { title: 'Chưa có Đại Kiếp', isMuted: true })];
+    : [];
+  const pendingKarma = world.karma.seeds.length;
+  const karmaRow = row(
+    ['Nhân quả', '—', `Thiện ${virtue} · Ác ${sin}`, pendingKarma ? `${pendingKarma} nhân chưa kết quả` : '—'],
+    [],
+    {
+      title: balance > 0 ? 'Thiện căn đang dày' : balance < 0 ? 'Ác nghiệp đang nặng' : 'Nhân quả cân bằng',
+      details: [detail('Cách vận hành', 'Việc thiện và việc ác đều gieo nhân. Đến ngày, thiện quả trả linh thạch và danh vọng, ác quả đòi lại.')]
+    }
+  );
 
   return {
     screenId: 'society.espionage',
-    title: 'Tình Báo & Thiên Cơ',
-    statusLine: `${dateShort(dayIndex)} · ${cityName(here)} · ${world.wars.length} mặt trận`,
+    title: 'Thiên Cơ & Đại Kiếp',
+    statusLine: `${dateShort(dayIndex)} · ${cityName(here)} · ${world.wars.length} cuộc tranh linh mạch`,
     recommendation: world.grandCalamity && !world.grandCalamity.resolved
       ? `Đại Kiếp ${world.grandCalamity.titleVi} đang hoành hành! Hãy ra tay cứu viện ngay.`
       : world.wars.length
-        ? 'Chiến sự đang đốt giá quân nhu. Mua tin, cài thám, hoặc tiếp tế một mặt trận trước khi đường bị khóa.'
-        : 'Bát hoang chưa nổi lửa lớn. Gom tin đồn và cài mắt ở biên viễn trước khi thương hội chiếm linh lộ.',
+        ? 'Các tông môn đang tranh linh mạch, giá phường thị tăng theo. Trợ trận một bên trước khi hộ sơn đại trận khóa đường.'
+        : 'Linh mạch tạm yên. Thỉnh thiên cơ để tìm dị tượng, hoặc đặt truyền âm phù ở biên viễn để nghe động tĩnh.',
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',
     metrics: [
-      metric('Chiến sự', world.wars.length, 'Mặt trận đang cháy', world.wars.length ? 'Warning' : 'Neutral'),
-      metric('Tin đồn', world.rumors.length, `Tối đa ${MAX_RUMORS} phong`, 'Neutral'),
-      metric('Mật thám', spyCityCount(world), 'Thành đã cài mắt', spyCityCount(world) ? 'Positive' : 'Neutral'),
-      metric('Nhân quả', balance, `Thiện ${virtue} · Ác ${sin}`, balance >= 0 ? 'Positive' : 'Warning')
+      calamityRows.length > 0
+        ? metric('Đại kiếp', `${world.grandCalamity.playerContribution || 0}/100`, 'Đang hoành hành', 'Warning')
+        : metric('Đại kiếp', 'Chưa tụ', `Kiếp khí tụ quanh ${dateShort(int(world.nextCalamityDay, dayIndex + 60))}`, 'Neutral'),
+      metric('Thiên cơ', world.rumors.length, `Tối đa ${MAX_RUMORS} quẻ`, 'Neutral'),
+      metric('Tranh linh mạch', world.wars.length, 'Tông môn đang giao tranh', world.wars.length ? 'Warning' : 'Neutral'),
+      metric('Truyền âm phù', spyCityCount(world), 'Thành đã đặt phù', spyCityCount(world) ? 'Positive' : 'Neutral')
     ],
     alerts,
-    commands: [command('buy_rumor', 'Mua tin đồn', 'Primary', `${RUMOR_COST} linh thạch`)],
+    commands: [command('buy_rumor', 'Thỉnh thiên cơ', 'Primary', `${RUMOR_COST} linh thạch`)],
     sections: [
-      section('Đại Kiếp Toàn Cõi', ['Đại kiếp', 'Tại', 'Tiến độ', 'Hạn chót'], calamityRows),
-      section('Tin Đồn & Cơ Mật', ['Nguồn', 'Nơi', 'Nội dung', 'Hạn'], [...letterRows, ...rumorRows]),
-      section('Chiến Sự Bát Hoang', ['Mặt trận', 'Công', 'Thủ', 'Ngày giải'], warRows),
-      section('Thương Hội Tranh Linh Lộ', ['Đối thủ', 'Hội', 'Linh thạch', 'Danh'], rivalRows),
-      section('Mạng Lưới Mật Thám', ['Thành', 'Cấp', 'Ngày cài', 'Việc'], spyRows)
+      { ...section('Đại Kiếp & Nhân Quả', ['Thiên tượng', 'Tại', 'Tình hình', 'Kỳ hạn'], [...calamityRows, ...(virtue || sin || pendingKarma ? [karmaRow] : [])]), isHiddenWhenEmpty: true },
+      {
+        ...section('Thiên Cơ & Dị Tượng', ['Loại', 'Nơi', 'Nội dung', 'Hạn'], [...rumorRows, ...letterRows]),
+        emptyText: 'Chưa có thiên cơ nào. Thỉnh một quẻ để biết dị tượng và giá chợ quanh đây.'
+      },
+      { ...section('Tông Môn Tranh Linh Mạch', ['Linh mạch', 'Bên tranh', 'Bên giữ', 'Hạn'], warRows), isHiddenWhenEmpty: true },
+      { ...section('Truyền Âm Phù', ['Thành', 'Cấp', 'Ngày đặt', 'Nơi'], spyRows), moreLabel: 'Thành khác' }
     ]
   };
+}
+
+/** Rival merchant guilds. Shown in Phường Thị, since they compete for trade routes. */
+export function renderRivalGuildSection(state) {
+  const world = ensureCollections(state);
+  return section('Thương Hội Tranh Linh Lộ', ['Đối thủ', 'Hội', 'Linh thạch', 'Danh'], world.rivals.map((rival) => row(
+    [rival.nameVi, rival.guildVi, `${int(rival.cash, 0)} linh thạch`, String(int(rival.fame, 0))],
+    [command(`sabotage_rival:${rival.id}`, 'Cắt linh lộ', 'Secondary', `${sabotageUnitCost(world, rival)} linh thạch`)],
+    {
+      title: rival.nameVi,
+      details: [detail('Đang ở', cityName(rival.cityId)), detail('Hướng', cityName(rival.targetCityId))],
+      focusCityId: isCityId(rival.cityId) ? int(rival.cityId, 0) : null
+    }
+  )));
+}
+
+/** A level 2 talisman in the rival's city halves the cost. */
+function sabotageUnitCost(world, rival) {
+  return spyOf(world, rival.cityId).level >= 2 ? Math.round(SABOTAGE_COST * 0.5) : SABOTAGE_COST;
 }
 
 function parseCommand(commandId) {
@@ -321,9 +343,9 @@ function findLetter(world, letterId) {
 
 function buyRumor(state, world, qty) {
   const room = MAX_RUMORS - world.rumors.length;
-  if (room <= 0) throw new SimError('espionage.rumor_cap', 'Sổ tin đồn đã đủ mười hai phong. Hãy đợi tin cũ hết hạn.');
+  if (room <= 0) throw new SimError('espionage.rumor_cap', 'Sổ thiên cơ đã đủ mười hai quẻ. Hãy đợi quẻ cũ hết hạn.');
   const count = Math.min(qty, room);
-  chargeLiquid(state, RUMOR_COST * count, 'ESPIONAGE.RUMOR', `Mua ${count} phong cơ mật ở tửu lâu`, 'society');
+  chargeLiquid(state, RUMOR_COST * count, 'ESPIONAGE.RUMOR', `Thỉnh ${count} quẻ thiên cơ`, 'society');
   const dayIndex = currentDay(state);
   const here = playerCityId(state);
   for (let index = 0; index < count; index += 1) {
@@ -335,9 +357,9 @@ function buyRumor(state, world, qty) {
         dayIndex,
         cityId: war.targetCityId,
         kind,
-        titleVi: `Cơ mật: ${cityName(war.targetCityId)} sắp thành lò lửa`,
-        bodyVi: `Tai mắt tửu lâu xác nhận ${factionName(war.attackerId)} chưa rút quân. Đường vào ${cityName(war.targetCityId)} đầy trạm xét.`,
-        impactHint: 'Tránh lộ này hoặc tiếp tế phe đang giữ thành.',
+        titleVi: `Thiên cơ: linh mạch ${cityName(war.targetCityId)} chấn động`,
+        bodyVi: `Quẻ tượng cho thấy ${factionName(war.attackerId)} chưa chịu buông linh mạch. Đường vào ${cityName(war.targetCityId)} giăng đầy trận pháp.`,
+        impactHint: 'Tránh lộ này, hoặc trợ trận bên đang giữ linh mạch.',
         expiresDay: dayIndex + 10
       });
       if (entry) enrichRumorIntel(state, entry);
@@ -349,7 +371,7 @@ function buyRumor(state, world, qty) {
         dayIndex,
         cityId,
         kind,
-        titleVi: `Cơ mật: ${realm.nameVi} hé cửa`,
+        titleVi: `Thiên cơ: ${realm.nameVi} hé cửa`,
         bodyVi: `${realm.nameVi} rung động gần ${cityName(cityId)}. ${realm.specialtyVi} có thể lộ trên tay khách hành hương.`,
         impactHint: 'Dị tượng đáng xem, chưa chắc đáng mua.',
         expiresDay: dayIndex + 10
@@ -370,7 +392,7 @@ function buyRumor(state, world, qty) {
         dayIndex,
         cityId: city.id,
         kind: 'price',
-        titleVi: `Cơ mật giá ${city.primarySpecialtyVi}`,
+        titleVi: `Thiên cơ tài vận: ${city.primarySpecialtyVi}`,
         bodyVi: isBoom
           ? `Tại ${city.nameVi}, ${city.primarySpecialtyVi} đang khan hiếm mạnh (+18% giá trong 8 ngày).`
           : `Tại ${city.nameVi}, ${city.primarySpecialtyVi} đang tồn kho xả rẻ (-15% giá trong 8 ngày).`,
@@ -381,22 +403,22 @@ function buyRumor(state, world, qty) {
       if (entry) enrichRumorIntel(state, entry);
     }
   }
-  return { message: `Tửu lâu trao ${count} phong cơ mật. Túi nhẹ ${RUMOR_COST * count} linh thạch.`, daysAdvanced: 0 };
+  return { message: `Thỉnh được ${count} quẻ thiên cơ. Túi nhẹ ${RUMOR_COST * count} linh thạch.`, daysAdvanced: 0 };
 }
 
 function deploySpy(state, world, cityId, qty) {
-  if (!isCityId(cityId)) throw new SimError('espionage.city', 'Không có thành này để cài mắt.');
+  if (!isCityId(cityId)) throw new SimError('espionage.city', 'Không có thành này để đặt truyền âm phù.');
   const current = spyOf(world, cityId);
   const room = SPY_MAX_LEVEL - current.level;
   if (room <= 0) {
-    throw new SimError('espionage.spy_max', `Lưới mật thám tại ${cityName(cityId)} đã tới cấp ${SPY_MAX_LEVEL}.`);
+    throw new SimError('espionage.spy_max', `Truyền âm phù tại ${cityName(cityId)} đã tới cấp ${SPY_MAX_LEVEL}.`);
   }
   const steps = Math.min(qty, room);
-  chargeLiquid(state, SPY_COST * steps, 'ESPIONAGE.SPY', `Cài mật thám tại ${cityName(cityId)}`, 'society');
+  chargeLiquid(state, SPY_COST * steps, 'ESPIONAGE.SPY', `Đặt truyền âm phù tại ${cityName(cityId)}`, 'society');
   const level = current.level + steps;
   world.spies[int(cityId, 0)] = { level, placedDay: currentDay(state) };
   return {
-    message: `Mật thám cấp ${level} đã nằm trong ${cityName(cityId)}. Phí ${SPY_COST * steps} linh thạch.`,
+    message: `Truyền âm phù cấp ${level} đã ẩn trong ${cityName(cityId)}. Phí ${SPY_COST * steps} linh thạch.`,
     daysAdvanced: 1
   };
 }
@@ -404,9 +426,8 @@ function deploySpy(state, world, cityId, qty) {
 function sabotageRival(state, world, rivalId, qty) {
   const rival = findRival(world, rivalId);
   if (!rival) throw new SimError('espionage.rival', 'Không thấy thương hội này trên linh lộ.');
-  const spyLevel = spyOf(world, rival.cityId).level;
-  const hasStrongSpy = spyLevel >= 2;
-  const unitCost = hasStrongSpy ? Math.round(SABOTAGE_COST * 0.5) : SABOTAGE_COST;
+  const hasStrongSpy = spyOf(world, rival.cityId).level >= 2;
+  const unitCost = sabotageUnitCost(world, rival);
   chargeLiquid(state, unitCost * qty, 'ESPIONAGE.SABOTAGE', `Cắt linh lộ của ${rival.nameVi}`, 'society');
   const dayIndex = currentDay(state);
   const mult = hasStrongSpy ? 1.5 : 1;
@@ -420,15 +441,15 @@ function sabotageRival(state, world, rivalId, qty) {
     delayDays: 8
   });
   return {
-    message: `${rival.nameVi} mất ${cashCut} linh thạch và ${fameCut} danh. Ác nghiệp đã gieo. Phí ${SABOTAGE_COST * qty} linh thạch.`,
+    message: `${rival.nameVi} mất ${cashCut} linh thạch và ${fameCut} danh. Ác nghiệp đã gieo. Phí ${unitCost * qty} linh thạch.`,
     daysAdvanced: 1
   };
 }
 
 function aidWar(state, world, warId, qty) {
   const war = findWar(world, warId);
-  if (!war) throw new SimError('espionage.war', 'Mặt trận này đã tan hoặc không có trong sổ.');
-  chargeLiquid(state, AID_COST * qty, 'ESPIONAGE.AID', `Tiếp tế chiến sự ${cityName(war.targetCityId)}`, 'society');
+  if (!war) throw new SimError('espionage.war', 'Cuộc tranh đoạt này đã phân định hoặc không có trong sổ.');
+  chargeLiquid(state, AID_COST * qty, 'ESPIONAGE.AID', `Trợ trận tranh linh mạch ${cityName(war.targetCityId)}`, 'society');
   const sectId = int(state.court?.sectId, 0);
   const helpAttacker = sectId === int(war.attackerId, 0);
   const sideId = helpAttacker ? war.attackerId : war.defenderId;
@@ -444,13 +465,13 @@ function aidWar(state, world, warId, qty) {
   recordKarmaAction(state, {
     virtueDelta: 2 * qty,
     reasonVi: helpAttacker
-      ? `Nghĩa viện ${factionName(war.attackerId)} trên đường đánh ${cityName(war.targetCityId)}`
-      : `Tiếp tế ${factionName(war.defenderId)} giữ ${cityName(war.targetCityId)}`,
+      ? `Trợ trận ${factionName(war.attackerId)} tranh linh mạch ${cityName(war.targetCityId)}`
+      : `Trợ trận ${factionName(war.defenderId)} giữ linh mạch ${cityName(war.targetCityId)}`,
     delayDays: 8
   });
   const sideName = factionName(sideId);
   return {
-    message: `${sideName} nhận tiếp tế, thêm ${troops} quân. Danh tiếng tăng. Phí ${AID_COST * qty} linh thạch.`,
+    message: `${sideName} được trợ trận, thêm ${troops} đệ tử xuất chiến. Danh tiếng tăng. Phí ${AID_COST * qty} linh thạch.`,
     daysAdvanced: 1
   };
 }
@@ -499,7 +520,7 @@ export function executeEspionageCommand(state, commandId, quantity = 1, options 
   if (name === 'claim_all_letters') return claimAllLetters(state, world);
   if (name === 'help_npc_bt') return helpNpcBreakthrough(state, arg);
   if (name === 'calamity') return supportGrandCalamity(state, arg.replace(/^support:/, ''), options);
-  throw new SimError('espionage.unknown', 'Lệnh này không có trong sổ tình báo.');
+  throw new SimError('espionage.unknown', 'Lệnh này không có trong sổ thiên cơ.');
 }
 
 export function previewEspionageCommand(state, commandId, quantity = 1) {
@@ -514,27 +535,27 @@ export function previewEspionageCommand(state, commandId, quantity = 1) {
   if (name === 'buy_rumor') {
     const room = MAX_RUMORS - world.rumors.length;
     const count = Math.max(0, Math.min(qty, room));
-    if (count <= 0) return 'Sổ tin đã đầy mười hai phong, chưa mua thêm được.';
-    return `Mua ${count} phong cơ mật ở tửu lâu, tốn ${RUMOR_COST * count} linh thạch.`;
+    if (count <= 0) return 'Sổ thiên cơ đã đầy mười hai quẻ, chưa thỉnh thêm được.';
+    return `Thỉnh ${count} quẻ thiên cơ, tốn ${RUMOR_COST * count} linh thạch.`;
   }
-  if (name === 'verify_intel') return `Kiểm chứng cơ mật: ${previewVerifyIntel(state, arg)}.`;
+  if (name === 'verify_intel') return `Thôi diễn thật giả: ${previewVerifyIntel(state, arg)}.`;
   if (name === 'deploy_spy') {
     const cityId = int(arg, 0);
-    if (!isCityId(cityId)) return 'Không có thành này trên bản đồ tình báo.';
+    if (!isCityId(cityId)) return 'Không có thành này trên bản đồ.';
     const spy = spyOf(world, cityId);
-    if (spy.level >= SPY_MAX_LEVEL) return `Mật thám tại ${cityName(cityId)} đã tới cấp ${SPY_MAX_LEVEL}.`;
+    if (spy.level >= SPY_MAX_LEVEL) return `Truyền âm phù tại ${cityName(cityId)} đã tới cấp ${SPY_MAX_LEVEL}.`;
     const steps = Math.min(qty, SPY_MAX_LEVEL - spy.level);
-    return `Cài mật thám cấp ${spy.level + steps} tại ${cityName(cityId)}, tốn ${SPY_COST * steps} linh thạch.`;
+    return `Đặt truyền âm phù cấp ${spy.level + steps} tại ${cityName(cityId)}, tốn ${SPY_COST * steps} linh thạch.`;
   }
   if (name === 'sabotage_rival') {
     const rival = findRival(world, arg);
     if (!rival) return 'Không thấy thương hội này.';
-    return `Cắt linh lộ của ${rival.nameVi}, tốn ${SABOTAGE_COST * qty} linh thạch, gieo ác nghiệp.`;
+    return `Cắt linh lộ của ${rival.nameVi}, tốn ${sabotageUnitCost(world, rival) * qty} linh thạch, gieo ác nghiệp.`;
   }
   if (name === 'aid_war') {
     const war = findWar(world, arg);
-    if (!war) return 'Mặt trận này không còn.';
-    return `Tiếp tế mặt trận ${cityName(war.targetCityId)}, tốn ${AID_COST * qty} linh thạch, tăng danh và thiện nghiệp.`;
+    if (!war) return 'Cuộc tranh đoạt này không còn.';
+    return `Trợ trận tranh linh mạch ${cityName(war.targetCityId)}, tốn ${AID_COST * qty} linh thạch, tăng danh và thiện nghiệp.`;
   }
   if (name === 'claim_letter') {
     const letter = findLetter(world, arg);
@@ -546,6 +567,6 @@ export function previewEspionageCommand(state, commandId, quantity = 1) {
   if (name === 'claim_all_letters') return 'Mở toàn bộ thư cố nhân chưa nhận quà trong một lần.';
   if (name === 'help_npc_bt') return 'Hộ pháp giúp danh sĩ độ kiếp (+35 Ân Tình, +20 Hảo Cảm, +30 Danh & 1 Thanh Tâm Đan).';
   if (name === 'calamity') return 'Góp sức đẩy lùi Đại Kiếp đang đe dọa Cửu Châu (+Danh, +Công đức, +EXP công hội).';
-  return 'Lệnh không có trong sổ tình báo.';
+  return 'Lệnh không có trong sổ thiên cơ.';
 }
 

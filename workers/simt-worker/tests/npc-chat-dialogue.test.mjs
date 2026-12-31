@@ -179,7 +179,7 @@ test('compact NPC detail panel avoids duplicate role row, folds traits under Xem
   assert.doesNotMatch(mobileCss, /\.appraisal-bar\s+\.appraisal-info\s*\{[^}]*padding-right:\s*48px/);
 });
 
-test('opening NPC chat during an active gate session does not hijack chat with the combat session', async () => {
+test('NPC chat waits outside a rift, and beside a city event it is not hijacked by that event', async () => {
   const e = SimEngine.createNew({ campaignId: 'chat_during_gate', name: 'Lâm Trần', scenarioCode: '184', seed: 88, startCityId: 45 });
   e.state.player.stamina = 120;
   const gate = e.state.worldSim.gates.find((g) => g.anchorCityId === 45 && g.rank === 'E') || e.state.worldSim.gates[0];
@@ -189,22 +189,26 @@ test('opening NPC chat during an active gate session does not hijack chat with t
   assert.equal(e.state.activeSession?.kind, 'gate');
 
   const local = localNpcsForCity(e.state.player.currentCityId)[0];
+  for (const command of [`npc_chat:open:${local.id}`, `local_chat:${local.id}`]) {
+    assert.equal(e.executeCommand('social.heroes', command).errorCode, 'session.active', 'townsfolk are out of reach inside a rift');
+  }
+  e.state.activeSession = { kind: 'npc_spar', titleVi: 'Luận đạo', choices: [] };
   const opened = e.executeCommand('social.heroes', `npc_chat:open:${local.id}`);
   assert.equal(opened.ok, true, opened.message);
   assert.ok(opened.dialogue);
   assert.equal(opened.sessionUpdated, false);
-  assert.equal(e.state.activeSession?.kind, 'gate');
+  assert.equal(e.state.activeSession?.kind, 'npc_spar');
 
   const chatted = e.executeCommand('social.heroes', `local_chat:${local.id}`);
   assert.equal(chatted.ok, true, chatted.message);
   assert.ok(chatted.dialogue);
   assert.equal(chatted.sessionUpdated, false);
-  assert.equal(e.state.activeSession?.kind, 'gate');
+  assert.equal(e.state.activeSession?.kind, 'npc_spar');
 
   const fs = await import('node:fs/promises');
   const appJs = await fs.readFile(new URL('../public/js/app.js', import.meta.url), 'utf8');
   const dlgIdx = appJs.indexOf('if (res.dialogue &&');
   const sesIdx = appJs.indexOf('else if (hasUpdatedSession && !isChatCmd)');
   assert.ok(dlgIdx > 0 && sesIdx > dlgIdx, 'app.js must check res.dialogue before res.session');
-  assert.match(appJs, /const hasUpdatedSession = Boolean\(res\.session && res\.sessionUpdated !== false\)/);
+  assert.match(appJs, /const hasUpdatedSession = Boolean\(res\.session && \(isHeldBySession \|\| res\.sessionUpdated !== false\)\)/);
 });

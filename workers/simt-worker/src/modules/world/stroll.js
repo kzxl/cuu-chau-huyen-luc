@@ -495,7 +495,7 @@ export function triggerStroll(state) {
     const used = new Set();
     while (offers.length < count) {
       const item = ITEMS[offerRng.nextInt(0, ITEMS.length - 1)];
-      if (used.has(item.id)) continue;
+      if (item.source === 'cooked' || used.has(item.id)) continue;
       used.add(item.id);
       const quantity = offerRng.nextInt(1, 3);
       const unitPrice = Math.max(1, Math.floor(getCityItemPrice(state, city.id, item).buyPrice * 9 / 10));
@@ -711,7 +711,7 @@ export function resolveStrollChoice(state, choiceKey, param = null) {
         kind: 'price',
         titleVi: `Tin trà quán: ${targetCity.primarySpecialtyVi}`,
         bodyVi: `Khách trà nhắc tới biến động giá ${targetCity.primarySpecialtyVi} quanh ${targetCity.nameVi}.`,
-        impactHint: 'Kiểm chứng tại Phường Thị hoặc Sổ tình báo.',
+        impactHint: 'Kiểm chứng tại Phường Thị hoặc mục Thiên Cơ.',
         expiresDay: state.clock.dayIndex + 9
       });
     }

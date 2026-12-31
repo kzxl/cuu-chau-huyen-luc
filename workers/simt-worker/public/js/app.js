@@ -8,10 +8,11 @@ import {
   loadSettings,
   motionReduced,
   saveSettings,
-  visibleAlerts,
+  countAlerts, visibleAlerts,
   visibleFeed
 } from './settings.js';
 import { createAmbienceController } from './ambience-audio.js';
+import { buildClashTurns, clashBeatTiming, normalizeClashEnemies } from './clash-turns.js';
 
 const ambience = createAmbienceController();
 
@@ -48,7 +49,7 @@ const state = {
   mapDirty: false,
   busy: false,
   settings: loadSettings(),
-  settingsTab: 'general'
+  settingsTab: 'display'
 };
 applySettings(state.settings);
 
@@ -81,13 +82,19 @@ const dom = {
   hudSeason: document.getElementById('hud-season'),
   hudTurn: document.getElementById('hud-turn'),
   hudLifespan: document.getElementById('hud-lifespan'),
-  btnResumeSession: document.getElementById('btn-resume-session'),
   barExpPool: document.getElementById('bar-exp-pool'),
   valExpPool: document.getElementById('val-exp-pool'),
   barStamina: document.getElementById('bar-stamina'),
   valStamina: document.getElementById('val-stamina'),
   barFatigue: document.getElementById('bar-fatigue'),
   valFatigue: document.getElementById('val-fatigue'),
+  barExp: document.getElementById('bar-exp'),
+  valExp: document.getElementById('val-exp'),
+  btnBreakthrough: document.getElementById('btn-breakthrough'),
+  barQi: document.getElementById('bar-qi'),
+  valQi: document.getElementById('val-qi'),
+  hudFoundation: document.getElementById('hud-foundation'),
+  hudRealms: document.getElementById('hud-realms'),
   btnToggleHeroCard: document.getElementById('btn-toggle-hero-card'),
   btnSeclude: document.getElementById('btn-seclude'),
   btnQuickCult: document.getElementById('btn-quick-cult'),
@@ -102,6 +109,7 @@ const dom = {
   hudFame: document.getElementById('hud-fame'),
   alertCount: document.getElementById('alert-count'),
   quickCityName: document.getElementById('quick-city-name'),
+  btnStroll: document.getElementById('btn-stroll'),
 
   drawerBackdrop: document.getElementById('drawer-backdrop'),
   drawerTitle: document.getElementById('drawer-title'),
@@ -126,12 +134,11 @@ const lazyMapCanvas = createLazy(async () => {
     canvas: document.getElementById('map-surface'),
     tooltip: document.getElementById('map-tooltip'),
     inspector: document.getElementById('map-inspector'),
-    banner: document.getElementById('mystic-banner'),
     onTravel: (cityId, modeKey) => executeCommand('world.map', `travel:${cityId}:${modeKey}`, null),
     onMysticAction: (cmd) => executeCommand('world.map', cmd, null),
     onOpenScreen: (screenId, opts) => openScreen(screenId, opts),
     onQuickAction: (action) => {
-      if (action === 'stroll') triggerStroll();
+      if (action === 'explore') exploreHere();
       else if (action === 'rest') restDay();
     }
   });
@@ -267,7 +274,6 @@ function setDrawerStatus(line) {
 
 function updateHud(hud) {
   state.hud = hud;
-  if (dom.btnResumeSession) dom.btnResumeSession.classList.toggle('hidden', !Boolean(hud?.session));
   if (dom.hudLifespan && hud?.lifespan) {
     const left = Math.max(0, Math.trunc(Number(hud.lifespan.remainingYears) || 0));
     dom.hudLifespan.textContent = `còn ${left} năm`;
@@ -283,10 +289,14 @@ function updateHud(hud) {
   dom.hudYear.textContent = String(hud.year);
   dom.hudMonth.textContent = `Tháng ${hud.month} · Ngày ${hud.day}`;
   dom.hudPlayerName.textContent = hud.playerName;
-  const realmName = hud.cultivation?.realmNameVi;
+  const realmName = [hud.cultivation?.realmNameVi, hud.cultivation?.subStageNameVi].filter(Boolean).join(' ');
   dom.hudRepTitle.textContent = realmName ? `${realmName} · ${hud.reputationTitle}` : hud.reputationTitle;
-  dom.hudCityName.textContent = hud.currentCityName;
-  dom.quickCityName.textContent = hud.currentCityName;
+  dom.hudCityName.textContent = hud.wildSiteNameVi ? `Ngoài ${hud.currentCityName}` : hud.currentCityName;
+  dom.quickCityName.textContent = hud.wildSiteNameVi || hud.currentCityName;
+  dom.btnStroll.textContent = hud.wildSiteNameVi ? 'Thám hiểm' : 'Du ngoạn';
+  dom.btnStroll.title = hud.wildSiteNameVi
+    ? 'Vào sâu vùng hoang dã: yêu thú, linh liệu (phím T)'
+    : 'Dạo quanh thành tìm duyên (phím T)';
   dom.hudSeason.textContent = `Mùa ${hud.seasonLabel}`;
   dom.hudTurn.textContent = `Lượt ${hud.turn}`;
 
@@ -300,6 +310,19 @@ function updateHud(hud) {
   dom.barFatigue.className = `vital-fill${hud.fatigue >= 70 ? ' is-danger' : ' is-calm'}`;
   dom.valFatigue.textContent = String(Math.max(0, Math.trunc(Number(hud.fatigue) || 0)));
 
+  if (hud.cultivation) {
+    const c = hud.cultivation;
+    const ratio = (value, max) => Math.max(0, Math.min(1, value / Math.max(1, max)));
+    dom.barExp.style.transform = `scaleX(${ratio(c.cultivationExp, c.nextTierExp)})`;
+    dom.barExp.className = `vital-fill${c.canBreakthrough ? ' is-ready' : ' is-jade'}`;
+    dom.valExp.textContent = `${c.cultivationExp}/${c.nextTierExp}`;
+    dom.valExp.classList.toggle('hidden', c.canBreakthrough);
+    dom.btnBreakthrough.classList.toggle('hidden', !c.canBreakthrough);
+    dom.barQi.style.transform = `scaleX(${ratio(c.spiritQi, c.maxSpiritQi)})`;
+    dom.valQi.textContent = `${c.spiritQi}/${c.maxSpiritQi}`;
+    dom.hudFoundation.textContent = `${c.foundation}%`;
+    dom.hudRealms.textContent = `${c.realmsVisited}/${c.totalRealms}`;
+  }
   if (hud.cultivation && dom.btnQuickCult) {
     dom.btnQuickCult.textContent = hud.cultivation.canBreakthrough ? 'Đột phá!' : 'Tu luyện';
     dom.btnQuickCult.classList.toggle('btn-seal', Boolean(hud.cultivation.canBreakthrough));
@@ -323,7 +346,7 @@ function updateHud(hud) {
   dom.hudCash.textContent = `${formatInt(Math.round(Number(hud.liquidCash) || 0))}`;
   dom.hudSafe.textContent = formatInt(Math.round(Number(hud.safeCash) || 0));
   dom.hudFame.textContent = formatInt(Math.round(Number(hud.fame) || 0));
-  const alertTotal = visibleAlerts(hud.alerts || [], state.settings).length;
+  const alertTotal = countAlerts(visibleAlerts(hud.alerts || [], state.settings));
   dom.alertCount.textContent = String(alertTotal);
   document.getElementById('btn-alerts')?.classList.toggle('has-alerts', alertTotal > 0);
 
@@ -499,7 +522,8 @@ async function executeCommand(screenId, commandId, qty) {
     }
 
     const isChatCmd = /^(npc_chat|chat|local_chat):/.test(String(commandId || ''));
-    const hasUpdatedSession = Boolean(res.session && res.sessionUpdated !== false);
+    const isHeldBySession = res.errorCode === 'session.active';
+    const hasUpdatedSession = Boolean(res.session && (isHeldBySession || res.sessionUpdated !== false));
     if (res.clash) {
       await playClashScene(res.clash);
       if (!hasUpdatedSession && !res.completedSession) {
@@ -565,7 +589,7 @@ async function advanceTime(days) {
       : '';
     if (res.session) showInteractiveModal(res.session, 'social.heroes');
     if (res.lifeSummary) showLifeSummaryModal(res.lifeSummary, res.reincarnationView);
-    toast(`${res.message}${netText}`);
+    toast(`${res.message}${netText}`, res.ok === false ? 'warn' : 'ok');
   } catch (err) {
     toast(err.message, 'error');
   } finally {
@@ -597,7 +621,7 @@ async function restDay() {
     }
     if (res.session) showInteractiveModal(res.session, 'social.heroes');
     if (res.lifeSummary) showLifeSummaryModal(res.lifeSummary, res.reincarnationView);
-    toast(res.message);
+    toast(res.message, res.ok === false ? 'warn' : 'ok');
   } catch (err) {
     toast(err.message, 'error');
   } finally {
@@ -612,12 +636,23 @@ async function triggerStroll() {
     const outcome = await Api.stroll();
     if (outcome.state) updateHud(outcome.state);
     if (outcome.map) mapCanvas.render(outcome.map);
-    showStrollModal(outcome);
+    if (outcome.errorCode === 'session.active' && outcome.session) {
+      showInteractiveModal(outcome.session);
+      toast(outcome.message, 'warn');
+    } else {
+      showStrollModal(outcome);
+    }
   } catch (err) {
     toast(err.message, 'error');
   } finally {
     state.busy = false;
   }
+}
+
+/** One button, two places: stroll the streets inside a city, or push into the wilds outside it. */
+function exploreHere() {
+  if (state.hud?.wildSiteNameVi) return executeCommand('world.map', `wild:enter:city:${state.hud.currentCityId}`, null);
+  return triggerStroll();
 }
 
 function showModal(title, subtitle, bodyNodes) {
@@ -687,200 +722,10 @@ function prefersReducedMotion() {
   return motionReduced(state.settings);
 }
 
-function normalizeClashEnemies(clash) {
-  if (Array.isArray(clash?.enemies) && clash.enemies.length > 0) {
-    return clash.enemies.slice(0, 4).map((e, idx) => ({
-      id: String(e?.id || `e${idx}`),
-      nameVi: String(e?.nameVi || clash.enemyName || 'Yêu vật'),
-      glyph: String(e?.glyph || (e?.isBoss ? '王' : (clash.enemyGlyph || '妖'))),
-      role: String(e?.role || (e?.isBoss ? 'boss' : 'minion')),
-      power: Math.max(1, Math.trunc(Number(e?.power) || 1)),
-      maxHp: Math.max(1, Math.trunc(Number(e?.maxHp) || Number(e?.power) || 100)),
-      isBoss: Boolean(e?.isBoss),
-    }));
-  }
-  const p = Math.max(1, Math.trunc(Number(clash?.enemyPower) || 100));
-  return [{
-    id: 'e0',
-    nameVi: String(clash?.enemyName || 'Yêu vật'),
-    glyph: String(clash?.enemyGlyph || '妖'),
-    role: 'solo',
-    power: p,
-    maxHp: p,
-    isBoss: false,
-  }];
-}
-
-function clashRounds(clash, autoSkillOn = true) {
-  const enemies = normalizeClashEnemies(clash);
-  const isMulti = enemies.length >= 2;
-  const total = Math.max(1, Number(clash.playerPower) + Number(clash.enemyPower));
-  const playerRatio = Math.max(0.28, Math.min(0.75, Number(clash.playerPower) / total));
-  const enemyHitTotal = Math.max(10, Math.round((1 - playerRatio) * 52));
-  const activeSkill = autoSkillOn ? clash.autoSkill : null;
-  const firstVfx = activeSkill?.vfx || (clash.weaponTagVi ? 'slash' : 'palm');
-  const firstGlyph = activeSkill?.glyph || (clash.weaponTagVi ? '劍' : '掌');
-  const isAutoEquipped = activeSkill && (activeSkill.source === 'equipped_skill' || activeSkill.source === 'learned_skill');
-  const mode = activeSkill?.targeting || clash.targeting?.mode || (clash.skill ? 'aoe' : 'single');
-  const primaryId = clash.primaryEnemyId
-    || enemies.find((e) => e.isBoss)?.id
-    || enemies.reduce((best, cur) => (cur.power > best.power ? cur : best), enemies[0]).id;
-
-  const targetIds = (() => {
-    if (!isMulti) return [enemies[0].id];
-    if (Array.isArray(clash.targeting?.hitIds) && clash.targeting.hitIds.length > 0 && activeSkill) {
-      return clash.targeting.hitIds.filter((id) => enemies.some((e) => e.id === id));
-    }
-    if (mode === 'aoe') return enemies.map((e) => e.id);
-    if (mode === 'cleave') {
-      const rest = enemies.filter((e) => e.id !== primaryId).slice(0, 2).map((e) => e.id);
-      return [primaryId, ...rest];
-    }
-    return [primaryId];
-  })();
-
-  const hpPct = new Map(enemies.map((e) => [e.id, 100]));
-  const computeHits = (ids, dmgPct) => ids.map((id) => {
-    const prev = hpPct.get(id) ?? 100;
-    const next = Math.max(0, prev - dmgPct);
-    hpPct.set(id, next);
-    return { enemyId: id, damage: Math.max(6, Math.round(dmgPct)), hpAfter: next, downed: next <= 0 };
-  });
-
-  const openDmgPct = activeSkill
-    ? (mode === 'aoe' ? 52 : mode === 'cleave' ? 58 : 66)
-    : (clash.skill ? 48 : 42);
-  const openHits = computeHits(targetIds, Math.min(72, Math.max(28, Math.round(openDmgPct * (0.8 + playerRatio * 0.45)))));
-  const openLabel = activeSkill
-    ? `${clash.playerName} ${isAutoEquipped ? 'tự động thi triển' : 'phát động'} ${activeSkill.nameVi}${isMulti && mode === 'aoe' ? ' càn quét cả bầy' : ''}!`
-    : isMulti
-      ? `${clash.playerName} tung chiêu vào ${targetIds.length} mục tiêu!`
-      : `${clash.playerName} ${clash.skill ? 'ngự khí tuyệt sát' : 'tiến công trực diện'}!`;
-
-  const rounds = [{
-    side: 'player',
-    kind: activeSkill ? 'skill' : 'strike',
-    mode: isMulti ? (mode === 'aoe' || mode === 'cleave' ? mode : 'single') : 'single',
-    vfx: firstVfx,
-    glyph: firstGlyph,
-    skillCode: activeSkill?.code || null,
-    skillName: activeSkill?.nameVi || '',
-    isAuto: Boolean(isAutoEquipped),
-    isCrit: Boolean(activeSkill),
-    text: openLabel,
-    playerHp: 100,
-    playerDamage: 0,
-    hits: openHits,
-  }];
-
-  // Grouped enemy volley (single beat for all surviving enemies to keep pacing ~2.5-3.4s)
-  const living = enemies.filter((e) => (hpPct.get(e.id) ?? 0) > 0);
-  const pAfterVolley = clash.win
-    ? Math.max(34, 100 - Math.round(enemyHitTotal * 0.6))
-    : Math.max(16, 100 - enemyHitTotal - 8);
-  const pDmgVolley = 100 - pAfterVolley;
-  rounds.push({
-    side: 'enemy',
-    kind: 'counter',
-    mode: living.length >= 2 ? 'volley' : 'single',
-    vfx: 'enemy',
-    glyph: living[0]?.glyph || clash.enemyGlyph || '妖',
-    skillCode: null,
-    skillName: '',
-    isAuto: false,
-    isCrit: false,
-    text: living.length >= 2
-      ? `${living.length} yêu vật đồng loạt hợp kích!`
-      : `${living[0]?.nameVi || clash.enemyName} gầm lên phản kích!`,
-    playerHp: pAfterVolley,
-    playerDamage: pDmgVolley,
-    hits: [],
-    attackerIds: living.map((e) => e.id),
-  });
-
-  // Optional distinct Dao combo beat
-  const hasSeparateDao = Boolean(
-    clash.daoTech
-    && activeSkill
-    && activeSkill.code !== `dao:${clash.daoTech.path}`
-    && living.length > 0
-  );
-  if (hasSeparateDao) {
-    const daoMode = clash.daoTech.targeting || 'aoe';
-    const daoTargets = daoMode === 'aoe' || daoMode === 'cleave'
-      ? living.slice(0, daoMode === 'aoe' ? 4 : 3).map((e) => e.id)
-      : [living[0].id];
-    const daoHits = computeHits(daoTargets, 26);
-    rounds.push({
-      side: 'player',
-      kind: 'skill',
-      mode: isMulti ? daoMode : 'single',
-      vfx: clash.daoTech.vfx || 'array',
-      glyph: clash.daoTech.glyph || '陣',
-      skillCode: `dao:${clash.daoTech.path}`,
-      skillName: clash.daoTech.nameVi,
-      isAuto: false,
-      isCrit: true,
-      text: `${clash.playerName} tiếp nối đạo kỹ ${clash.daoTech.nameVi}!`,
-      playerHp: pAfterVolley,
-      playerDamage: 0,
-      hits: daoHits,
-    });
-  }
-
-  // Finisher beat
-  const stillAlive = enemies.filter((e) => (hpPct.get(e.id) ?? 0) > 0);
-  if (clash.win) {
-    const finalHits = (stillAlive.length > 0 ? stillAlive : [enemies[0]]).map((e) => {
-      const rem = Math.max(8, hpPct.get(e.id) ?? 12);
-      hpPct.set(e.id, 0);
-      return { enemyId: e.id, damage: Math.round(rem), hpAfter: 0, downed: true };
-    });
-    rounds.push({
-      side: 'player',
-      kind: 'finisher',
-      mode: isMulti && finalHits.length >= 2 ? 'aoe' : 'single',
-      vfx: firstVfx,
-      glyph: firstGlyph,
-      skillCode: activeSkill?.code || null,
-      skillName: activeSkill?.nameVi || '',
-      isAuto: false,
-      isCrit: true,
-      text: isMulti
-        ? `${clash.playerName} dứt điểm toàn bộ ${enemies.length} yêu vật!`
-        : `${clash.playerName} chém dứt điểm, ${enemies[0].nameVi} tan tác!`,
-      playerHp: Math.max(22, 100 - enemyHitTotal),
-      playerDamage: 0,
-      hits: finalHits,
-    });
-  } else {
-    const finishDmg = Math.max(12, pAfterVolley - 8);
-    rounds.push({
-      side: 'enemy',
-      kind: 'finisher',
-      mode: stillAlive.length >= 2 ? 'volley' : 'single',
-      vfx: 'enemy',
-      glyph: stillAlive[0]?.glyph || clash.enemyGlyph || '妖',
-      skillCode: null,
-      skillName: '',
-      isAuto: false,
-      isCrit: true,
-      text: isMulti
-        ? `Bầy yêu áp đảo, đẩy lui ${clash.playerName}!`
-        : `${enemies[0].nameVi} đánh bật ${clash.playerName} khỏi thế công!`,
-      playerHp: 8,
-      playerDamage: finishDmg,
-      hits: [],
-      attackerIds: stillAlive.map((e) => e.id),
-    });
-  }
-
-  return rounds;
-}
-
 function playClashScene(clash) {
   return new Promise((resolve) => {
     const enemies = normalizeClashEnemies(clash);
+    const script = buildClashTurns(clash, state.settings.autoSkill !== false);
     const isMulti = enemies.length >= 2;
     const stage = el('div', 'clash-stage');
     stage.setAttribute('role', 'status');
@@ -1019,18 +864,32 @@ function playClashScene(clash) {
     autoLabel.append(autoCb, el('span', '', 'Tự chọn kỹ năng'));
 
     const btnGroup = el('div', 'clash-action-btns');
+    const speedBtn = el('button', 'btn btn-ghost');
+    speedBtn.type = 'button';
+    const showSpeed = () => {
+      speedBtn.textContent = state.settings.fastClash ? 'Tốc độ ×2' : 'Tốc độ ×1';
+      speedBtn.setAttribute('aria-pressed', String(state.settings.fastClash));
+    };
+    speedBtn.addEventListener('click', () => {
+      state.settings = saveSettings({ ...state.settings, fastClash: !state.settings.fastClash });
+      showSpeed();
+    });
+    showSpeed();
     const skipBtn = el('button', 'btn btn-ghost', 'Bỏ qua');
     skipBtn.type = 'button';
     const nextBtn = el('button', 'btn btn-seal hidden', 'Tiếp tục');
     nextBtn.type = 'button';
-    btnGroup.append(skipBtn, nextBtn);
+    btnGroup.append(speedBtn, skipBtn, nextBtn);
     actions.append(autoLabel, btnGroup);
 
     const packTag = isMulti ? ` · 1 đấu ${enemies.length}` : '';
     const kickerLabel = clash.kind === 'arena'
       ? `Trừ Yêu · ${clash.stanceLabelVi || 'Luận Đạo'}`
       : `Tầng ${clash.floor || 1}${packTag} · ${clash.stanceLabelVi || (clash.skill ? 'Ngự Khí Tuyệt Sát' : 'Tiến Công Trực Diện')}`;
-    stage.append(el('p', 'clash-kicker', kickerLabel), arena);
+    const turnTag = el('span', 'clash-turn-tag tabular', `Lượt 1/${script.turns}`);
+    const kicker = el('p', 'clash-kicker', kickerLabel);
+    kicker.appendChild(turnTag);
+    stage.append(kicker, arena);
     if (skillTray) stage.appendChild(skillTray);
     stage.append(log, verdict, actions);
 
@@ -1043,9 +902,11 @@ function playClashScene(clash) {
     let finished = false;
     let skipped = false;
     const setHp = (unit, value, instant = false) => {
-      const hp = Math.max(0, Math.min(100, Math.round(value)));
+      const max = unit === player ? script.playerMax : 100;
+      const points = Math.max(0, Math.min(max, Math.round(value)));
+      const hp = (points / max) * 100;
       unit.fill.style.setProperty('--hp', String(hp / 100));
-      unit.label.textContent = String(hp);
+      unit.label.textContent = max === 100 ? String(points) : `${points}/${max}`;
       if (instant) {
         unit.ghost.style.setProperty('--hp', String(hp / 100));
       } else {
@@ -1054,7 +915,7 @@ function playClashScene(clash) {
         }, 280);
       }
     };
-    setHp(player, 100, true);
+    setHp(player, script.playerStart, true);
     for (const unit of enemyUnits.values()) setHp(unit, 100, true);
 
     const spawnFloater = (unit, side, amount, isCrit = false) => {
@@ -1104,13 +965,16 @@ function playClashScene(clash) {
 
     const revealVerdict = () => {
       clearTimers();
-      setHp(player, clash.win ? Math.max(22, 100 - Math.round(Number(clash.enemyPower) * 0.4)) : 8, true);
+      stage.classList.remove('is-hit-player', 'is-hit-enemy', 'is-lunge-player', 'is-lunge-enemy', 'is-casting');
+      setHp(player, script.playerHp, true);
+      player.card.classList.remove('is-acting');
+      turnTag.textContent = `${script.turns} lượt`;
       player.card.classList.toggle('is-down', !clash.win);
       for (const e of enemies) {
         const unit = enemyUnits.get(e.id);
         if (!unit) continue;
-        setHp(unit, clash.win ? 0 : Math.max(28, 42), true);
-        unit.card.classList.remove('is-hit', 'is-lunge');
+        setHp(unit, script.enemyHp[e.id], true);
+        unit.card.classList.remove('is-hit', 'is-lunge', 'is-acting');
         unit.card.classList.toggle('is-down', Boolean(clash.win));
         unit.downTag?.classList.toggle('hidden', !clash.win);
       }
@@ -1141,6 +1005,7 @@ function playClashScene(clash) {
                 : (isMulti ? `Toàn bộ ${enemies.length} yêu vật ở tầng ${clash.floor} đã bị hạ.` : `${clash.enemyName} đã bị hạ ở tầng ${clash.floor}.`))
         : `${clash.playerName} chịu phản kích của ${isMulti ? 'bầy yêu' : clash.enemyName}.`) + supNote + mastNote;
       skipBtn.classList.add('hidden');
+      speedBtn.classList.add('hidden');
       nextBtn.classList.remove('hidden');
       nextBtn.focus();
     };
@@ -1156,28 +1021,27 @@ function playClashScene(clash) {
     });
 
     (async () => {
-      if (prefersReducedMotion()) {
-        revealVerdict();
-        return;
-      }
-      const rounds = clashRounds(clash, state.settings.autoSkill !== false);
-      for (const round of rounds) {
+      // Reduced motion drops the shaking and sliding in CSS; the fight itself still plays turn by turn.
+      for (const round of script.beats) {
         if (finished || skipped || dom.modalBackdrop.classList.contains('hidden')) {
           if (dom.modalBackdrop.classList.contains('hidden')) finish();
           return;
         }
         stage.classList.remove('is-hit-player', 'is-hit-enemy', 'is-lunge-player', 'is-lunge-enemy', 'is-casting');
         arena.classList.remove('is-shake');
-        for (const u of enemyUnits.values()) u.card.classList.remove('is-hit', 'is-lunge');
+        for (const u of enemyUnits.values()) u.card.classList.remove('is-hit', 'is-lunge', 'is-acting');
+        turnTag.textContent = `Lượt ${round.turn}/${script.turns}`;
+        player.card.classList.toggle('is-acting', round.side === 'player');
         if (round.kind === 'skill') stage.classList.add('is-casting');
         stage.classList.add(round.side === 'player' ? 'is-lunge-player' : 'is-lunge-enemy');
         if (round.side === 'enemy' && Array.isArray(round.attackerIds)) {
-          for (const id of round.attackerIds) enemyUnits.get(id)?.card.classList.add('is-lunge');
+          for (const id of round.attackerIds) enemyUnits.get(id)?.card.classList.add('is-lunge', 'is-acting');
         }
         triggerVfx(round);
         log.textContent = round.text;
-        await waitRound(round.kind === 'skill' ? 260 : 200);
+        await waitRound(clashBeatTiming(round, enemies.length, state.settings.fastClash).windUp);
         if (skipped || finished) return;
+        if (round.outcome) log.textContent = `${round.text} ${round.outcome}`;
 
         if (round.side === 'player') {
           stage.classList.add('is-hit-enemy');
@@ -1199,7 +1063,7 @@ function playClashScene(clash) {
           spawnFloater(player, 'player', round.playerDamage, round.isCrit);
           setHp(player, round.playerHp);
         }
-        await waitRound(round.kind === 'finisher' ? 580 : 480);
+        await waitRound(clashBeatTiming(round, enemies.length, state.settings.fastClash).hold);
         if (skipped || finished) return;
       }
       if (!finished && !skipped && verdict.classList.contains('hidden') && !dom.modalBackdrop.classList.contains('hidden')) {
@@ -1492,6 +1356,12 @@ function bindUi() {
   applyMapLayerPreference();
   dom.btnHintOk?.addEventListener('click', () => setHintHidden(true, false));
   dom.btnHintDismiss?.addEventListener('click', () => setHintHidden(true, true));
+  // Phones show the hint in one line; a tap opens the rest.
+  dom.starterHintText?.addEventListener('click', () => {
+    const isOpen = dom.starterHintCard.classList.toggle('is-open');
+    dom.starterHintText.setAttribute('aria-expanded', String(isOpen));
+    mapCanvas.invalidateLayout();
+  });
   dom.btnHintReopen?.addEventListener('click', () => setHintHidden(false, true));
   const layersBtn = document.getElementById('btn-map-layers');
   const layersPopover = document.getElementById('map-layers-popover');
@@ -1515,19 +1385,35 @@ function bindUi() {
     mapCanvas.focusPlayer();
   });
 
-  document.getElementById('btn-stroll').addEventListener('click', triggerStroll);
-  document.getElementById('btn-wilderness')?.addEventListener('click', () => {
-    const cid = state.hud?.currentCityId ?? 1;
-    executeCommand('world.chronicle', `wild:enter:city:${cid}`, null);
-  });
+  dom.btnStroll.addEventListener('click', exploreHere);
   document.getElementById('btn-quick-cult')?.addEventListener('click', () => openScreen('self.cultivation'));
-  dom.btnResumeSession?.addEventListener('click', () => {
-    if (state.hud?.session) showInteractiveModal(state.hud.session);
-  });
-  document.getElementById('btn-quick-market').addEventListener('click', () => openScreen('trade.bazaar'));
+  dom.btnBreakthrough.addEventListener('click', () => openScreen('self.cultivation'));
   document.getElementById('btn-rest').addEventListener('click', restDay);
   document.getElementById('btn-advance-1').addEventListener('click', () => advanceTime(1));
-  document.getElementById('btn-advance-7').addEventListener('click', () => advanceTime(7));
+  const daySplit = document.getElementById('day-split');
+  const dayMenu = document.getElementById('day-split-menu');
+  const dayToggle = document.getElementById('btn-advance-more');
+  const setDayMenuOpen = (isOpen) => {
+    dayMenu.classList.toggle('hidden', !isOpen);
+    dayToggle.setAttribute('aria-expanded', String(isOpen));
+  };
+  dayToggle.addEventListener('click', () => setDayMenuOpen(dayMenu.classList.contains('hidden')));
+  document.getElementById('btn-advance-7').addEventListener('click', () => {
+    setDayMenuOpen(false);
+    advanceTime(7);
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (!daySplit.contains(e.target)) setDayMenuOpen(false);
+  });
+  daySplit.addEventListener('keydown', (e) => {
+    // Space presses the focused button here instead of running the global "pass one day" shortcut.
+    if (e.key === ' ') e.stopPropagation();
+    if (e.key === 'Escape' && !dayMenu.classList.contains('hidden')) {
+      e.stopPropagation();
+      setDayMenuOpen(false);
+      dayToggle.focus();
+    }
+  });
 
   document.getElementById('btn-drawer-close').addEventListener('click', closeDrawer);
   dom.drawerBackdrop.addEventListener('click', (e) => {
@@ -1581,7 +1467,7 @@ function bindUi() {
     } else if (e.key === 'r' || e.key === 'R') {
       restDay();
     } else if (e.key === 't' || e.key === 'T') {
-      triggerStroll();
+      exploreHere();
     } else if (e.key === 'm' || e.key === 'M') {
       closeDrawer();
       mapCanvas.fitView();

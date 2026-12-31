@@ -1,5 +1,6 @@
 /** Lịch Luyện · Huyền Cảnh: open gates first, then places open to the player, places on cooldown, and the rest folded by realm. */
 import { CULTIVATION_TIERS, MYSTIC_REALMS, findCity, getCelestialPhenomenon } from '../core/world-data.js';
+import { bloodMetric } from '../core/state-utils.js';
 import { renderGatesSection } from './gates.js';
 import { cooldownDays, realmTierName } from './world-mystic.js';
 
@@ -65,12 +66,38 @@ function realmRow(state, realm, celestial) {
   };
 }
 
+const EXPEDITION_KINDS = new Set(['gate', 'delve', 'wild']);
+
+/** The expedition left half done, if any: it blocks starting another, so it comes first with a way back in. */
+function underwaySection(session, state) {
+  const blood = bloodMetric(state);
+  const cash = Math.max(0, Math.round(Number(session.loot?.cash) || 0));
+  return {
+    heading: 'Đang khám phá',
+    columns: ['Chuyến đi', 'Tiến độ', 'Khí huyết', 'Tạm giữ'],
+    rows: [{
+      key: 'session:active',
+      cells: [session.titleVi, session.subtitleVi, `${blood.label} ${blood.value}`, `Tạm giữ ${cash} linh thạch`],
+      commands: [{ id: 'session:resume', label: 'Tiếp tục', kind: 'Primary', requiresQuantity: false, hasPreview: false, cost: null }],
+      title: session.titleVi,
+      flag: { text: 'Đang dở', tone: blood.tone === 'Danger' ? 'danger' : 'warn' },
+      details: [],
+      isMuted: false,
+      tags: [session.kind === 'gate' ? 'gate' : 'open'],
+    }],
+    viewMode: 'DefaultTable',
+  };
+}
+
 export function renderRealmsHub(state) {
   const tierIdx = state.cultivation?.realmTier ?? 0;
   const tier = CULTIVATION_TIERS.find((t) => t.tier === tierIdx) ?? CULTIVATION_TIERS[0];
   const canBreakthrough = tier.tier < 5 && (state.cultivation?.cultivationExp ?? 0) >= tier.expMax;
   const celestial = getCelestialPhenomenon(state.clock?.dayIndex ?? 0);
   const gatesSec = renderGatesSection(state);
+  const gateCount = gatesSec.rows.length;
+  const underway = EXPEDITION_KINDS.has(state.activeSession?.kind) ? state.activeSession : null;
+  if (underway?.kind === 'gate') gatesSec.rows = gatesSec.rows.filter((row) => row.key !== `gate:${underway.gateId}`);
 
   const unlocked = MYSTIC_REALMS.filter((r) => r.minRealmTier <= tierIdx);
   const locked = MYSTIC_REALMS.filter((r) => r.minRealmTier > tierIdx);
@@ -113,7 +140,7 @@ export function renderRealmsHub(state) {
     lockAdvice: '',
     filterChips: [
       { key: 'all', label: 'Tất cả' },
-      { key: 'gate', label: `Liệt phùng (${gatesSec.rows.length})`, count: gatesSec.rows.length },
+      { key: 'gate', label: `Liệt phùng (${gateCount})`, count: gateCount },
       { key: 'open', label: `Vào được (${open.length})`, count: open.length },
       { key: 'cooldown', label: `Đang hồi (${cooling.length})`, count: cooling.length },
       { key: 'locked', label: `Chưa tới (${locked.length})`, count: locked.length },
@@ -124,6 +151,7 @@ export function renderRealmsHub(state) {
       ? [{ id: 'mystic:breakthrough', label: 'Đột phá cảnh giới', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: 'Tức thì' }]
       : [],
     sections: [
+      ...(underway ? [underwaySection(underway, state)] : []),
       gatesSec,
       {
         heading: 'Vào được bây giờ',

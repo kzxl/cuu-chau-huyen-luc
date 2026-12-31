@@ -60,7 +60,7 @@ export function getCityTradePolicy(state, cityId) {
   const wars = Array.isArray(state.worldSim?.wars) ? state.worldSim.wars : [];
   const isActive = (war) => war && war.active !== false && war.status !== 'ended';
   if (wars.some((war) => isActive(war) && (Number(war.targetCityId) === cid || Number(war.fromCityId) === cid))) {
-    return { ...TRADE_POLICIES.embargo, cityId: cid, reasonVi: 'Chiến sự phong tỏa linh lộ' };
+    return { ...TRADE_POLICIES.embargo, cityId: cid, reasonVi: 'Tông môn giao tranh, linh lộ bị phong tỏa' };
   }
   const ownerInWar = owner > 0 && wars.some((war) => isActive(war) && [
     war.attackerId, war.defenderId, war.attackerFactionId, war.defenderFactionId, war.fromFactionId, war.targetFactionId
@@ -101,7 +101,7 @@ export function computeSmuggleRisk(state, destCityId, { bribe = false, extraRisk
   const extra = Math.max(0, Math.min(35, Number(extraRiskReductionPct) || 0));
   const factors = [`Lệnh tông môn: ${policy.labelVi}`];
   if (bribe) factors.push('Thông Chấp Pháp: -22%');
-  if (spy) factors.push(`Mật thám cấp ${spy}: -${spy * 8}%`);
+  if (spy) factors.push(`Truyền âm phù cấp ${spy}: -${spy * 8}%`);
   if (vouch) factors.push('Lệnh bài bảo lãnh: -20%');
   if (dao) factors.push('Đạo Thương/Phù: -8%');
   if (realmSuppression > 0) factors.push(`Uy áp cảnh giới: -${realmSuppression}%`);
@@ -299,16 +299,16 @@ export function enrichRumorIntel(state, rumor, rng = null) {
 
 export function previewVerifyIntel(state, rumorId) {
   const rumor = state.worldSim?.rumors?.find((item) => Number(item.id) === Number(rumorId));
-  if (!rumor) return 'Không tìm thấy tin đồn.';
-  if (rumor.verified) return 'Tin đồn này đã được kiểm chứng rồi.';
+  if (!rumor) return 'Không tìm thấy quẻ thiên cơ này.';
+  if (rumor.verified) return 'Quẻ này đã được thôi diễn rồi.';
   const spyLevel = Number(state.worldSim?.spies?.[rumor.cityId]?.level ?? state.worldSim?.spies?.[String(rumor.cityId)]?.level) || 0;
-  return spyLevel >= 1 ? '12 linh thạch, 0 ngày (có Mật Thám)' : '25 linh thạch, 1 ngày';
+  return spyLevel >= 1 ? '12 linh thạch, 0 ngày (có truyền âm phù)' : '25 linh thạch, 1 ngày';
 }
 
 export function verifyIntelRumor(state, rumorId, { awardGuildXpFn = null } = {}) {
   const rumor = state.worldSim?.rumors?.find((item) => Number(item.id) === Number(rumorId));
-  if (!rumor) throw new SimError('intel.not_found', 'Không tìm thấy tin đồn.');
-  if (rumor.verified) throw new SimError('intel.already_verified', 'Tin đồn đã được xác thực.');
+  if (!rumor) throw new SimError('intel.not_found', 'Không tìm thấy quẻ thiên cơ này.');
+  if (rumor.verified) throw new SimError('intel.already_verified', 'Quẻ này đã được thôi diễn rồi.');
   const spyLevel = Number(state.worldSim?.spies?.[rumor.cityId]?.level ?? state.worldSim?.spies?.[String(rumor.cityId)]?.level) || 0;
   const hasSpy = spyLevel >= 1;
   const formRank = Number(state.guilds?.memberships?.formation_guild?.rank) || 0;
@@ -329,7 +329,7 @@ export function verifyIntelRumor(state, rumorId, { awardGuildXpFn = null } = {})
     if (state.player) state.player.fame = (Number(state.player.fame) || 0) + 6;
     awardGuildXpFn?.(state, 'formation_guild', 10);
     if (!String(rumor.titleVi || '').startsWith('[Đã Xác Thực] ')) {
-      rumor.titleVi = `[Đã Xác Thực] ${rumor.titleVi || 'Cơ mật'}`;
+      rumor.titleVi = `[Đã Xác Thực] ${rumor.titleVi || 'Thiên cơ'}`;
     }
   } else {
     delete state.cityMarketShocks[rumor.cityId];
@@ -340,7 +340,7 @@ export function verifyIntelRumor(state, rumorId, { awardGuildXpFn = null } = {})
     }
     awardGuildXpFn?.(state, 'formation_guild', 15);
     if (!String(rumor.titleVi || '').startsWith('[Tin Giả] ')) {
-      rumor.titleVi = `[Tin Giả] ${rumor.titleVi || 'Cơ mật'}`;
+      rumor.titleVi = `[Tin Giả] ${rumor.titleVi || 'Thiên cơ'}`;
     }
     rumor.impactHint = 'Huyễn tin dụ tu sĩ sập bẫy; đã vạch trần (+10 Danh vọng).';
   }

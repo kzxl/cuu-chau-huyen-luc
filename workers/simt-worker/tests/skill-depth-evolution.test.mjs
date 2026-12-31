@@ -188,8 +188,7 @@ test('Tâm Pháp Tương Thông adds +5 skill power bonus when primary method el
   assert.equal(synPick.powerBonus, basePick.powerBonus + 5);
 
   // Screen DTO hygiene
-  const screen = e.getScreen('self.cultivation');
-  const json = JSON.stringify(screen.characterSheet.skills);
+  const json = JSON.stringify(e.getScreen('self.arts').skills);
   assert.doesNotMatch(json, /\bNaN\b/);
   assert.doesNotMatch(json, /\bquan\b/i);
 });

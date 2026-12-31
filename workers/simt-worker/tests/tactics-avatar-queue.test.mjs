@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as t from '../src/modules/tactics-avatar-queue.js';
+import { RECIPES } from '../src/modules/economy-data.js';
 
 const SRC_URL = new URL('../src/modules/tactics-avatar-queue.js', import.meta.url);
 
 function makeState(overrides = {}) {
   return {
-    player: { currentCityId: 1, fame: 100 },
+    player: { currentCityId: 1, fame: 100, alchemy: { learnedRecipeIds: RECIPES.map((recipe) => recipe.id), mustLearn: true }, workshop: { learnedRecipeIds: RECIPES.map((recipe) => recipe.id) } },
     cultivation: { daoPath: null, realmTier: 4, spiritQi: 80 },
     clock: { dayIndex: 10 },
     rngState: 424242,
@@ -416,7 +417,7 @@ test('module is web-pure, imports only the allowed DAG, and has no banned curren
   assert.doesNotMatch(src, /\bBuffer\b/);
   assert.doesNotMatch(src, /\brequire\(/);
   assert.doesNotMatch(src, /Math\.random|createRng|rngState\s*=/);
-  const allowed = new Set(['../core/state.js', '../core/state-utils.js', './economy-data.js', './talisman-socketing.js', './soul-puppets-wounds.js']);
+  const allowed = new Set(['../core/state.js', '../core/state-utils.js', './economy-data.js', './talisman-socketing.js', './soul-puppets-wounds.js', './alchemy-furnace.js', './crafting-workshop.js']);
   const imports = [...src.matchAll(/^import[^'"]*['"]([^'"]+)['"]/gm)].map((m) => m[1]);
   assert.ok(imports.length > 0);
   for (const spec of imports) assert.ok(allowed.has(spec), `disallowed import ${spec}`);

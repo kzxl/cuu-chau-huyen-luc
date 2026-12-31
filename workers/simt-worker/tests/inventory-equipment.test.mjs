@@ -11,6 +11,7 @@ import {
   bagLoad,
   personalCarryCapacity,
 } from '../src/modules/equipment.js';
+import { itemTipLines } from '../public/js/screen-sections.js';
 
 function newGame(id, seed = 21) {
   return SimEngine.createNew({ campaignId: id, scenarioCode: '184', seed });
@@ -43,7 +44,7 @@ test('new game starts with empty equipment slots and a base carry of 40', () => 
 test('catalog sells a storage ring and a storage belt', () => {
   const ring = findItem(37);
   const belt = findItem(38);
-  assert.equal(ITEMS.length, 55);
+  assert.equal(ITEMS.length, 63);
   assert.equal(ring?.nameVi, 'Nhẫn Trữ Vật');
   assert.equal(belt?.nameVi, 'Đai Trữ Vật');
   assert.match(ring.descVi, /20/);
@@ -166,6 +167,15 @@ test('inventory bag is a cell grid with quantity, rarity, and remaining capacity
   assert.equal(after.bagGrid.emptySlots, after.equipment.capacity - after.equipment.load);
 });
 
+test('an item tooltip lists kind, effect, price, and description once', () => {
+  const rice = newGame('eq_tip').getScreen('self.inventory').sections[0].rows.find((row) => row.key === 'item:1');
+  const lines = itemTipLines(rice);
+  assert.equal(lines[0], rice.subtitle);
+  assert.equal(lines.some((line) => line.startsWith('Loại:') || line.endsWith(': —')), false);
+  assert.ok(lines.some((line) => line.startsWith('Giá thu mua tại thành: ')));
+  assert.ok(lines.some((line) => line.startsWith('Mô tả: ')));
+});
+
 test('an overweight bag shows overflow slots and no empty slots', () => {
   const e = newGame('eq_over');
   const cityId = cityOf(e);
@@ -194,4 +204,19 @@ test('using a pill from inventory consumes one without a quantity prompt', () =>
   assert.equal(used.ok, true, used.message);
   assert.equal(e.state.bag[cityId][10], 1);
   assert.ok((e.state.cultivation.cultivationExp ?? 0) > 0);
+});
+
+test('an equipment slot offers what its state allows: wear from the bag, take off, or nothing', () => {
+  const e = SimEngine.createNew({ campaignId: 'doll', name: 'Thử', scenarioCode: '184', seed: 7, gender: 'female' });
+  const sword = () => {
+    const { equipment } = e.getScreen('self.inventory');
+    assert.equal(equipment.figure, 'player_female');
+    return equipment.slots.find((slot) => slot.key === 'sword');
+  };
+  assert.equal(sword().command, null);
+  const cityId = e.state.player.currentCityId;
+  (e.state.bag[cityId] ??= {})[16] = 1;
+  assert.deepEqual(sword().command, { id: 'equip:16', label: 'Trang bị' });
+  assert.equal(e.executeCommand('self.inventory', sword().command.id).ok, true);
+  assert.deepEqual([sword().equipped, sword().command.id], [true, 'unequip:sword']);
 });

@@ -15,6 +15,7 @@ The game has **8 Dao paths**, **4 guilds**, **55 items**, **30 recipes**, and **
 - Alchemy furnace, crafting workshop, and workshop evolution (`src/modules/alchemy-furnace.js`, `src/modules/crafting-workshop.js`, `src/modules/workshop-evolution.js`).
 - Heavenly Flames and mini-tribulations (`src/modules/flame-tribulation.js`).
 - Spirit Beasts, use-based Resistances, and Dao Titles (`src/modules/spirit-beasts.js`, `src/modules/resistances-titles.js`).
+- Appraisal skill, levels 1-5, that reveals hidden NPC constitutions (`src/modules/appraisal.js`).
 - Tactics, avatar, and production queue (`src/modules/tactics-avatar-queue.js`).
 - Reincarnation and *Phù Sinh Lục* (`src/modules/reincarnation.js`).
 - Intel Auction (`src/modules/intel-auction.js`), Leisure activities (`src/modules/leisure.js`), and Wild Harvest Marks (`src/modules/wild-harvest-marks.js`).
@@ -56,7 +57,7 @@ The local server listens at `http://127.0.0.1:5185/`. Use `http://127.0.0.1:5185
 
 ## Verification
 
-- `npm test`: **514 automated tests** covering deterministic engine behavior, Worker runtime constraints, the world catalogs, gameplay systems, UI invariants, browser storage, and save compatibility.
+- `npm test`: **586 automated tests** covering deterministic engine behavior, Worker runtime constraints, the world catalogs, gameplay systems, UI invariants, browser storage, and save compatibility.
 - `npm run sync-assets`: verifies standalone assets and mirrors engine modules into `public/engine/` without deleting files.
 
 ## Deployment

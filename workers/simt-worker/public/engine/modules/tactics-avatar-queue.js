@@ -10,6 +10,8 @@ import { logChronicle } from '../core/state-utils.js';
 import { RECIPES, findItem } from './economy-data.js';
 import { findSocketGem } from './talisman-socketing.js';
 import { ensurePuppetsState } from './soul-puppets-wounds.js';
+import { ensureAlchemyState, isPillRecipe, isRecipeKnown } from './alchemy-furnace.js';
+import { ensureWorkshopState } from './crafting-workshop.js';
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -321,10 +323,13 @@ function ensureCraftQueue(state) {
 
 export function queueAbodeRecipe(state, recipeId) {
   if (!state.abode?.founded) throw new SimError('queue.abode', 'Cần khai lập động phủ trước khi mở Linh Phường.');
-  const queue = ensureCraftQueue(state);
-  if (queue.length >= MAX_CRAFT_QUEUE) throw new SimError('queue.full', `Linh Phường chỉ chứa tối đa ${MAX_CRAFT_QUEUE} mẻ luyện chế.`);
   const recipe = RECIPES.find((r) => String(r.id) === String(recipeId));
   if (!recipe) throw new SimError('queue.recipe', 'Phương luyện chế không hợp lệ.');
+  if (isPillRecipe(recipe)) ensureAlchemyState(state);
+  else ensureWorkshopState(state);
+  if (!isRecipeKnown(state, recipe)) throw new SimError('recipe.unknown', `${recipe.nameVi} chưa được học; hãy lĩnh ngộ tại Bách Nghệ.`);
+  const queue = ensureCraftQueue(state);
+  if (queue.length >= MAX_CRAFT_QUEUE) throw new SimError('queue.full', `Linh Phường chỉ chứa tối đa ${MAX_CRAFT_QUEUE} mẻ luyện chế.`);
   const cityId = currentCityId(state);
   const needs = aggregateNeeds(recipe.ingredients ?? []);
   const missing = missingNeeds(state, cityId, needs);
@@ -449,6 +454,9 @@ export function previewTacticsCommand(state, commandId) {
     case 'queue_craft': {
       const recipe = RECIPES.find((r) => String(r.id) === String(args[0]));
       if (!recipe) return 'Phương luyện chế không hợp lệ.';
+      if (isPillRecipe(recipe)) ensureAlchemyState(state);
+      else ensureWorkshopState(state);
+      if (!isRecipeKnown(state, recipe)) return `${recipe.nameVi} chưa được học; hãy lĩnh ngộ tại Bách Nghệ.`;
       return `Đưa ${recipe.nameVi} vào Linh Phường: tiêu hao nguyên liệu ngay, thành phẩm ×${recipe.outputQty || 1} sau vài ngày.`;
     }
     case 'collect_queue':
@@ -567,6 +575,10 @@ export function renderTacticsAvatarSection(state) {
 
 export function renderAbodeQueueSynergySection(state) {
   const rows = [];
+  if (state.abode?.founded) {
+    ensureAlchemyState(state);
+    ensureWorkshopState(state);
+  }
   const synergies = computeAbodeSynergies(state);
   for (const s of synergies.activeSynergies) {
     rows.push({
@@ -596,7 +608,7 @@ export function renderAbodeQueueSynergySection(state) {
   }
   if (state.abode?.founded && queue.length < MAX_CRAFT_QUEUE) {
     const cityId = currentCityId(state);
-    const craftable = RECIPES.filter((r) => missingNeeds(state, cityId, aggregateNeeds(r.ingredients ?? [])).length === 0).slice(0, 6);
+    const craftable = RECIPES.filter((r) => isRecipeKnown(state, r) && missingNeeds(state, cityId, aggregateNeeds(r.ingredients ?? [])).length === 0).slice(0, 6);
     for (const r of craftable) {
       rows.push({
         key: `craft_option:${r.id}`,

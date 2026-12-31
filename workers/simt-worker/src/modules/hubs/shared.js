@@ -149,7 +149,6 @@ export function effectLabel(effect) {
   return parts.join(', ');
 }
 
-
 export const tagRows = (section, tag) => ({ ...section, rows: (section.rows || []).map((r) => ({ ...r, tags: [tag] })) });
 
 export function foldLongSideRows(sec, shown = 3) {

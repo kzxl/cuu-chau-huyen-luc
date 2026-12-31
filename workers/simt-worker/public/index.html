@@ -7,22 +7,22 @@
   <script type="importmap">
   {
     "imports": {
-      "/js/dom-utils.js": "/js/dom-utils.js?v=48",
-      "/js/api.js": "/js/api.js?v=48",
-      "/js/local-store.js": "/js/local-store.js?v=48",
-      "/js/idb-store.js": "/js/idb-store.js?v=48",
-      "/js/settings.js": "/js/settings.js?v=48",
-      "/js/map-canvas.js": "/js/map-canvas.js?v=48",
-      "/js/map-engine.js": "/js/map-engine.js?v=48",
-      "/js/map-geography.js": "/js/map-geography.js?v=48",
-      "/js/map-events.js": "/js/map-events.js?v=48",
-      "/js/map-world-layers.js": "/js/map-world-layers.js?v=48",
-      "/js/map-screen-layers.js": "/js/map-screen-layers.js?v=48",
-      "/js/map-inspectors.js": "/js/map-inspectors.js?v=48",
-      "/js/screen-renderer.js": "/js/screen-renderer.js?v=48",
-      "/js/screen-sections.js": "/js/screen-sections.js?v=48",
-      "/js/app-modals.js": "/js/app-modals.js?v=48",
-      "/js/legal-content.js": "/js/legal-content.js?v=48",
+      "/js/dom-utils.js": "/js/dom-utils.js?v=50",
+      "/js/api.js": "/js/api.js?v=50",
+      "/js/local-store.js": "/js/local-store.js?v=50",
+      "/js/idb-store.js": "/js/idb-store.js?v=50",
+      "/js/settings.js": "/js/settings.js?v=50",
+      "/js/map-canvas.js": "/js/map-canvas.js?v=50",
+      "/js/map-engine.js": "/js/map-engine.js?v=50",
+      "/js/map-geography.js": "/js/map-geography.js?v=50",
+      "/js/map-events.js": "/js/map-events.js?v=50",
+      "/js/map-world-layers.js": "/js/map-world-layers.js?v=50",
+      "/js/map-screen-layers.js": "/js/map-screen-layers.js?v=50",
+      "/js/map-inspectors.js": "/js/map-inspectors.js?v=50",
+      "/js/screen-renderer.js": "/js/screen-renderer.js?v=50",
+      "/js/screen-sections.js": "/js/screen-sections.js?v=50",
+      "/js/app-modals.js": "/js/app-modals.js?v=50",
+      "/js/legal-content.js": "/js/legal-content.js?v=50",
       "@kzxl/zerojs/math": "/engine/vendor/zerojs/math.js",
       "@kzxl/zerojs/text": "/engine/vendor/zerojs/text.js",
       "@kzxl/zerojs/rng": "/engine/vendor/zerojs/rng.js",
@@ -40,15 +40,15 @@
     }
   }
   </script>
-  <link rel="modulepreload" href="/js/app.js?v=48" />
-  <link rel="modulepreload" href="/js/dom-utils.js?v=48" />
-  <link rel="modulepreload" href="/js/api.js?v=48" />
-  <link rel="modulepreload" href="/js/local-store.js?v=48" />
-  <link rel="modulepreload" href="/js/settings.js?v=48" />
+  <link rel="modulepreload" href="/js/app.js?v=50" />
+  <link rel="modulepreload" href="/js/dom-utils.js?v=50" />
+  <link rel="modulepreload" href="/js/api.js?v=50" />
+  <link rel="modulepreload" href="/js/local-store.js?v=50" />
+  <link rel="modulepreload" href="/js/settings.js?v=50" />
   <link rel="modulepreload" href="/engine/vendor/zerojs/lazy.js" />
-  <link rel="stylesheet" href="/styles/tokens.css?v=48" />
-  <link rel="stylesheet" href="/styles/app.css?v=48" />
-  <link rel="stylesheet" href="/styles/mobile.css?v=48" media="(max-width: 900px), (max-height: 480px)" />
+  <link rel="stylesheet" href="/styles/tokens.css?v=50" />
+  <link rel="stylesheet" href="/styles/app.css?v=50" />
+  <link rel="stylesheet" href="/styles/mobile.css?v=50" media="(max-width: 900px), (max-height: 480px)" />
 </head>
 <body>
   <main id="app-shell" class="app-shell" aria-label="Cửu Châu Huyền Lục">
@@ -85,7 +85,6 @@
                 </div>
               </div>
             </div>
-            <button type="button" id="btn-resume-session" class="btn btn-sm btn-seal btn-resume-session hidden" title="Tiếp tục sự kiện đang dở">Tiếp tục</button>
             <div id="hero-card-body" class="hero-card-body">
               <div class="hero-vitals">
                 <div class="vital-row">
@@ -94,9 +93,20 @@
                   <span id="val-stamina" class="vital-val tabular">120/120</span>
                 </div>
                 <div class="vital-row">
-                  <span class="vital-label">Tâm mệt</span>
+                  <span class="vital-label">Mệt mỏi</span>
                   <div class="vital-track"><div id="bar-fatigue" class="vital-fill is-calm"></div></div>
                   <span id="val-fatigue" class="vital-val tabular">0</span>
+                </div>
+                <div class="vital-row">
+                  <span class="vital-label">Tu vi</span>
+                  <div class="vital-track"><div id="bar-exp" class="vital-fill is-jade"></div></div>
+                  <span id="val-exp" class="vital-val tabular">0/100</span>
+                  <button type="button" id="btn-breakthrough" class="btn btn-sm btn-seal vital-ready hidden" title="Tu vi viên mãn, mở Tu Luyện để độ kiếp">Độ kiếp</button>
+                </div>
+                <div class="vital-row">
+                  <span class="vital-label">Linh khí</span>
+                  <div class="vital-track"><div id="bar-qi" class="vital-fill is-gold"></div></div>
+                  <span id="val-qi" class="vital-val tabular">0/30</span>
                 </div>
                 <div class="vital-row is-pool">
                   <span class="vital-label">Lịch luyện</span>
@@ -109,6 +119,8 @@
                 <span class="hud-stat"><span class="hud-stat-label">Két</span><strong id="hud-safe" class="tabular">0</strong></span>
                 <span class="hud-stat"><span class="hud-stat-label">Danh</span><strong id="hud-fame" class="tabular">0</strong></span>
                 <span class="hud-stat"><span class="hud-stat-label">Thọ</span><strong id="hud-lifespan" class="tabular">còn 58 năm</strong></span>
+                <span class="hud-stat"><span class="hud-stat-label">Căn cơ</span><strong id="hud-foundation" class="tabular">80%</strong></span>
+                <span class="hud-stat"><span class="hud-stat-label">Huyền cảnh</span><strong id="hud-realms" class="tabular">0/51</strong></span>
               </div>
               <div class="hero-card-actions">
                 <button type="button" id="btn-seclude" class="btn btn-sm" title="Bế quan chọn số ngày (cần Lịch luyện)">Bế quan</button>
@@ -124,7 +136,7 @@
                 <span class="hint-tag">Gợi ý</span>
                 <span id="hint-explore-badge" class="hint-explore tabular">1/132 vùng</span>
               </div>
-              <p id="starter-hint-text" class="hint-text">Chọn thành trên bản đồ để mở tuyến đường và bắt đầu hành trình.</p>
+              <button type="button" id="starter-hint-text" class="hint-text" aria-expanded="false">Chọn thành trên bản đồ để mở tuyến đường và bắt đầu hành trình.</button>
               <div class="hint-actions">
                 <button type="button" id="btn-hint-ok" class="btn btn-sm">Đã hiểu</button>
                 <button type="button" id="btn-hint-dismiss" class="btn btn-sm btn-ghost">Tắt gợi ý</button>
@@ -141,9 +153,6 @@
           <div class="top-nav-cluster">
             <nav id="bottom-dock" class="bottom-dock top-dock" aria-label="Điều hướng chính"></nav>
           </div>
-
-          <!-- Slim Celestial Phenomenon Banner -->
-          <div id="mystic-banner" class="mystic-banner seal-frame hidden" aria-label="Cảnh giới tu luyện và thiên tượng"></div>
 
           <!-- Map City Inspector Card -->
           <aside id="map-inspector" class="map-inspector seal-frame hidden" aria-label="Thông tin thành trì"></aside>
@@ -227,12 +236,15 @@
         <div class="hud-corner-bottom-center">
           <div id="city-quickbar" class="city-quickbar seal-frame">
             <span id="quick-city-name" class="city-quick-name">Thanh Ngưu Thôn</span>
-            <button type="button" id="btn-quick-market" class="btn btn-sm">Phường Thị</button>
             <button type="button" id="btn-stroll" class="btn btn-sm">Du ngoạn</button>
-            <button type="button" id="btn-wilderness" class="btn btn-sm">Dã ngoại</button>
             <button type="button" id="btn-rest" class="btn btn-sm btn-seal">Tĩnh tọa</button>
-            <button type="button" id="btn-advance-1" class="btn btn-sm">+1 ngày</button>
-            <button type="button" id="btn-advance-7" class="btn btn-sm btn-ghost">+7</button>
+            <div id="day-split" class="day-split">
+              <button type="button" id="btn-advance-1" class="btn btn-sm" title="Qua 1 ngày (phím cách)">Qua ngày</button>
+              <button type="button" id="btn-advance-more" class="btn btn-sm day-split-toggle" aria-label="Chọn số ngày" aria-expanded="false" aria-controls="day-split-menu">▴</button>
+              <div id="day-split-menu" class="day-split-menu seal-frame hidden">
+                <button type="button" id="btn-advance-7" class="btn btn-sm" title="Qua 7 ngày (phím W)">Qua 7 ngày</button>
+              </div>
+            </div>
           </div>
         </div>
         <div class="hud-corner-bottom-right" aria-hidden="true"></div>
@@ -325,6 +337,6 @@
   <!-- Toast Notifications -->
   <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
-  <script type="module" src="/js/app.js?v=48"></script>
+  <script type="module" src="/js/app.js?v=50"></script>
 </body>
 </html>

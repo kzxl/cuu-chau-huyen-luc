@@ -2,8 +2,8 @@
 import { REGION_CITIES } from '../core/world-regions.js';
 
 export const ITEMS = [
-  { id: 1, code: 'spirit_rice', nameVi: 'Gạo Linh Điền', category: 'grain', rarity: 'common', basePrice: 12, originCityIds: [1, 7, 16, 45, 48], descVi: 'Lúa hấp linh khí đồng bằng, lương khô của tu sĩ trên đường xa.', effect: { stamina: 10 } },
-  { id: 2, code: 'bamboo_dew_tea', nameVi: 'Trúc Lộ Linh Trà', category: 'tea', rarity: 'uncommon', basePrice: 28, originCityIds: [13, 17, 46], descVi: 'Trà hứng sương trên lá trúc, uống vào thần trí sáng như gương hồ.', effect: { fatigueRelief: 6 } },
+  { id: 1, code: 'spirit_rice', nameVi: 'Gạo Linh Điền', category: 'grain', rarity: 'common', basePrice: 12, originCityIds: [1, 7, 16, 45, 48], descVi: 'Lúa hấp linh khí đồng bằng. Nhai sống thì đỡ đói, nấu chín mới thật sự bổ.', effect: { stamina: 10 }, sideEffect: { fatigue: 4 }, sideVi: 'Gạo sống khó tiêu, nặng bụng', refineBy: 'cook' },
+  { id: 2, code: 'bamboo_dew_tea', nameVi: 'Trúc Lộ Linh Trà', category: 'tea', rarity: 'uncommon', basePrice: 28, originCityIds: [13, 17, 46], descVi: 'Lá trà ủ sương trúc. Nhai khô cũng tỉnh, pha đúng cách mới sáng thần trí.', effect: { fatigueRelief: 6 }, sideEffect: { stamina: 4 }, sideVi: 'Lá trà khô chát, nhai vào xót ruột', refineBy: 'cook' },
   { id: 3, code: 'cloud_brocade_silk', nameVi: 'Vân Cẩm Linh Ti', category: 'silk', rarity: 'uncommon', basePrice: 46, originCityIds: [15, 14, 40], descVi: 'Gấm dệt bằng tơ linh tằm, ánh vải thấp thoáng kiếm văn cổ, may pháp bào.' },
   { id: 4, code: 'sea_salt', nameVi: 'Hải Tinh Diêm', category: 'salt', rarity: 'common', basePrice: 9, originCityIds: [9, 6, 47], descVi: 'Tinh thể muối kết từ triều đông, rắc quanh trận nhãn để xua uế khí.' },
   { id: 5, code: 'purple_herbs', nameVi: 'Dược Thảo Bạch Thủy', category: 'herb', rarity: 'uncommon', basePrice: 22, originCityIds: [16, 10, 32, 44, 45, 50], descVi: 'Thảo dược lá tím Bạch Thủy, gốc rễ của mọi lò luyện đan.' },
@@ -20,10 +20,10 @@ export const ITEMS = [
   { id: 16, code: 'sword_blank', nameVi: 'Kiếm Phôi Thục Sơn', category: 'weapon', rarity: 'rare', basePrice: 150, originCityIds: [15, 14, 36, 40], descVi: 'Phôi kiếm chờ chủ, mang theo người cộng +12 chiến lực trừ yêu.' },
   { id: 17, code: 'ward_talisman', nameVi: 'Thái Huyền Hộ Thân Phù', category: 'talisman', rarity: 'uncommon', basePrice: 40, originCityIds: [1, 2, 5, 43], descVi: 'Phù vàng hộ mệnh, đốt đi thì mệt đường xa tiêu bớt.', effect: { fatigueRelief: 25 } },
   { id: 18, code: 'scripture_scroll', nameVi: 'Đạo Kinh Tàn Quyển', category: 'scripture', rarity: 'epic', basePrice: 240, originCityIds: [2, 7, 42, 43], descVi: 'Trang kinh cổ, đọc được một mạch chân ngôn tăng 30 Tu Vi không sinh đan độc.', effect: { exp: 30 } },
-  { id: 19, code: 'dragon_pearl_shard', nameVi: 'Long Châu Mảnh', category: 'relic', rarity: 'legendary', basePrice: 480, originCityIds: [13, 11, 31, 41], descVi: 'Mảnh châu long cung, linh áp nặng, hấp thụ được 40 linh khí.', effect: { qi: 40 } },
+  { id: 19, code: 'dragon_pearl_shard', nameVi: 'Long Châu Mảnh', category: 'relic', rarity: 'legendary', basePrice: 480, originCityIds: [13, 11, 31, 41], descVi: 'Mảnh châu long cung, linh áp nặng, hấp thụ được 40 linh khí.', effect: { qi: 40 }, sideEffect: { fatigue: 10 }, sideVi: 'Linh áp quá nặng với thân thể', refineBy: 'alchemy' },
   { id: 20, code: 'qi_gathering_powder', nameVi: 'Tụ Khí Tán', category: 'pill', rarity: 'common', basePrice: 18, originCityIds: [10, 12], descVi: 'Tán dược năm khoáng, tiếp 25 thể lực giữa lúc hành quân.', effect: { stamina: 25 } },
   { id: 21, code: 'amber_crystal', nameVi: 'Hổ Phách Tinh', category: 'gem', rarity: 'rare', basePrice: 140, originCityIds: [20], descVi: 'Nhựa hóa đá phong ấn linh trùng cổ, ngự thú sư tranh nhau tìm.' },
-  { id: 22, code: 'mist_spirit_tea', nameVi: 'Linh Trà Vân Vụ', category: 'tea', rarity: 'rare', basePrice: 72, originCityIds: [13, 34], descVi: 'Trà sương núi, giải mệt, gột tâm ma nhẹ và hé thêm một tia tu ý.', effect: { fatigueRelief: 12, exp: 8, heartDemonRelief: 8 } },
+  { id: 22, code: 'mist_spirit_tea', nameVi: 'Linh Trà Vân Vụ', category: 'tea', rarity: 'rare', basePrice: 72, originCityIds: [13, 34], descVi: 'Lá trà sương núi, giải mệt và gột tâm ma. Pha lên thì dược lực mới ra hết.', effect: { fatigueRelief: 12, exp: 8, heartDemonRelief: 8 }, sideEffect: { stamina: 8 }, sideVi: 'Lá trà khô chát, nhai vào xót ruột', refineBy: 'cook' },
   { id: 23, code: 'silver_silk', nameVi: 'Ngân Ti Tằm', category: 'silk', rarity: 'rare', basePrice: 88, originCityIds: [15], descVi: 'Sợi tơ bạc hiếm, nguyên liệu may pháp bào và cờ lệnh.' },
   { id: 24, code: 'breakthrough_pill', nameVi: 'Phá Cảnh Đan', category: 'pill', rarity: 'epic', basePrice: 360, originCityIds: [19, 7, 30, 44], breakthroughTier: 0, descVi: 'Đan quý vạn năng giúp xung kích mọi bình cảnh, tăng 80 Tu Vi và 20 linh khí.', effect: { exp: 80, qi: 20 } },
   { id: 25, code: 'clear_mind_pill', nameVi: 'Thanh Tâm Đan', category: 'pill', rarity: 'uncommon', basePrice: 90, originCityIds: [16, 24, 44], descVi: 'Gột sạch 28 Tâm Ma, 22 Đan Độc, hồi 15 mệt và củng cố +6 Căn Cơ.', effect: { heartDemonRelief: 28, toxicityRelief: 22, fatigueRelief: 15 } },
@@ -33,11 +33,11 @@ export const ITEMS = [
   { id: 29, code: 'spirit_bamboo', nameVi: 'Thanh Trúc Linh Mộc', category: 'herb', rarity: 'uncommon', basePrice: 32, originCityIds: [46, 15, 40], descVi: 'Ống trúc xanh thấm sương Thục Sơn, dùng chế phù lục và cán pháp khí.' },
   { id: 30, code: 'sea_pearl', nameVi: 'Hải Bối Linh Châu', category: 'gem', rarity: 'uncommon', basePrice: 58, originCityIds: [47, 6, 29, 41], descVi: 'Ngọc trai vỏ sò vùng Đông Hải, lấp lánh thủy linh khí nhẹ.' },
   { id: 31, code: 'dark_iron_ore', nameVi: 'Huyền Thiết Nguyên Quặng', category: 'ore', rarity: 'uncommon', basePrice: 44, originCityIds: [48, 18, 3], descVi: 'Quặng sắt đen tinh khiết khai thác tại biên ải Bắc Cương.' },
-  { id: 32, code: 'desert_licorice', nameVi: 'Sa Mạc Cam Thảo', category: 'herb', rarity: 'uncommon', basePrice: 38, originCityIds: [49, 21, 22], descVi: 'Cỏ ngọt mọc quanh ốc đảo Tây Vực, giải độc nhẹ và xua mệt mỏi.', effect: { toxicityRelief: 10, fatigueRelief: 8 } },
-  { id: 33, code: 'jade_dew_flower', nameVi: 'Ngọc Lộ Linh Hoa', category: 'herb', rarity: 'rare', basePrice: 66, originCityIds: [50, 32, 44], descVi: 'Đóa hoa đọng sương ngọc vùng Nam Hoang, bồi bổ thể lực và linh khí.', effect: { stamina: 35, qi: 12 } },
-  { id: 34, code: 'lesser_beast_core', nameVi: 'Yêu Hạch Hạ Phẩm', category: 'relic', rarity: 'uncommon', basePrice: 75, originCityIds: [45, 46, 47, 48, 49, 50], descVi: 'Lõi yêu lực thu được từ Liệt Phùng Phàm giai và Hoàng giai, hấp thụ +22 linh khí.', effect: { qi: 22 } },
-  { id: 35, code: 'middle_beast_core', nameVi: 'Yêu Hạch Trung Phẩm', category: 'relic', rarity: 'rare', basePrice: 190, originCityIds: [15, 19, 20, 36], descVi: 'Nội đan yêu thú từ Liệt Phùng Huyền giai và Địa giai, tăng +55 Tu Vi và +35 linh khí.', effect: { exp: 55, qi: 35 } },
-  { id: 36, code: 'thunder_core', nameVi: 'Thiên Lôi Tinh Hạch', category: 'relic', rarity: 'legendary', basePrice: 460, originCityIds: [38, 39, 41, 42], descVi: 'Chí bảo từ Liệt Phùng Thiên giai và Tiên giai, tăng mạnh +140 Tu Vi và +60 linh khí.', effect: { exp: 140, qi: 60 } },
+  { id: 32, code: 'desert_licorice', nameVi: 'Sa Mạc Cam Thảo', category: 'herb', rarity: 'uncommon', basePrice: 38, originCityIds: [49, 21, 22], descVi: 'Cỏ ngọt mọc quanh ốc đảo Tây Vực, giải độc nhẹ và xua mệt mỏi.', effect: { toxicityRelief: 10, fatigueRelief: 8 }, sideEffect: { stamina: 4 }, sideVi: 'Rễ sống quá gắt, gây cồn ruột', refineBy: 'alchemy' },
+  { id: 33, code: 'jade_dew_flower', nameVi: 'Ngọc Lộ Linh Hoa', category: 'herb', rarity: 'rare', basePrice: 66, originCityIds: [50, 32, 44], descVi: 'Đóa hoa đọng sương ngọc vùng Nam Hoang, bồi bổ thể lực và linh khí.', effect: { stamina: 35, qi: 12 }, sideEffect: { toxicity: 5 }, sideVi: 'Dược tính chưa sắc còn lẫn tạp chất', refineBy: 'cook' },
+  { id: 34, code: 'lesser_beast_core', nameVi: 'Yêu Hạch Hạ Phẩm', category: 'relic', rarity: 'uncommon', basePrice: 75, originCityIds: [45, 46, 47, 48, 49, 50], descVi: 'Lõi yêu lực thu được từ Liệt Phùng Phàm giai và Hoàng giai, hấp thụ +22 linh khí.', effect: { qi: 22 }, sideEffect: { heartDemon: 4 }, sideVi: 'Sát khí yêu thú còn trong hạch', refineBy: 'alchemy' },
+  { id: 35, code: 'middle_beast_core', nameVi: 'Yêu Hạch Trung Phẩm', category: 'relic', rarity: 'rare', basePrice: 190, originCityIds: [15, 19, 20, 36], descVi: 'Nội đan yêu thú từ Liệt Phùng Huyền giai và Địa giai, tăng +55 Tu Vi và +35 linh khí.', effect: { exp: 55, qi: 35 }, sideEffect: { heartDemon: 8, toxicity: 6 }, sideVi: 'Sát khí và yêu độc còn trong hạch', refineBy: 'alchemy' },
+  { id: 36, code: 'thunder_core', nameVi: 'Thiên Lôi Tinh Hạch', category: 'relic', rarity: 'legendary', basePrice: 460, originCityIds: [38, 39, 41, 42], descVi: 'Chí bảo từ Liệt Phùng Thiên giai và Tiên giai, tăng mạnh +140 Tu Vi và +60 linh khí.', effect: { exp: 140, qi: 60 }, sideEffect: { heartDemon: 14, toxicity: 8 }, sideVi: 'Lôi sát cuồng bạo chưa được luyện hóa', refineBy: 'alchemy' },
   { id: 37, code: 'storage_ring', nameVi: 'Nhẫn Trữ Vật', category: 'ring', rarity: 'rare', basePrice: 160, originCityIds: [2, 13, 16, 44], descVi: 'Nhẫn khắc trận không gian, đeo lên tăng 20 sức mang hành trang bên người.' },
   { id: 38, code: 'storage_belt', nameVi: 'Đai Trữ Vật', category: 'belt', rarity: 'rare', basePrice: 190, originCityIds: [2, 13, 19, 44], descVi: 'Đai da linh thú khâu túi không gian, đeo lên tăng 30 sức mang hành trang bên người.' },
   { id: 39, code: 'rune_flame', nameVi: 'Ly Hỏa Phù Ấn', category: 'talisman', rarity: 'uncommon', basePrice: 95, originCityIds: [5, 11, 35, 43], descVi: 'Phù ấn hỏa văn chuyên khảm lên Kiếm, Giáp hoặc Châu (+5 chiến lực, +5% thưởng bí cảnh).' },
@@ -56,7 +56,16 @@ export const ITEMS = [
   { id: 52, code: 'fire_essence_core', nameVi: 'Hỏa Tinh Hạch', category: 'beastpart', rarity: 'rare', basePrice: 92, source: 'wild', originCityIds: [11, 35, 63, 74, 85, 112], descVi: 'Tinh hạch nóng rực của thú hỏa sơn, dung luyện kiếm phôi thượng hạng.' },
   { id: 53, code: 'frost_scale', nameVi: 'Hàn Băng Lân', category: 'beastpart', rarity: 'rare', basePrice: 96, source: 'wild', originCityIds: [8, 23, 25, 26, 37, 61, 62, 89, 100, 113], descVi: 'Vảy băng trong suốt rơi từ giao thú tuyết nguyên, phụ trợ Kết Kim Đan.' },
   { id: 54, code: 'thunder_plume', nameVi: 'Lôi Vũ', category: 'beastpart', rarity: 'rare', basePrice: 104, source: 'wild', originCityIds: [38, 93, 96, 98], descVi: 'Lông vũ mang điện quang từ lôi điểu vùng Lôi Nguyên, dệt phù độ kiếp.' },
-  { id: 55, code: 'king_beast_blood', nameVi: 'Vương Thú Tinh Huyết', category: 'beastpart', rarity: 'epic', basePrice: 280, source: 'wild', originCityIds: [20, 37, 38, 39, 41, 42, 63, 96, 102, 108, 113], descVi: 'Tinh huyết cô đặc của yêu vương hang ổ đặc trưng, dẫn thuốc Hóa Anh Đan.' }
+  { id: 55, code: 'king_beast_blood', nameVi: 'Vương Thú Tinh Huyết', category: 'beastpart', rarity: 'epic', basePrice: 280, source: 'wild', originCityIds: [20, 37, 38, 39, 41, 42, 63, 96, 102, 108, 113], descVi: 'Tinh huyết cô đặc của yêu vương hang ổ đặc trưng, dẫn thuốc Hóa Anh Đan.' },
+  { id: 56, code: 'beast_meat', nameVi: 'Thịt Yêu Thú', category: 'beastpart', rarity: 'common', basePrice: 16, source: 'wild', originCityIds: [1, 7, 45, 46, 47, 48, 49, 50], descVi: 'Thịt tươi còn mùi yêu khí. Ăn sống dễ trúng độc, nướng chín thì chắc dạ.', effect: { stamina: 18 }, sideEffect: { toxicity: 6, fatigue: 4 }, sideVi: 'Thịt sống còn yêu độc, khó tiêu', refineBy: 'cook' },
+  // Cooked dishes: never sold by markets, only made with the cooking skill (see cooking-data.js).
+  { id: 57, code: 'rice_meal', nameVi: 'Cơm Linh Mễ', category: 'dish', rarity: 'common', basePrice: 20, source: 'cooked', originCityIds: [], descVi: 'Bát cơm nóng dẻo thơm, no lâu và không còn nặng bụng.', effect: { stamina: 22, fatigueRelief: 3 } },
+  { id: 58, code: 'herb_congee', nameVi: 'Cháo Dược Thảo', category: 'dish', rarity: 'uncommon', basePrice: 44, source: 'cooked', originCityIds: [], descVi: 'Cháo nhừ nấu cùng dược thảo tím, ấm bụng và rút bớt đan độc.', effect: { stamina: 26, toxicityRelief: 8 } },
+  { id: 59, code: 'roast_beast_meat', nameVi: 'Thịt Nướng Hải Diêm', category: 'dish', rarity: 'uncommon', basePrice: 40, source: 'cooked', originCityIds: [], descVi: 'Thịt yêu thú xát hải tinh diêm nướng than, lửa đã khử sạch yêu độc.', effect: { stamina: 45 } },
+  { id: 60, code: 'bamboo_rice', nameVi: 'Cơm Lam Thanh Trúc', category: 'dish', rarity: 'uncommon', basePrice: 72, source: 'cooked', originCityIds: [], descVi: 'Cơm nướng trong ống linh trúc, món đi đường của người lữ hành.', effect: { stamina: 35, fatigueRelief: 8 } },
+  { id: 61, code: 'brewed_dew_tea', nameVi: 'Trúc Lộ Trà Thang', category: 'dish', rarity: 'uncommon', basePrice: 38, source: 'cooked', originCityIds: [], descVi: 'Trà pha bằng nước vừa sôi, vị chát tan đi chỉ còn hương trúc.', effect: { fatigueRelief: 14, heartDemonRelief: 4 } },
+  { id: 62, code: 'brewed_mist_tea', nameVi: 'Vân Vụ Trà Thang', category: 'dish', rarity: 'rare', basePrice: 92, source: 'cooked', originCityIds: [], descVi: 'Ấm trà mây núi pha đúng lửa, uống xong tâm cảnh lặng như hồ.', effect: { fatigueRelief: 22, exp: 10, heartDemonRelief: 14 } },
+  { id: 63, code: 'jade_dew_soup', nameVi: 'Canh Ngọc Lộ Linh Nhục', category: 'dish', rarity: 'rare', basePrice: 110, source: 'cooked', originCityIds: [], descVi: 'Canh hầm Ngọc Lộ Linh Hoa với thịt yêu thú, tạp chất đã hớt sạch.', effect: { stamina: 70, qi: 25, fatigueRelief: 8 } }
 ];
 
 // Overseas cities sell their own local goods at the origin discount.
@@ -96,8 +105,13 @@ export const RECIPES = [
   { id: 27, code: 'recipe_fire_core_sword', nameVi: 'Dung Hỏa Tinh Kiếm Phôi', category: 'forging', outputItemId: 16, outputQty: 1, fee: 24, ingredients: [{ itemId: 52, qty: 1 }, { itemId: 46, qty: 1 }], descVi: 'Hòa Hỏa Tinh Hạch vào Linh Cốt rèn nên Kiếm Phôi Thục Sơn.', minRealmTier: 1 },
   { id: 28, code: 'recipe_thunder_ward', nameVi: 'Lôi Vũ Hộ Mạch Phù', category: 'forging', outputItemId: 28, outputQty: 1, fee: 26, ingredients: [{ itemId: 54, qty: 1 }, { itemId: 17, qty: 2 }], descVi: 'Dẫn điện quang Lôi Vũ vào 2 lá Bùa Hộ Thân tạo Hộ Mạch Độ Kiếp Phù.', minRealmTier: 1 },
   { id: 29, code: 'recipe_frost_core_pill', nameVi: 'Hàn Lân Kết Kim Đan', category: 'alchemy', outputItemId: 26, outputQty: 1, fee: 40, ingredients: [{ itemId: 53, qty: 1 }, { itemId: 12, qty: 1 }], descVi: 'Lấy hàn khí Hàn Băng Lân ổn định Trúc Cơ Đan, ngưng thành Kết Kim Đan.', minRealmTier: 2 },
-  { id: 30, code: 'recipe_king_blood_nascent', nameVi: 'Vương Huyết Hóa Anh Đan', category: 'alchemy', outputItemId: 27, outputQty: 1, fee: 65, ingredients: [{ itemId: 55, qty: 1 }, { itemId: 26, qty: 1 }], descVi: 'Nhỏ Vương Thú Tinh Huyết vào Kết Kim Đan luyện ra Hóa Anh Đan.', minRealmTier: 3 }
+  { id: 30, code: 'recipe_king_blood_nascent', nameVi: 'Vương Huyết Hóa Anh Đan', category: 'alchemy', outputItemId: 27, outputQty: 1, fee: 65, ingredients: [{ itemId: 55, qty: 1 }, { itemId: 26, qty: 1 }], descVi: 'Nhỏ Vương Thú Tinh Huyết vào Kết Kim Đan luyện ra Hóa Anh Đan.', minRealmTier: 3 },
+  { id: 31, code: 'recipe_middle_core', nameVi: 'Hóa Sát Kết Kim Phương', category: 'alchemy', outputItemId: 26, outputQty: 1, fee: 45, ingredients: [{ itemId: 35, qty: 1 }, { itemId: 5, qty: 2 }], descVi: 'Lấy dược thảo hóa sát khí trong Yêu Hạch Trung Phẩm, luyện thành Kết Kim Đan.', minRealmTier: 2 },
+  { id: 32, code: 'recipe_thunder_core', nameVi: 'Thuần Lôi Hóa Anh Phương', category: 'alchemy', outputItemId: 27, outputQty: 1, fee: 75, ingredients: [{ itemId: 36, qty: 1 }, { itemId: 32, qty: 1 }], descVi: 'Dùng Sa Mạc Cam Thảo thuần hóa lôi sát, ngưng Thiên Lôi Tinh Hạch thành Hóa Anh Đan.', minRealmTier: 3 }
 ];
+
+/** What turns a raw item into something without its side effect. */
+export const REFINE_HINT_VI = { cook: 'Nấu hoặc pha chế để khử tác dụng phụ', alchemy: 'Luyện thành đan để khử tác dụng phụ' };
 
 export const SEEDS = [
   { id: 1, code: 'seed_spirit_rice', nameVi: 'Lúa Linh', cost: 8, growDays: 6, outputItemId: 1, outputQty: 4, descVi: 'Gieo xuống linh điền, sáu ngày sau gặt bốn phần gạo linh.' },
@@ -112,7 +126,7 @@ export const CATEGORY_VI = {
   grain: 'Linh mễ', tea: 'Linh trà', silk: 'Linh ti', salt: 'Linh diêm', herb: 'Linh thảo',
   armor: 'Hộ giáp', mount: 'Linh thú', incense: 'Linh hương', gem: 'Châu ngọc', pill: 'Đan dược',
   ore: 'Linh khoáng', weapon: 'Pháp khí', talisman: 'Phù lục', scripture: 'Đạo kinh', relic: 'Dị bảo',
-  ring: 'Nhẫn trữ', belt: 'Đai trữ', beastpart: 'Yêu tài'
+  ring: 'Nhẫn trữ', belt: 'Đai trữ', beastpart: 'Yêu tài', dish: 'Linh thiện'
 };
 
 export const RARITY_VI = {
@@ -131,6 +145,7 @@ export function itemGroup(category) {
 
 /** Markets carry ordinary goods everywhere; wild monster parts and earth/heaven treasures only sell at origin cities. */
 export function isSoldAt(item, cityId) {
+  if (item.source === 'cooked') return false;
   if (item.source === 'wild') return item.originCityIds.includes(Number(cityId));
   return !(item.rarity === 'epic' || item.rarity === 'legendary') || item.originCityIds.includes(Number(cityId));
 }

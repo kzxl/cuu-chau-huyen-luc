@@ -149,13 +149,14 @@ import { executeIntelAuctionCommand, previewIntelAuctionCommand } from './intel-
 import { adjustNpcGrudge, recordKarmaAction } from './world-sim.js';
 
 import { verbOf } from './hubs/shared.js';
-import { renderCultivationHub, renderInventoryHub, renderJournalHub } from './hubs/self-hubs.js';
+import { renderArtsHub, renderCultivationHub, renderInventoryHub, renderJournalHub } from './hubs/self-hubs.js';
 import { renderBazaarHub, renderCraftsHub, renderEstateHub, renderTreasuryHub } from './hubs/trade-hubs.js';
 import { renderHeroesHub, renderLettersHub } from './hubs/social-hubs.js';
 import { renderChronicleHub } from './hubs/chronicle-hub.js';
 
 export const HUB_SCREEN_IDS = new Set([
   'self.cultivation',
+  'self.arts',
   'self.inventory',
   'self.journal',
   'trade.bazaar',
@@ -172,6 +173,7 @@ export const HUB_SCREEN_IDS = new Set([
 export function renderHubScreen(state, screenId) {
   switch (screenId) {
     case 'self.cultivation': return renderCultivationHub(state);
+    case 'self.arts': return renderArtsHub(state);
     case 'self.inventory': return renderInventoryHub(state);
     case 'self.journal': return renderJournalHub(state);
     case 'trade.bazaar': return renderBazaarHub(state);
@@ -208,7 +210,7 @@ function routeHubTarget(screenId, commandId) {
   if (v === 'tribulation' || v === 'delve' || v === 'succession') return 'adventures';
   if (v === 'auction' || v === 'ambush' || v === 'duel_nemesis' || v === 'appease_nemesis') return 'auction';
   if (v === 'abode' || v === 'commission' || v === 'tournament') return 'abode';
-  if (v === 'help_npc_bt' || v === 'calamity' || v === 'verify_intel') return 'society.espionage';
+  if (v === 'help_npc_bt' || v === 'calamity' || v === 'verify_intel' || v === 'sabotage_rival') return 'society.espionage';
   if (v === 'smuggle' || v === 'smuggle_bribe') return 'black_market';
   if (v === 'socket' || v === 'unsocket') return 'talisman_socket';
   if (v === 'artifact') return 'artifact';

@@ -122,6 +122,7 @@ export function equipmentView(state) {
     activeRunewords: socketBonuses.activeRunewords,
     socketBonuses,
     natalSlot: artifacts.natalSlot,
+    figure: state.player?.gender === 'female' ? 'player_female' : 'player_male',
     slots: EQUIP_SLOTS.map((slot) => {
       const item = findItem(slot.itemId);
       const equipped = eq[slot.key] === slot.itemId;
@@ -130,6 +131,7 @@ export function equipmentView(state) {
       return {
         key: slot.key,
         itemId: slot.itemId,
+        icon: item?.code ?? null,
         label: slot.label,
         name: item?.nameVi ?? slot.label,
         effect: slot.effect,
@@ -138,7 +140,11 @@ export function equipmentView(state) {
         gradeNameVi: gradeDef.nameVi,
         isNatal: artifacts.natalSlot === slot.key,
         sockets: getSlotSocketView(state, slot.key),
-        command: equipped ? { id: `unequip:${slot.key}`, label: 'Tháo' } : null,
+        command: equipped
+          ? { id: `unequip:${slot.key}`, label: 'Tháo' }
+          : bagQty(state, state.player?.currentCityId, slot.itemId) > 0
+            ? { id: `equip:${slot.itemId}`, label: 'Trang bị' }
+            : null,
       };
     }),
   };

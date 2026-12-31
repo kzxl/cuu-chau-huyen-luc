@@ -47,7 +47,8 @@ test('Dao Than opens on the character sheet and keeps the long lists behind chip
   assert.equal(cult.defaultChip, 'tu');
   assert.deepEqual(cult.filterChips.map((c) => c.key), ['tu', 'path', 'destiny']);
   assert.equal(cult.sections.some((s) => /Pháp bảo đang mang|Đan dược & Linh vật/.test(s.heading || '')), false);
-  assert.equal(cult.metrics.map((m) => m.label).join('|'), 'Cảnh giới|Căn cơ / Ngộ đạo');
+  assert.deepEqual(cult.metrics, [], 'realm and foundation live under the name, not in cards above it');
+  assert.match(cult.characterSheet.footing, /^Căn cơ \d+% · Ngộ đạo \d+ · Tâm ma \d+ · Đan độc \d+$/);
   const self = cult.sections.find((s) => s.heading === 'Đạo thân');
   assert.ok(self);
   const text = JSON.stringify(self);
@@ -71,9 +72,9 @@ test('Dao Than opens on the character sheet and keeps the long lists behind chip
   assert.ok(sheet);
   assert.equal(sheet.attributes.length, 8);
   assert.deepEqual(sheet.attributes.map((a) => a.label), ['Chiến', 'Thống lĩnh', 'Trí tuệ', 'Chính sự', 'Mị lực', 'Ý chí', 'Căn cốt', 'Khí vận']);
-  assert.equal(sheet.bars.length, 3);
-  assert.equal(sheet.bars[2].text.startsWith('còn '), true);
-  assert.deepEqual(sheet.vitals.map((item) => item.label), ['Chiến lực', 'Căn cơ', 'Tâm ma', 'Đan độc', 'Lịch luyện', 'Linh thạch', 'Khí huyết', 'Tâm mệt']);
+  assert.deepEqual(sheet.bars.map((bar) => bar.label), ['Khí huyết', 'Mệt mỏi', 'Tu vi', 'Linh khí', 'Thọ nguyên']);
+  assert.equal(sheet.bars[4].text.startsWith('còn '), true);
+  assert.deepEqual(sheet.vitals.map((item) => item.label), ['Chiến lực', 'Lịch luyện', 'Linh thạch']);
   assert.ok(sheet.cityName);
   assert.deepEqual(sheet.root.elements.map((el) => el.label), ['Kim', 'Mộc', 'Thủy', 'Hỏa', 'Thổ']);
   assert.equal(sheet.root.elements.every((el) => el.lit === false), true);
@@ -122,4 +123,16 @@ test('bazaar still has layout trade-workspace, Market first, and 5 chips', () =>
   assert.equal(bazaar.filterChips.length, 5);
   assert.ok(Array.isArray(bazaar.sections) && bazaar.sections.length > 1);
   assert.equal(bazaar.sections[0].viewMode, 'ItemGrid');
+});
+
+test('today\'s sky and body state are icons whose tooltips tell the real numbers', () => {
+  const e = SimEngine.createNew({ campaignId: 'status_icons', name: 'Thử', scenarioCode: '184', seed: 7 });
+  Object.assign(e.state.player, { fatigue: 72, stress: 90 });
+  e.state.cultivation.heartDemon = 20;
+  const strip = e.getScreen('self.journal').sections.find((s) => s.viewMode === 'StatusIcons');
+  assert.deepEqual(strip.rows.map((row) => row.iconHint), ['season', 'sky', 'blood', 'root', 'sect', 'fatigue', 'demon', 'karma']);
+  const [fatigue, demon] = strip.rows.slice(5);
+  assert.deepEqual([fatigue.badge, fatigue.isWarning], ['72', true]);
+  assert.deepEqual([demon.badge, demon.isWarning], ['20', false], 'heart demon, not stress');
+  assert.match(demon.details[0].value, /8% tỉ lệ đột phá/);
 });

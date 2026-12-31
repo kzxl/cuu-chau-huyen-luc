@@ -63,7 +63,7 @@ export function renderTooltip(entity, clientX, clientY) {
     if (sigs.abode && Number(sigs.abode.cityId) === c.id) sigLabels.push('Động Phủ');
     if ((sigs.escortCityIds || []).some((e) => Number(e.cityId) === c.id)) sigLabels.push('Hộ Pháp');
     tip.append(
-      el('div', 'map-tooltip-title', `${c.nameVi}${c.underSiege ? ' (Chiến sự)' : ''}`),
+      el('div', 'map-tooltip-title', `${c.nameVi}${c.underSiege ? ' (Tranh linh mạch)' : ''}`),
       el('div', 'map-tooltip-sub', `${c.regionVi}${c.factionNameVi ? ` · ${c.factionNameVi}` : ''} · Giá ${(c.priceFactorPermille / 1000).toFixed(2)}×${heroes}`)
     );
     if (c.wonderVi) tip.append(el('div', 'map-tooltip-sub', `Kỳ quan: ${c.wonderVi}`));
@@ -85,6 +85,12 @@ export function renderTooltip(entity, clientX, clientY) {
       el('div', 'map-tooltip-title', `${g.titleVi} (Cấp ${g.rank})`),
       el('div', 'map-tooltip-sub', `${g.isRedGate ? 'Huyết Môn · ' : ''}Gần ${g.anchorCityNameVi} · Còn ${g.daysRemaining} ngày trước Bạo Động`)
     );
+  } else if (entity.kind === 'wildSite') {
+    const c = entity.data;
+    tip.append(
+      el('div', 'map-tooltip-title', c.wildSite.nameVi),
+      el('div', 'map-tooltip-sub', `Ngoài thành ${c.nameVi} · ${c.wildSite.biomeNameVi}`)
+    );
   } else if (entity.kind === 'realm') {
     const r = entity.data;
     const req = REALM_TIER_NAMES[r.minRealmTier] || 'Phàm Nhân';
@@ -97,7 +103,7 @@ export function renderTooltip(entity, clientX, clientY) {
     const t = entity.data;
     const roleMap = {
       nemesis: 'Tử Địch',
-      army: 'Quân đội',
+      army: 'Đệ tử trợ trận',
       rival: 'Thương thủ',
       caravan: 'Linh chu',
       npc: 'Danh sĩ',
@@ -206,6 +212,53 @@ export function renderWildLairInspector(box, lair) {
     anchorBtn.type = 'button';
     anchorBtn.addEventListener('click', () => this.focusCity(lair.anchorCityId));
     actions.appendChild(anchorBtn);
+  }
+  scroller.appendChild(actions);
+  box.appendChild(scroller);
+}
+
+export function renderWildSiteInspector(box, city) {
+  const site = city.wildSite;
+  const isNear = city.id === this.scene.currentCityId;
+  const isHere = isNear && Boolean(this.scene.isOutsideCity);
+  box.classList.remove('hidden');
+  box.innerHTML = '';
+
+  const scroller = el('div', 'map-inspector-scroll');
+  const head = el('div', 'inspector-head');
+  const titleWrap = el('div');
+  titleWrap.append(
+    el('div', 'inspector-title', site.nameVi),
+    el('div', 'inspector-sub', `Ngoài thành ${city.nameVi} · ${site.biomeNameVi}`)
+  );
+  const badge = el('span', 'seal-stamp', isHere ? '駐' : site.glyph);
+  badge.style.width = '28px';
+  badge.style.height = '28px';
+  badge.style.fontSize = '15px';
+  const headActions = el('div', 'inspector-head-actions');
+  headActions.append(badge, this.buildCloseBtn());
+  head.append(titleWrap, headActions);
+  scroller.appendChild(head);
+
+  scroller.appendChild(el('p', 'mystic-lore', site.descVi));
+  scroller.appendChild(leaderRow('Nguy cơ', `${Math.max(1, city.dangerLevel ?? 1)}/5`));
+  scroller.appendChild(leaderRow('Có thể gặp', 'Yêu thú · Linh liệu · Danh sĩ'));
+  if (!isNear) scroller.appendChild(leaderRow('Đường đi', `Tới ${city.nameVi} trước`));
+
+  const actions = el('div', 'travel-list');
+  const addAction = (label, cls, run) => {
+    const btn = el('button', cls, label);
+    btn.type = 'button';
+    btn.addEventListener('click', run);
+    actions.appendChild(btn);
+  };
+  if (isHere) {
+    addAction('Thám hiểm (3 nhịp)', 'btn btn-seal', () => this.onQuickAction?.('explore'));
+    addAction(`Về ${city.nameVi}`, 'btn btn-sm', () => this.onMysticAction?.('wild:home'));
+  } else if (isNear) {
+    addAction('Ra ngoài thành', 'btn btn-seal', () => this.onMysticAction?.(`wild:site:${city.id}`));
+  } else {
+    addAction(`Xem ${city.nameVi}`, 'btn btn-seal', () => this.focusCity(city.id));
   }
   scroller.appendChild(actions);
   box.appendChild(scroller);
@@ -328,7 +381,7 @@ export function renderCityInspector(box, city) {
     el('div', 'inspector-sub', `${city.regionVi}${city.factionNameVi ? ` · ${city.factionNameVi}` : ''}`)
   );
 
-  const cityGlyph = city.id === this.scene.currentCityId ? '駐' : city.tier === 'village' ? '村' : city.tier === 'capital' ? '都' : '城';
+  const cityGlyph = city.id === this.scene.currentCityId && !this.scene.isOutsideCity ? '駐' : city.tier === 'village' ? '村' : city.tier === 'capital' ? '都' : '城';
   const badge = el('span', 'seal-stamp', cityGlyph);
   badge.style.width = '28px';
   badge.style.height = '28px';
@@ -341,7 +394,7 @@ export function renderCityInspector(box, city) {
   if (city.art) scroller.appendChild(artFigure(city.art, city.wonderVi ? `Kỳ quan: ${city.wonderVi}` : ''));
 
   if (city.underSiege) {
-    const warNote = el('div', 'advice-bar is-warn', 'Thành đang có chiến sự giao tranh! Đường buôn biến động giá mạnh.');
+    const warNote = el('div', 'advice-bar is-warn', 'Các tông môn đang tranh linh mạch tại đây! Giá phường thị biến động mạnh.');
     warNote.style.marginBottom = '8px';
     scroller.appendChild(warNote);
   }
@@ -365,7 +418,7 @@ export function renderCityInspector(box, city) {
     scroller.appendChild(leaderRow('Trấn thủ', city.governorNameVi));
   }
   if (city.spyLevel > 0) {
-    scroller.appendChild(leaderRow('Lưới mật thám', `Cấp ${city.spyLevel}`));
+    scroller.appendChild(leaderRow('Truyền âm phù', `Cấp ${city.spyLevel}`));
   }
   if (city.storedItemsSummaryVi) {
     scroller.appendChild(leaderRow('Hàng ký gửi', city.storedItemsSummaryVi));
@@ -463,9 +516,13 @@ export function renderCityInspector(box, city) {
     const actionsGrid = el('div', 'city-hub-actions');
     const items = [
       { label: 'Phường Thị', cls: 'btn btn-sm btn-seal', run: () => this.onOpenScreen?.('trade.bazaar') },
-      { label: city.wildLabelVi || 'Rừng/Núi lân cận', cls: 'btn btn-sm', run: () => this.onMysticAction?.(`wild:enter:city:${city.id}`) },
+      this.scene.isOutsideCity
+        ? { label: 'Về thành', cls: 'btn btn-sm', run: () => this.onMysticAction?.('wild:home') }
+        : { label: 'Ra ngoài thành', cls: 'btn btn-sm', run: () => { this.selectWildSite(city.id); this.onMysticAction?.(`wild:site:${city.id}`); } },
       { label: 'Động Phủ', cls: 'btn btn-sm', run: () => this.onOpenScreen?.('trade.estate') },
-      { label: 'Du ngoạn', cls: 'btn btn-sm', run: () => this.onQuickAction?.('stroll') },
+      this.scene.isOutsideCity
+        ? { label: 'Thám hiểm', cls: 'btn btn-sm', run: () => this.onQuickAction?.('explore') }
+        : { label: 'Du ngoạn', cls: 'btn btn-sm', run: () => this.onQuickAction?.('explore') },
       { label: 'Tĩnh tọa', cls: 'btn btn-sm btn-ghost', run: () => this.onQuickAction?.('rest') },
     ];
     for (const item of items) {
@@ -531,7 +588,7 @@ export function renderCityInspector(box, city) {
     travelList.appendChild(tpBtn);
   }
 
-  const spyBtn = el('button', 'btn btn-ghost btn-sm', 'Chiến sự & Mật thám');
+  const spyBtn = el('button', 'btn btn-ghost btn-sm', 'Thiên Cơ & Truyền âm phù');
   spyBtn.type = 'button';
   spyBtn.addEventListener('click', () => this.onOpenScreen?.('society.espionage'));
   travelList.appendChild(spyBtn);

@@ -10,7 +10,7 @@ import {
   syncSubStage
 } from '../core/state.js';
 import { CULTIVATION_TIERS, GATE_RANKS, citiesNear, findCity, gateWorldPosition } from '../core/world-data.js';
-import { clampFinite as clamp, logChronicle } from '../core/state-utils.js';
+import { bloodMetric, clampFinite as clamp, logChronicle } from '../core/state-utils.js';
 import { HERO_NPCS } from './character-data.js';
 import { findItem } from './economy-data.js';
 import { awardGuildXp } from './guilds.js';
@@ -409,6 +409,7 @@ function refreshGateView(state, session) {
   if (session.step === 4) {
     session.subtitleVi = 'Cảnh Trung Cảnh · Tế Đàn Cổ Thần';
     session.metrics = [
+      bloodMetric(state),
       { label: 'Chiến lợi phẩm', value: `${session.loot.cash} linh thạch`, tone: 'Positive' },
       { label: 'Tu Vi gom', value: `+${session.loot.exp}`, tone: 'Positive' },
       { label: 'Bí Ẩn', value: 'Tế Đàn Cổ', tone: 'Warning' }
@@ -423,6 +424,7 @@ function refreshGateView(state, session) {
   const floorLabels = ['', 'Tầng 1: Cửa Động Yêu Huyệt', 'Tầng 2: Hành Lang Liệt Phùng', 'Tầng 3: Yêu Vương Đàn Chủ'];
   session.subtitleVi = `${floorLabels[session.step] || ''} · ${session.rankVi}${session.isRedGate ? ' (Huyết Môn)' : ''}`;
   session.metrics = [
+    bloodMetric(state),
     { label: 'Chiến lực bạn', value: String(power), tone: power >= session.threat ? 'Positive' : 'Warning' },
     { label: 'Uy áp yêu khí', value: String(session.threat), tone: 'Warning' },
     { label: 'Thưởng tạm giữ', value: `${session.loot.cash} linh thạch`, tone: 'Positive' }
@@ -524,6 +526,9 @@ function settleGateRewards(state, sim, session, clearedBoss, extraNote = '') {
 
 export function enterGate(state, gateIdRaw) {
   ensureInteractiveState(state);
+  if (state.activeSession?.kind === 'gate' && String(state.activeSession.gateId) === String(gateIdRaw)) {
+    return { message: `Tiếp tục ${state.activeSession.titleVi}.`, daysAdvanced: 0, resumed: true };
+  }
   if (state.activeSession) {
     throw new SimError('session.active', `Hãy hoàn tất '${state.activeSession.titleVi}' trước.`);
   }
@@ -856,7 +861,9 @@ export function renderGatesSection(state) {
   const dayNow = state.clock?.dayIndex ?? 0;
   const tier = state.cultivation?.realmTier ?? 0;
   const daysLeft = (g) => Math.max(0, (g.expiresDay ?? dayNow) - dayNow);
-  const gates = [...sim.gates].sort((a, b) => Number(Boolean(b.isRedGate)) - Number(Boolean(a.isRedGate))
+  const reach = (g) => Math.max(0, gateGrade(g.rank).realmTier - tier); // gates the player can handle come first
+  const gates = [...sim.gates].sort((a, b) => reach(a) - reach(b)
+    || Number(Boolean(b.isRedGate)) - Number(Boolean(a.isRedGate))
     || daysLeft(a) - daysLeft(b)
     || gateGrade(a.rank).realmTier - gateGrade(b.rank).realmTier
     || a.id - b.id);
@@ -886,6 +893,7 @@ export function renderGatesSection(state) {
       ],
       rarityHint: g.rank === 'S' || g.isRedGate ? 'legendary' : g.rank === 'A' || g.rank === 'B' ? 'epic' : g.rank === 'C' ? 'rare' : 'uncommon',
       isMuted: false,
+      isMore: fit.code === 'beyond',
       focusCityId: g.anchorCityId,
       focusGateId: g.id,
       tags: ['gate'],
@@ -896,7 +904,8 @@ export function renderGatesSection(state) {
     heading: 'Liệt phùng đang mở',
     columns: ['Liệt phùng', 'Phẩm giai', 'Gần thành', 'Thời hạn', 'Thưởng'],
     rows,
-    emptyText: 'Thiên hạ tạm yên, chưa có liệt phùng nào mở.',
+    moreLabel: 'Liệt phùng quá sức',
+    emptyText: rows.length > 0 ? 'Chưa có liệt phùng nào vừa sức.' : 'Thiên hạ tạm yên, chưa có liệt phùng nào mở.',
     viewMode: 'DefaultTable'
   };
 }

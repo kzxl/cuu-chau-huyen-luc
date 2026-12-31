@@ -1,5 +1,5 @@
 /** Luân Hồi (Reincarnation), Thông Tin Một Đời (Life Summary) & Phù Sinh Lục (Past Lives Archive). Pure ES2022, deterministic. */
-import { ensureCultivationState } from '../core/state.js';
+import { ensureCultivationState, getEffectiveLifespan } from '../core/state.js';
 import { logChronicle, pushBounded } from '../core/state-utils.js';
 import { CULTIVATION_TIERS, findCity, findFaction } from '../core/world-data.js';
 import { SUB_STAGE_NAMES, getReputationTitle, getSpiritRootTier } from './character-data.js';
@@ -46,7 +46,8 @@ export const DEATH_CAUSES = Object.freeze({
   breakthrough: 'Đột phá thất bại, thân tử đạo tiêu',
   tribulation: 'Bỏ mạng dưới thiên kiếp',
   battle: 'Tử trận nơi sa trường',
-  heart_demon: 'Tâm ma phản phệ, bỏ mạng'
+  heart_demon: 'Tâm ma phản phệ, bỏ mạng',
+  voluntary: 'Tự nguyện tọa hóa'
 });
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -258,6 +259,22 @@ export function buildLifeSummary(state, { causeVi = DEATH_CAUSES.old_age, deathP
   };
 }
 
+/** The same tally while the character still lives: nothing here may read as a death. */
+function buildLifePreview(state) {
+  const { causeVi: _cause, deathPlaceVi, ...life } = buildLifeSummary(state, { causeVi: '' });
+  const { remainingYears } = getEffectiveLifespan(state);
+  return {
+    ...life,
+    isPreview: true,
+    titleVi: `Một đời của ${life.nameVi} đến nay`,
+    epitaphVi: `Đang ở tuổi ${life.ageYears}, thọ nguyên còn ${remainingYears} năm. Cảnh giới ${life.realmFullVi}, đang ở ${deathPlaceVi}.`,
+    stamp: { ...life.stamp, isNewRecord: false },
+    recordComparisonVi: life.previousRecord
+      ? `Kỷ lục của đạo lộ này: ${life.previousRecord.realmVi}, ${life.previousRecord.ageYears} tuổi, ${life.previousRecord.score} điểm.`
+      : 'Đạo lộ này chưa có kỷ lục nào.'
+  };
+}
+
 export function triggerLifeEnd(state, options = {}) {
   const r = ensureReincarnationState(state);
   if (r.pendingDeath) {
@@ -362,8 +379,8 @@ function resetLifeState(state, lifeNumber, newName) {
   const p = state.player;
   const maxStamina = Math.max(1, int(p.maxStamina) || 120);
   Object.assign(p, {
-    maxStamina, stamina: maxStamina, fatigue: 0, stress: 0, fame: 0, wounds: [],
-    equipment: {}, artifacts: null, puppets: null, tactics: null, flameTrib: null, craftEvo: null, workshop: null, alchemy: null,
+    wildSiteCityId: null, maxStamina, stamina: maxStamina, fatigue: 0, stress: 0, fame: 0, wounds: [],
+    equipment: {}, artifacts: null, puppets: null, tactics: null, flameTrib: null, craftEvo: null, workshop: null, alchemy: null, appraisal: null, cooking: null, meal: null,
   });
   p.attributes = { war: 50, int: 50, wil: 50, con: 50, cha: 50, lck: 50, ldr: 50 };
   p.spiritRoot = getSpiritRootTier(1).nameVi;
@@ -515,7 +532,7 @@ export function previewReincarnationCommand(state, commandId) {
   const r = ensureReincarnationState(state);
   switch (cmd.action) {
     case 'preview_life':
-      return { ok: true, lifeSummary: buildLifeSummary(state), message: 'Xem trước Thông Tin Một Đời.', daysAdvanced: 0 };
+      return { ok: true, lifeSummary: r.pendingDeath ?? buildLifePreview(state), message: 'Xem trước Thông Tin Một Đời.', daysAdvanced: 0 };
     case 'end_life': {
       if (r.pendingDeath) return fail('Một đời này đã khép lại.');
       const lifeSummary = buildLifeSummary(state, { causeVi: causeFromCode(cmd.arg) });

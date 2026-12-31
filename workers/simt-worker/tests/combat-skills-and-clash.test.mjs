@@ -49,14 +49,11 @@ test('learning skills auto-equips up to 3 slots and equip/unequip enforce learne
   assert.equal(eq.ok, true, eq.message);
   assert.ok(ensureEquippedSkills(e.state).includes(heroes[3].skillCode));
 
-  // social.letters exposes equip/unequip commands
+  // Techniques live in the Dao arts tab; the letters no longer list them
   const letters = e.getScreen('social.letters');
-  const skillSec = letters.sections.find((s) => s.rows.some((r) => r.key.startsWith('skill:')));
-  assert.ok(skillSec);
-  const equippedRow = skillSec.rows.find((r) => r.key === `skill:${heroes[3].skillCode}`);
-  const spareRow = skillSec.rows.find((r) => r.key === `skill:${heroes[0].skillCode}`);
-  assert.equal(equippedRow.commands[0].id, `unequip_skill:${heroes[3].skillCode}`);
-  assert.equal(spareRow.commands[0].id, `equip_skill:${heroes[0].skillCode}`);
+  assert.equal(letters.sections.some((sec) => sec.rows.some((r) => String(r.key).startsWith('skill:'))), false);
+  const arts = JSON.stringify(e.getScreen('self.arts').skills);
+  assert.ok(arts.includes(heroes[0].skillCode) && arts.includes(heroes[3].skillCode));
 });
 
 test('selectCombatSkill rotates equipped skills across floors without mutating rngState', () => {

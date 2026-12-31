@@ -162,6 +162,6 @@ test('screens format large coin values with Vietnamese dot grouping via formatIn
   assert.ok(treasuryJson.includes('50.000 linh thạch'), 'Expected 50.000 linh thạch in trade.treasury');
   assert.ok(!treasuryJson.includes('50,000 linh thạch'), 'Expected dot grouping, not comma');
 
-  const cultivation = engine.getScreen('self.cultivation');
-  assert.ok(JSON.stringify(cultivation).includes('125.456/25.000 linh thạch'), 'Expected 125.456/25.000 linh thạch in self.cultivation');
+  const journal = engine.getScreen('self.journal');
+  assert.ok(JSON.stringify(journal).includes('125.456/25.000 linh thạch'), 'Expected 125.456/25.000 linh thạch in self.journal');
 });

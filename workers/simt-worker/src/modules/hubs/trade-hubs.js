@@ -1,5 +1,4 @@
 /** Trade-pillar hub screens: Phường Thị (bazaar), Động Phủ (estate), Bách Nghệ (crafts), and Kho Khố (treasury). */
-import { renderLeisureEstateSection } from '../leisure.js';
 import { renderBookmarksSection } from '../wild-harvest-marks.js';
 import { formatInt } from '@kzxl/zerojs/text';
 import { payLiquid } from '../../core/ledger.js';
@@ -38,6 +37,7 @@ import {
   relicHolders,
 } from '../stroll-lore/index.js';
 import { constitutionForHero, npcConstitutionDetails, npcConstitutionLabel, playerConstitutionView } from '../constitutions.js';
+import { renderCookingSection } from '../cooking.js';
 import { CATEGORY_VI, ITEMS, RARITY_VI, findItem, itemGroup } from '../economy-data.js';
 import {
   EQUIP_SLOTS,
@@ -107,6 +107,7 @@ import {
   helpNpcBreakthrough,
   previewEspionageCommand,
   supportGrandCalamity,
+  renderRivalGuildSection,
 } from '../world-sim.js';
 import {
   executeExpansionCommand,
@@ -151,10 +152,12 @@ export function renderBazaarHub(state) {
 
   const shock = state.cityMarketShocks?.[city?.id] ?? state.cityMarketShocks?.[String(city?.id)];
   const isShocked = shock && typeof shock === 'object' && (shock.expiresDay == null || shock.expiresDay > (state.clock?.dayIndex ?? 0));
-  const alerts = [...(market.alerts || [])];
-  if (isShocked) {
-    alerts.unshift({ message: `Giá ở ${city?.nameVi} đang biến động: ${shock.reasonVi}`, level: 'Warning', screenId: 'trade.bazaar' });
-  }
+  // One line of advice, the most pressing first; the others wait behind its "?".
+  const advice = [
+    isShocked && `Giá ở ${city?.nameVi} đang biến động: ${shock.reasonVi}`,
+    ...market.alerts.map((alert) => alert.message),
+    market.recommendation,
+  ].filter(Boolean);
 
   // One list of goods: buying, selling, using and putting on the stall all start from the same row.
   const goods = market.sections[0];
@@ -233,6 +236,7 @@ export function renderBazaarHub(state) {
         : 'Chưa có chỗ. Xin một chỗ bày sạp để đồ trong túi tự bán dần với giá cao hơn 12%.',
     },
     ...ships.sections,
+    renderRivalGuildSection(state),
     loan,
   ].filter(Boolean).map((sec, index) => (index === 0 ? sec : tagRows(foldLongSideRows(sec), 'trade')));
 
@@ -244,7 +248,8 @@ export function renderBazaarHub(state) {
     statusLine: debt > 0
       ? `${localPriceStatus(city)} · ${cityPolicy.labelVi} · Nợ ${formatInt(debt)}`
       : `${localPriceStatus(city)} · ${cityPolicy.labelVi}`,
-    recommendation: market.recommendation,
+    recommendation: advice[0],
+    adviceNotes: advice.slice(1),
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',
@@ -255,8 +260,8 @@ export function renderBazaarHub(state) {
       { key: 'material', label: 'Nguyên liệu' },
       { key: 'gear', label: 'Pháp khí' },
     ],
-    metrics: (market.metrics || []).filter((m) => m.label !== 'Linh thạch').slice(0, 2),
-    alerts,
+    metrics: [], // the status line carries the local price level
+    alerts: [],
     commands: stall.commands,
     sections,
   };
@@ -302,7 +307,6 @@ export function renderEstateHub(state) {
       tagRows(renderAbodeSection(state), 'abode'),
       tagRows(renderAbodeQueueSynergySection(state), 'abode'),
       tagRows(renderAbodeWardSection(state), 'abode'),
-      tagRows(renderLeisureEstateSection(state), 'abode'),
       tagRows(renderSpiritVeinSection(state), 'vein'),
       ...farm.sections.map((s) => tagRows(s, 'farm')),
       tagRows(stones, 'vault'),
@@ -425,7 +429,7 @@ export function renderCraftsHub(state) {
   const alchemySection = renderAlchemyFurnaceSection(state);
   const workshopSection = renderWorkshopRecipesSection(state);
   const readyAlchemy = alchemySection.rows.filter((r) => r.key?.startsWith('alchemy_recipe:') && r.commands.some((c) => c.id.startsWith('alchemy:brew:'))).length;
-  const readyOther = workshopSection.rows.filter((r) => r.key?.startsWith('recipe:') && r.commands.length > 0).length;
+  const readyOther = workshopSection.rows.filter((r) => r.key?.startsWith('recipe:') && r.commands.some((c) => c.id.startsWith('workshop:craft:'))).length;
 
   return {
     screenId: 'trade.crafts',
@@ -440,6 +444,7 @@ export function renderCraftsHub(state) {
       { key: 'all', label: 'Tất cả' },
       { key: 'alchemy', label: 'Luyện đan' },
       { key: 'craft', label: 'Rèn & Phù' },
+      { key: 'cook', label: 'Nấu nướng' },
       { key: 'commission', label: 'Ủy thác' },
       { key: 'gather', label: 'Thu thập' },
       { key: 'guild', label: 'Công hội' },
@@ -459,6 +464,7 @@ export function renderCraftsHub(state) {
       tagRows(renderArtifactCraftSection(state), 'craft'),
       tagRows(renderRunewordCodexSection(state), 'craft'),
       tagRows(renderPuppetForgeSection(state), 'craft'),
+      renderCookingSection(state),
       tagRows(renderCommissionSection(state), 'commission'),
       tagRows(gathering, 'gather'),
       tagRows(renderBookmarksSection(state), 'gather'),

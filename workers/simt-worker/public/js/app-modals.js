@@ -5,7 +5,7 @@
 import { formatInt } from '@kzxl/zerojs/text';
 import { Api } from './api.js';
 import { artFigure, el, portrait } from './dom-utils.js';
-import { saveSettings, visibleAlerts } from './settings.js';
+import { saveSettings, countAlerts, groupAlerts, visibleAlerts } from './settings.js';
 import { LEGAL_META, LEGAL_TABS } from './legal-content.js';
 
 export function downloadJsonFile(filename, jsonText) {
@@ -548,6 +548,14 @@ export function createAppModals(ctx) {
     showModal(LEGAL_META.titleVi, LEGAL_META.subtitleVi, [tabs, listWrap, footer]);
   }
 
+  function settingsButtons(label, ...buttons) {
+    const row = el('div', 'settings-row');
+    const choices = el('div', 'settings-choices');
+    choices.append(...buttons);
+    row.append(el('span', 'settings-label', label), choices);
+    return row;
+  }
+
   function showSettingsModal() {
     if (dom.modalCard) {
       dom.modalCard.classList.remove('is-legal');
@@ -555,7 +563,7 @@ export function createAppModals(ctx) {
     }
     const tabs = el('div', 'settings-tabs');
     tabs.setAttribute('role', 'tablist');
-    for (const [id, label] of [['general', 'Chung'], ['display', 'Hiển thị'], ['play', 'Trò chơi']]) {
+    for (const [id, label] of [['display', 'Hiển thị'], ['play', 'Trò chơi'], ['saves', 'Bản lưu'], ['legal', 'Pháp lý']]) {
       const tab = el('button', `settings-tab${state.settingsTab === id ? ' is-active' : ''}`, label);
       tab.type = 'button';
       tab.setAttribute('role', 'tab');
@@ -570,6 +578,8 @@ export function createAppModals(ctx) {
     const body = el('div', 'settings-panel');
     if (state.settingsTab === 'display') {
       body.append(
+        settingsChoice('Cỡ chữ', 'font', [['md', 'Vừa'], ['lg', 'Lớn'], ['xl', 'Rất lớn']]),
+        settingsChoice('Cỡ biểu tượng', 'icons', [['md', 'Vừa'], ['lg', 'Lớn'], ['xl', 'Rất lớn']]),
         settingsToggle('Gợi ý người mới', 'hints'),
         settingsToggle('Xem trước kết quả lựa chọn', 'preview'),
         settingsChoice('Giảm chuyển động', 'motion', [['system', 'Theo máy'], ['reduce', 'Bật']])
@@ -583,11 +593,6 @@ export function createAppModals(ctx) {
         settingsToggle('Âm thanh thiền thủy mặc (cổ cầm & mưa gió)', 'ambienceAudio'),
         settingsToggle('Hành giả trên bản đồ', 'travellers'),
         settingsToggle('Hiện đường đi', 'routes')
-      );
-    } else {
-      body.append(
-        settingsChoice('Cỡ chữ', 'font', [['md', 'Vừa'], ['lg', 'Lớn'], ['xl', 'Rất lớn']]),
-        settingsChoice('Cỡ biểu tượng', 'icons', [['md', 'Vừa'], ['lg', 'Lớn'], ['xl', 'Rất lớn']])
       );
     }
 
@@ -665,15 +670,24 @@ export function createAppModals(ctx) {
     legalChoices.append(termsBtn, privacyBtn, ossBtn);
     legalRow.appendChild(legalChoices);
 
+    if (state.settingsTab === 'saves') {
+      body.append(
+        settingsButtons('Bản lưu trên máy', saveBtn, loadBtn),
+        settingsButtons('Chép ra file', exportBtn, simzBtn),
+        settingsButtons('Lấy từ file', importBtn)
+      );
+    } else if (state.settingsTab === 'legal') {
+      body.append(legalRow);
+    }
     const actions = el('div', 'settings-actions');
-    actions.append(saveBtn, loadBtn, exportBtn, simzBtn, importBtn, closeBtn);
-    showModal('Cài đặt', 'Tùy chọn nằm trên máy này. Bản lưu vẫn tách riêng.', [tabs, body, legalRow, actions]);
+    actions.append(closeBtn);
+    showModal('Cài đặt', 'Tùy chọn nằm trên máy này. Bản lưu vẫn tách riêng.', [tabs, body, actions]);
   }
 
   function showAlertsModal() {
     const alerts = visibleAlerts(state.hud?.alerts || [], state.settings);
     if (alerts.length === 0) {
-      showModal('Cảnh báo & Nhắc nhở', 'Tình hình ổn định', [
+      showModal('Thông báo', 'Tình hình ổn định', [
         el('p', '', 'Hiện chưa có cảnh báo khẩn cấp nào.'),
         (() => {
           const b = el('button', 'btn btn-seal', 'Đóng');
@@ -685,29 +699,40 @@ export function createAppModals(ctx) {
       return;
     }
 
-    const nodes = alerts.map((a) => {
-      const row = el('div', `advice-bar${a.level === 'Info' ? '' : ' is-warn'}`);
-      row.style.justifyContent = 'space-between';
-      row.append(el('span', '', a.message));
+    const button = (label, cls, onClick) => {
+      const node = el('button', `btn btn-sm${cls}`, label);
+      node.type = 'button';
+      node.addEventListener('click', onClick);
+      return node;
+    };
+    const alertRow = (a) => {
+      const row = el('div', `advice-bar alert-row${a.level === 'Info' ? '' : ' is-warn'}`);
+      const actions = el('div', 'alert-actions');
+      if (a.gateId != null || a.cityId != null) {
+        actions.append(button('Vị trí', ' btn-ghost', () => {
+          closeModal();
+          if (a.gateId != null) getMapCanvas().focusGate(a.gateId);
+          else getMapCanvas().focusCity(a.cityId);
+        }));
+      }
       if (state.hud?.session && a.message.includes('dở dang')) {
-        const resume = el('button', 'btn btn-sm btn-seal', 'Tiếp tục');
-        resume.type = 'button';
-        resume.addEventListener('click', () => {
-          showInteractiveModal(state.hud.session, a.screenId || 'self.cultivation');
-        });
-        row.appendChild(resume);
+        actions.append(button('Tiếp tục', ' btn-seal', () => showInteractiveModal(state.hud.session, a.screenId || 'self.cultivation')));
       } else if (a.screenId) {
-        const go = el('button', 'btn btn-sm', 'Mở');
-        go.type = 'button';
-        go.addEventListener('click', () => {
+        actions.append(button('Mở', '', () => {
           closeModal();
           openScreen(a.screenId);
-        });
-        row.appendChild(go);
+        }));
       }
+      row.append(el('span', '', a.message), actions);
       return row;
+    };
+    const nodes = groupAlerts(alerts).map((group) => {
+      const section = el('section', 'alert-group');
+      section.append(el('h3', 'section-heading', group.heading), ...group.items.map(alertRow));
+      return section;
     });
-    showModal('Cảnh báo & Nhắc nhở', `${alerts.length} mục cần chú ý`, nodes);
+    const waiting = countAlerts(alerts);
+    showModal('Thông báo', waiting > 0 ? `${waiting} mục cần chú ý` : 'Tình hình ổn định', nodes);
   }
 
   function showPastLivesModal(view) {
@@ -775,11 +800,18 @@ export function createAppModals(ctx) {
     nodes.push(status);
     const canRebirth = Boolean(data.pendingDeath);
     if (!canRebirth) {
-      status.textContent = 'Kiếp này chưa khép lại. Hãy kết thúc kiếp này trước khi nhập luân hồi.';
+      status.textContent = 'Kiếp này vẫn còn tiếp diễn. Muốn nhập luân hồi thì phải khép lại kiếp này trước.';
       const end = el('button', 'btn btn-danger', 'Kết thúc kiếp này'); end.type = 'button';
+      let isArmed = false;
       end.addEventListener('click', async () => {
+        if (!isArmed) {
+          isArmed = true;
+          end.textContent = 'Bấm lần nữa để kết thúc';
+          status.textContent = 'Nhân vật này sẽ mất và không lấy lại được. Đóng cửa sổ nếu muốn tu luyện tiếp.';
+          return;
+        }
         end.disabled = true;
-        const result = await executeCommand?.('self.cultivation', 'reincarnate:end_life', null);
+        const result = await executeCommand?.('self.cultivation', 'reincarnate:end_life:voluntary', null);
         if (!result?.ok) { end.disabled = false; status.textContent = result?.message || 'Chưa thể khép lại kiếp này.'; }
       });
       nodes.push(end);
@@ -816,18 +848,20 @@ export function createAppModals(ctx) {
     if (summary.stamp?.isNewRecord) stamp.append(el('span', 'life-record-banner', 'Kỷ lục mới'));
     header.append(stamp);
     scroll.append(header);
-    scroll.append(el('p', 'life-epitaph', `${summary.causeVi} ở tuổi ${summary.ageYears}, cảnh giới ${summary.realmFullVi}. Bỏ mạng ở ${summary.deathPlaceVi}.`));
+    scroll.append(el('p', 'life-epitaph', summary.epitaphVi || `${summary.causeVi} ở tuổi ${summary.ageYears}, cảnh giới ${summary.realmFullVi}. Nằm lại ở ${summary.deathPlaceVi}.`));
     scroll.append(el('p', 'life-comparison', summary.recordComparisonVi || ''), el('p', 'life-world-title', summary.worldTitleVi || ''));
     const ledger = el('div', 'life-ledger');
     for (const item of summary.scoreItems || []) {
       const row = el('div', `life-row${item.tone === 'loss' ? ' is-loss' : ''}`);
       row.append(el('span', '', item.labelVi), el('strong', 'tabular', `${item.delta > 0 ? '+' : ''}${formatInt(item.delta)}`)); ledger.append(row);
     }
-    const total = el('div', 'life-total'); total.append(el('strong', '', 'Điểm luân hồi'), el('strong', 'tabular', `+${formatInt(summary.totalScore || 0)}`)); ledger.append(total); scroll.append(ledger);
+    const total = el('div', 'life-total'); total.append(el('strong', '', summary.isPreview ? 'Điểm luân hồi tạm tính' : 'Điểm luân hồi'), el('strong', 'tabular', `+${formatInt(summary.totalScore || 0)}`)); ledger.append(total); scroll.append(ledger);
     const actions = el('div', 'life-actions');
-    const rebirth = el('button', 'btn btn-seal', 'Luân hồi'); rebirth.type = 'button'; rebirth.addEventListener('click', () => showReincarnationModal(pastLivesView, summary));
+    const rebirth = el('button', summary.isPreview ? 'btn' : 'btn btn-seal', summary.isPreview ? 'Khép lại sớm' : 'Luân hồi'); rebirth.type = 'button'; rebirth.addEventListener('click', () => showReincarnationModal(pastLivesView, summary));
     const past = el('button', 'btn', 'Phù Sinh Lục'); past.type = 'button'; past.addEventListener('click', () => showPastLivesModal(pastLivesView));
-    actions.append(rebirth, past); scroll.append(actions);
+    if (summary.isPreview) actions.append(past, rebirth);
+    else actions.append(rebirth, past);
+    scroll.append(actions);
     showModal('Thông Tin Một Đời', '', [scroll]);
   }
 

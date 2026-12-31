@@ -28,28 +28,22 @@ function createGame(seed = 707) {
 
 test('Cultivation Methods: hidden when none learned; strictly shows only learned methods', async () => {
   const e = createGame(701);
-  const cult0 = e.getScreen('self.cultivation');
-  const sec0 = cult0.sections.find((s) => /Tâm Pháp Chủ Tu/.test(s.heading));
-  assert.ok(sec0);
-  assert.equal(sec0.isHiddenWhenEmpty, true);
-  assert.equal(sec0.rows.length, 0, 'unlearned methods must be completely hidden');
-  assert.equal(cult0.characterSheet.methods.learnedCount, 0);
+  const arts0 = e.getScreen('self.arts');
+  assert.equal(arts0.methods.learnedCount, 0);
+  assert.deepEqual([arts0.methods.primary, arts0.methods.aux, arts0.methods.reserve], [null, [], []], 'unlearned methods must be completely hidden');
 
   // Learn 1 method -> auto-equips Primary and shows EXACTLY 1 row (never lists the other 11 unlearned!)
   const learn1 = learnCultivationMethod(e.state, 'tai_xuan_sword', 'Bế quan');
   assert.equal(learn1.learned, true);
   assert.equal(learn1.autoSlot, 'primary');
 
-  const cult1 = e.getScreen('self.cultivation');
-  const sec1 = cult1.sections.find((s) => /Tâm Pháp Chủ Tu/.test(s.heading));
-  assert.equal(sec1.rows.length, 1);
-  assert.match(sec1.rows[0].cells[0], /Thái Huyền Kiếm Quyết/);
-  assert.equal(cult1.characterSheet.methods.learnedCount, 1);
-  assert.equal(cult1.characterSheet.methods.primary.code, 'tai_xuan_sword');
+  const { methods } = e.getScreen('self.arts');
+  assert.equal(methods.learnedCount, 1);
+  assert.equal(methods.primary.code, 'tai_xuan_sword');
+  assert.match(methods.primary.nameVi, /Thái Huyền Kiếm Quyết/);
+  assert.equal(methods.aux.length + methods.reserve.length, 0);
 
-  // UI renderer only renders renderDaoMethods when learnedCount > 0
   const renderer = await readFile(new URL('../public/js/screen-renderer.js', import.meta.url), 'utf8');
-  assert.match(renderer, /sheet\.methods && sheet\.methods\.learnedCount > 0/);
   assert.match(renderer, /renderDaoMethods/);
 });
 
@@ -243,10 +237,9 @@ test('Comprehend raises pct via #18 or daoInsights+qi, layer up adds +2%, and Re
   assert.equal(live().affixes.length, 3, 'layer up crossing 75% must unlock slot #3');
 
   // 7. Rendered DTO hygiene (no NaN, no quan)
-  const cult = e.getScreen('self.cultivation');
-  const sec = cult.sections.find((s) => /Tâm Pháp Chủ Tu/.test(s.heading));
-  const json = JSON.stringify(sec);
+  const { methods } = e.getScreen('self.arts');
+  const json = JSON.stringify(methods);
   assert.doesNotMatch(json, /\bNaN\b/);
   assert.doesNotMatch(json, /\bquan\b/i);
-  assert.match(json, /Lĩnh hội 75%/);
+  assert.equal(methods.primary.comprehensionPct, 75);
 });

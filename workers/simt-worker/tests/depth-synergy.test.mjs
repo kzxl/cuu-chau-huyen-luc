@@ -162,6 +162,7 @@ test('Crafting channels qi for fee discount, frontier origins discount, spies & 
   state.bag[cityId][13] = 1;
   state.cultivation.spiritQi = 20;
   const expBefore = state.cultivation.cultivationExp;
+  state.player.alchemy = { ...(state.player.alchemy ?? {}), learnedRecipeIds: [1], mustLearn: true };
   const craftRes = engine.executeCommand('professions.trades', 'craft:1');
   assert.equal(craftRes.ok, true, craftRes.message);
   assert.ok(state.cultivation.cultivationExp > expBefore);
@@ -191,13 +192,12 @@ test('Exploit guards: chat cooldown, train_root exertion, playerStall no arbitra
   assert.equal(train.ok, true);
   assert.equal(train.daysAdvanced, 1);
 
-  // self.cultivation includes the 4 Endgame Ambitions
-  const cultScreen = await (await worker.fetch(req('/api/screens/self.cultivation'))).json();
-  const ambitionRows = cultScreen.sections.flatMap((s) => s.rows || []).filter((r) => /Tiên Đạo Phi Thăng|Linh Mạch Thông Thiên|Tông Môn Chí Tôn|Vạn Yêu Chinh Phạt/.test(r.title || r.cells?.[0] || ''));
+  // self.journal lists the 4 Endgame Ambitions
+  const journal = await (await worker.fetch(req('/api/screens/self.journal'))).json();
+  const ambitionRows = journal.sections.flatMap((s) => s.rows || []).filter((r) => /Tiên Đạo Phi Thăng|Linh Mạch Thông Thiên|Tông Môn Chí Tôn|Vạn Yêu Chinh Phạt/.test(r.title || r.cells?.[0] || ''));
   assert.equal(ambitionRows.length, 4);
 
   // self.journal includes the 3-step Starter Guide
-  const journal = await (await worker.fetch(req('/api/screens/self.journal'))).json();
   assert.ok(journal.sections.some((s) => s.heading.includes('Đạo Lộ Tân Thủ')));
 
   // Rumors produce actionable cityMarketShocks

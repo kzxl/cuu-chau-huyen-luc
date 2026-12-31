@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { buildClashTurns, clashBeatTiming } from '../public/js/clash-turns.js';
 import { hashCanonical } from '@kzxl/zerojs/hash';
 import { SimEngine } from '../src/modules/engine.js';
 import { HERO_NPCS } from '../src/modules/character-data.js';
@@ -174,9 +175,115 @@ test('UI uses scaleX HP bars, 1-vs-N fallback, and managed timer cleanup', async
   const appCss = await readFile(new URL('../public/styles/app.css', import.meta.url), 'utf8');
   const mobileCss = await readFile(new URL('../public/styles/mobile.css', import.meta.url), 'utf8');
   assert.match(appCss, /\.clash-hp-fill[\s\S]*?transform:\s*scaleX\(var\(--hp,\s*1\)\)/);
-  assert.match(appJs, /function normalizeClashEnemies\(clash\)/);
+  assert.match(appJs, /buildClashTurns\(clash, state\.settings\.autoSkill !== false\)/);
+  assert.doesNotMatch(appJs, /prefersReducedMotion\(\)\) \{\s*revealVerdict/, 'reduced motion must not skip the fight');
   assert.match(appJs, /const timers = new Set\(\)/);
   assert.match(appJs, /clearTimers\(\)/);
   assert.match(appJs, /clash-enemy-grid/);
   assert.match(mobileCss, /\.clash-arena\.is-multi/);
+});
+
+const pack = (n) => Array.from({ length: n }, (_, i) => ({ id: `e${i}`, nameVi: `Yêu ${i}`, power: 10 + i * 5, isBoss: i === n - 1 }));
+const clashOf = (n, extra = {}) => ({
+  playerName: 'Lữ Khách', playerPower: 72, enemyPower: 51, win: true, enemies: pack(n),
+  primaryEnemyId: `e${n - 1}`, targeting: { mode: 'single', hitIds: [`e${n - 1}`] }, ...extra,
+});
+
+test('a battle plays as turns: the player strikes, then every enemy still standing strikes back alone', () => {
+  for (const win of [true, false]) {
+    for (const n of [1, 2, 3, 4]) {
+      for (const mode of ['single', 'cleave', 'aoe']) {
+        const label = `${n} enemies, ${mode}, ${win ? 'win' : 'loss'}`;
+        const { turns, beats, playerHp, enemyHp } = buildClashTurns(clashOf(n, { win, targeting: { mode, hitIds: [`e${n - 1}`] } }));
+        assert.ok(turns >= 3, label);
+        const hp = Object.fromEntries(pack(n).map((e) => [e.id, 100]));
+        let player = 100;
+        for (let turn = 1; turn <= turns; turn += 1) {
+          const own = beats.filter((b) => b.turn === turn);
+          assert.equal(own[0].side, 'player', label);
+          assert.equal(own.filter((b) => b.side === 'player').length, 1, label);
+          for (const hit of own[0].hits) {
+            assert.ok(hp[hit.enemyId] > 0, `${label}: struck a fallen enemy`);
+            assert.ok(hit.damage > 0, label);
+            hp[hit.enemyId] -= hit.damage;
+            assert.equal(hit.hpAfter, hp[hit.enemyId], label);
+            assert.equal(hit.downed, hp[hit.enemyId] === 0, label);
+          }
+          const standing = Object.keys(hp).filter((id) => hp[id] > 0);
+          assert.deepEqual(own.slice(1).map((b) => b.attackerIds[0]), standing, `${label}: turn ${turn} counter-attacks`);
+          for (const blow of own.slice(1)) {
+            player -= blow.playerDamage;
+            assert.equal(blow.playerHp, player, label);
+          }
+        }
+        assert.equal(player, playerHp, label);
+        assert.deepEqual(hp, enemyHp, label);
+        assert.equal(Object.values(hp).every((v) => v === 0), win, label);
+        if (!win) assert.equal(beats.at(-1).side, 'enemy', label);
+      }
+    }
+  }
+});
+
+test('battle pacing leaves time to read each blow without dragging on, and the fast setting halves it', () => {
+  const lengthOf = (clash, fast) => buildClashTurns(clash).beats
+    .map((b) => clashBeatTiming(b, clash.enemies.length, fast))
+    .reduce((sum, t) => sum + t.windUp + t.hold, 0);
+  for (const n of [1, 2, 3, 4]) {
+    const normal = lengthOf(clashOf(n), false);
+    assert.ok(normal >= 5000 && normal <= 12000, `${n} enemies last ${normal}ms`);
+    assert.ok(lengthOf(clashOf(n), true) <= normal / 2);
+  }
+});
+
+test('skills and the Dao technique take their own turns', () => {
+  const autoSkill = { code: 's1', nameVi: 'Hỏa Vũ', glyph: '火', vfx: 'flame', targeting: 'aoe', source: 'equipped_skill' };
+  const daoTech = { path: 'sword', nameVi: 'Kiếm Ý', glyph: '劍', vfx: 'slash' };
+  const names = (script) => script.beats.filter((b) => b.side === 'player').map((b) => b.skillName);
+  assert.deepEqual(names(buildClashTurns(clashOf(3, { autoSkill, daoTech }))), ['Hỏa Vũ', 'Kiếm Ý', 'Hỏa Vũ']);
+  assert.deepEqual(names(buildClashTurns(clashOf(3, { autoSkill }), false)), ['', '', '']);
+});
+
+test('the battle scene shows the real vital energy before and after the fight', () => {
+  const script = buildClashTurns(clashOf(3, { playerBlood: { before: 101, after: 93, max: 117 } }));
+  assert.deepEqual([script.playerStart, script.playerMax, script.playerHp], [101, 117, 93]);
+  assert.equal(script.beats.at(-1).playerHp, 93);
+  assert.equal(script.beats.reduce((sum, b) => sum + b.playerDamage, 0), 8);
+  const unhurt = buildClashTurns(clashOf(2, { playerBlood: { before: 117, after: 117, max: 117 } }));
+  assert.ok(unhurt.beats.filter((b) => b.side === 'enemy').every((b) => b.playerDamage === 0 && !b.outcome.includes('mất')));
+
+  const e = newGame('blood', 5);
+  e.executeCommand('world.map', `wild:enter:city:${e.state.player.currentCityId}`);
+  Object.assign(e.state.activeSession.encounter, { kind: 'pack', resolved: false });
+  const metric = e.state.activeSession.metrics[0];
+  assert.equal(metric.label, 'Khí huyết');
+  assert.equal(metric.value, `${e.state.player.stamina}/${e.state.player.maxStamina}`);
+  const before = e.state.player.stamina;
+  const res = e.executeCommand('world.chronicle', 'wild:act:fight');
+  assert.ok(res.clash, 'fighting a pack yields a battle scene');
+  assert.deepEqual(res.clash.playerBlood, { before, after: e.state.player.stamina, max: e.state.player.maxStamina });
+});
+
+test('a rift left half done leads the realms screen and can be resumed from there', () => {
+  const e = newGame('resume_gate', 12);
+  assert.notEqual(e.getScreen('world.realms').sections[0].heading, 'Đang khám phá');
+  assert.equal(e.executeCommand('world.realms', 'session:resume').ok, false);
+
+  const gate = e.state.worldSim.gates[0];
+  assert.ok(e.executeCommand('world.realms', `gate:enter:${gate.id}`).ok);
+  const screen = e.getScreen('world.realms');
+  const [underway, gates] = screen.sections;
+  assert.equal(underway.heading, 'Đang khám phá');
+  assert.equal(underway.rows[0].title, e.state.activeSession.titleVi);
+  assert.ok(underway.rows[0].cells.some((cell) => cell.startsWith('Khí huyết ')));
+  assert.equal(gates.rows.some((row) => row.key === `gate:${gate.id}`), false, 'listed once, not twice');
+  assert.equal(screen.filterChips.find((chip) => chip.key === 'gate').count, e.state.worldSim.gates.length);
+
+  const before = JSON.stringify(e.state.activeSession);
+  for (const command of ['session:resume', `gate:enter:${gate.id}`]) {
+    const res = e.executeCommand('world.realms', command);
+    assert.ok(res.ok, command);
+    assert.equal(res.sessionUpdated, true, `${command} reopens the panel`);
+    assert.equal(JSON.stringify(e.state.activeSession), before, `${command} changes nothing`);
+  }
 });

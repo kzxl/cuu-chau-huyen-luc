@@ -110,6 +110,7 @@ test('Workshop: forge/desk upgrades, steady/infuse craft, salvage anti-exploit, 
   assert.equal(ensureWorkshopState(e.state).deskTier, 1);
 
   // Craft talisman with infuse mode
+  ensureWorkshopState(e.state).learnedRecipeIds.push(17);
   addBag(e, 29, 2);
   addBag(e, 14, 2);
   const craftRes = e.executeCommand('trade.crafts', 'workshop:craft:17:infuse');
@@ -235,7 +236,7 @@ test('Soul puppet reinforce & abode ward reinforce work with caps and decluttere
   const crafts0 = e.getScreen('trade.crafts');
   assert.deepEqual(
     crafts0.filterChips.map((c) => c.key),
-    ['all', 'alchemy', 'craft', 'commission', 'gather', 'guild']
+    ['all', 'alchemy', 'craft', 'cook', 'commission', 'gather', 'guild']
   );
   assert.equal(crafts0.sections.find((s) => /Khí Văn & Khí Linh/.test(s.heading)).rows.length, 0);
   assert.equal(crafts0.sections.find((s) => /Tế Luyện Hồn Khôi/.test(s.heading)).rows.length, 0);

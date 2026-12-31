@@ -98,10 +98,10 @@ test('An awakened constitution changes combat when it carries a combat gift', ()
   const plain = CONSTITUTIONS.find((item) => item.code === 'mortal_body');
   engine.state.player.constitutionCode = plain.code;
   ensurePlayerConstitution(engine.state);
-  const base = engine.getScreen('self.cultivation').characterSheet.effects.find((item) => item.label === 'Chiến lực').value;
+  const base = engine.getScreen('self.cultivation').characterSheet.vitals.find((item) => item.label === 'Chiến lực').value;
   engine.state.player.constitutionCode = gifted.code;
   ensurePlayerConstitution(engine.state);
-  const boosted = engine.getScreen('self.cultivation').characterSheet.effects.find((item) => item.label === 'Chiến lực').value;
+  const boosted = engine.getScreen('self.cultivation').characterSheet.vitals.find((item) => item.label === 'Chiến lực').value;
   assert.ok(Number(boosted) > Number(base), `${boosted} <= ${base}`);
 });
 

@@ -14,11 +14,11 @@ function req(urlPath, method = 'GET', body = null, clientId = 'world_sim_01') {
   return new Request(`https://simt.workers.dev${urlPath}`, { method, headers, body: payload });
 }
 
-test('Living world simulates wars, rivals, travellers, rumors, and all 14 canonical screens', async () => {
+test('Living world simulates wars, rivals, travellers, rumors, and all 15 canonical screens', async () => {
   clearMemoryStores();
   const hud = await (await worker.fetch(req('/api/saves', 'POST', { name: 'Tiên Thương', scenarioCode: '184' }))).json();
   const screenIds = hud.navGroups.flatMap((g) => g.screens.map((s) => s.id));
-  assert.equal(screenIds.length, 14);
+  assert.equal(screenIds.length, 15);
 
   for (const id of screenIds) {
     if (id === 'world.map') continue;

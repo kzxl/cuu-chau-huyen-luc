@@ -10,6 +10,8 @@ import { findHero } from '../character-data.js';
 import { CATEGORY_VI, ITEMS, RARITY_VI, RECIPES, SEEDS, findItem, isSoldAt, itemGroup } from '../economy-data.js';
 import { awardGuildXp, getGuildRank } from '../guilds.js';
 import { scaleFatigueGain, scalePillToxicity } from '../constitutions.js';
+import { ensureAlchemyState, isRecipeKnown } from '../alchemy-furnace.js';
+import { ensureWorkshopState } from '../crafting-workshop.js';
 
 import {
   CHORE_PAY,
@@ -56,7 +58,7 @@ export function renderMarketScreen(state) {
     if (!isSold && owned <= 0) continue;
     const price = getCityItemPrice(state, city.id, item);
     const commands = [];
-    if (isSold) commands.push(cmd(`buy:${item.id}`, 'Mua', 'Primary', { requiresQuantity: true, cost: `${price.buyPrice} linh thạch/món · 2 ngày` }));
+    if (isSold) commands.push({ ...cmd(`buy:${item.id}`, 'Mua', 'Primary', { requiresQuantity: true, cost: `${price.buyPrice} linh thạch/món · 2 ngày` }), isQuick: (state.ledger?.liquid ?? 0) >= price.buyPrice, quickLabel: 'Mua 1', quickCost: `${price.buyPrice} linh thạch · 2 ngày` });
     if (owned > 0) commands.push(cmd(`sell:${item.id}`, 'Bán', isSold ? 'Secondary' : 'Primary', { requiresQuantity: true, cost: `${price.sellPrice} linh thạch/món · 2 ngày` }));
     if (item.effect && owned > 0) commands.push(cmd(`use:${item.id}`, 'Dùng', 'Secondary', { requiresQuantity: true, cost: 'Tức thì' }));
     const hint = getBestExportHint(state, city.id, item);
@@ -273,6 +275,8 @@ export function renderFarmScreen(state) {
 
 
 export function renderProfessionsScreen(state) {
+  ensureAlchemyState(state);
+  ensureWorkshopState(state);
   const city = cityOf(state);
   const tier = state.cultivation?.realmTier ?? 0;
   const rows = RECIPES.filter((recipe) => tier >= recipe.minRealmTier).map((recipe) => {
@@ -283,6 +287,7 @@ export function renderProfessionsScreen(state) {
       have: cityItemQty(state, city.id, part.itemId)
     }));
     const isReady = stock.every((part) => part.have >= part.need);
+    const known = isRecipeKnown(state, recipe);
     return {
       ...row({
         cells: [
@@ -291,7 +296,7 @@ export function renderProfessionsScreen(state) {
           `${output?.nameVi || '?'} ×${recipe.outputQty}`,
           `Phí lò ${recipe.fee}`
         ],
-        commands: isReady ? [cmd(`craft:${recipe.id}`, recipe.category === 'alchemy' ? 'Luyện' : recipe.category === 'talisman' ? 'Chế phù' : 'Rèn', 'Primary', { cost: `${recipe.fee} linh thạch · 1 ngày` })] : [],
+        commands: known && isReady ? [cmd(`craft:${recipe.id}`, recipe.category === 'alchemy' ? 'Luyện' : recipe.category === 'talisman' ? 'Chế phù' : 'Rèn', 'Primary', { cost: `${recipe.fee} linh thạch · 1 ngày` })] : [],
         title: recipe.nameVi,
         details: [
           { label: 'Cách luyện', value: recipe.descVi },
@@ -303,9 +308,9 @@ export function renderProfessionsScreen(state) {
         tags: [recipe.category]
       }),
       key: `recipe:${recipe.id}`,
-      flag: isReady ? { text: 'Đủ nguyên liệu', tone: 'good' } : null,
+      flag: !known ? { text: 'Chưa học', tone: 'warn' } : isReady ? { text: 'Đủ nguyên liệu', tone: 'good' } : null,
       isMore: false,
-      order: isReady ? 0 : 1
+      order: known && isReady ? 0 : 1
     };
   }).sort((a, b) => a.order - b.order);
   return screen({

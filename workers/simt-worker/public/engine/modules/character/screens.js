@@ -69,6 +69,15 @@ import {
 import { basePower, computeActiveGear, computeCombatBreakdown, daoCombatTechnique, fightChallenge, findChallenge, rollInt, threatOf } from './combat.js';
 import { alignSect, callNpcFavor, chatWith, favorOf, giftHero, grantNpcFavor, learnSkill, promoteOffice, recruitHero, serveSect } from './social-court.js';
 
+/** The board opens on the leaders and on whoever stands near the player. */
+const SHOWN_RANKS = 10;
+const ATTRIBUTE_NAMES = { war: 'Chiến', ldr: 'Thống lĩnh', int: 'Trí tuệ', pol: 'Chính sự', com: 'Mị lực', wil: 'Ý chí', con: 'Căn cốt', lck: 'Khí vận' };
+
+/** A 0-100 gauge shown as an icon with its number; it turns to a warning from `warnFrom`. */
+function meterRow(label, iconHint, value, warnFrom, effect) {
+  return { ...row([label, `${value}/100`], [], { iconHint, details: [effect] }), badge: String(value), isWarning: value >= warnFrom };
+}
+
 export function renderCityHubScreen(state) {
   ensureCharacter(state);
   const city = findCity(state.player.currentCityId);
@@ -77,6 +86,9 @@ export function renderCityHubScreen(state) {
   const title = syncReputation(state);
   const tier = currentTier(state);
   const fatigue = state.player.fatigue ?? 0;
+  const heartDemon = state.cultivation.heartDemon ?? 0;
+  const root = getSpiritRootTier(state.cultivation.rootGrade);
+  const sect = findFaction(state.court.sectId);
   const alerts = [];
   if (fatigue >= 70) alerts.push({ message: 'Mệt mỏi đã cao. Nghỉ ngơi trước khi trừ yêu hay lên đường.', level: 'Warning', screenId: 'city.hub' });
   if ((state.player.stamina ?? 0) <= 35) alerts.push({ message: 'Thể lực mỏng. Một ngày tĩnh tọa sẽ trả lại kinh mạch.', level: 'Warning', screenId: 'city.hub' });
@@ -102,11 +114,18 @@ export function renderCityHubScreen(state) {
     sections: [
       section('Trong túi tại thành này', ['Vật', 'Số', 'Loại'], bagRows(state), 'ItemGrid'),
       section('Khí trời hôm nay', ['Mục', 'Giá trị'], [
-        row(['Thiên tượng', sky.nameVi], [], { details: [detail('Khí', sky.bonusSummaryVi ?? '')] }),
-        row(['Linh căn', state.player.spiritRoot], []),
-        row(['Tông môn', findFaction(state.court.sectId)?.nameVi ?? 'Chưa quy tông'], []),
-        row(['Mệt / Tâm ma', `${state.player.fatigue} / ${state.player.stress}`], []),
-      ]),
+        row(['Mùa', season.label], [], { iconHint: 'season', details: [detail('Tiết khí', getSolarTerm(state.clock))] }),
+        row(['Thiên tượng', sky.nameVi], [], { iconHint: 'sky', details: [detail('Khí', sky.bonusSummaryVi ?? ''), detail('Còn', `${sky.daysRemaining} ngày`)] }),
+        {
+          ...row(['Khí huyết', `${state.player.stamina}/${state.player.maxStamina}`], [], { iconHint: 'blood', details: [detail('Hồi lại', 'Tĩnh tọa, nghỉ ngơi hoặc ăn uống')] }),
+          badge: String(state.player.stamina),
+          isWarning: (state.player.stamina ?? 0) <= 35,
+        },
+        row(['Linh căn', root.nameVi], [], { iconHint: 'root', details: [detail('Tốc tu', `${root.expMult.toFixed(2)}×`), detail('Đặc điểm', root.descVi)] }),
+        row(['Tông môn', sect?.nameVi ?? 'Chưa quy tông'], [], { iconHint: 'sect', details: sect ? [detail('Lai lịch', sect.descVi)] : [] }),
+        meterRow('Mệt mỏi', 'fatigue', fatigue, 70, detail('Ảnh hưởng', 'Từ 70 nên nghỉ. Từ 90 dần không làm việc nặng, vào bí cảnh hay lên đường được')),
+        meterRow('Tâm ma', 'demon', heartDemon, 35, detail('Ảnh hưởng', `Giảm ${Math.floor(heartDemon * 0.4)}% tỉ lệ đột phá`)),
+      ], 'StatusIcons'),
     ],
   });
 }
@@ -115,20 +134,26 @@ export function renderDestinyScreen(state) {
   ensureCharacter(state);
   const tier = currentTier(state);
   const owned = new Set(state.player.destinyPerks);
+  const points = state.player.destinyPoints ?? 0;
   const rows = DESTINY_PERKS.map((perk) => {
     const unlocked = owned.has(perk.code);
-    const bonus = ATTRIBUTE_KEYS.filter((key) => perk.statBonus[key]).map((key) => `${key}+${perk.statBonus[key]}`).join(', ');
-    return row([
+    const bonus = ATTRIBUTE_KEYS.filter((key) => perk.statBonus[key]).map((key) => `${ATTRIBUTE_NAMES[key]} +${perk.statBonus[key]}`).join(', ');
+    const canPay = points >= perk.cost;
+    return { ...row([
       perk.nameVi,
       `${perk.cost} điểm`,
       unlocked ? 'Đã khai' : 'Chưa khai',
       perk.effectVi,
-    ], unlocked ? [] : [command(`unlock:${perk.code}`, 'Khai căn', 'Primary', `${perk.cost} điểm mệnh`)], {
+    ], unlocked || !canPay ? [] : [command(`unlock:${perk.code}`, 'Khai căn', 'Primary', `${perk.cost} điểm mệnh`)], {
       title: perk.nameVi,
-      isMuted: unlocked,
       rarityHint: perk.cost >= 2 ? 'legendary' : 'rare',
       details: [detail('Hiệu ứng', perk.effectVi), detail('Cộng', bonus || 'không')],
-    });
+    }),
+    flag: unlocked ? { text: 'Đã khai', tone: 'good' } : canPay ? null : { text: `Cần ${perk.cost} điểm, đang có ${points}`, tone: 'warn' },
+    perkCode: perk.code,
+    isLit: unlocked,
+    cost: perk.cost,
+    };
   });
   const ready = (state.cultivation.cultivationExp ?? 0) >= (tier.expMax ?? Infinity) && (tier.tier ?? 0) < (CULTIVATION_TIERS.length - 1);
   return screenDto({
@@ -145,13 +170,14 @@ export function renderDestinyScreen(state) {
       metric('Ý chí', state.player.attributes.wil ?? 0, 'Tăng khi khổ tu', 'Neutral'),
     ],
     commands: [command('train_root', 'Khổ tu linh căn', 'Primary', `${linhThach(TRAIN_FEE)} hoặc 2 ngày`)],
-    sections: [section('Linh căn và thể chất', ['Căn', 'Giá', 'Trạng thái', 'Hiệu ứng'], rows)],
+    sections: [{ ...section('Linh căn và thể chất', ['Căn', 'Giá', 'Trạng thái', 'Hiệu ứng'], rows, 'DestinyWheel'), points }],
   });
 }
 
 export function renderReputationScreen(state) {
   ensureCharacter(state);
   const current = syncReputation(state);
+  const next = REPUTATION_TIERS.find((tier) => tier.tier === current.tier + 1);
   const rows = REPUTATION_TIERS.map((tier) => row([
     String(tier.tier),
     tier.titleVi,
@@ -174,7 +200,15 @@ export function renderReputationScreen(state) {
       metric('Công đức', ensureWorldSimState(state).karma?.virtue ?? 0, 'Nhân quả thiện', 'Positive'),
       metric('Sát khí', ensureWorldSimState(state).karma?.sin ?? 0, 'Nhân quả ác', (ensureWorldSimState(state).karma?.sin ?? 0) > 20 ? 'Warning' : 'Neutral'),
     ],
-    sections: [section('Thang danh cửu châu', ['Bậc', 'Danh hiệu', 'Mốc', 'Vị trí'], rows, 'PortraitGrid')],
+    sections: [{
+      ...section('Thang danh cửu châu', ['Bậc', 'Danh hiệu', 'Mốc', 'Vị trí'], rows.map((r) => ({ ...r, isMore: true })), 'PortraitGrid'),
+      moreLabel: 'Các bậc danh vọng',
+      ladder: {
+        steps: REPUTATION_TIERS.map((tier) => tier.titleVi),
+        current: REPUTATION_TIERS.findIndex((tier) => tier.tier === current.tier),
+        needs: next ? [{ label: 'Danh tiếng', value: state.player.fame ?? 0, max: next.minFame }] : [],
+      },
+    }],
   });
 }
 
@@ -252,6 +286,11 @@ export function renderRankingsScreen(state) {
     });
   }
   board.sort((left, right) => right.score - left.score || left.name.localeCompare(right.name, 'vi'));
+  const selfIndex = board.findIndex((entry) => entry.self);
+  const ahead = board[selfIndex - 1];
+  const rankLead = ahead
+    ? `Ngươi đứng hạng ${selfIndex + 1}/${board.length}, còn kém ${ahead.name} ${ahead.score - selfScore} điểm.`
+    : `Ngươi đang đứng đầu ${board.length} người.`;
   const rows = board.map((entry, index) => ({
     ...row([
       String(index + 1),
@@ -271,6 +310,7 @@ export function renderRankingsScreen(state) {
     portrait: entry.portrait,
     note: entry.note,
     isSelf: entry.self,
+    isMore: index >= SHOWN_RANKS && Math.abs(index - selfIndex) > 2,
   }));
   return screenDto({
     screenId: 'society.rankings',
@@ -278,7 +318,7 @@ export function renderRankingsScreen(state) {
     statusLine: 'Bảng cộng chiến, thống, trí, chính và mị.',
     recommendation: 'Bảng này là danh, không phải trận. Trừ yêu vẫn tính chiến, cảnh giới và môn đồ.',
     metrics: [metric('Điểm của ngươi', selfScore, state.player.name || 'Lữ khách', 'Positive')],
-    sections: [section('Phong vân bảng', ['Hạng', 'Danh', 'Danh hiệu', 'Phe', 'Điểm'], rows, 'RankingBoard')],
+    sections: [{ ...section('Phong vân bảng', ['Hạng', 'Danh', 'Danh hiệu', 'Phe', 'Điểm'], rows, 'RankingBoard'), moreLabel: 'Các hạng khác', keepsFold: true, lead: rankLead }],
   });
 }
 
