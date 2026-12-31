@@ -47,15 +47,14 @@ export function npcConstitutionHelp(state, { npcId, code, isKnown, isHere, isFre
   const lines = isVisible
     ? [`${item.tierVi} · ${item.descVi}`, ...constitutionTraitLines(item)]
     : [
-      'Khí cơ người này kín, chưa nhìn ra phẩm cấp.',
       level < SEE_THROUGH_LEVEL.rare
-        ? `Kết giao với họ, hoặc luyện thẩm định: cấp ${SEE_THROUGH_LEVEL.rare} thấy thể chất Hiếm, cấp ${SEE_THROUGH_LEVEL.sacred} thấy Thánh phẩm.`
-        : `Kết giao với họ, hoặc luyện thẩm định tới cấp ${SEE_THROUGH_LEVEL.sacred}.`,
+        ? `Kết giao hoặc luyện thẩm định để nhìn ra: cấp ${SEE_THROUGH_LEVEL.rare} thấy phẩm Hiếm, cấp ${SEE_THROUGH_LEVEL.sacred} thấy Thánh phẩm.`
+        : `Kết giao hoặc luyện thẩm định tới cấp ${SEE_THROUGH_LEVEL.sacred} để nhìn ra.`,
     ];
   lines.push(`Thẩm định: ${appraisalLabel(state)}`);
   const canStudy = isHere && nextPoints !== null && !studiedPeople(state).includes(Number(npcId));
   const command = canStudy
-    ? { id: `appraise:${npcId}`, label: 'Quan sát khí cơ', kind: 'Secondary', requiresQuantity: false, hasPreview: false, cost: isFree ? 'miễn phí' : `${APPRAISAL_QI_COST} linh khí` }
+    ? { id: `appraise:${npcId}`, label: 'Quan sát', kind: 'Secondary', requiresQuantity: false, hasPreview: false, cost: isFree ? 'miễn phí' : `${APPRAISAL_QI_COST} linh khí` }
     : null;
   return { lines, command };
 }

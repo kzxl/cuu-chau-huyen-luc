@@ -1944,8 +1944,38 @@
   text-align: left;
 }
 
-.appraisal-bar > .more {
+.detail-more {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 0 12px;
+  align-items: start;
+}
+
+.detail-more > .more[open] {
   grid-column: 1 / -1;
+}
+
+/* A person's panel: on a wide bar the facts sit in two columns and the gift row beside the main action. */
+.appraisal-bar.is-person {
+  container-type: inline-size;
+}
+
+@container (min-width: 560px) {
+  .is-person .appraisal-details {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+  }
+
+  .is-person .appraisal-actions:has(> .qty-action) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .is-person .appraisal-actions:has(> .qty-action) > .preview-line {
+    order: 1;
+    grid-column: 1 / -1;
+  }
 }
 
 .appraisal-bar .btn-main {
@@ -4062,17 +4092,11 @@ html[data-motion="reduce"] *::after {
 .dao-sheet-meta,
 .dao-sheet-note,
 .dao-effect-hint,
-.dao-gear-effect,
-.dao-trait-plus,
-.dao-trait-minus,
-.dao-trait-special {
+.dao-gear-effect {
   color: var(--ink-secondary);
   font-size: 12.5px;
 }
 
-.dao-trait-plus { color: var(--jade); }
-.dao-trait-minus { color: var(--seal); }
-.dao-trait-special { color: var(--ink); }
 
 .dao-sheet-bars {
   display: flex;
@@ -4163,7 +4187,6 @@ html[data-motion="reduce"] *::after {
   text-align: left;
 }
 
-.dao-attr.is-open,
 .dao-root-node.is-open,
 .dao-gear.is-carried {
   border-color: var(--jade);
@@ -4233,80 +4256,96 @@ html[data-motion="reduce"] *::after {
   white-space: nowrap;
 }
 
-/* Dense flow keeps the first row full while the open panel spans the row right below it. */
-.dao-sheet-identity {
-  grid-auto-flow: dense;
-}
-
-.dao-sheet-identity .help-panel {
-  grid-column: 1 / -1;
-}
-
 .dao-identity.has-help {
   position: relative;
-  padding-right: 40px;
+  padding-right: 32px;
 }
 
 .dao-identity .help-btn {
   position: absolute;
-  top: 50%;
-  right: 4px;
-  transform: translateY(-50%);
+  top: 8px;
+  right: 8px;
 }
 
-.appraisal-bar .leader-row.has-help {
-  grid-template-columns: 92px minmax(0, auto) 1fr;
-  align-items: center;
-}
-
-/* "?" beside a fact, and the panel it opens. The hit area is larger than the drawn circle. */
+/* Small "?" beside a fact. The hit area is larger than the drawn circle. */
 .help-btn {
   position: relative;
   flex: none;
-  width: 24px;
-  height: 24px;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
   min-height: 0;
+  margin-left: 6px;
   padding: 0;
   border: 1px solid var(--border-strong);
   border-radius: 50%;
-  background: var(--surface-elevated);
-  color: var(--ink-secondary);
+  background: none;
+  color: var(--ink-muted);
   font: inherit;
-  font-size: 13px;
+  font-size: 10.5px;
   font-weight: 700;
   line-height: 1;
-  cursor: pointer;
+  vertical-align: 1px;
+  cursor: help;
 }
 
 .help-btn::after {
   content: '';
   position: absolute;
-  inset: -9px;
+  inset: -6px -12px;
 }
 
 .help-btn:hover,
-.help-btn[aria-expanded='true'] {
+.help-btn[aria-describedby] {
   border-color: var(--seal);
   color: var(--seal);
 }
 
-.help-panel {
-  padding: 8px 10px;
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-sunk);
-  font-size: 12.5px;
+/* Text action beside a fact, for things too small to earn a full button. */
+.help-action {
+  position: relative;
+  min-height: 0;
+  margin-left: 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--seal);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
 
-.help-panel p {
-  margin: 0 0 4px;
+.help-action::after {
+  content: '';
+  position: absolute;
+  inset: -6px -2px;
 }
 
-.help-panel p:last-child {
-  margin-bottom: 0;
+.help-tip {
+  position: fixed;
+  inset: auto;
+  max-width: min(280px, calc(100vw - 16px));
+  margin: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  color: var(--ink);
+  box-shadow: var(--shadow-card);
+  font-size: 12px;
+  line-height: 1.45;
+  pointer-events: none;
 }
 
-.help-panel .btn {
-  margin-top: 4px;
+.help-tip p {
+  margin: 0;
+}
+
+.help-tip p + p {
+  margin-top: 3px;
 }
 
 .dao-vital {

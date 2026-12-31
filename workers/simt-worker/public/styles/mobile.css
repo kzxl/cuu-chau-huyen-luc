@@ -573,6 +573,10 @@ textarea,
   flex-shrink: 0;
 }
 
+.appraisal-bar.is-person {
+  padding-bottom: 4px;
+}
+
 .appraisal-title {
   font-size: 14.5px;
 }
@@ -584,6 +588,13 @@ textarea,
 
 .appraisal-bar .appraisal-head {
   padding-right: 44px;
+}
+
+/* On a narrow bar a smaller portrait lets the whole person panel fit without scrolling. */
+@container (max-width: 559px) {
+  .is-person .portrait-bust {
+    width: 46px;
+  }
 }
 
 .more-details .leader-row {
@@ -656,7 +667,7 @@ textarea,
 }
 
 .appraisal-bar .action-btn-group.is-paired > .btn {
-  min-height: 40px;
+  min-height: var(--tap);
 }
 
 .qty-controls {

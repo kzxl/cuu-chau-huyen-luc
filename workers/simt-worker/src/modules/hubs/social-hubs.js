@@ -282,7 +282,7 @@ export function renderHeroesHub(state) {
       details: [
         { label: 'Đang ở', value: isHere ? `${locName} · cùng thành với bạn` : locName },
         { label: 'Thế lực', value: faction?.nameVi ?? '—' },
-        { label: 'Tính cách', value: `${persona.labelVi} — ${persona.voiceVi}` },
+        { label: 'Tính cách', value: persona.labelVi, help: { lines: [persona.voiceVi], command: null } },
         ...constitutionDetails(hero.id, constitutionForHero(hero).code, aff > 0 || favor > 0 || isRetainer, isHere),
         { label: 'Cảnh giới', value: `${liveRealm} (Hội bậc ${dyn?.guildRank || 1})`, isMore: true },
         { label: 'Đang làm', value: goalNote || '—', isMore: true },

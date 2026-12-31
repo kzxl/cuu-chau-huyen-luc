@@ -150,26 +150,74 @@ export function familyTree(tree) {
   return wrap;
 }
 
-/** A "?" button and the panel it opens. openKeys remembers open panels across re-renders. */
-export function helpToggle(openKeys, key, label, content) {
-  const panel = el('div', 'help-panel');
-  panel.id = `help-${key.replace(/[^a-z0-9]+/gi, '-')}`;
-  panel.append(...content);
+let tipEl = null;
+let tipAnchor = null;
+
+export function hideTip() {
+  if (!tipAnchor) return;
+  tipAnchor.removeAttribute('aria-describedby');
+  tipAnchor = null;
+  if (tipEl.matches(':popover-open')) tipEl.hidePopover();
+}
+
+/** The one tooltip of the page. It lives in the top layer, so scrolling panels never clip it. */
+function tooltip() {
+  if (tipEl) return tipEl;
+  tipEl = el('div', 'help-tip');
+  tipEl.id = 'help-tip';
+  tipEl.setAttribute('role', 'tooltip');
+  tipEl.popover = 'manual';
+  document.body.appendChild(tipEl);
+  document.addEventListener('pointerdown', (e) => {
+    if (!tipAnchor?.contains(e.target)) hideTip();
+  }, true);
+  document.addEventListener('scroll', hideTip, true);
+  // Escape closes the tooltip first and leaves the drawer behind it open.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !tipAnchor) return;
+    e.stopPropagation();
+    hideTip();
+  }, true);
+  return tipEl;
+}
+
+function showTip(anchor, lines) {
+  const tip = tooltip();
+  hideTip();
+  tip.replaceChildren(...lines.map((text) => el('p', '', text)));
+  tip.showPopover();
+  const at = anchor.getBoundingClientRect();
+  const { width, height } = tip.getBoundingClientRect();
+  const margin = 8;
+  const left = Math.max(margin, Math.min(at.left + at.width / 2 - width / 2, window.innerWidth - width - margin));
+  const above = at.top - height - margin;
+  tip.style.left = `${left}px`;
+  tip.style.top = `${above >= margin ? above : at.bottom + margin}px`;
+  tipAnchor = anchor;
+  anchor.setAttribute('aria-describedby', tip.id);
+}
+
+/** Tooltip on hover or keyboard focus; a tap toggles it on touch screens. */
+export function attachTip(anchor, lines) {
+  let isMouse = false;
+  anchor.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') showTip(anchor, lines); });
+  anchor.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hideTip(); });
+  anchor.addEventListener('pointerdown', (e) => { isMouse = e.pointerType === 'mouse'; });
+  anchor.addEventListener('focus', () => { if (anchor.matches(':focus-visible')) showTip(anchor, lines); });
+  anchor.addEventListener('blur', hideTip);
+  anchor.addEventListener('click', () => {
+    if (tipAnchor === anchor && !isMouse) hideTip();
+    else showTip(anchor, lines);
+  });
+  return anchor;
+}
+
+/** Small "?" that explains the fact beside it. */
+export function helpButton(label, lines) {
   const btn = el('button', 'help-btn', '?');
   btn.type = 'button';
-  btn.setAttribute('aria-label', label);
-  btn.setAttribute('aria-controls', panel.id);
-  const sync = () => {
-    const isOpen = openKeys.has(key);
-    btn.setAttribute('aria-expanded', String(isOpen));
-    panel.hidden = !isOpen;
-  };
-  btn.addEventListener('click', () => {
-    if (!openKeys.delete(key)) openKeys.add(key);
-    sync();
-  });
-  sync();
-  return { btn, panel };
+  btn.setAttribute('aria-label', `Giải thích ${label}`);
+  return attachTip(btn, lines);
 }
 
 export const LONG_DETAIL = 110;

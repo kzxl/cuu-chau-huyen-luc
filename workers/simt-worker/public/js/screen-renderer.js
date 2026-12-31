@@ -1,7 +1,7 @@
 import { stripDiacritics } from '@kzxl/zerojs/text';
 import { bustPortrait, el, isCompactLayout, leaderRow, portrait } from './dom-utils.js';
 import { previewEnabled } from './settings.js';
-import { cmdClass, planCommands, plannedCmdClass, progressBar, tagChip, rowFlag, pips, familyTree, splitDetails, helpToggle, renderBagGrid as renderBagGridImpl, renderRowsSection as renderRowsSectionImpl, renderRelationSection as renderRelationSectionImpl, personCard as personCardImpl, renderCardsSection as renderCardsSectionImpl, renderPlannedCardActions as renderPlannedCardActionsImpl } from './screen-sections.js';
+import { cmdClass, planCommands, plannedCmdClass, progressBar, tagChip, rowFlag, pips, familyTree, splitDetails, attachTip, helpButton, hideTip, renderBagGrid as renderBagGridImpl, renderRowsSection as renderRowsSectionImpl, renderRelationSection as renderRelationSectionImpl, personCard as personCardImpl, renderCardsSection as renderCardsSectionImpl, renderPlannedCardActions as renderPlannedCardActionsImpl } from './screen-sections.js';
 
 /** Screen commands follow the open chip when they carry tags; untagged commands stay on every chip. */
 export function commandsForChip(commands, chip) {
@@ -54,10 +54,8 @@ export class ScreenRenderer {
     this.rowHaystackCache = new WeakMap();
     this.openDisclosures = new Map(); // key -> whether the player left it open
     this.groupBy = null;
-    this.sheetAttrKey = null;
     this.sheetRootKey = null;
     this.sheetSkillsOpen = null;
-    this.openHelp = new Set();
   }
 
   setLoading() {
@@ -236,10 +234,8 @@ export class ScreenRenderer {
       this.selectedRow = null;
       this.qty = 1;
       this.openDisclosures.clear();
-      this.sheetAttrKey = null;
       this.sheetRootKey = null;
       this.sheetSkillsOpen = null;
-      this.openHelp.clear();
     }
 
     if (!screen) {
@@ -546,6 +542,7 @@ export class ScreenRenderer {
   }
 
   renderAppraisalBar() {
+    hideTip();
     const bar = this.appraisalEl;
     const row = this.selectedRow;
     if (!row || this.detailMode === 'none') {
@@ -555,6 +552,7 @@ export class ScreenRenderer {
 
     bar.classList.remove('hidden');
     bar.innerHTML = '';
+    bar.classList.toggle('is-person', row.portrait !== undefined);
 
     const left = el('div', 'appraisal-info');
     const title = el('div', 'appraisal-title', row.title || row.cells[0] || 'Chi tiết');
@@ -576,14 +574,19 @@ export class ScreenRenderer {
     left.appendChild(head);
     if (row.progress) {
       const target = row.portrait !== undefined ? names : left;
-      target.appendChild(progressBar(row.progress));
-      if (row.progress.hint) target.appendChild(el('div', 'appraisal-hint', row.progress.hint));
+      const progress = progressBar(row.progress);
+      target.appendChild(progress);
+      if (row.progress.hint && target === names) {
+        progress.querySelector('.row-progress-meta').appendChild(helpButton(row.progress.label, [row.progress.hint]));
+      } else if (row.progress.hint) {
+        target.appendChild(el('div', 'appraisal-hint', row.progress.hint));
+      }
     }
 
     const detailsWrap = el('div', 'appraisal-details');
     const { shown: detailItems, more: moreDetails } = splitDetails(this.screen.sections?.[this.selectedSectionIdx], row);
     for (const d of detailItems) {
-      detailsWrap.append(...this.detailRow(row, d));
+      detailsWrap.appendChild(this.detailRow(d));
     }
     left.appendChild(detailsWrap);
 
@@ -595,26 +598,30 @@ export class ScreenRenderer {
       moreInfo.appendChild(list);
     }
 
-    bar.append(left, this.renderDetailActions(row));
-    if (moreInfo) bar.appendChild(moreInfo);
+    const { actions, moreActions } = this.renderDetailActions(row);
+    bar.append(left, actions);
+    // Both disclosures share one row until one is opened.
+    if (moreActions || moreInfo) {
+      const more = el('div', 'detail-more');
+      more.append(...[moreActions, moreInfo].filter(Boolean));
+      bar.appendChild(more);
+    }
   }
 
-  /** One fact of the detail panel, with its "?" panel when the server sent help. */
-  detailRow(row, detail) {
+  /** One fact of the detail panel, with a "?" and a small action beside it when the server sent help. */
+  detailRow(detail) {
     const line = leaderRow(detail.label, detail.value);
-    if (!detail.help) return [line];
-    const content = detail.help.lines.map((text) => el('p', '', text));
-    const { command } = detail.help;
+    if (!detail.help) return line;
+    const { lines, command } = detail.help;
+    const value = line.querySelector('.leader-value');
+    value.appendChild(helpButton(detail.label, lines));
     if (command) {
-      const btn = el('button', cmdClass(command.kind), `${command.label} (${command.cost})`);
+      const btn = el('button', 'help-action', `${command.label} · ${command.cost}`);
       btn.type = 'button';
       btn.addEventListener('click', () => this.triggerCommand(command));
-      content.push(btn);
+      value.appendChild(btn);
     }
-    const { btn, panel } = helpToggle(this.openHelp, `${row.key}:${detail.label}`, `Xem chi tiết ${detail.label}`, content);
-    line.classList.add('has-help');
-    line.appendChild(btn);
-    return [line, panel];
+    return line;
   }
 
   renderDetailActions(row) {
@@ -672,9 +679,9 @@ export class ScreenRenderer {
     const isMainQty = Boolean(plan.main?.requiresQuantity);
     const locateBtn = this.createLocateBtn(row);
     const rest = plan.common.filter((c) => !c.requiresQuantity);
-    const pairMain = Boolean(plan.main && !isMainQty && rest.length === 1 && !locateBtn);
+    const pairMain = Boolean(plan.main && !isMainQty && rest.length + (locateBtn ? 1 : 0) === 1);
     if (pairMain) {
-      const group = buttonGroup([plan.main, rest[0]]);
+      const group = buttonGroup([plan.main, ...rest], locateBtn);
       group.classList.add('is-paired');
       right.appendChild(group);
     } else if (plan.main && !isMainQty) {
@@ -689,15 +696,15 @@ export class ScreenRenderer {
     if (qtyCmds.length > 0 && plan.isPlanned && !isMainQty) right.appendChild(qtyBlock());
     if (!pairMain && (rest.length > 0 || locateBtn)) right.appendChild(buttonGroup(rest, locateBtn));
 
+    let moreActions = null;
     if (plan.groups.size > 0 || extraQty.length > 0) {
-      const more = this.disclosure('detail:actions', 'Việc khác');
-      if (extraQty.length > 0) more.appendChild(buttonGroup(extraQty));
+      moreActions = this.disclosure('detail:actions', 'Việc khác');
+      if (extraQty.length > 0) moreActions.appendChild(buttonGroup(extraQty));
       for (const [label, list] of plan.groups) {
-        more.append(el('div', 'cmd-group-label', label), buttonGroup(list));
+        moreActions.append(el('div', 'cmd-group-label', label), buttonGroup(list));
       }
-      right.appendChild(more);
     }
-    return right;
+    return { actions: right, moreActions };
   }
 
   renderQtyStepper(qtyCmds, onChange) {
@@ -875,41 +882,17 @@ export class ScreenRenderer {
     attrs.appendChild(el('h3', 'section-heading', 'Thuộc tính'));
     const attrGrid = el('div', 'dao-attr-grid');
     for (const attr of sheet.attributes || []) {
-      const btn = el('button', `dao-attr${this.sheetAttrKey === attr.key ? ' is-open' : ''}`);
+      const btn = el('button', 'dao-attr');
       btn.type = 'button';
       btn.append(el('span', 'dao-attr-label', attr.label), el('strong', 'dao-attr-value tabular', String(attr.value)));
-      btn.addEventListener('click', () => {
-        this.sheetAttrKey = this.sheetAttrKey === attr.key ? null : attr.key;
-        this.render(this.screen, { keepSelection: true });
-      });
+      if (attr.sources?.length > 0) attachTip(btn, attr.sources);
       attrGrid.appendChild(btn);
     }
     attrs.appendChild(attrGrid);
-    const openAttr = (sheet.attributes || []).find((a) => a.key === this.sheetAttrKey);
-    if (openAttr) attrs.appendChild(el('p', 'dao-sheet-note', `${openAttr.label}: ${(openAttr.sources || []).join(' · ')}`));
     grid.appendChild(attrs);
 
     const roots = el('div', 'dao-sheet-root');
     roots.appendChild(el('h3', 'section-heading', 'Linh căn'));
-    if (sheet.constitution?.name) {
-      roots.appendChild(el('p', 'dao-sheet-note', `Thể chất: ${sheet.constitution.name}`));
-      if (sheet.constitution.desc) roots.appendChild(el('p', 'dao-sheet-note', sheet.constitution.desc));
-      if (sheet.constitution.traitName) {
-        roots.appendChild(el('p', 'dao-sheet-note', `Đặc tính · ${sheet.constitution.traitName}`));
-      }
-      if (sheet.constitution.traitPlus) {
-        roots.appendChild(el('p', 'dao-trait-plus', `+ ${sheet.constitution.traitPlus}`));
-      }
-      if (sheet.constitution.traitMinus) {
-        roots.appendChild(el('p', 'dao-trait-minus', `− ${sheet.constitution.traitMinus}`));
-      }
-      if (sheet.constitution.extra) {
-        roots.appendChild(el('p', 'dao-sheet-note', sheet.constitution.extra));
-      }
-      if (sheet.constitution.specialLabel) {
-        roots.appendChild(el('p', 'dao-trait-special', `Chỉ số đặc biệt · ${sheet.constitution.specialLabel} ${sheet.constitution.specialValue}`));
-      }
-    }
     const ring = el('div', 'dao-root-ring');
     for (const element of sheet.root?.elements || []) {
       const btn = el('button', `dao-root-node is-${element.key}${element.lit ? ' is-lit' : ''}${this.sheetRootKey === element.key ? ' is-open' : ''}`, element.label);
@@ -1004,14 +987,15 @@ export class ScreenRenderer {
     root.appendChild(identity);
     if (sheet.constitution) {
       const body = sheet.constitution;
-      const { btn, panel } = helpToggle(this.openHelp, 'sheet:constitution', 'Xem chi tiết Thể chất', [
-        el('p', '', `${body.tierVi} · ${body.desc}`),
-        ...body.stats.map((text) => el('p', 'tabular', text)),
-        ...(body.specialLabel ? [el('p', '', `${body.specialLabel} ${body.specialValue}`)] : []),
-      ]);
       identity.firstElementChild.classList.add('has-help');
-      identity.firstElementChild.appendChild(btn);
-      identity.firstElementChild.after(panel);
+      identity.firstElementChild.appendChild(helpButton('Thể chất', [
+        `${body.tierVi} · ${body.desc}`,
+        body.traitPlus && `+ ${body.traitPlus}`,
+        body.traitMinus && `− ${body.traitMinus}`,
+        ...body.stats,
+        body.extra,
+        body.specialLabel && `${body.specialLabel} ${body.specialValue}`,
+      ].filter(Boolean)));
     }
 
     const effects = el('div', 'dao-sheet-effects');
