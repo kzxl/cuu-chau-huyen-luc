@@ -91,7 +91,9 @@ test('Earth and heaven grade goods are sold only where they come from, and hints
   assert.ok(!row.commands.some((c) => c.id === `buy:${foreign.id}`));
   run(e, 'trade.bazaar', `sell:${foreign.id}`, 1);
 
-  for (const item of ITEMS) assert.ok(CITIES.some((c) => isSoldAt(item, c.id)), `${item.nameVi} is sold nowhere`);
+  for (const item of ITEMS) {
+    assert.equal(CITIES.some((c) => isSoldAt(item, c.id)), item.source !== 'cooked', `${item.nameVi}: only cooked dishes are never on sale`);
+  }
   assert.ok(getBestExportHint(e.state, cityId, findItem(1)) === null || getBestExportHint(e.state, cityId, findItem(1)).marginPct > 0);
 });
 
