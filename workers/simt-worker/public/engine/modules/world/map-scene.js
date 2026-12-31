@@ -1,4 +1,5 @@
 /** Static world atlas cache and full/compact map scene payload builder. */
+import { huntSignals } from '../hunts.js';
 import { createRng } from '../../core/rng.js';
 import { addDays, formatDateLong, formatDateShort, getSeason, toDayIndex } from '../../core/clock.js';
 import { chargeLiquid, payLiquid } from '../../core/ledger.js';
@@ -29,7 +30,11 @@ import {
 import { ensureCultivationState, ensureWorldSimState, syncSubStage } from '../../core/state.js';
 import { clampFinite as clamp, logChronicle } from '../../core/state-utils.js';
 import { HERO_NPCS, SUB_STAGE_NAMES, getSpiritRootTier } from '../character-data.js';
-import { localNpcsForCity } from '../local-npcs.js';
+import { findLocalNpc, localNpcsForCity, portraitForHero, walksWithPlayer } from '../local-npcs.js';
+import { awaitingCare, companionsOf } from '../party.js';
+import { escortedIds, jobOffers, jobSignals } from '../town-jobs.js';
+import { cityBoardStatics, dangerNotes } from '../city-board.js';
+import { listPlaces } from '../city-places.js';
 import { hasSwiftMount, storageCarryBonus } from '../equipment.js';
 import { computeSocketBonuses } from '../talisman-socketing.js';
 import { constitutionEffects, constitutionExpMult, scaleFatigueGain, scaleHeartDemonGain, scalePillToxicity } from '../constitutions.js';
@@ -106,6 +111,7 @@ export function getStaticWorldAtlas() {
       secondarySpecialtyVi: entry.secondarySpecialtyVi,
       governorNameVi: entry.governorNameVi,
       tier: entry.tier || 'citadel',
+      ...cityBoardStatics(entry),
       isStarterVillage: Boolean(entry.isStarterVillage),
       biomeCode: biomeOfCity(entry).code,
       wildLabelVi: biomeOfCity(entry).quickLabelVi,
@@ -164,7 +170,16 @@ function presentPerson(person) {
   if (person.affinity) row.affinity = person.affinity;
   if (person.isNemesis) row.isNemesis = true;
   if (person.escortPending) row.escortPending = true;
+  if (person.isCompanion) row.isCompanion = true;
   return row;
+}
+
+/** Portraits of the people the city board lists, only for where the player stands: other cities show names. */
+function facesHere(people) {
+  return Object.fromEntries(people.map(({ id }) => {
+    const hero = HERO_NPCS.find((npc) => npc.id === id);
+    return [id, hero ? portraitForHero(hero) : findLocalNpc(id)?.portrait ?? ''];
+  }));
 }
 
 export function buildMapScene(state, recommendation = null, options = {}) {
@@ -186,6 +201,9 @@ export function buildMapScene(state, recommendation = null, options = {}) {
     war: 'Đang lên đường trợ trận',
     auction: 'Đang dự Đấu Giá Hội'
   };
+  // People who came along from another city stand here, not at home.
+  const guests = [...companionsOf(state).map(({ npcId }) => npcId), ...escortedIds(state)].map(findLocalNpc).filter((person) => person && person.cityId !== city.id);
+  if (guests.length > 0) heroesByCity.set(city.id, guests.map(({ id, nameVi }) => presentPerson({ id, nameVi, affinity: Number(state.social?.affinity?.[id] ?? 0), isCompanion: true })));
   for (const npc of HERO_NPCS) {
     const locId = Number(sim.npcLocations?.[npc.id] ?? sim.npcLocations?.[String(npc.id)] ?? npc.cityId ?? 0);
     if (!locId) continue;
@@ -203,7 +221,8 @@ export function buildMapScene(state, recommendation = null, options = {}) {
         affinity: Number(state.social?.affinity?.[npc.id] ?? state.social?.affinity?.[String(npc.id)] ?? 0),
         goalLabelVi: GOAL_LABEL_MAP[st.goal] || 'Tự do du hành',
         isNemesis: Number(st.grudge || 0) >= 50,
-        escortPending: Number(st.escortExpiresDay || 0) >= dayNow
+        escortPending: Number(st.escortExpiresDay || 0) >= dayNow,
+        isCompanion: walksWithPlayer(state, npc.id)
       }));
     }
   }
@@ -211,6 +230,9 @@ export function buildMapScene(state, recommendation = null, options = {}) {
     const bucket = heroesByCity.get(city.id) ?? [];
     for (const person of localNpcsForCity(city.id)) {
       if (bucket.length >= 8) break;
+      if (person.placeKind || person.isGovernor) continue; // shown in their own place on the city board
+      const isWithPlayer = walksWithPlayer(state, person.id);
+      if (isWithPlayer && person.cityId !== Number(state.player.currentCityId)) continue;
       bucket.push(presentPerson({
         id: person.id,
         nameVi: person.nameVi,
@@ -219,6 +241,7 @@ export function buildMapScene(state, recommendation = null, options = {}) {
         goalLabelVi: person.titleVi,
         isNemesis: false,
         escortPending: false,
+        isCompanion: isWithPlayer,
       }));
     }
     if (bucket.length) heroesByCity.set(city.id, bucket);
@@ -243,12 +266,11 @@ export function buildMapScene(state, recommendation = null, options = {}) {
   const tradeHints = buildCityBestTradeHintsMap(state);
   const discoveredCitySet = buildEffectiveDiscoveredSet(state);
   const hasWarhorse = hasSwiftMount(state);
-  const storageBonus = storageCarryBonus(state) - (hasWarhorse ? 15 : 0);
+  const storageBonus = storageCarryBonus(state);
   const quotesKey = `${city.id}:${hasWarhorse ? 1 : 0}:${storageBonus}:${hazardSig}`;
   const quotesReused = compact && Boolean(options?.quotesKey) && options.quotesKey === quotesKey;
   const bagRoot = state.bag;
-  const atlas = compact ? getStaticWorldAtlas() : null;
-  const cities = CITIES.map((entry, idx) => {
+  const cities = CITIES.map((entry) => {
     const faction = getCityOwnerFaction(state, entry.id) || getCityFactionForScenario(state.meta?.scenarioCode, entry.id) || findFaction(entry.factionId);
     if (faction) counts.set(faction.id, (counts.get(faction.id) || 0) + 1);
     const bagObj = bagRoot?.[entry.id];
@@ -286,7 +308,7 @@ export function buildMapScene(state, recommendation = null, options = {}) {
     if (!quotesReused) dyn.quotes = quotes;
     if (compact) return dyn;
     return {
-      ...atlas?.cities?.[idx],
+      ...cityBoardStatics(entry),
       id: entry.id,
       code: entry.code,
       nameVi: entry.nameVi,
@@ -356,6 +378,10 @@ export function buildMapScene(state, recommendation = null, options = {}) {
     currentCityId: city.id,
     currentCityName: city.nameVi,
     isOutsideCity: Boolean(currentWildSite(state)),
+    places: listPlaces(state),
+    jobOfferCount: jobOffers(state).length,
+    dangerNotes: dangerNotes(state),
+    facesHere: facesHere(heroesByCity.get(city.id) ?? []),
     dateText: formatDateShort(state.clock),
     cash: state.ledger?.liquid ?? 0,
     fatigue: state.player?.fatigue ?? 0,
@@ -403,6 +429,7 @@ export function buildMapScene(state, recommendation = null, options = {}) {
       const auction = sim.auction?.active
         ? {
           cityId: sim.auction.cityId,
+          daysRemaining: Math.max(0, (sim.auction.endDay ?? dayNow) - dayNow),
           endDay: sim.auction.endDay,
           titleVi: 'Hội Đấu Giá Cửu Châu'
         }
@@ -411,6 +438,7 @@ export function buildMapScene(state, recommendation = null, options = {}) {
         ? {
           cityId: state.tournament.cityId,
           kind: state.tournament.kind,
+          daysRemaining: Math.max(0, (state.tournament.endDay ?? dayNow) - dayNow),
           endDay: state.tournament.endDay,
           titleVi: state.tournament.kind === 'alchemy' ? 'Đại Hội Đấu Đan' : 'Cửu Châu Luận Kiếm'
         }
@@ -422,6 +450,7 @@ export function buildMapScene(state, recommendation = null, options = {}) {
           titleVi: sim.grandCalamity.titleVi,
           severity: sim.grandCalamity.severity,
           progress: sim.grandCalamity.playerContribution || 0,
+          daysRemaining: Math.max(0, (sim.grandCalamity.endDay ?? dayNow) - dayNow),
           endDay: sim.grandCalamity.endDay
         }
         : null;
@@ -449,7 +478,7 @@ export function buildMapScene(state, recommendation = null, options = {}) {
       const letters = (sim.npcProposals || [])
         .filter((p) => (p.kind === 'rescue_sos' || p.kind === 'spar_challenge') && (p.expiresDay ?? dayNow) >= dayNow)
         .map((p) => ({ id: p.id, titleVi: p.titleVi, cityId: p.cityId, daysRemaining: (p.expiresDay ?? dayNow) - dayNow }));
-      return { auction, tournament, calamity, abode, escortCityIds, urgentGate, letters, leads: leadSignals(state), proposalCount: (sim.npcProposals || []).length };
+      return { auction, tournament, calamity, abode, escortCityIds, urgentGate, letters, hunts: huntSignals(state), wounded: awaitingCare(state), jobs: jobSignals(state), leads: leadSignals(state), proposalCount: (sim.npcProposals || []).length };
     })(),
     worldFeed: Array.isArray(sim.worldFeed) ? [...sim.worldFeed].slice(-6).reverse() : [],
     bookmarks: readWildBookmarks(state)

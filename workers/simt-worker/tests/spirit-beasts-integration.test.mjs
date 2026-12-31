@@ -18,7 +18,7 @@ const BEAST_HEADING = 'Linh Thú Ngự Linh';
 const TRIALS_HEADING = 'Kháng Tính & Đạo Hiệu';
 
 function newGame(id, seed = 23) {
-  return SimEngine.createNew({ campaignId: id, scenarioCode: '184', seed });
+  return SimEngine.createNew({ campaignId: id, scenarioCode: '184', seed, startCityId: 5 });
 }
 
 function cityBag(e) {
@@ -143,10 +143,12 @@ test('wilderness win -> tame -> feed -> venom_immune -> Hidden Mythic void_dream
   assert.equal(duo.beastDuoSynergy, 10);
   assert.ok(duo.beastBonus > 0);
   freshen(e);
+  e.state.player.currentCityId = 5; // the king's city
   const duel = run(e, 'military.arena', 'fight:1:steady');
   assert.match(duel.message, /Song Thú Hợp Kích/);
   assert.equal(duel.clash.beasts.length, 2);
   freshen(e);
+  e.state.player.currentCityId = 25; // the king's city
   const pathFight = run(e, 'military.arena', 'fight:2:path');
   assert.match(pathFight.message, /Linh thú trợ trận, \+14 lực/);
 
@@ -201,6 +203,7 @@ test('guardian beast intercepts an arena defeat wound; Perseverance turns major 
 
   freshen(e);
   const woundsBefore = (e.state.player.wounds || []).length;
+  e.state.player.currentCityId = 19; // the king's city
   const loss = run(e, 'military.arena', 'fight:5:steady');
   assert.match(loss.message, /áp đảo/);
   assert.match(loss.message, /chắn thương thay chủ/);
@@ -216,6 +219,7 @@ test('guardian beast intercepts an arena defeat wound; Perseverance turns major 
   e.state.cultivation.titles = { ...e.state.cultivation.titles, wound_endurer: { unlockedDay: 0 } };
   e.state.cultivation.spiritQi = 40;
   freshen(e);
+  e.state.player.currentCityId = 42; // the king's city
   const loss2 = run(e, 'military.arena', 'fight:6:steady');
   assert.match(loss2.message, /Nhẫn Nại Đạo Ấn/);
   assert.equal(e.state.cultivation.spiritQi, 28);

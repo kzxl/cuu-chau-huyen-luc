@@ -13,6 +13,7 @@ import {
   findFaction,
 } from '../../core/world-data.js';
 import { DAO_PATHS, DESTINY_PERKS, HERO_NPCS, SUB_STAGE_NAMES, findDaoPath, findHero, getNpcPersona, getNpcRelations, getReputationTitle, getSpiritRootTier } from '../character-data.js';
+import { findTreasure } from '../treasures.js';
 import { allLocalNpcs, localNpcsForCity, playerPortrait, portraitForHero } from '../local-npcs.js';
 import { executeNpcChatCommand, previewNpcChatCommand } from '../npc-dialogue.js';
 import {
@@ -615,13 +616,14 @@ export function renderInventoryHub(state) {
       const qty = cityBagQty(state, cityId, item.id);
       if (qty <= 0) return null;
       const pricing = getCityItemPrice(state, cityId, item);
-      const slot = slotForItem(item.id);
+      const treasure = findTreasure(item.id);
+      const slot = treasure ? { label: 'Kỳ trân', effect: treasure.effect } : slotForItem(item.id);
       const commands = [];
       if (item.effect) {
         commands.push({ id: `use:${item.id}`, label: 'Dùng', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: 'Tức thì' });
       }
       if (slot) {
-        commands.push({ id: `equip:${item.id}`, label: 'Trang bị', kind: item.effect ? 'Secondary' : 'Primary', requiresQuantity: false, hasPreview: true, cost: slot.label });
+        commands.push({ id: `equip:${item.id}`, label: treasure ? 'Mang' : 'Trang bị', kind: item.effect ? 'Secondary' : 'Primary', requiresQuantity: false, hasPreview: true, cost: slot.label });
       }
       const gem = findSocketGem(item.id);
       if (gem) {

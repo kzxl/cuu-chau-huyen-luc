@@ -4,6 +4,7 @@ import { findItem } from './economy-data.js';
 import { computeSocketBonuses, ensureSockets, getSlotSocketView } from './talisman-socketing.js';
 import { ARTIFACT_GRADES, computeArtifactBonuses, ensureArtifactState } from './artifact-abode-wards.js';
 import { computeWorkshopArtifactBonuses, syncWorkshopCachedBonuses } from './crafting-workshop.js';
+import { executeTreasureCommand, isTreasureCommand, previewTreasureCommand, treasureStat, treasureView } from './treasures.js';
 import { ensureGearMemory, restoreGear, stowGear, stowedGrade } from './gear-memory.js';
 
 export const BASE_CARRY = 40;
@@ -13,11 +14,11 @@ export const MOUNT_CARRY = 15;
 
 /** `itemId` is the slot's ordinary piece: its outline marks an empty slot, and old saves knew no other. */
 export const EQUIP_SLOTS = [
-  { key: 'sword', itemId: 16, label: 'Kiếm' },
+  { key: 'sword', itemId: 16, label: 'Binh khí' },
   { key: 'armor', itemId: 6, label: 'Giáp' },
-  { key: 'mount', itemId: 7, label: 'Thú cưỡi' },
+  { key: 'mount', itemId: 7, label: 'Cước lực' },
   { key: 'incense', itemId: 8, label: 'Hương' },
-  { key: 'pearl', itemId: 9, label: 'Châu' },
+  { key: 'pearl', itemId: 9, label: 'Châu kính' },
   { key: 'ring', itemId: 37, label: 'Nhẫn' },
   { key: 'belt', itemId: 38, label: 'Đai' },
 ];
@@ -38,6 +39,23 @@ export const GEAR = [
   { itemId: 69, slot: 'ring', combat: 3, carry: 10 },
   { itemId: 38, slot: 'belt', carry: BELT_CARRY },
   { itemId: 70, slot: 'belt', combat: 3, carry: 15 },
+  { itemId: 71, slot: 'sword', combat: 5, meditationQi: 3 },
+  { itemId: 72, slot: 'sword', combat: 9, delvePct: 4 },
+  { itemId: 73, slot: 'sword', combat: 14 },
+  { itemId: 74, slot: 'sword', combat: 8, easesDefeat: true },
+  { itemId: 75, slot: 'sword', combat: 11, delvePct: 6 },
+  { itemId: 76, slot: 'sword', combat: 18 },
+  { itemId: 77, slot: 'sword', combat: 6 },
+  { itemId: 78, slot: 'armor', combat: 2, meditationQi: 6, easesDefeat: true },
+  { itemId: 79, slot: 'armor', combat: 13, easesDefeat: true },
+  { itemId: 80, slot: 'mount', swift: true, meditationQi: 2, carry: 5 },
+  { itemId: 81, slot: 'mount', carry: 28 },
+  { itemId: 82, slot: 'mount', swift: true, carry: 25, delvePct: 6 },
+  { itemId: 83, slot: 'mount', swift: true, combat: 4 },
+  { itemId: 84, slot: 'pearl', combat: 7, delvePct: 5 },
+  { itemId: 85, slot: 'pearl', meditationQi: 2, delvePct: 6 },
+  { itemId: 86, slot: 'belt', meditationQi: 3, carry: 10 },
+  { itemId: 87, slot: 'belt', combat: 5, delvePct: 6 },
 ];
 
 function gearEffectVi(gear) {
@@ -125,9 +143,9 @@ export function wornGear(state) {
   return EQUIP_SLOTS.map((slot) => findGear(eq[slot.key])).filter(Boolean);
 }
 
-/** Total of one numeric stat over the worn pieces. */
+/** Total of one numeric stat over the worn pieces and the carried kỳ trân. */
 export function wornGearStat(state, stat) {
-  return wornGear(state).reduce((sum, gear) => sum + (gear[stat] ?? 0), 0);
+  return wornGear(state).reduce((sum, gear) => sum + (gear[stat] ?? 0), treasureStat(state, stat));
 }
 
 /** Only some mounts shorten the road. */
@@ -168,6 +186,7 @@ export function equipmentView(state) {
     activeRunewords: socketBonuses.activeRunewords,
     socketBonuses,
     natalSlot: artifacts.natalSlot,
+    treasures: treasureView(state),
     figure: state.player?.gender === 'female' ? 'player_female' : 'player_male',
     slots: EQUIP_SLOTS.map((slot) => {
       const worn = findGear(eq[slot.key]);
@@ -227,6 +246,7 @@ function takeOff(state, slotKey, cityId) {
 }
 
 export function previewEquipmentCommand(state, commandId) {
+  if (isTreasureCommand(commandId)) return previewTreasureCommand(state, commandId);
   ensureEquipment(state);
   const [verb, raw] = String(commandId || '').split(':');
   if (verb === 'equip') {
@@ -245,6 +265,7 @@ export function previewEquipmentCommand(state, commandId) {
 }
 
 export function executeEquipmentCommand(state, commandId) {
+  if (isTreasureCommand(commandId)) return executeTreasureCommand(state, commandId);
   ensureEquipment(state);
   const cityId = state.player?.currentCityId ?? 1;
   const [verb, raw] = String(commandId || '').split(':');

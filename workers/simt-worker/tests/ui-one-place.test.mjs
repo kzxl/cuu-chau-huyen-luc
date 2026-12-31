@@ -30,13 +30,16 @@ test('Sect: elements read in Vietnamese, own sect is marked, and promotion waits
 
 test('Arena: each row tells its odds and greys out what is beyond the player', () => {
   const e = newGame('one_place_arena');
-  const rows = e.getScreen('military.arena').sections.flatMap((s) => s.rows).filter((r) => r.commands.some((c) => c.id.startsWith('fight:')));
+  const rows = e.getScreen('military.arena').sections.filter((s) => /^(Lệnh truy nã|Yêu Vương)/.test(s.heading)).flatMap((s) => s.rows);
   assert.ok(rows.length > 3);
   for (const r of rows) {
     const pct = Number(/~(\d+)%/.exec(r.flag.text)[1]);
+    assert.equal(r.flag.text.startsWith('Quá sức'), pct < 20);
+    // Only a foe in this city can be fought; the others point to where they are.
+    assert.equal(r.commands.length === 0, Boolean(r.focusCityId));
+    if (r.commands.length === 0) continue;
     const quick = r.commands.filter((c) => c.isQuick);
     assert.equal(quick.length, 1);
-    assert.equal(r.flag.text.startsWith('Quá sức'), pct < 20);
     assert.equal(quick[0].kind, pct < 20 ? 'Secondary' : 'Primary');
   }
 });
@@ -60,7 +63,7 @@ test('Bazaar gives one line of advice and a buy-one button for what the player c
   const buys = bazaar.sections[0].rows.flatMap((r) => r.commands).filter((c) => c.id.startsWith('buy:'));
   assert.ok(buys.some((c) => c.isQuick && c.quickLabel === 'Mua 1'));
   e.state.ledger.liquid = 0;
-  assert.ok(e.getScreen('trade.bazaar').sections[0].rows.flatMap((r) => r.commands).every((c) => !c.isQuick));
+  assert.ok(e.getScreen('trade.bazaar').sections[0].rows.flatMap((r) => r.commands).every((c) => !c.isQuick || c.id.startsWith('haggle:')));
 });
 
 test('Ranking opens on the top ten and the people around the player', () => {

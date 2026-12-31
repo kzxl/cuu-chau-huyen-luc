@@ -6,7 +6,7 @@ import { chargeLiquid } from '../core/ledger.js';
 import { SimError, ensureCultivationState, ensureWorldSimState } from '../core/state.js';
 import { findHero } from './character-data.js';
 import { constitutionForHero, constitutionTraitLines, findConstitution, npcConstitutionLabel } from './constitutions.js';
-import { findLocalNpc } from './local-npcs.js';
+import { findLocalNpc, localCityOf } from './local-npcs.js';
 
 /** Points needed to reach level 1, 2, 3, 4 and 5. A city holds about three people, so mastery takes a lifetime of travel. */
 export const APPRAISAL_LEVEL_POINTS = Object.freeze([0, 15, 45, 100, 180]);
@@ -90,7 +90,7 @@ function findPerson(state, npcId) {
     return { id: hero.id, name: hero.nameVi, code: constitutionForHero(hero).code, cityId: Number(locations[hero.id] ?? hero.cityId ?? 1) };
   }
   const local = findLocalNpc(id);
-  return local ? { id: local.id, name: local.nameVi, code: local.constitutionCode, cityId: local.cityId } : null;
+  return local ? { id: local.id, name: local.nameVi, code: local.constitutionCode, cityId: localCityOf(state, local) } : null;
 }
 
 function markLearned(state) {

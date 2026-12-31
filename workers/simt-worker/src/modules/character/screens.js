@@ -62,6 +62,7 @@ import {
   screenDto,
   section,
   spendLinhThach,
+  earnLinhThach,
   spendStamina,
   splitCommand,
   syncReputation,

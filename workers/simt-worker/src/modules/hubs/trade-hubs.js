@@ -72,6 +72,8 @@ import {
 import { evaluateBreakthrough, executeWorldCommand, readWonderDay } from '../world-mystic.js';
 import { executeGuildCommand, previewGuildCommand, renderGuildEstateSections } from '../guilds.js';
 import { executeAdventureCommand, previewAdventureCommand } from '../adventures.js';
+import { marketVendor } from '../haggling.js';
+import { renderWantedSection } from '../notices.js';
 import { executeAuctionCommand, renderAuctionSection } from '../auction-nemesis.js';
 import { executeAbodeEventCommand, renderAbodeSection, renderCommissionSection, renderTournamentSection } from '../abode-events.js';
 import { renderAbodeQueueSynergySection } from '../tactics-avatar-queue.js';
@@ -159,22 +161,40 @@ export function renderBazaarHub(state) {
     market.recommendation,
   ].filter(Boolean);
 
-  // One list of goods: buying, selling, using and putting on the stall all start from the same row.
+  // Two counters, never mixed: what the keeper sells, and what the player carries.
   const goods = market.sections[0];
+  const itemIdOf = (r) => Number(r.key.slice(5));
+  const cellOf = (r, column) => r.cells[goods.columns.indexOf(column)];
   let shownCount = 0;
-  const goodsRows = goods.rows.map((r) => {
-    const isOwned = r.tags.includes('owned');
+  const buyRows = goods.rows.filter((r) => r.commands.some((c) => c.id === `buy:${itemIdOf(r)}`)).map((r) => {
+    const itemId = itemIdOf(r);
+    const buy = r.commands.find((c) => c.id === `buy:${itemId}`);
     const isCheap = r.tags.includes('cheap');
-    const itemId = Number(r.key.slice(5));
-    const isShown = isOwned || isCheap || shownCount < SHOWN_GOODS;
+    const isShown = isCheap || shownCount < SHOWN_GOODS;
     if (isShown) shownCount += 1;
     return {
       ...r,
-      commands: isOwned && isStallOpen
-        ? [...r.commands, { id: `list:${itemId}`, label: 'Bày sạp', kind: 'Secondary', requiresQuantity: true, hasPreview: true, cost: 'Bán dần, +12%' }]
-        : r.commands,
+      cells: [r.cells[0], cellOf(r, 'Loại'), cellOf(r, 'Mua')],
+      commands: [buy, { id: `haggle:open:${itemId}:1`, label: 'Trả giá', kind: 'Secondary', requiresQuantity: false, hasPreview: false, isQuick: true }],
       flag: isCheap ? { text: 'Giá hời', tone: 'good' } : null,
+      isMuted: !buy.isQuick,
       isMore: !isShown,
+    };
+  });
+  const sellRows = goods.rows.filter((r) => r.tags.includes('owned')).map((r) => {
+    const itemId = itemIdOf(r);
+    const price = cellOf(r, 'Bán');
+    return {
+      ...r,
+      key: `own:${itemId}`,
+      cells: [r.cells[0], cellOf(r, 'Loại'), `×${cellOf(r, 'Trong túi')}`, price],
+      commands: [
+        ...r.commands.filter((c) => c.id !== `buy:${itemId}`).map((c) => (c.id === `sell:${itemId}`
+          ? { ...c, kind: 'Primary', isQuick: true, quickLabel: 'Bán 1', quickCost: `${price} linh thạch · 2 ngày` }
+          : c)),
+        ...(isStallOpen ? [{ id: `list:${itemId}`, label: 'Bày sạp', kind: 'Secondary', requiresQuantity: true, hasPreview: true, cost: 'Bán dần, +12%' }] : []),
+      ],
+      isMuted: false,
     };
   });
 
@@ -222,14 +242,27 @@ export function renderBazaarHub(state) {
     extraProfitPct: boardBonuses.smuggleProfitPct || 0,
   });
   const cityPolicy = getCityTradePolicy(state, city?.id ?? 1);
+  const isBid = (r) => r.commands.some((c) => c.id.startsWith('npc_stall:sell:'));
+  const bidRows = npcStalls?.rows.filter(isBid) ?? [];
+  const offerRows = npcStalls?.rows.filter((r) => !isBid(r)) ?? [];
   const sections = [
-    { ...goods, rows: goodsRows, moreLabel: 'Hàng khác' },
+    { ...goods, counter: 'buy', heading: 'Hàng ở quầy', columns: ['Vật phẩm', 'Loại', 'Giá'], rows: buyRows, moreLabel: 'Hàng khác' },
+    {
+      ...goods,
+      counter: 'sell',
+      heading: 'Đồ trong túi',
+      columns: ['Vật phẩm', 'Loại', 'Đang có', 'Bán được'],
+      rows: sellRows,
+      emptyText: 'Túi đang trống, chưa có gì để bán.',
+    },
+    bidRows.length > 0 ? { ...npcStalls, counter: 'sell', heading: 'Danh sĩ thu mua', rows: bidRows } : null,
     renderAuctionSection(state),
-    blackMarket,
+    blackMarket ? { ...blackMarket, counter: 'sell' } : null,
     manualSection,
-    npcStalls ? { ...npcStalls, heading: 'Sạp của danh sĩ' } : null,
+    offerRows.length > 0 ? { ...npcStalls, heading: 'Sạp của danh sĩ', rows: offerRows } : null,
     {
       ...stall.sections[0],
+      counter: 'sell',
       heading: `Sạp của ta · ${city?.nameVi ?? ''}`,
       emptyText: isStallOpen
         ? 'Sạp đang trống. Chọn một món có trong túi rồi bấm Bày sạp.'
@@ -238,7 +271,8 @@ export function renderBazaarHub(state) {
     ...ships.sections,
     renderRivalGuildSection(state),
     loan,
-  ].filter(Boolean).map((sec, index) => (index === 0 ? sec : tagRows(foldLongSideRows(sec), 'trade')));
+  ].filter(Boolean).map((sec, index) => (index <= 1 ? sec : tagRows(foldLongSideRows(sec), 'trade')));
+  sections.splice(2, 0, renderWantedSection(state));
 
   const debt = state.bank?.debt ?? 0;
   return {
@@ -255,14 +289,14 @@ export function renderBazaarHub(state) {
     lockAdvice: '',
     filterChips: [
       { key: 'all', label: 'Tất cả' },
-      { key: 'owned', label: 'Trong túi' },
       { key: 'pill', label: 'Đan dược' },
       { key: 'material', label: 'Nguyên liệu' },
       { key: 'gear', label: 'Pháp khí' },
     ],
     metrics: [], // the status line carries the local price level
     alerts: [],
-    commands: stall.commands,
+    vendor: marketVendor(state),
+    commands: stall.commands.map((c) => ({ ...c, counter: 'sell' })),
     sections,
   };
 }

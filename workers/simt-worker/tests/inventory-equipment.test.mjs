@@ -44,7 +44,7 @@ test('new game starts with empty equipment slots and a base carry of 40', () => 
 test('catalog sells a storage ring and a storage belt', () => {
   const ring = findItem(37);
   const belt = findItem(38);
-  assert.equal(ITEMS.length, 70);
+  assert.equal(ITEMS.length, 111);
   assert.equal(ring?.nameVi, 'Nhẫn Trữ Vật');
   assert.equal(belt?.nameVi, 'Đai Trữ Vật');
   assert.match(ring.descVi, /20/);
@@ -65,7 +65,7 @@ test('gear in the bag does nothing until it is equipped, then unequip returns it
   assert.equal(computeCombatBreakdown(e.state).gearBonus, 12);
 
   const sheet = e.getScreen('self.cultivation').characterSheet;
-  assert.equal(sheet.gear.find((g) => g.slot === 'Kiếm')?.carried, true);
+  assert.equal(sheet.gear.find((g) => g.slot === 'Binh khí')?.carried, true);
 
   const off = e.executeCommand('self.inventory', 'unequip:sword');
   assert.equal(off.ok, true, off.message);

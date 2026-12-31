@@ -119,7 +119,7 @@ test('social.heroes keeps a single Đàm đạo button and fixes local NPC progr
 
   assert.equal(heroRow.commands.some((c) => c.id.startsWith('npc_chat:open:')), false);
   assert.ok(heroRow.commands.some((c) => c.id.startsWith('chat:') && c.label === 'Đàm đạo'));
-  assert.equal(localRow.commands.length, 1);
+  assert.equal(localRow.commands.filter((c) => c.label === 'Đàm đạo').length, 1);
   assert.ok(localRow.commands[0].id.startsWith('local_chat:'));
   assert.equal(localRow.commands[0].label, 'Đàm đạo');
   assert.doesNotMatch(localRow.progress?.hint || '', /học tuyệt kỹ/i);

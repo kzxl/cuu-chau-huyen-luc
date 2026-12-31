@@ -1,7 +1,8 @@
 import { DEFAULT_H, DEFAULT_OX, DEFAULT_OY, DEFAULT_W, MapEngine } from './map-engine.js';
 import { CONTINENTS } from '../engine/core/world-regions.js';
 import { el, isCompactLayout } from './dom-utils.js';
-import { renderTooltip as renderTooltipImpl, renderGateInspector as renderGateInspectorImpl, renderWildLairInspector as renderWildLairInspectorImpl, renderWildSiteInspector as renderWildSiteInspectorImpl, renderRealmInspector as renderRealmInspectorImpl, renderCityInspector as renderCityInspectorImpl } from './map-inspectors.js';
+import { renderTooltip as renderTooltipImpl, renderGateInspector as renderGateInspectorImpl, renderWildLairInspector as renderWildLairInspectorImpl, renderWildSiteInspector as renderWildSiteInspectorImpl, renderRealmInspector as renderRealmInspectorImpl } from './map-inspectors.js';
+import { renderCityInspector as renderCityInspectorImpl } from './city-inspector.js';
 
 const OVERLAY_PANELS = '#top-hud, #starter-hint-card, #world-feed-ticker, .bottom-dock, #map-inspector, #map-controls, #city-quickbar';
 
@@ -30,6 +31,8 @@ export class MapCanvas {
     onTravel,
     onMysticAction,
     onOpenScreen,
+    onOpenPerson,
+    onOpenCityFinds,
     onQuickAction,
   }) {
     this.viewport = viewport;
@@ -39,6 +42,8 @@ export class MapCanvas {
     this.onTravel = onTravel;
     this.onMysticAction = onMysticAction;
     this.onOpenScreen = onOpenScreen;
+    this.onOpenPerson = onOpenPerson;
+    this.onOpenCityFinds = onOpenCityFinds;
     this.onQuickAction = onQuickAction;
 
     this.scene = null;

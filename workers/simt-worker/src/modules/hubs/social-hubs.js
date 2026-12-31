@@ -10,7 +10,10 @@ import {
   findFaction,
 } from '../../core/world-data.js';
 import { DAO_PATHS, DESTINY_PERKS, HERO_NPCS, SUB_STAGE_NAMES, findDaoPath, findHero, getNpcPersona, getNpcRelations, getReputationTitle, getSpiritRootTier } from '../character-data.js';
-import { allLocalNpcs, localNpcsForCity, playerPortrait, portraitForHero } from '../local-npcs.js';
+import { allLocalNpcs, walksWithPlayer, localCityOf, localNpcsForCity, playerPortrait, portraitForHero } from '../local-npcs.js';
+import { companionFact, inviteCommand } from '../party.js';
+import { sparCommand, sparFact } from '../sparring.js';
+import { jobPartsOf } from '../town-jobs.js';
 import { executeNpcChatCommand, previewNpcChatCommand } from '../npc-dialogue.js';
 import {
   executeSkillEquipCommand,
@@ -158,7 +161,8 @@ function relationGroups(rows, axis, defs) {
   }).filter((g) => g.count > 0);
 }
 
-export function renderHeroesHub(state) {
+/** `personId` adds one more city resident to the list, however far away and unknown. */
+export function renderHeroesHub(state, { personId = null } = {}) {
   const sim = ensureWorldSimState(state);
   ensureGuildAndFavorState(state);
   const hereId = state.player?.currentCityId ?? 1;
@@ -243,6 +247,10 @@ export function renderHeroesHub(state) {
       commands.push({ id: `recruit:${hero.id}`, label: 'Chiêu mộ', kind: 'Primary', group: joinGroup, requiresQuantity: false, hasPreview: true, cost: `${recruitCost} linh thạch` });
     }
     if (isNemesis) commands.push({ id: `duel_nemesis:${hero.id}`, label: 'Quyết Đấu Tử Địch', kind: 'Danger', group: joinGroup, requiresQuantity: false, hasPreview: false, cost: '1 ngày' });
+    const invitation = isHere ? inviteCommand(state, hero.id) : null;
+    if (invitation) commands.push(invitation);
+    const bout = isHere ? sparCommand(state, hero.id) : null;
+    if (bout) commands.push(bout);
     const mainCommand = commands.find((c) => verbOf(c.id) === mainVerb);
     if (mainCommand) mainCommand.isMain = true;
 
@@ -280,6 +288,7 @@ export function renderHeroesHub(state) {
         { label: 'Thế lực', value: faction?.nameVi ?? '—' },
         { label: 'Tính cách', value: persona.labelVi, help: { lines: [persona.voiceVi], command: null } },
         ...constitutionDetails(hero.id, constitutionForHero(hero).code, aff > 0 || favor > 0 || isRetainer, isHere),
+        ...(isHere ? [companionFact(state, hero.id), sparFact(state, hero.id)] : []),
         { label: 'Cảnh giới', value: `${liveRealm} (Hội bậc ${dyn?.guildRank || 1})`, isMore: true },
         { label: 'Đang làm', value: goalNote || '—', isMore: true },
         { label: 'Quan hệ', value: `${bond.labelVi} · Kính trọng ${respect}/100 · Đồng hữu: ${allyNames} · Đối thủ: ${rivalNames}`, isMore: true },
@@ -298,15 +307,17 @@ export function renderHeroesHub(state) {
   const localPool = [
     ...localNpcsForCity(hereId),
     ...allLocalNpcs().filter((person) => person.cityId !== hereId && (
-      Number(affinityMap[person.id] ?? affinityMap[String(person.id)] ?? 0) > 0
+      person.id === personId
+      || walksWithPlayer(state, person.id)
+      || Number(affinityMap[person.id] ?? affinityMap[String(person.id)] ?? 0) > 0
       || Number(favorMap[person.id] ?? favorMap[String(person.id)] ?? 0) > 0
     )),
   ];
   for (const person of localPool) {
-    const locName = findCity(person.cityId)?.nameVi ?? '—';
+    const locName = findCity(localCityOf(state, person))?.nameVi ?? '—';
     const aff = Number(affinityMap[person.id] ?? affinityMap[String(person.id)] ?? 0);
     const favor = Number(favorMap[person.id] ?? favorMap[String(person.id)] ?? 0);
-    const isHere = person.cityId === hereId;
+    const isHere = localCityOf(state, person) === hereId;
     const tags = [];
     if (isHere) { tags.push('here'); hereCount += 1; }
     if (aff > 0 || favor > 0) { tags.push('known'); knownCount += 1; }
@@ -314,6 +325,7 @@ export function renderHeroesHub(state) {
     const friendship = friendshipProgress(aff, true);
     const relation = relationOf({ isSpouse: false, isRetainer: false, isNemesis: false, affinity: aff, favor });
     const faction = findFaction(person.factionId);
+    const job = isHere ? jobPartsOf(state, person.id) : null;
     rows.push({
       key: `local:${person.id}`,
       sortRank: isHere ? 1 : 4,
@@ -324,7 +336,7 @@ export function renderHeroesHub(state) {
         person.titleVi,
       ],
       commands: isHere
-        ? [{ id: `local_chat:${person.id}`, label: 'Đàm đạo', kind: 'Primary', isMain: true, requiresQuantity: false, hasPreview: true, cost: hasChatted ? 'mai gặp lại' : '1 lần/ngày' }]
+        ? [{ id: `local_chat:${person.id}`, label: 'Đàm đạo', kind: 'Primary', isMain: true, requiresQuantity: false, hasPreview: true, cost: hasChatted ? 'mai gặp lại' : '1 lần/ngày' }, ...job.commands, inviteCommand(state, person.id), sparCommand(state, person.id)].filter(Boolean)
         : [],
       title: person.nameVi,
       subtitle: person.titleVi,
@@ -339,6 +351,7 @@ export function renderHeroesHub(state) {
         { label: 'Đang ở', value: isHere ? `${locName} · cùng thành với bạn` : locName },
         { label: 'Thế lực', value: faction?.nameVi ?? '—' },
         ...constitutionDetails(person.id, person.constitutionCode, aff > 0 || favor > 0, isHere),
+        ...(isHere ? [...job.details, companionFact(state, person.id), sparFact(state, person.id)] : []),
         { label: 'Tiểu sử', value: person.bioVi, isMore: true },
       ],
       iconHint: person.role,
@@ -397,6 +410,15 @@ export function renderHeroesHub(state) {
       },
     ],
   };
+}
+
+/** The heroes screen cut down to one person, for the dialog that opens from the map. */
+export function renderPersonScreen(state, personId) {
+  const screen = renderHeroesHub(state, { personId });
+  const [section] = screen.sections;
+  const rows = section.rows.filter((row) => row.key === `local:${personId}` || row.key === `hero:${personId}`);
+  if (rows.length === 0) throw new SimError('npc.gone', 'Người này đã rời đi.');
+  return { ...screen, sections: [{ ...section, rows }] };
 }
 
 export function renderLettersHub(state) {

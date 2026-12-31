@@ -11,6 +11,7 @@ import { adjustNpcGrudge, getNpcDynamicState } from '../world-sim.js';
 import { gateGrade } from '../gates.js';
 import { pushSessionBeat } from '../event-beats.js';
 import { int, roll, qtyAt, addBagItem, adjustAffinity, adjustFavor, recordNpcMemory, pushWorldFeed, applyNpcRipple } from './shared.js';
+import { SPAR_ROLLS, settleSpar } from '../sparring.js';
 import { findProposal, removeProposal } from './proposals.js';
 
 function refreshCoopChoices(session) {
@@ -315,13 +316,14 @@ export function actRescueSession(state, action) {
   return { message: `Phá xong lớp vây ${session.step - 1}! Còn ${3 - session.step + 1} lớp nữa.`, daysAdvanced: 0 };
 }
 
-function startSparSession(state, prop) {
-  const dyn = getNpcDynamicState(state, prop.npcId);
+/** `prop` is a written challenge, or a bout the player asked for (then it carries `challenge`). */
+export function startSparSession(state, prop) {
+  const rankVi = prop.rankVi ?? getNpcDynamicState(state, prop.npcId)?.realmNameVi ?? '';
   const combat = computeCombatBreakdown(state);
   const session = {
     kind: 'npc_spar',
     titleVi: `Luận Đạo Tỷ Thí · ${prop.npcNameVi}`,
-    subtitleVi: `${dyn?.realmNameVi ?? ''} · Ba chiêu định cao thấp`,
+    subtitleVi: `${rankVi} · Ba chiêu định cao thấp`,
     step: 1,
     totalSteps: 3,
     proposalId: prop.id,
@@ -330,7 +332,9 @@ function startSparSession(state, prop) {
     cityId: prop.cityId,
     playerScore: 0,
     npcScore: 0,
-    playerEdge: combat.total >= 85 ? 4 : 0,
+    // A bout the player asked for weighs both sides through npcEdge instead.
+    playerEdge: !prop.challenge && combat.total >= 85 ? 4 : 0,
+    ...(prop.challenge ? { challenge: prop.challenge } : {}),
     metrics: [
       { label: 'Hiệp', value: '1/3', tone: 'Neutral' },
       { label: 'Điểm ngươi', value: '0', tone: 'Positive' },
@@ -345,7 +349,7 @@ function startSparSession(state, prop) {
     phaseVi: 'Khai Đài',
     actorVi: prop.npcNameVi,
     tone: 'info',
-    textVi: `Khí cơ ${dyn?.realmNameVi ?? ''} trải rộng khắp đài, gió cuốn lá khô xoáy tròn.`,
+    textVi: `Khí cơ ${rankVi} trải rộng khắp đài, gió cuốn lá khô xoáy tròn.`,
     deltaVi: 'Luận đạo 3 hiệp'
   });
   refreshSparChoices(session);
@@ -357,13 +361,13 @@ export function actSparSession(state, action) {
   const session = state.activeSession;
   if (!session || session.kind !== 'npc_spar') throw new SimError('npc.no_session', 'Hiện không có trận luận đạo.');
   const sim = ensureWorldSimState(state);
-  let pRoll = roll(state, 10, 26) + int(session.playerEdge, 0);
-  const nRoll = roll(state, 10, 24);
+  let pRoll = roll(state, ...SPAR_ROLLS.player) + int(session.playerEdge, 0);
+  const nRoll = Math.max(0, roll(state, ...SPAR_ROLLS.npc) + int(session.challenge?.edge, 0));
   let moveText = '';
   let bonusInsight = 0;
 
   if (action === 'fierce') {
-    pRoll += 3;
+    pRoll += SPAR_ROLLS.fierce;
     moveText = 'Bạn xuất chiêu cương mãnh dứt khoát, bức đối phương lùi nửa bước.';
   } else if (action === 'fluid') {
     pRoll += 2;
@@ -385,6 +389,10 @@ export function actSparSession(state, action) {
     deltaVi: `Ngươi ${pRoll} vs ${nRoll}`
   });
 
+  if (session.step >= session.totalSteps && session.challenge) {
+    state.activeSession = null;
+    return settleSpar(state, session, bonusInsight);
+  }
   if (session.step >= session.totalSteps) {
     removeProposal(sim, session.proposalId);
     const won = session.playerScore >= session.npcScore;

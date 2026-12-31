@@ -106,7 +106,7 @@ test('Places open now come first and resonant ones lead; unreachable ones fold a
     assert.match(row.cells[2], /^Cần /);
   }
 
-  const realmRows = screen.sections.slice(1).flatMap((s) => s.rows);
+  const realmRows = screen.sections.flatMap((s) => s.rows).filter((r) => r.key.startsWith('realm:'));
   assert.equal(new Set(realmRows.map((r) => r.focusRealmCode)).size, MYSTIC_REALMS.length);
   assert.equal(realmRows.length, MYSTIC_REALMS.length);
   assert.doesNotMatch(realmRows.flatMap((r) => [r.title, ...r.cells]).join(' '), /\p{Script=Han}/u);

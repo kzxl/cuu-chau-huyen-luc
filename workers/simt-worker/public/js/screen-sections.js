@@ -23,6 +23,8 @@ export const BAG_GLYPHS = {
   talisman: ['M7.6 3.8h8.8v15.6l-4.4-2-4.4 2z', 'M10 8.6h4', 'M12 8.6v5.2', 'M10.2 15.2h3.6'],
   scripture: ['M5.8 6h8.8A2.6 2.6 0 0 1 17.2 8.6V18H8.6A2.6 2.6 0 0 0 6 20.4', 'M5.8 6v12.2', 'M9 9.4h5.2', 'M9 12.2h4'],
   relic: ['M12 4.6a7.4 7.4 0 1 1 0 14.8 7.4 7.4 0 0 1 0-14.8z', 'M12 8.4a3.6 3.6 0 1 1 0 7.2 3.6 3.6 0 0 1 0-7.2z', 'M12 4.6v2.2', 'M12 17.2v2.2'],
+  treasure: ['M7 9.4h10l-1.2 6.2a3.8 3.8 0 0 1-7.6 0z', 'M5.6 9.4h12.8', 'M9 18.4l-1 2', 'M15 18.4l1 2', 'M12 3.6c1.4 1.4 1.4 2.6 0 3.8-1.4-1.2-1.4-2.4 0-3.8z'],
+  wine: ['M9.6 4h4.8v3.2c2.4 1.2 3.6 3.2 3.6 5.8 0 4-2.4 6.6-6 6.6S6 17 6 13c0-2.6 1.2-4.6 3.6-5.8z', 'M9.6 7.2h4.8'],
   ring: ['M12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10z', 'M9.6 6.2L12 3.6l2.4 2.6', 'M12 3.6v2.2'],
   belt: ['M3.8 9.6h16.4v4.8H3.8z', 'M10.4 9.6v4.8', 'M13.2 10.8h2.6v2.4h-2.6z'],
   sky: ['M12 8.4a3.6 3.6 0 1 1 0 7.2 3.6 3.6 0 0 1 0-7.2z', 'M12 3.4v2', 'M12 18.6v2', 'M3.4 12h2', 'M18.6 12h2', 'M5.9 5.9l1.4 1.4', 'M16.7 16.7l1.4 1.4', 'M18.1 5.9l-1.4 1.4', 'M7.3 16.7l-1.4 1.4'],
@@ -287,9 +289,9 @@ export function splitDetails(sec, row) {
 
 /** Commands safe to run straight from a row. Ones that need a quantity wait for the panel and its stepper. */
 export function quickCommands(cmds) {
-  // A screen may name the one button its rows show.
+  // A screen may name the buttons its rows show, two at most.
   const picked = cmds.filter((c) => c.isQuick);
-  if (picked.length > 0) return picked.slice(0, 1);
+  if (picked.length > 0) return picked.slice(0, 2);
   const { main, isPlanned } = planCommands(cmds);
   if (isPlanned) return main && !main.requiresQuantity ? [main] : [];
   const direct = cmds.filter((c) => !c.requiresQuantity);

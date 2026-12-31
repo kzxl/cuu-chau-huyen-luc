@@ -7,22 +7,24 @@
   <script type="importmap">
   {
     "imports": {
-      "/js/dom-utils.js": "/js/dom-utils.js?v=51",
-      "/js/api.js": "/js/api.js?v=51",
-      "/js/local-store.js": "/js/local-store.js?v=51",
-      "/js/idb-store.js": "/js/idb-store.js?v=51",
-      "/js/settings.js": "/js/settings.js?v=51",
-      "/js/map-canvas.js": "/js/map-canvas.js?v=51",
-      "/js/map-engine.js": "/js/map-engine.js?v=51",
-      "/js/map-geography.js": "/js/map-geography.js?v=51",
-      "/js/map-events.js": "/js/map-events.js?v=51",
-      "/js/map-world-layers.js": "/js/map-world-layers.js?v=51",
-      "/js/map-screen-layers.js": "/js/map-screen-layers.js?v=51",
-      "/js/map-inspectors.js": "/js/map-inspectors.js?v=51",
-      "/js/screen-renderer.js": "/js/screen-renderer.js?v=51",
-      "/js/screen-sections.js": "/js/screen-sections.js?v=51",
-      "/js/app-modals.js": "/js/app-modals.js?v=51",
-      "/js/legal-content.js": "/js/legal-content.js?v=51",
+      "/js/boot-loader.js": "/js/boot-loader.js?v=53",
+      "/js/city-inspector.js": "/js/city-inspector.js?v=53",
+      "/js/dom-utils.js": "/js/dom-utils.js?v=53",
+      "/js/api.js": "/js/api.js?v=53",
+      "/js/local-store.js": "/js/local-store.js?v=53",
+      "/js/idb-store.js": "/js/idb-store.js?v=53",
+      "/js/settings.js": "/js/settings.js?v=53",
+      "/js/map-canvas.js": "/js/map-canvas.js?v=53",
+      "/js/map-engine.js": "/js/map-engine.js?v=53",
+      "/js/map-geography.js": "/js/map-geography.js?v=53",
+      "/js/map-events.js": "/js/map-events.js?v=53",
+      "/js/map-world-layers.js": "/js/map-world-layers.js?v=53",
+      "/js/map-screen-layers.js": "/js/map-screen-layers.js?v=53",
+      "/js/map-inspectors.js": "/js/map-inspectors.js?v=53",
+      "/js/screen-renderer.js": "/js/screen-renderer.js?v=53",
+      "/js/screen-sections.js": "/js/screen-sections.js?v=53",
+      "/js/app-modals.js": "/js/app-modals.js?v=53",
+      "/js/legal-content.js": "/js/legal-content.js?v=53",
       "@kzxl/zerojs/math": "/engine/vendor/zerojs/math.js",
       "@kzxl/zerojs/text": "/engine/vendor/zerojs/text.js",
       "@kzxl/zerojs/rng": "/engine/vendor/zerojs/rng.js",
@@ -40,15 +42,16 @@
     }
   }
   </script>
-  <link rel="modulepreload" href="/js/app.js?v=51" />
-  <link rel="modulepreload" href="/js/dom-utils.js?v=51" />
-  <link rel="modulepreload" href="/js/api.js?v=51" />
-  <link rel="modulepreload" href="/js/local-store.js?v=51" />
-  <link rel="modulepreload" href="/js/settings.js?v=51" />
+  <link rel="modulepreload" href="/js/app.js?v=53" />
+  <link rel="modulepreload" href="/js/boot-loader.js?v=53" />
+  <link rel="modulepreload" href="/js/dom-utils.js?v=53" />
+  <link rel="modulepreload" href="/js/api.js?v=53" />
+  <link rel="modulepreload" href="/js/local-store.js?v=53" />
+  <link rel="modulepreload" href="/js/settings.js?v=53" />
   <link rel="modulepreload" href="/engine/vendor/zerojs/lazy.js" />
-  <link rel="stylesheet" href="/styles/tokens.css?v=51" />
-  <link rel="stylesheet" href="/styles/app.css?v=51" />
-  <link rel="stylesheet" href="/styles/mobile.css?v=51" media="(max-width: 900px), (max-height: 480px)" />
+  <link rel="stylesheet" href="/styles/tokens.css?v=53" />
+  <link rel="stylesheet" href="/styles/app.css?v=53" />
+  <link rel="stylesheet" href="/styles/mobile.css?v=53" media="(max-width: 900px), (max-height: 480px)" />
 </head>
 <body>
   <main id="app-shell" class="app-shell" aria-label="Cửu Châu Huyền Lục">
@@ -334,9 +337,21 @@
     </div>
   </section>
 
+  <!-- Loading cover: visible from the first paint, app.js hides it -->
+  <div id="boot-loader" class="boot-loader">
+    <div class="seal-stamp seal-stamp-lg" aria-hidden="true">道</div>
+    <div class="boot-loader-stroke" aria-hidden="true"></div>
+    <p id="boot-loader-text" class="boot-loader-text" role="status">Khai mở thiên địa…</p>
+    <!-- Plain link revealed by CSS, so it still works when a script fails to load -->
+    <div class="boot-loader-retry">
+      <p>Tải lâu hơn bình thường.</p>
+      <a class="btn btn-sm" href="">Tải lại</a>
+    </div>
+  </div>
+
   <!-- Toast Notifications -->
   <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
-  <script type="module" src="/js/app.js?v=51"></script>
+  <script type="module" src="/js/app.js?v=53"></script>
 </body>
 </html>

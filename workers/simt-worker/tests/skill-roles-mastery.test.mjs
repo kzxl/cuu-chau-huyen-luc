@@ -26,7 +26,7 @@ import {
 } from '../src/modules/combat-skills.js';
 
 function newGame(id = 'skill_roles', seed = 77) {
-  const e = SimEngine.createNew({ campaignId: id, name: 'Lâm Trần', scenarioCode: '184', seed, startCityId: 45 });
+  const e = SimEngine.createNew({ campaignId: id, name: 'Lâm Trần', scenarioCode: '184', seed, startCityId: 5 });
   e.state.player.stamina = 120;
   e.state.player.maxStamina = 120;
   e.state.player.fatigue = 0;

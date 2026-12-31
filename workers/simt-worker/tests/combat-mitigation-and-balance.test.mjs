@@ -16,7 +16,7 @@ import { computeBoardPoints } from '../src/modules/heavenly-board.js';
 import { computeBeastTacticalSupport } from '../src/modules/spirit-beasts.js';
 import { consumeLivingPill } from '../src/modules/flame-tribulation.js';
 import { WORKSHOP_CAPS } from '../src/modules/crafting-workshop.js';
-import { computeCombatBreakdown } from '../src/modules/character-power.js';
+import { computeCombatBreakdown, foeOdds } from '../src/modules/character-power.js';
 import { ARENA_CHALLENGES, HERO_NPCS } from '../src/modules/character-data.js';
 import { tickEconomyDays } from '../src/modules/economy.js';
 import { confirmReincarnation, triggerLifeEnd } from '../src/modules/reincarnation.js';
@@ -64,8 +64,12 @@ test('Combat mitigation applies elemental weakness, resistance caps, pen, and du
 });
 
 test('Mid/late Arena bosses scale harder and combat breakdown caps retainers (top 3) and passive skills (5)', () => {
-  assert.ok(ARENA_CHALLENGES.find((c) => c.id === 6).recommendedWar >= 220);
   const e = makeEngine('caps_test');
+  // Late kings are out of reach for a new character; the first king is never harder than the last.
+  const lastKing = foeOdds(e.state, ARENA_CHALLENGES.find((c) => c.id === 6));
+  const firstKing = foeOdds(e.state, ARENA_CHALLENGES.find((c) => c.id === 1));
+  assert.equal(Math.max(lastKing.steady, lastKing.fierce, lastKing.qi ?? 0), 0);
+  assert.ok(firstKing.steady >= lastKing.steady);
   e.state.social.learnedSkills = Array.from({ length: 12 }, (_, i) => ({ code: `s_${i}`, nameVi: `Kỹ ${i}` }));
   assert.equal(computeCombatBreakdown(e.state).skillBonus, 30);
 
@@ -223,7 +227,10 @@ test('P2: Default chips set on hubs, rescue_sos stays on continent, and zero sta
 
 test('P1 live integration: Arena & Gate clashes expose combat mitigation without banned currency wording', () => {
   const e = makeEngine('live_mitigation', 77);
+  const startCityId = e.state.player.currentCityId;
+  e.state.player.currentCityId = ARENA_CHALLENGES[0].cityId; // kings only fight in their own city
   const arena = e.executeCommand('military.arena', 'fight:1:steady');
+  e.state.player.currentCityId = startCityId;
   assert.equal(arena.ok, true);
   assert.ok(arena.clash?.mitigation);
   assert.equal(typeof arena.clash.mitigation.enemyArmor, 'number');

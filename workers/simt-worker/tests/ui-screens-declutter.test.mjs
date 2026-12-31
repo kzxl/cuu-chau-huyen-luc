@@ -116,11 +116,11 @@ test('inventory lists carried goods and omits the item catalog', () => {
   assert.doesNotMatch(JSON.stringify(inv), /Vạn vật phổ|Vạn Vật Phổ|Đồ Giám/);
 });
 
-test('bazaar still has layout trade-workspace, Market first, and 5 chips', () => {
+test('bazaar still has layout trade-workspace, Market first, and 4 chips', () => {
   const e = newGame('declutter_bazaar');
   const bazaar = e.getScreen('trade.bazaar');
   assert.equal(bazaar.layout, 'trade-workspace');
-  assert.equal(bazaar.filterChips.length, 5);
+  assert.equal(bazaar.filterChips.length, 4);
   assert.ok(Array.isArray(bazaar.sections) && bazaar.sections.length > 1);
   assert.equal(bazaar.sections[0].viewMode, 'ItemGrid');
 });

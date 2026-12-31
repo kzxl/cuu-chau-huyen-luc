@@ -86,7 +86,7 @@ test('Earth and heaven grade goods are sold only where they come from, and hints
 
   // What the player already carries can still be sold anywhere.
   e.state.bag[cityId][foreign.id] = 1;
-  const row = e.getScreen('trade.bazaar').sections[0].rows.find((r) => r.key === `item:${foreign.id}`);
+  const row = e.getScreen('trade.bazaar').sections[1].rows.find((r) => r.key === `own:${foreign.id}`);
   assert.ok(row.commands.some((c) => c.id === `sell:${foreign.id}`));
   assert.ok(!row.commands.some((c) => c.id === `buy:${foreign.id}`));
   run(e, 'trade.bazaar', `sell:${foreign.id}`, 1);
@@ -138,12 +138,17 @@ test('Seeds point at real items', () => {
   for (const seed of SEEDS) assert.ok(findItem(seed.outputItemId), seed.code);
 });
 
-test('Bazaar lists each item once and puts carried goods first', () => {
+test('Bazaar keeps the goods on sale and the goods carried on two counters', () => {
   const e = lateGame('trade_list');
-  const [goods, ...rest] = e.getScreen('trade.bazaar').sections;
+  const [goods, own, ...rest] = e.getScreen('trade.bazaar').sections;
+  assert.deepEqual([goods.counter, own.counter], ['buy', 'sell']);
   assert.equal(new Set(goods.rows.map((r) => r.key)).size, goods.rows.length);
-  assert.ok(goods.rows[0].tags.includes('owned'));
-  assert.ok(goods.rows[0].commands.some((c) => c.id.startsWith('list:')));
+  assert.ok(goods.rows.every((r) => r.commands.every((c) => /^(buy|haggle):/.test(c.id))));
+  const bag = e.state.bag[e.state.player.currentCityId];
+  assert.deepEqual(own.rows.map((r) => Number(r.key.slice(4))).sort((a, b) => a - b), Object.keys(bag).map(Number).filter((id) => bag[id] > 0).sort((a, b) => a - b));
+  assert.ok(own.rows.every((r) => r.commands.some((c) => c.id.startsWith('sell:')) && !r.commands.some((c) => c.id.startsWith('buy:'))));
+  assert.ok(own.rows[0].commands.some((c) => c.id.startsWith('list:')));
+  assert.ok(rest.filter((s) => !s.counter).every((s) => s.rows.every((r) => r.commands.every((c) => !c.id.startsWith('npc_stall:sell:')))));
   assert.ok(goods.rows.filter((r) => !r.isMore).length < goods.rows.length);
   assert.ok(!rest.some((s) => s.rows.some((r) => r.commands.some((c) => c.id.startsWith('list:')))));
 });

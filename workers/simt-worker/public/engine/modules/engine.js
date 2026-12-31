@@ -46,6 +46,10 @@ import { tickGuildDays } from './guilds.js';
 import { executeAdventureCommand, previewAdventureCommand, tickLifespanDays } from './adventures.js';
 import { executeAuctionCommand, tickAuctionDays } from './auction-nemesis.js';
 import { executeAbodeEventCommand, previewAbodeEventCommand, tickAbodeAndEventsDays } from './abode-events.js';
+import { awaitingCare, executePartyCommand, previewPartyCommand, renderPartySection, tickParty } from './party.js';
+import { executeJobCommand, jobBoardView, lateJobAlerts, previewJobCommand, tickJobs } from './town-jobs.js';
+import { executeNoticeCommand, noticeNews, previewNoticeCommand, tickNotices } from './notices.js';
+import { executeHuntCommand, previewHuntCommand, renderHuntsSection, tickHunts } from './hunts.js';
 import { ensureInitialGates, executeGateCommand, gateGrade, tickGateDays } from './gates.js';
 import {
   checkProactiveCityEncounter,
@@ -80,6 +84,9 @@ function splitReincarnationCommand(commandId) {
 import { executeBeastCommand, previewBeastCommand, tickSpiritBeastsDays } from './spirit-beasts.js';
 import { computeTitleBonuses, hasTitle, recordResistanceXp, recordTitleProgress } from './resistances-titles.js';
 import { executeSmuggleCommand, previewSmuggleCommand } from './black-market-intel.js';
+import { executePlaceCommand, placeView } from './city-places.js';
+import { executeHaggleCommand } from './haggling.js';
+import { MEDITATION_REST, recoverByRest } from './resting.js';
 import { computeSocketBonuses, executeSocketCommand, previewSocketCommand } from './talisman-socketing.js';
 import {
   ensureArtifactState,
@@ -127,6 +134,7 @@ import {
   executeMethodCommand,
   previewMethodCommand,
 } from './cultivation-methods.js';
+import { renderPersonScreen } from './hubs/social-hubs.js';
 import { HUB_SCREEN_IDS, executeHubCommand, previewHubCommand, renderHubScreen } from './hub-screens.js';
 import { getReputationTitle } from './character-data.js';
 
@@ -150,7 +158,10 @@ const CHARACTER_RENDERERS = {
   'society.rankings': renderRankingsScreen,
   'society.chronicle': renderChronicleScreen,
   'politics.court': renderCourtScreen,
-  'military.arena': renderArenaScreen,
+  'military.arena': (state) => {
+    const screen = renderArenaScreen(state);
+    return { ...screen, sections: [renderPartySection(state), renderHuntsSection(state), ...screen.sections] };
+  },
 };
 
 const NAV_GROUPS = [
@@ -195,7 +206,7 @@ const NAV_GROUPS = [
     defaultScreenId: 'world.realms',
     screens: [
       navScreen('world.realms', 'Huyền Cảnh', 'Danh mục bí cảnh & tọa thiền'),
-      navScreen('military.arena', 'Trừ Yêu', 'Khiêu chiến yêu vương & nhận thưởng'),
+      navScreen('military.arena', 'Trừ Yêu', 'Lệnh truy nã & yêu vương các phương'),
     ],
   },
   {
@@ -389,6 +400,13 @@ function hudAlerts(state) {
   if (urgentProp) {
     alerts.push({ group: 'people', message: `Lời mời khẩn: ${urgentProp.titleVi}!`, level: urgentProp.kind === 'rescue_sos' ? 'Warning' : 'Info', screenId: 'social.letters' });
   }
+  for (const wound of awaitingCare(state)) {
+    alerts.push({ group: 'people', message: `${wound.nameVi} bị thương vì giúp ngươi, còn ${wound.daysRemaining} ngày để lo thuốc.`, level: 'Warning', screenId: 'military.arena' });
+  }
+  for (const message of lateJobAlerts(state)) alerts.push({ group: 'pending', message, level: 'Warning', screenId: 'world.map' });
+  for (const news of noticeNews(state)) {
+    alerts.push({ group: 'event', message: news.textVi, level: 'Info', screenId: news.screenId });
+  }
   if (state.pendingStroll) {
     alerts.push({ group: 'pending', message: 'Một duyên dạo phố còn treo, chưa chọn xong.', level: 'Info', screenId: 'self.journal' });
   }
@@ -478,6 +496,7 @@ export class SimEngine {
     ensurePlayerConstitution(state);
     ensureInitialGates(state);
     ensureInitialProposal(state);
+    tickHunts(state);
     return new SimEngine(state);
   }
 
@@ -628,6 +647,7 @@ export class SimEngine {
     const id = String(screenId ?? '').trim();
     if (id === 'world.map') return renderWorldMapScreen(this.state);
     if (HUB_SCREEN_IDS.has(id)) return renderHubScreen(this.state, id);
+    if (id.startsWith('social.person:')) return renderPersonScreen(this.state, Number(id.split(':')[1]));
     if (CHARACTER_RENDERERS[id]) return CHARACTER_RENDERERS[id](this.state);
     if (id === 'society.espionage') return renderEspionageScreen(this.state);
     if (id === 'market.player_stall') return renderPlayerStallScreen(this.state);
@@ -649,6 +669,10 @@ export class SimEngine {
     if (verb === 'tactics') return previewTacticsCommand(this.state, commandId);
     if (verb === 'leisure') return previewLeisureCommand(this.state, commandId);
     if (verb === 'cook') return previewCookingCommand(this.state, commandId, quantity);
+    if (verb === 'hunt') return previewHuntCommand(this.state, commandId);
+    if (verb === 'post') return previewNoticeCommand(this.state, commandId);
+    if (verb === 'job') return previewJobCommand(this.state, commandId);
+    if (verb === 'party') return previewPartyCommand(this.state, commandId);
     if (verb === 'appraise') return previewAppraisalCommand(this.state, commandId, { isFree: hasTitle(this.state, 'dao_insight_sage') });
     if (verb === 'wild_mark') return previewWildMarkCommand(this.state, commandId)?.messageVi || 'Lệnh mật tọa.';
     if (verb === 'intel_auc') return previewIntelAuctionCommand(this.state, commandId)?.message || 'Lệnh đấu giá tin tức.';
@@ -741,6 +765,10 @@ export class SimEngine {
           : null,
         dialogue: result?.dialogue ?? null,
         newMessages: result?.newMessages ?? null,
+        place: result?.placeKind ? placeView(this.state, result.placeKind) : null,
+        haggle: result?.haggle ?? null,
+        notice: result?.notice ?? null,
+        jobs: result?.showsJobs ? jobBoardView(this.state) : null,
         lifeSummary: result?.lifeSummary ?? (verb === 'reincarnate' && result?.ok ? this.state.reincarnation?.pendingDeath : null) ?? settled.lifeSummary ?? null,
         reincarnationView: verb === 'reincarnate' || settled.lifeSummary ? getPastLivesView(this.state) : null,
       };
@@ -774,19 +802,8 @@ export class SimEngine {
 
   rest(options = {}) {
     if (isHeldByEvent(this.state)) return this.advanceDays(1, options); // refuses, and nothing has healed yet
-    const player = this.state.player;
-    const tier = CULTIVATION_TIERS.find((item) => item.tier === (this.state.cultivation?.realmTier ?? 0)) ?? CULTIVATION_TIERS[0];
     const socketBonuses = computeSocketBonuses(this.state);
-    player.stamina = Math.min(player.maxStamina ?? player.stamina ?? 0, (player.stamina ?? 0) + 46);
-    player.fatigue = Math.max(0, (player.fatigue ?? 0) - 26);
-    player.stress = Math.max(0, (player.stress ?? 0) - 20);
-    if (this.state.cultivation && tier) {
-      const cap = (tier.maxQi ?? 30) + Math.max(0, Math.trunc(this.state.cultivation.maxQiBonus || 0)) + Math.max(0, Math.trunc(this.state.cultivation.methodQiBonus || 0)) + Math.max(0, Math.trunc(this.state.cultivation.workshopQiBonus || 0));
-      this.state.cultivation.spiritQi = Math.min(cap, (this.state.cultivation.spiritQi ?? 0) + 5 + (socketBonuses.qiRegenBonus || 0));
-      if (socketBonuses.heartDemonRelief > 0) {
-        this.state.cultivation.heartDemon = Math.max(0, (this.state.cultivation.heartDemon ?? 0) - socketBonuses.heartDemonRelief);
-      }
-    }
+    recoverByRest(this.state, MEDITATION_REST);
     const result = this.advanceDays(1, options);
     if (!result.ok) return result;
     const resNote = socketBonuses.hasResonance ? ` (${socketBonuses.resonanceNameVi} tịnh tâm)` : '';
@@ -840,6 +857,12 @@ export class SimEngine {
     }
     if (verb === 'tactics') return executeTacticsCommand(this.state, commandId);
     if (verb === 'leisure') return executeLeisureCommand(this.state, commandId);
+    if (verb === 'place') return executePlaceCommand(this.state, commandId);
+    if (verb === 'haggle') return executeHaggleCommand(this.state, commandId);
+    if (verb === 'hunt') return executeHuntCommand(this.state, commandId);
+    if (verb === 'post') return executeNoticeCommand(this.state, commandId);
+    if (verb === 'job') return executeJobCommand(this.state, commandId);
+    if (verb === 'party') return executePartyCommand(this.state, commandId);
     if (verb === 'cook') return executeCookingCommand(this.state, commandId, quantity);
     if (verb === 'appraise') return executeAppraisalCommand(this.state, commandId, { isFree: hasTitle(this.state, 'dao_insight_sage') });
     if (verb === 'wild_mark') {
@@ -1025,7 +1048,10 @@ export class SimEngine {
     if (pending > 0) shiftClock(this.state, pending);
     syncTurn(this.state);
     const elapsed = Math.max(requested, Math.max(0, (this.state.clock.dayIndex ?? 0) - beforeDayIndex));
-    if (elapsed <= 0) return { daysAdvanced: 0, report: null };
+    if (elapsed <= 0) {
+      tickParty(this.state); // a teleport takes no time, but companions come along
+      return { daysAdvanced: 0, report: null };
+    }
     tickEconomyDays(this.state, elapsed);
     tickExpansionDays(this.state, elapsed);
     tickGuildDays(this.state, elapsed);
@@ -1045,6 +1071,10 @@ export class SimEngine {
     tickNpcInteractions(this.state, elapsed);
     tickWildBookmarksDays(this.state, elapsed);
     tickNpcWealthDays(this.state, elapsed);
+    tickNotices(this.state);
+    tickHunts(this.state);
+    tickParty(this.state);
+    tickJobs(this.state);
     if (refresh) refreshVitals(this.state, elapsed);
     return {
       daysAdvanced: elapsed,

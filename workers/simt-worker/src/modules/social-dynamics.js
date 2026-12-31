@@ -40,7 +40,7 @@ const TRADE_PROFILES = [
   { matches: (s, d) => s.war >= 85 || d === 'sword' || d === 'body', likes: ['weapon', 'armor', 'talisman'], bid: 1.12, ask: 0.94 },
   { matches: (s, d) => s.int >= 85 || d === 'talisman' || d === 'formation', likes: ['talisman', 'gem', 'scripture', 'ore'], bid: 1.12, ask: 0.94 },
   { matches: (s, d) => s.pol >= 80 || d === 'alchemy', likes: ['herb', 'pill', 'tea'], bid: 1.10, ask: 0.95 },
-  { matches: (s, d) => s.com >= 82 || d === 'merchant', likes: ['silk', 'gem', 'relic', 'tea'], bid: 1.10, ask: 0.96 }
+  { matches: (s, d) => s.com >= 82 || d === 'merchant', likes: ['silk', 'gem', 'relic', 'treasure', 'tea', 'wine'], bid: 1.10, ask: 0.96 }
 ];
 
 const clampInt = (value, min, max) => Math.max(min, Math.min(max, Math.trunc(Number(value) || 0)));

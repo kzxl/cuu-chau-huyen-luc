@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { SimEngine } from '../src/modules/engine.js';
 
 function fighter({ seed, path = null, war = null, pillId = null } = {}) {
-  const engine = SimEngine.createNew({ campaignId: `dao_${path ?? 'none'}_${seed}`, scenarioCode: '184', seed, startCityId: 45 });
+  const engine = SimEngine.createNew({ campaignId: `dao_${path ?? 'none'}_${seed}`, scenarioCode: '184', seed, startCityId: 5 });
   engine.state.cultivation.realmTier = 1;
   engine.state.cultivation.daoPath = path;
   engine.state.player.stamina = 80;
@@ -38,9 +38,10 @@ test('old arena stances still accept fight:<id>:steady|fierce|qi', () => {
 test('arena screen lists the path technique command after a Dao path is chosen', () => {
   const engine = fighter({ seed: 21, path: 'sword' });
   const arena = engine.getScreen('military.arena');
-  const ids = arena.sections[0].rows[0].commands.map((cmd) => cmd.id);
+  const [king] = arena.sections.find((s) => s.heading === 'Yêu Vương các phương').rows;
+  const ids = king.commands.map((cmd) => cmd.id);
   assert.deepEqual(ids, ['fight:1:steady', 'fight:1:fierce', 'fight:1:qi', 'fight:1:path']);
-  assert.equal(arena.sections[0].rows[0].commands[3].label, 'Nhất Kiếm Phá Yêu');
+  assert.equal(king.commands[3].label, 'Nhất Kiếm Phá Yêu');
 });
 
 test('sword path technique raises power and names the cost in the result', () => {
@@ -58,6 +59,8 @@ test('sword path technique raises power and names the cost in the result', () =>
 test('sword path technique costs extra fatigue when the strike fails', () => {
   const steady = fighter({ seed: 7, path: 'sword', war: 8 });
   const pathFight = fighter({ seed: 7, path: 'sword', war: 8 });
+  steady.state.player.currentCityId = 42;
+  pathFight.state.player.currentCityId = 42;
   const steadyRes = steady.executeCommand('military.arena', 'fight:6:steady');
   const pathRes = pathFight.executeCommand('military.arena', 'fight:6:path');
   assert.equal(steadyRes.ok, true, steadyRes.message);
@@ -68,7 +71,8 @@ test('sword path technique costs extra fatigue when the strike fails', () => {
 });
 
 test('alchemy path technique spends a healing pill, recovers a little, and fights safer', () => {
-  const engine = fighter({ seed: 33, path: 'alchemy', pillId: 11 });
+  // A strong fighter so the strike wins under the gradual roll; the stamina check below assumes a win.
+  const engine = fighter({ seed: 33, path: 'alchemy', pillId: 11, war: 200 });
   const cityId = engine.state.player.currentCityId;
   const beforePills = engine.state.bag[cityId][11] ?? engine.state.bag[cityId]['11'] ?? 0;
   const beforeStamina = engine.state.player.stamina;
@@ -92,17 +96,21 @@ test('alchemy path technique without a pill prints a small penalty line', () => 
 });
 
 test('body path technique reduces fatigue on both a win and a loss', () => {
-  const winSteady = fighter({ seed: 19, path: 'body' });
-  const winPath = fighter({ seed: 19, path: 'body' });
+  const winSteady = fighter({ seed: 19, path: 'body', war: 200 });
+  const winPath = fighter({ seed: 19, path: 'body', war: 200 });
   const winSteadyRes = winSteady.executeCommand('military.arena', 'fight:1:steady');
   const winPathRes = winPath.executeCommand('military.arena', 'fight:1:path');
   assert.equal(winSteadyRes.ok, true, winSteadyRes.message);
   assert.equal(winPathRes.ok, true, winPathRes.message);
+  assert.match(winSteadyRes.message, /Hạ /);
+  assert.match(winPathRes.message, /Hạ /);
   assert.ok(winPathRes.message.includes('Kim Cang Hộ Thể'), winPathRes.message);
   assert.ok(winPath.state.player.fatigue < winSteady.state.player.fatigue, `win fatigue ${winPath.state.player.fatigue} vs ${winSteady.state.player.fatigue}`);
 
   const lossSteady = fighter({ seed: 19, path: 'body', war: 8 });
   const lossPath = fighter({ seed: 19, path: 'body', war: 8 });
+  lossSteady.state.player.currentCityId = 42;
+  lossPath.state.player.currentCityId = 42;
   const lossSteadyRes = lossSteady.executeCommand('military.arena', 'fight:6:steady');
   const lossPathRes = lossPath.executeCommand('military.arena', 'fight:6:path');
   assert.equal(lossSteadyRes.ok, true, lossSteadyRes.message);

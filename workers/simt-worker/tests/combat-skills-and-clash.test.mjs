@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hashCanonical } from '@kzxl/zerojs/hash';
 import { SimEngine } from '../src/modules/engine.js';
-import { HERO_NPCS } from '../src/modules/character-data.js';
+import { ARENA_CHALLENGES, HERO_NPCS } from '../src/modules/character-data.js';
 import {
   EQUIPPED_SKILL_CLASH_BONUS,
   MAX_EQUIPPED_SKILLS,
@@ -10,6 +10,9 @@ import {
   selectCombatSkill,
 } from '../src/modules/combat-skills.js';
 import { normalizeSettings } from '../public/js/settings.js';
+
+// The first arena king only fights in its own city.
+const KING_CITY = ARENA_CHALLENGES[0].cityId;
 
 function newGame(id = 'combat_skills', seed = 77) {
   const e = SimEngine.createNew({ campaignId: id, name: 'Lâm Trần', scenarioCode: '184', seed, startCityId: 45 });
@@ -81,6 +84,7 @@ test('selectCombatSkill rotates equipped skills across floors without mutating r
 
 test('arena and gate clashes include enriched metadata and auto-skill bonus only when equipped', () => {
   const plain = newGame('clash_plain', 42);
+  plain.state.player.currentCityId = KING_CITY;
   const arenaPlain = plain.executeCommand('military.arena', 'fight:1:steady');
   assert.equal(arenaPlain.ok, true);
   assert.equal(arenaPlain.clash.kind, 'arena');
@@ -97,6 +101,7 @@ test('arena and gate clashes include enriched metadata and auto-skill bonus only
     teacherNameVi: hero.nameVi,
   });
   ensureEquippedSkills(equipped.state).push(hero.skillCode);
+  equipped.state.player.currentCityId = KING_CITY;
   const arenaEq = equipped.executeCommand('military.arena', 'fight:1:steady');
   assert.equal(arenaEq.ok, true);
   assert.equal(arenaEq.clash.kind, 'arena');
@@ -136,6 +141,7 @@ test('seeded determinism holds for fights with equipped skills', () => {
   for (const e of [a, b]) {
     e.state.social.learnedSkills.push({ code: hero.skillCode, nameVi: hero.skillNameVi, teacherId: hero.id });
     ensureEquippedSkills(e.state).push(hero.skillCode);
+    e.state.player.currentCityId = KING_CITY;
   }
   const ra = a.executeCommand('military.arena', 'fight:1:steady');
   const rb = b.executeCommand('military.arena', 'fight:1:steady');

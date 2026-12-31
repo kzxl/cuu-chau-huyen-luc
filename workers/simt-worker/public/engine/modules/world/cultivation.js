@@ -32,6 +32,7 @@ import { HERO_NPCS, SUB_STAGE_NAMES, getSpiritRootTier } from '../character-data
 import { localNpcsForCity } from '../local-npcs.js';
 import { wornGearStat } from '../equipment.js';
 import { computeSocketBonuses } from '../talisman-socketing.js';
+import { treasureStat } from '../treasures.js';
 import { computeHeavenlyBoardBonuses } from '../heavenly-board.js';
 import { computeWoundPenalties } from '../soul-puppets-wounds.js';
 import { advanceEquippedMethodsXp, computeMethodBonuses, tryDiscoverCultivationMethod } from '../cultivation-methods.js';
@@ -73,6 +74,7 @@ import {
   EXPLORE_COOLDOWN,
   FAME_CAP,
   addExp,
+  realmTierName,
   addFame,
   addFatigue,
   addQi,
@@ -124,13 +126,14 @@ export function evaluateBreakthrough(state) {
   const hiredMod = Math.max(0, Math.trunc(c.hiredProtectorBonus || 0));
   const guildMod = getGuildRank(state, 'formation_guild') * 3;
   const methodMod = computeMethodBonuses(state).daoHeartBonus || 0;
+  const treasureMod = treasureStat(state, 'daoHeart');
   const abodeSynergyMod = computeAbodeSynergies(state).daoHeartBonus;
   const workshopMod = computeWorkshopArtifactBonuses(state).daoHeartBonus || 0;
   const attemptMod = (c.breakthroughAttempts ?? 0) * 14;
   const demonPenalty = Math.floor((c.heartDemon ?? 0) * 0.4);
   const toxicityPenalty = Math.floor((c.pillToxicity ?? 0) * 0.3);
   const trialMod = Math.max(0, (computeResistanceBonuses(state).breakthroughBonus || 0) + (computeTitleBonuses(state).breakthroughBonus || 0));
-  const totalScore = baseScore + foundationMod + qiMod + protectorMod + locationMod + insightMod + pathMod + abodeMod + abodeSynergyMod + hiredMod + guildMod + methodMod + workshopMod + attemptMod + trialMod - demonPenalty - toxicityPenalty;
+  const totalScore = baseScore + foundationMod + qiMod + protectorMod + locationMod + insightMod + pathMod + abodeMod + abodeSynergyMod + hiredMod + guildMod + methodMod + treasureMod + workshopMod + attemptMod + trialMod - demonPenalty - toxicityPenalty;
   const target = next.tribulationTarget || (48 + current.tier * 16);
   const pillId = recommendedBreakthroughPillId(next.tier);
   const pillItem = findItem(pillId);
@@ -170,7 +173,7 @@ export function evaluateBreakthrough(state) {
     hasRecommendedPill,
     hasWardTalisman,
     projectedQuality,
-    breakdownVi: `Đạo tâm ${totalScore}/${target} (Nền ${baseScore} · Căn cơ ${foundationMod >= 0 ? '+' : ''}${foundationMod} · Khí +${qiMod} · Hộ pháp +${protectorMod}${abodeMod ? ` · Động phủ +${abodeMod}` : ''}${abodeSynergyMod ? ` · Cộng hưởng động phủ +${abodeSynergyMod}` : ''}${hiredMod ? ` · Trợ thủ +${hiredMod}` : ''}${guildMod ? ` · Trận minh +${guildMod}` : ''} · Địa linh +${locationMod} · Ngộ đạo +${insightMod}${pathMod ? ` · Đạo +${pathMod}` : ''}${attemptMod ? ` · Thử +${attemptMod}` : ''}${trialMod > 0 ? ` · Kháng tính & Đạo hiệu +${trialMod}` : ''}${demonPenalty ? ` · Tâm ma -${demonPenalty}` : ''}${toxicityPenalty ? ` · Đan độc -${toxicityPenalty}` : ''})`
+    breakdownVi: `Đạo tâm ${totalScore}/${target} (Nền ${baseScore} · Căn cơ ${foundationMod >= 0 ? '+' : ''}${foundationMod} · Khí +${qiMod} · Hộ pháp +${protectorMod}${abodeMod ? ` · Động phủ +${abodeMod}` : ''}${abodeSynergyMod ? ` · Cộng hưởng động phủ +${abodeSynergyMod}` : ''}${hiredMod ? ` · Trợ thủ +${hiredMod}` : ''}${guildMod ? ` · Trận minh +${guildMod}` : ''} · Địa linh +${locationMod} · Ngộ đạo +${insightMod}${pathMod ? ` · Đạo +${pathMod}` : ''}${attemptMod ? ` · Thử +${attemptMod}` : ''}${treasureMod ? ` · Kỳ trân +${treasureMod}` : ''}${trialMod > 0 ? ` · Kháng tính & Đạo hiệu +${trialMod}` : ''}${demonPenalty ? ` · Tâm ma -${demonPenalty}` : ''}${toxicityPenalty ? ` · Đan độc -${toxicityPenalty}` : ''})`
   };
 }
 
@@ -299,7 +302,7 @@ function doMeditate(state, codeOrId) {
   const methodBonuses = computeMethodBonuses(state);
   const workshopBonuses = computeWorkshopArtifactBonuses(state);
   const woundPenalty = computeWoundPenalties(state, { mitigationPct: boardBonuses.woundMitigationPct }).expPenaltyPct;
-  const expScale = Math.max(0.5, 1 + (socketBonuses.expBonusPct + boardBonuses.expBonusPct + methodBonuses.expBonusPct + workshopBonuses.expBonusPct - woundPenalty) / 100);
+  const expScale = Math.max(0.5, 1 + (socketBonuses.expBonusPct + boardBonuses.expBonusPct + methodBonuses.expBonusPct + workshopBonuses.expBonusPct + treasureStat(state, 'expPct') - woundPenalty) / 100);
   exp = Math.round(exp * getSpiritRootTier(c.rootGrade).expMult * constitutionExpMult(state) * expScale);
   let qi = isAtAnchor ? 25 : 16;
   const gearQi = wornGearStat(state, 'meditationQi');
@@ -529,7 +532,7 @@ function doSeclude(state, daysRaw) {
   const abodeWardExpPct = Math.round((abodeWard.expMultBonus || 0) * 100);
   const leisureExpPct = getLeisureBlessingBonuses(state).expBonusPct;
   const spiritOrWardExpPct = Math.max(spiritDisk.expBonusPct, abodeWardExpPct);
-  const expScale = Math.max(0.5, 1 + (socketBonuses.expBonusPct + boardBonuses.expBonusPct + methodBonuses.expBonusPct + workshopBonuses.expBonusPct + spiritOrWardExpPct + leisureExpPct - woundPenalty) / 100);
+  const expScale = Math.max(0.5, 1 + (socketBonuses.expBonusPct + boardBonuses.expBonusPct + methodBonuses.expBonusPct + workshopBonuses.expBonusPct + treasureStat(state, 'expPct') + spiritOrWardExpPct + leisureExpPct - woundPenalty) / 100);
   const rootMult = getSpiritRootTier(c.rootGrade).expMult * constitutionExpMult(state) * expScale;
   const abodeBonus = state.abode?.founded ? 1 + (state.abode.facilities?.spiritArray || 1) * 0.12 : 1;
   let pool = Math.max(0, Math.min(100, Math.trunc(c.experiencePoints ?? 100)));

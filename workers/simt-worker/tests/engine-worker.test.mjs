@@ -173,9 +173,11 @@ test('Gameplay loop: mystic meditate -> breakthrough -> teleport, market, arena,
   assert.equal(rest.ok, true);
   assert.equal(rest.daysAdvanced, 1);
 
+  const arena = await (await worker.fetch(req('/api/screens/military.arena'))).json();
+  const hunt = arena.sections[0].rows.find((row) => row.commands.length > 0);
   const fight = await (await worker.fetch(req('/api/commands', 'POST', {
     screenId: 'military.arena',
-    commandId: 'fight:1'
+    commandId: hunt.commands[0].id
   }))).json();
   assert.equal(fight.ok, true, fight.message);
 
@@ -233,7 +235,7 @@ test('Standardized 5-pillar / 15-screen IA, hub commands, and legacy screen alia
   const realms = await (await worker.fetch(req('/api/screens/world.realms'))).json();
   const realmRows = realms.sections.flatMap((s) => s.rows).filter((r) => r.focusRealmCode);
   assert.equal(realmRows.length, MYSTIC_REALMS.length, `Expected all ${MYSTIC_REALMS.length} mythic realms`);
-  assert.ok(Array.isArray(realms.filterChips) && realms.filterChips.length === 5);
+  assert.ok(Array.isArray(realms.filterChips) && realms.filterChips.length === 6);
 
   const heroes = await (await worker.fetch(req('/api/screens/social.heroes'))).json();
   assert.equal(heroes.sections[0].rows.filter((row) => String(row.key).startsWith('hero:')).length, 20);

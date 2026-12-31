@@ -255,6 +255,16 @@ function bumpFatigue(state, delta) {
   state.player.fatigue = clamp((state.player.fatigue || 0) + scaleFatigueGain(state, delta), 0, 100);
 }
 
+/** Pays, puts the goods in the bag, and spends the two days any deal at the market takes. */
+export function buyGoods(state, { city, item, qty, total }) {
+  sink(state, total, 'market.buy', `Mua ${qty} ${item.nameVi}`);
+  addQty(state, city.id, item.id, qty);
+  const c = ensureCultivationState(state);
+  c.experiencePoints = Math.min(100, (c.experiencePoints ?? 100) + 6);
+  advanceClock(state, 2);
+  return { message: `Đã mua ${qty} ${item.nameVi}, trừ ${total} linh thạch.`, daysAdvanced: 2 };
+}
+
 function commandPlan(state, screenId, commandId, quantity) {
   const parts = String(commandId || '').split(':');
   const verb = parts[0];
@@ -270,14 +280,7 @@ function commandPlan(state, screenId, commandId, quantity) {
       }
       const total = price.buyPrice * qty;
       const pressureLine = marketPressureLineVi(state, city);
-      return { text: `Mua ${qty} ${item.nameVi} tại ${city.nameVi}, ${price.buyPrice} linh thạch mỗi món, tổng ${total} linh thạch, tốn 2 ngày.${pressureLine ? ` ${pressureLine}` : ''}`, apply: () => {
-        sink(state, total, 'market.buy', `Mua ${qty} ${item.nameVi}`);
-        addQty(state, city.id, item.id, qty);
-        const cBuy = ensureCultivationState(state);
-        cBuy.experiencePoints = Math.min(100, (cBuy.experiencePoints ?? 100) + 6);
-        advanceClock(state, 2);
-        return { message: `Đã mua ${qty} ${item.nameVi}, trừ ${total} linh thạch.`, daysAdvanced: 2 };
-      } };
+      return { text: `Mua ${qty} ${item.nameVi} tại ${city.nameVi}, ${price.buyPrice} linh thạch mỗi món, tổng ${total} linh thạch, tốn 2 ngày.${pressureLine ? ` ${pressureLine}` : ''}`, apply: () => buyGoods(state, { city, item, qty, total }) };
     }
     if (verb === 'sell' && screenId === 'market.stall') {
       const owned = cityItemQty(state, city.id, item.id);
