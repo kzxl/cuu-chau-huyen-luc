@@ -4,7 +4,7 @@ import { chargeLiquid, payLiquid } from '../core/ledger.js';
 import { SimError, ensureWorldSimState, getEffectiveLifespan } from '../core/state.js';
 import { CITIES, findCity } from '../core/world-data.js';
 import { HERO_NPCS, findHero } from './character-data.js';
-import { playerPortrait, portraitForHero } from './local-npcs.js';
+import { heirPortrait, playerPortrait, portraitForHero } from './local-npcs.js';
 import { ITEMS, findItem } from './economy-data.js';
 import { VEIN_FEED_UNIT, VEIN_FLAG_FEE, VEIN_FLAG_UPKEEP, VEIN_FOUND_FEE, readSpiritVein } from './spirit-vein.js';
 import { getCityItemPrice } from './economy.js';
@@ -245,8 +245,10 @@ export function renderLineageScreen(state) {
   const lineage = sim.lineage;
   const heirs = Array.isArray(lineage.heirs) ? lineage.heirs : [];
 
-  const spouseText = lineage.spouseNameVi
-    ? `Đạo lữ: ${lineage.spouseNameVi}`
+  const spouseHero = lineage.spouseNpcId ? findHero(lineage.spouseNpcId) : null;
+  const spouseName = spouseHero?.nameVi || lineage.spouseNameVi;
+  const spouseText = spouseName
+    ? `Đạo lữ: ${spouseName}`
     : 'Chưa có đạo lữ';
 
   const life = getEffectiveLifespan(state);
@@ -262,7 +264,7 @@ export function renderLineageScreen(state) {
       cells: [h.nameVi, `${h.age} tuổi`, `Tư chất ${h.talent}`, `Tu Vi ${h.realmExp}`],
       commands: cmds,
       key: `heir:${h.id}`,
-      portrait: null,
+      portrait: heirPortrait(h),
       title: h.nameVi,
       subtitle: `${h.age} tuổi · Tư chất ${h.talent}/100 · Tu Vi ${h.realmExp}`,
       text: 'Mỗi lần chỉ dạy mất 1 ngày, cả hai cùng +12 Tu Vi.',
@@ -279,8 +281,8 @@ export function renderLineageScreen(state) {
 
   // The tree shows at most four people below the player: heirs first, then disciples.
   const below = [
-    ...heirs.map((h) => ({ role: 'Truyền nhân', name: h.nameVi, note: `${h.age} tuổi`, portrait: null })),
-    ...(state.social?.retainers ?? []).map((r) => ({ role: 'Môn đồ', name: r.nameVi, note: r.titleVi, portrait: portraitForHero(findHero(r.npcId)) }))
+    ...heirs.map((h) => ({ role: 'Truyền nhân', name: h.nameVi, note: `${h.age} tuổi`, portrait: heirPortrait(h) })),
+    ...(state.social?.retainers ?? []).map((r) => ({ role: 'Môn đồ', name: findHero(r.npcId)?.nameVi ?? r.nameVi, note: r.titleVi, portrait: portraitForHero(findHero(r.npcId)) }))
   ];
   const spouse = lineage.spouseNpcId ? findHero(lineage.spouseNpcId) : null;
   const familyTree = {
@@ -290,7 +292,7 @@ export function renderLineageScreen(state) {
       note: life.generation > 1 ? `Đời thứ ${life.generation} · ${life.ageYears} tuổi` : `${life.ageYears} tuổi`,
       portrait: playerPortrait(state.player?.gender)
     },
-    spouse: spouse ? { role: 'Đạo lữ', name: spouse.nameVi, note: spouse.titleVi, portrait: portraitForHero(spouse) } : null,
+    spouse: spouse ? { role: 'Đạo lữ', name: spouse.nameVi, note: spouse.aliasVi, portrait: portraitForHero(spouse) } : null,
     below: below.length > 4 ? below.slice(0, 3) : below,
     hiddenCount: below.length > 4 ? below.length - 3 : 0,
     emptyText: 'Nhà còn vắng bóng người. Kết duyên với một tri kỷ hoặc thu nhận truyền nhân, gia phả sẽ nảy nhánh từ đây.'
@@ -320,7 +322,7 @@ export function renderLineageScreen(state) {
       key: `match:${hero.id}`,
       portrait: portraitForHero(hero),
       title: hero.nameVi,
-      subtitle: hero.titleVi,
+      subtitle: hero.aliasVi,
       flag: isSpouse ? { text: 'Đạo lữ', tone: 'good' } : null,
       text: isSpouse ? 'Song tu: +3 Tu Vi mỗi ngày.' : '',
       progress: isSpouse ? null : { value: Math.min(aff, MARRY_MIN_AFFINITY), max: MARRY_MIN_AFFINITY, label: canMarry ? 'Đủ giao tình' : 'Giao tình' },

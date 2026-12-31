@@ -22,7 +22,8 @@ test('every city has its own description', () => {
 test('every city is run by the governor its data names, and that person can be viewed', () => {
   for (const city of CITIES) {
     const governor = governorOf(city.id);
-    assert.equal(governor.nameVi, city.governorNameVi);
+    assert.equal(governor.aliasVi, city.governorNameVi);
+    assert.notEqual(governor.nameVi, governor.aliasVi);
     assert.ok(governor.portrait, city.nameVi);
     const portraits = localNpcsForCity(city.id).map((person) => person.portrait);
     assert.equal(new Set(portraits).size, portraits.length, city.nameVi);

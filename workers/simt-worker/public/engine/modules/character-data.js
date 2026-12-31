@@ -82,7 +82,8 @@ export const HERO_NPCS = [
   {
     id: 1,
     code: 'cloud_array_master',
-    nameVi: 'Vân Tiêu Chân Nhân',
+    nameVi: 'Tạ Vân Cơ',
+    aliasVi: 'Vân Tiêu Chân Nhân',
     titleVi: 'Bát Quái Tiên Sư',
     realmNameVi: 'Nguyên Anh · Ngọa Vân',
     factionId: 4,
@@ -98,7 +99,8 @@ export const HERO_NPCS = [
   {
     id: 2,
     code: 'azure_dragon_lord',
-    nameVi: 'Thanh Long Kiếm Tôn',
+    nameVi: 'Lục Thanh Dương',
+    aliasVi: 'Thanh Long Kiếm Tôn',
     titleVi: 'Thanh Long Đao Thánh',
     realmNameVi: 'Hóa Thần · Thanh Long',
     factionId: 4,
@@ -114,7 +116,8 @@ export const HERO_NPCS = [
   {
     id: 3,
     code: 'void_dao_lord',
-    nameVi: 'Hư Không Đạo Tôn',
+    nameVi: 'Hứa Vô Trần',
+    aliasVi: 'Hư Không Đạo Tôn',
     titleVi: 'Huyền Đạo Chân Nhân',
     realmNameVi: 'Hóa Thần · Huyền Đạo',
     factionId: 7,
@@ -130,7 +133,8 @@ export const HERO_NPCS = [
   {
     id: 4,
     code: 'blood_fiend_lord',
-    nameVi: 'Huyết Sát Ma Tôn',
+    nameVi: 'Mặc Huyết',
+    aliasVi: 'Huyết Sát Ma Tôn',
     titleVi: 'Tu La Chiến Tướng',
     realmNameVi: 'Hóa Thần · Tu La',
     factionId: 6,
@@ -146,7 +150,8 @@ export const HERO_NPCS = [
   {
     id: 5,
     code: 'vermilion_zither_lord',
-    nameVi: 'Chu Tước Cầm Tôn',
+    nameVi: 'Tiêu Lăng',
+    aliasVi: 'Chu Tước Cầm Tôn',
     titleVi: 'Xích Viêm Nhạc Sư',
     realmNameVi: 'Nguyên Anh · Chu Tước',
     factionId: 5,
@@ -162,7 +167,8 @@ export const HERO_NPCS = [
   {
     id: 6,
     code: 'moonflower_fairy',
-    nameVi: 'Nguyệt Hoa Tiên Tử',
+    nameVi: 'Liễu Tố Khanh',
+    aliasVi: 'Nguyệt Hoa Tiên Tử',
     titleVi: 'Thiên Kinh Thần Nữ',
     realmNameVi: 'Nguyên Anh · Nguyệt Hoa',
     factionId: 1,
@@ -178,7 +184,8 @@ export const HERO_NPCS = [
   {
     id: 7,
     code: 'mysterious_heaven_master',
-    nameVi: 'Thái Huyền Thiên Sư',
+    nameVi: 'Đỗ Nguyên Phù',
+    aliasVi: 'Thái Huyền Thiên Sư',
     titleVi: 'Phù Lục Chưởng Giáo',
     realmNameVi: 'Nguyên Anh · Thái Huyền',
     factionId: 2,
@@ -194,7 +201,8 @@ export const HERO_NPCS = [
   {
     id: 8,
     code: 'white_dragon_swordsman',
-    nameVi: 'Bạch Long Kiếm Khách',
+    nameVi: 'Tô Bạch Y',
+    aliasVi: 'Bạch Long Kiếm Khách',
     titleVi: 'Ngân Thương Vô Cấu',
     realmNameVi: 'Nguyên Anh · Bạch Long',
     factionId: 4,
@@ -210,7 +218,8 @@ export const HERO_NPCS = [
   {
     id: 9,
     code: 'northern_hall_master',
-    nameVi: 'Bắc Huyền Điện Chủ',
+    nameVi: 'Tư Mã Liệt',
+    aliasVi: 'Bắc Huyền Điện Chủ',
     titleVi: 'Huyền Giáp Bá Chủ',
     realmNameVi: 'Nguyên Anh · Huyền Giáp',
     factionId: 3,
@@ -226,7 +235,8 @@ export const HERO_NPCS = [
   {
     id: 10,
     code: 'pure_sword_lord',
-    nameVi: 'Thanh Hư Kiếm Chủ',
+    nameVi: 'Cố Trường An',
+    aliasVi: 'Thanh Hư Kiếm Chủ',
     titleVi: 'Nhân Đức Long Hồn',
     realmNameVi: 'Nguyên Anh · Thanh Hư',
     factionId: 4,
@@ -242,7 +252,8 @@ export const HERO_NPCS = [
   {
     id: 11,
     code: 'jade_sea_dragon_king',
-    nameVi: 'Bích Hải Long Vương',
+    nameVi: 'Ngao Trầm',
+    aliasVi: 'Bích Hải Long Vương',
     titleVi: 'Đông Hải Thiếu Chủ',
     realmNameVi: 'Nguyên Anh · Bích Hải',
     factionId: 5,
@@ -258,7 +269,8 @@ export const HERO_NPCS = [
   {
     id: 12,
     code: 'nether_strategist',
-    nameVi: 'U Minh Quỷ Sư',
+    nameVi: 'Mộ Dung Sách',
+    aliasVi: 'U Minh Quỷ Sư',
     titleVi: 'Cửu U Mưu Thần',
     realmNameVi: 'Nguyên Anh · U Minh',
     factionId: 3,
@@ -274,7 +286,8 @@ export const HERO_NPCS = [
   {
     id: 13,
     code: 'medicine_king',
-    nameVi: 'Dược Vương Lão Tổ',
+    nameVi: 'Tôn Thanh Nang',
+    aliasVi: 'Dược Vương Lão Tổ',
     titleVi: 'Bách Thảo Đan Tôn',
     realmNameVi: 'Kim Đan · Dược Vương',
     factionId: 7,
@@ -290,7 +303,8 @@ export const HERO_NPCS = [
   {
     id: 14,
     code: 'mechanism_maiden',
-    nameVi: 'Thiên Cơ Linh Nữ',
+    nameVi: 'Công Tôn Xảo',
+    aliasVi: 'Thiên Cơ Linh Nữ',
     titleVi: 'Kỳ Môn Xảo Tượng',
     realmNameVi: 'Nguyên Anh · Cơ Quan',
     factionId: 1,
@@ -306,7 +320,8 @@ export const HERO_NPCS = [
   {
     id: 15,
     code: 'snow_sea_war_god',
-    nameVi: 'Tuyết Hải Chiến Thần',
+    nameVi: 'Úy Trì Hàn',
+    aliasVi: 'Tuyết Hải Chiến Thần',
     titleVi: 'Hàn Băng Thương Tôn',
     realmNameVi: 'Kim Đan · Tuyết Hải',
     factionId: 6,
@@ -322,7 +337,8 @@ export const HERO_NPCS = [
   {
     id: 16,
     code: 'phoenix_fire_master',
-    nameVi: 'Phượng Hoàng Hỏa Sư',
+    nameVi: 'Nam Cung Viêm',
+    aliasVi: 'Phượng Hoàng Hỏa Sư',
     titleVi: 'Nam Minh Châm Hỏa',
     realmNameVi: 'Nguyên Anh · Hỏa Linh',
     factionId: 4,
@@ -338,7 +354,8 @@ export const HERO_NPCS = [
   {
     id: 17,
     code: 'thunder_marsh_berserker',
-    nameVi: 'Lôi Trạch Cuồng Nhân',
+    nameVi: 'Lôi Chấn',
+    aliasVi: 'Lôi Trạch Cuồng Nhân',
     titleVi: 'Lôi Đình Dũng Tướng',
     realmNameVi: 'Kim Đan · Lôi Đình',
     factionId: 2,
@@ -354,7 +371,8 @@ export const HERO_NPCS = [
   {
     id: 18,
     code: 'water_spirit_maiden',
-    nameVi: 'Thủy Linh Thánh Nữ',
+    nameVi: 'Hoài Thanh Dao',
+    aliasVi: 'Thủy Linh Thánh Nữ',
     titleVi: 'Hoài Dương Tiên Cơ',
     realmNameVi: 'Kim Đan · Thủy Linh',
     factionId: 5,
@@ -370,7 +388,8 @@ export const HERO_NPCS = [
   {
     id: 19,
     code: 'pill_isle_lord',
-    nameVi: 'Doanh Châu Đan Tôn',
+    nameVi: 'Âu Dương Đan',
+    aliasVi: 'Doanh Châu Đan Tôn',
     titleVi: 'Đông Hải Đạo Tôn',
     realmNameVi: 'Nguyên Anh · Đan Đạo',
     factionId: 7,
@@ -386,7 +405,8 @@ export const HERO_NPCS = [
   {
     id: 20,
     code: 'myriad_beast_lord',
-    nameVi: 'Vạn Yêu Tôn Chủ',
+    nameVi: 'Mông Liệt',
+    aliasVi: 'Vạn Yêu Tôn Chủ',
     titleVi: 'Nam Hoang Linh Vương',
     realmNameVi: 'Kim Đan · Vạn Yêu',
     factionId: 8,

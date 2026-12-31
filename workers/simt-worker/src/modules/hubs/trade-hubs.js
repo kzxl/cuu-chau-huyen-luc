@@ -124,7 +124,7 @@ import { getPillRecipes, renderAlchemyFurnaceSection } from '../alchemy-furnace.
 import { renderArtifactCraftSection, renderWorkshopRecipesSection } from '../crafting-workshop.js';
 import { renderPuppetForgeSection } from '../soul-puppets-wounds.js';
 import { biomeOfCity } from '../bestiary-data.js';
-import { FLAME_FUSIONS, WILD_FLAMES, renderFlameTribulationSection } from '../flame-tribulation.js';
+import { FLAME_FUSIONS, WILD_FLAMES, flameArtCode, renderFlameTribulationSection } from '../flame-tribulation.js';
 import {
   APPRAISAL_RELICS,
   DECONSTRUCT_TABLE,
@@ -399,7 +399,8 @@ function renderFlameTribulationHubSection(state) {
       }
     }
     const effect = r.category === 'Lôi tôi luyện' ? slotLabelOf(r.effect) : r.effect;
-    return { cells: [r.category, effect, r.status], commands, title: r.nameVi ?? r.category, details: [] };
+    const flameCode = r.category === 'Dị hỏa' ? FLAME_CODE_BY_NAME.get(r.nameVi) : null;
+    return { cells: [r.category, effect, r.status], commands, title: r.nameVi ?? r.category, art: flameCode ? flameArtCode(flameCode) : undefined, details: [] };
   });
   // Wild flames only show where they dwell, and only once the player has entered cultivation.
   if ((state.cultivation?.realmTier ?? 0) >= 1) {
@@ -407,7 +408,7 @@ function renderFlameTribulationHubSection(state) {
     for (const flame of WILD_FLAMES) {
       const here = flame.biome === biome.code || (flame.code === 'azure_lotus_flame' && biome.isVolcanic);
       if (!here || owned.has(flame.code)) continue;
-      rows.push({ cells: ['Dị hỏa hoang', flame.nameVi, `Hỏa tính ${flame.temper}`], commands: [hubCmd(`flame_trib:tame:${flame.code}`, 'Thu phục', 'Danger', 'Mỗi mùa 1 lần')], title: flame.nameVi, details: [] });
+      rows.push({ cells: ['Dị hỏa hoang', flame.nameVi, `Hỏa tính ${flame.temper}`], commands: [hubCmd(`flame_trib:tame:${flame.code}`, 'Thu phục', 'Danger', 'Mỗi mùa 1 lần')], title: flame.nameVi, art: flame.code, details: [] });
     }
   }
   return { ...sec, rows };

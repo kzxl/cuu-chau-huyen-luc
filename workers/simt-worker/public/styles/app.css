@@ -859,6 +859,19 @@
   background: var(--surface);
 }
 
+.sect-founding {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0 12px;
+}
+
+.sect-founding .section-heading {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
 .search-input {
   min-width: 210px;
   padding: 5px 10px;
@@ -6845,6 +6858,12 @@ button:is(.city-governor, .urgent-row):focus-visible,
   min-width: 0;
 }
 
+.governor-alias {
+  display: block;
+  color: var(--ink-muted);
+  font-size: 0.85em;
+}
+
 .governor-view {
   flex: none;
   color: var(--ink-secondary);
@@ -7159,4 +7178,56 @@ button:is(.city-governor, .urgent-row):focus-visible,
 .counter-btn:focus-visible {
   outline: 2px solid var(--seal);
   outline-offset: -2px;
+}
+
+.creature-art {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs, 4px);
+  background: var(--surface-elevated);
+  color: var(--ink-secondary);
+  font-family: var(--font-display, serif);
+}
+
+.creature-art.is-detail {
+  width: 72px;
+  height: 72px;
+}
+
+.creature-art.is-beast {
+  width: 36px;
+  height: 36px;
+}
+
+.creature-art img,
+.skill-emblem img,
+.clash-seal img,
+.clash-unit-seal img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.skill-emblem,
+.clash-seal,
+.clash-unit-seal {
+  overflow: hidden;
+  padding: 0;
+}
+
+.row-open:has(.creature-art) {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+}
+
+.row-open:has(.creature-art) .creature-art {
+  grid-row: 1 / span 2;
 }

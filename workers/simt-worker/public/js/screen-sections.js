@@ -2,7 +2,8 @@
  * Reusable section renderers and bag/family/card DOM helpers.
  * Split from screen-renderer.js.
  */
-import { el, leaderRow, portrait } from './dom-utils.js';
+import { creatureArt, el, leaderRow, portrait } from './dom-utils.js';
+import { siteUrl } from './site-url.js';
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -62,7 +63,7 @@ export function bagIcon(row) {
   if (!row.icon) return bagGlyph(row.glyph || row.iconHint);
   const img = document.createElement('img');
   img.className = 'inv-item-icon';
-  img.src = `/assets/icons/items/${row.icon}.webp`;
+  img.src = siteUrl(`assets/icons/items/${row.icon}.webp`);
   img.alt = '';
   img.loading = 'lazy';
   img.decoding = 'async';
@@ -461,6 +462,7 @@ export function renderRowsSection(sec, items, sIdx) {
     const title = el('span', 'row-title', row.title || row.cells[0] || '—');
     const flag = rowFlag(row);
     if (flag) title.appendChild(flag);
+    if (row.art) open.appendChild(creatureArt(row.art, row.title || row.cells[0]));
     open.appendChild(title);
     const facts = cellFacts(sec, row);
     if (facts.length > 0) {
@@ -588,6 +590,7 @@ export function renderCardsSection(sec, items, sIdx) {
     const isNote = row.subtitle !== undefined || row.text !== undefined;
     const head = el('div', 'paper-card-head');
     if (row.portrait !== undefined) head.appendChild(portrait(row.portrait, row.cells[0] || row.title));
+    else if (row.art) head.appendChild(creatureArt(row.art, row.title || row.cells[0]));
     const names = el('div', 'rel-text');
     names.appendChild(title);
     if (row.subtitle) names.appendChild(el('div', 'paper-card-sub', row.subtitle));

@@ -17,7 +17,7 @@ export function cityBoardStatics(city) {
     tierVi: TIER_VI[city.tier] ?? TIER_VI.citadel,
     introVi: CITY_INTROS[city.id] ?? '',
     landmarksVi: [...(city.sublocations || [])],
-    governor: { id: governor.id, nameVi: governor.nameVi, titleVi: governor.titleVi, portrait: governor.portrait },
+    governor: { id: governor.id, nameVi: governor.nameVi, aliasVi: governor.aliasVi, titleVi: governor.titleVi, portrait: governor.portrait },
   };
 }
 

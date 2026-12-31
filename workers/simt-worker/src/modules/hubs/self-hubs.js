@@ -10,8 +10,8 @@ import {
   WONDERS,
   findCity,
   findContinent,
-  findFaction,
 } from '../../core/world-data.js';
+import { resolvePlayerSect } from '../character/shared.js';
 import { DAO_PATHS, DESTINY_PERKS, HERO_NPCS, SUB_STAGE_NAMES, findDaoPath, findHero, getNpcPersona, getNpcRelations, getReputationTitle, getSpiritRootTier } from '../character-data.js';
 import { findTreasure } from '../treasures.js';
 import { allLocalNpcs, localNpcsForCity, playerPortrait, portraitForHero } from '../local-npcs.js';
@@ -449,7 +449,7 @@ export function renderCultivationHub(state) {
   const combat = computeCombatBreakdown(state);
   const attrs = state.player?.attributes || {};
   const attrLine = ATTRIBUTE_LABELS.map(([key, label]) => `${label} ${attrs[key] ?? 0}`).join(' · ');
-  const sectName = findFaction(state.court?.sectId)?.nameVi ?? 'Chưa quy tông';
+  const sectName = resolvePlayerSect(state)?.nameVi ?? 'Chưa quy tông';
   const honorific = state.player?.honorificVi || 'Đạo Hữu';
   const realmLine = `${honorific} · ${REALM_TIER_NAMES[tierIdx] ?? tier.nameVi} ${subStageName}`;
   const ageLine = `${life.ageYears}/${life.maxYears} tuổi · còn ${life.remainingYears} năm`;

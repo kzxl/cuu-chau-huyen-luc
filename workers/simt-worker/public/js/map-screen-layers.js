@@ -587,15 +587,16 @@ export function drawCitiesScreen(ctx, p) {
     const isCalamity = signals.calamity && Number(signals.calamity.cityId) === city.id;
     const isAuction = signals.auction && Number(signals.auction.cityId) === city.id;
     const isAbode = signals.abode && Number(signals.abode.cityId) === city.id;
+    const isSect = signals.sect && Number(signals.sect.cityId) === city.id;
 
-    if (isCur || isSel || city.underSiege || isCalamity || isAuction || isAbode) {
+    if (isCur || isSel || city.underSiege || isCalamity || isAuction || isAbode || isSect) {
       ctx.strokeStyle = isCalamity
         ? p.routeDanger
         : isCur || isSel
           ? p.seal
           : city.underSiege
             ? p.routeDanger
-            : isAuction
+            : isAuction || isSect
               ? p.gold
               : p.violet;
       ctx.lineWidth = isCalamity ? 2.4 : isCur ? 2 : isSel ? 1.5 : city.underSiege ? 1.5 : 1;
@@ -634,6 +635,7 @@ export function drawCitiesScreen(ctx, p) {
     if (signals.tournament && Number(signals.tournament.cityId) === city.id) sigBadges.push({ glyph: '會', color: p.jade });
     if (isCalamity) sigBadges.push({ glyph: '劫', color: p.routeDanger });
     if (signals.abode && Number(signals.abode.cityId) === city.id) sigBadges.push({ glyph: '府', color: p.violet });
+    if (signals.sect && Number(signals.sect.cityId) === city.id) sigBadges.push({ glyph: '宗', color: p.gold });
     if (escortCities.has(city.id)) sigBadges.push({ glyph: '渡', color: p.gold });
     if (signals.letters?.some((l) => Number(l.cityId) === city.id)) sigBadges.push({ glyph: '!', color: p.routeDanger });
     if (sigBadges.length > 0) {

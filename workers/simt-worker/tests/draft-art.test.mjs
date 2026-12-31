@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { access, readdir } from 'node:fs/promises';
+import { SimEngine } from '../src/modules/engine.js';
+import { ARENA_CHALLENGES, HERO_NPCS } from '../src/modules/character-data.js';
+import { MONSTER_FAMILIES, WILD_LAIRS, buildWildPack } from '../src/modules/bestiary-data.js';
+import { BASIC_SKILLS } from '../src/modules/skills/catalog.js';
+import { BEAST_SPECIES } from '../src/modules/spirit-beasts.js';
+import { WILD_FLAMES, flameArtCode } from '../src/modules/flame-tribulation.js';
+import { heirPortrait, rivalPortrait } from '../src/modules/local-npcs.js';
+
+const DRAFT_DIRS = [
+  '../art-src/icons/drafts',
+  '../art-src/portraits/drafts',
+  '../art-src/creatures/drafts',
+  '../art-src/skills/drafts',
+];
+
+async function exists(rel) {
+  await access(new URL(rel, import.meta.url));
+}
+
+test('Used draft folders stay empty so finished art is not processed twice', async () => {
+  for (const dir of DRAFT_DIRS) {
+    let names;
+    try {
+      names = await readdir(new URL(dir, import.meta.url));
+    } catch (error) {
+      if (error.code === 'ENOENT') continue;
+      throw error;
+    }
+    assert.deepEqual(names.filter((name) => !name.startsWith('.')), [], dir);
+  }
+});
+
+test('Published creature, skill, heir, and rival art matches the game codes', async () => {
+  for (const hero of HERO_NPCS) {
+    await exists(`../public/assets/scenes/portraits/${hero.code}.webp`);
+    await exists(`../public/assets/scenes/portraits/bust/${hero.code}.webp`);
+  }
+  for (const id of [1, 2, 3, 4, 5, 6]) {
+    const portrait = rivalPortrait({ id });
+    await exists(`../public/assets/scenes/portraits/${portrait}.webp`);
+    await exists(`../public/assets/scenes/portraits/bust/${portrait}.webp`);
+    const heir = heirPortrait({ id });
+    await exists(`../public/assets/scenes/portraits/${heir}.webp`);
+    await exists(`../public/assets/scenes/portraits/bust/${heir}.webp`);
+  }
+  for (const skill of BASIC_SKILLS) await exists(`../public/assets/skills/${skill.code}.webp`);
+  for (const hero of HERO_NPCS) await exists(`../public/assets/skills/${hero.skillCode}.webp`);
+  for (const family of MONSTER_FAMILIES) await exists(`../public/assets/creatures/${family.code}.webp`);
+  for (const challenge of ARENA_CHALLENGES) await exists(`../public/assets/creatures/${challenge.code}.webp`);
+  for (const flame of WILD_FLAMES) await exists(`../public/assets/creatures/${flame.code}.webp`);
+  for (const code of Object.keys(BEAST_SPECIES)) await exists(`../public/assets/creatures/species_${code}.webp`);
+  assert.equal(flameArtCode('lotus_frost_fusion'), 'azure_lotus_flame');
+});
+
+test('Bestiary, lair, arena, and rival rows carry the published art code', () => {
+  const engine = SimEngine.createNew({ campaignId: 'draft-art', name: 'Lâm Trần', scenarioCode: '184', seed: 77 });
+  const chronicle = engine.getScreen('world.chronicle');
+  const family = chronicle.sections.flatMap((section) => section.rows || []).find((row) => row.key === `family:${MONSTER_FAMILIES[0].code}`);
+  const lair = chronicle.sections.flatMap((section) => section.rows || []).find((row) => row.key === `lair:${WILD_LAIRS[0].code}`);
+  assert.equal(family?.art, MONSTER_FAMILIES[0].code);
+  assert.equal(lair?.art, WILD_LAIRS[0].familyCode);
+
+  const arena = engine.getScreen('military.arena');
+  const foe = arena.sections.flatMap((section) => section.rows || []).find((row) => row.title === ARENA_CHALLENGES[0].nameVi);
+  assert.equal(foe?.art, ARENA_CHALLENGES[0].code);
+  const hunt = arena.sections.flatMap((section) => section.rows || []).find((row) => String(row.key || '').startsWith('hunt:'));
+  assert.ok(hunt?.art);
+
+  const ranking = engine.getScreen('society.rankings').sections.find((section) => section.viewMode === 'RankingBoard');
+  const rival = ranking?.rows?.find((row) => row.title === 'Thẩm Vạn Tam');
+  assert.equal(rival?.portrait, 'rival_kim_ngoc');
+
+  const pack = buildWildPack(engine.state, { biomeInfo: { code: 'forest', element: 'mộc' }, step: 1 });
+  assert.ok(pack.length > 0);
+  assert.ok(pack.every((unit) => unit.art === unit.code.replace(/_(minion|elite|boss)$/, '')));
+});

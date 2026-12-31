@@ -129,6 +129,7 @@ export function huntFoe(hunt) {
     element: hunt.element,
     recommendedWar: hunt.recommendedWar,
     glyph: MONSTER_FAMILIES.find((family) => family.code === hunt.familyCode)?.minion.glyph ?? '獸',
+    art: hunt.familyCode,
     contextKey: `hunt:${hunt.id}`,
     isMajor: hunt.grade === 'hard',
   };
@@ -158,6 +159,7 @@ export function renderHuntsSection(state) {
       return {
         key: `hunt:${hunt.id}`,
         title: hunt.nameVi,
+        art: hunt.familyCode,
         cells: [hunt.nameVi, findCity(hunt.cityId).nameVi, `Còn ${hunt.expiresDay - day} ngày`, `${hunt.reward.cash} linh thạch`],
         commands: [...(isHere && !resting ? stanceCommands(state, `hunt:${hunt.id}`, odds) : []), ...notice.commands],
         focusCityId: isHere ? undefined : hunt.cityId,

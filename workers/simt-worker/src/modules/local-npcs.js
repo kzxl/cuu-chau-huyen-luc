@@ -1,6 +1,7 @@
 import { SimError } from '../core/state.js';
 import { CITIES, findCity } from '../core/world-data.js';
 import { HERO_NPCS } from './character-data.js';
+import { governorPersonalName } from './governor-names.js';
 import { constitutionForLocal } from './constitutions.js';
 import { buildNpcChatDialogue, saveNpcChatLog } from './npc-dialogue.js';
 import { isCompanion } from './party.js';
@@ -21,29 +22,6 @@ export const PORTRAIT_ARCHETYPES = [
   'youth_male',
   'youth_female',
 ];
-
-const HERO_ARCHETYPE = {
-  cloud_array_master: 'elder_male',
-  azure_dragon_lord: 'warrior',
-  void_dao_lord: 'elder_male',
-  blood_fiend_lord: 'warrior',
-  vermilion_zither_lord: 'scholar',
-  moonflower_fairy: 'lady',
-  mysterious_heaven_master: 'scholar',
-  white_dragon_swordsman: 'swordsman',
-  northern_hall_master: 'warrior',
-  pure_sword_lord: 'swordsman',
-  jade_sea_dragon_king: 'youth_male',
-  nether_strategist: 'scholar',
-  medicine_king: 'alchemist',
-  mechanism_maiden: 'lady',
-  snow_sea_war_god: 'warrior',
-  phoenix_fire_master: 'scholar',
-  thunder_marsh_berserker: 'warrior',
-  water_spirit_maiden: 'lady',
-  pill_isle_lord: 'alchemist',
-  myriad_beast_lord: 'beast_lord',
-};
 
 const SURNAMES = ['Lâm', 'Tô', 'Bạch', 'Hàn', 'Mộ', 'Diệp', 'Cố', 'Thẩm', 'Vân', 'Liễu', 'Tạ', 'Kỷ', 'Chu', 'Ninh'];
 const GIVEN_MALE = ['Thanh', 'Viễn', 'Hành', 'Chiêu', 'Dật', 'Phong', 'An', 'Kỳ', 'Sơn', 'Hạo'];
@@ -106,9 +84,30 @@ export function portraitVariant(code, variant) {
 }
 
 export function portraitForHero(hero) {
-  if (!hero) return null;
-  const archetype = HERO_ARCHETYPE[hero.code] || 'youth_male';
-  return portraitVariant(archetype, Number(hero.id) || 0);
+  if (!hero?.code) return null;
+  return String(hero.code);
+}
+
+const RIVAL_PORTRAITS = {
+  1: 'rival_kim_ngoc',
+  2: 'rival_bich_hai',
+  3: 'rival_tay_vuc',
+  4: 'rival_dan_dinh',
+  5: 'rival_bac_cuong',
+  6: 'rival_nam_hoang',
+};
+
+/** Rival merchants keep one portrait each, keyed by the seeded rival id. */
+export function rivalPortrait(rival) {
+  return RIVAL_PORTRAITS[Number(rival?.id)] || null;
+}
+
+const HEIR_PORTRAITS = ['heir_boy_a', 'heir_girl_a', 'heir_boy_b', 'heir_girl_b', 'heir_boy_c', 'heir_girl_c'];
+
+/** Heirs cycle the six drawn portraits. The id stays stable for saves adopted before portraits existed. */
+export function heirPortrait(heir) {
+  const id = Math.max(1, Math.trunc(Number(heir?.id) || 1));
+  return HEIR_PORTRAITS[(id - 1) % HEIR_PORTRAITS.length];
 }
 
 export function playerPortrait(gender) {
@@ -154,7 +153,7 @@ function buildLocal(city, slot, keeper = null) {
 }
 
 function heroGovernor(city) {
-  return HERO_NPCS.find((hero) => hero.nameVi === city.governorNameVi) ?? null;
+  return HERO_NPCS.find((hero) => hero.aliasVi === city.governorNameVi) ?? null;
 }
 
 function buildGovernor(city) {
@@ -164,7 +163,8 @@ function buildGovernor(city) {
     id: LOCAL_ID_BASE + city.id * 10 + GOVERNOR_SLOT,
     slot: GOVERNOR_SLOT,
     cityId: city.id,
-    nameVi: city.governorNameVi,
+    nameVi: governorPersonalName(city.id) || city.governorNameVi,
+    aliasVi: city.governorNameVi,
     titleVi,
     role: 'governor',
     gender,
@@ -182,7 +182,13 @@ export function governorOf(cityId) {
   const city = findCity(cityId);
   const hero = heroGovernor(city);
   if (!hero) return localNpcsForCity(cityId).find((person) => person.isGovernor);
-  return { id: hero.id, nameVi: hero.nameVi, titleVi: GOVERNOR_TITLES[city.tier] ?? GOVERNOR_TITLES.citadel, portrait: portraitForHero(hero) };
+  return {
+    id: hero.id,
+    nameVi: hero.nameVi,
+    aliasVi: hero.aliasVi,
+    titleVi: GOVERNOR_TITLES[city.tier] ?? GOVERNOR_TITLES.citadel,
+    portrait: portraitForHero(hero),
+  };
 }
 
 export function localNpcsForCity(cityId) {

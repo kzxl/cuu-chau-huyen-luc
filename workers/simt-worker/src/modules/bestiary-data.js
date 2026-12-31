@@ -462,6 +462,7 @@ export function buildWildPack(state, {
   const powers = apportionPowers(baseThreshold, units.map((u) => u.weight));
   return units.map((u, idx) => ({
     ...u,
+    art: family.code,
     power: powers[idx],
     maxHp: powers[idx],
   }));

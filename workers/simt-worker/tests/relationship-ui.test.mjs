@@ -73,6 +73,13 @@ test('Every shared portrait code has a picture and a half-body bust', async () =
   }
 });
 
+test('Every named hero has a unique face and bust', async () => {
+  for (const hero of HERO_NPCS) {
+    await access(new URL(`../public/assets/scenes/portraits/${hero.code}.webp`, import.meta.url));
+    await access(new URL(`../public/assets/scenes/portraits/bust/${hero.code}.webp`, import.meta.url));
+  }
+});
+
 test('NPC detail panel shows the half-body bust while lists keep the round face', async () => {
   const renderer = await import('node:fs/promises').then((fs) => fs.readFile(new URL('../public/js/screen-renderer.js', import.meta.url), 'utf8'));
   const utils = await import('node:fs/promises').then((fs) => fs.readFile(new URL('../public/js/dom-utils.js', import.meta.url), 'utf8'));

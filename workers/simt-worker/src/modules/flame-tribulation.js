@@ -17,6 +17,18 @@ export const FLAME_FUSIONS = Object.freeze([
 
 const wildByCode = new Map(WILD_FLAMES.map((flame) => [flame.code, flame]));
 const fusionByCode = new Map(FLAME_FUSIONS.map((flame) => [flame.code, flame]));
+
+/** Fused flames reuse the first wild flame that went into them; only the three wild flames have drawings. */
+export function flameArtCode(code) {
+  if (wildByCode.has(code)) return code;
+  const fusion = fusionByCode.get(code);
+  if (!fusion) return null;
+  for (const input of fusion.inputs) {
+    const art = flameArtCode(input);
+    if (art) return art;
+  }
+  return null;
+}
 const defaults = () => ({ ownedWildFlames: [], activeWildFlame: null, tamedSeasonAttempt: {}, fusedFlames: [], pendingPillTrib: null, livingPills: [], pendingArtifactTrib: null, thunderTemperedSlots: {}, suppressionDays: 0, nextLivingId: 1 });
 
 export function ensureFlameTribState(state) {
@@ -174,7 +186,7 @@ export function executeFlameTribCommand(state, commandId, options = {}) {
 }
 export function renderFlameTribulationSection(state) {
   const ft = ensureFlameTribState(state); const rows = [];
-  for (const code of [...ft.ownedWildFlames, ...ft.fusedFlames]) { const flame = wildByCode.get(code) ?? fusionByCode.get(code); if (flame) rows.push({ category: 'Dị hỏa', effect: `+${flame.fireClashBonus} hỏa chiến · +${flame.alchemyQualityBonus} phẩm chất đan`, status: code === ft.activeWildFlame ? 'Đang vận dụng' : 'Đã sở hữu', nameVi: flame.nameVi }); }
+  for (const code of [...ft.ownedWildFlames, ...ft.fusedFlames]) { const flame = wildByCode.get(code) ?? fusionByCode.get(code); if (flame) rows.push({ category: 'Dị hỏa', effect: `+${flame.fireClashBonus} hỏa chiến · +${flame.alchemyQualityBonus} phẩm chất đan`, status: code === ft.activeWildFlame ? 'Đang vận dụng' : 'Đã sở hữu', nameVi: flame.nameVi, art: flameArtCode(code) }); }
   if (ft.pendingPillTrib) rows.push({ category: 'Đan kiếp', effect: ft.pendingPillTrib.itemNameVi, status: 'Đang chờ' });
   if (ft.pendingArtifactTrib) rows.push({ category: 'Khí kiếp', effect: ft.pendingArtifactTrib.slotLabelVi, status: 'Đang chờ' });
   for (const pill of ft.livingPills) rows.push({ category: 'Đan linh', effect: pill.nameVi, status: pill.sealed ? 'Đã phong ấn' : 'Chưa phong ấn' });

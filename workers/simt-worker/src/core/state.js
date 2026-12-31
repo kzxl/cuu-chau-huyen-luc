@@ -204,11 +204,11 @@ export function buildDefaultWorldSim(dayIndex = 0) {
 
   const rivals = [
     { id: 1, nameVi: 'Thẩm Vạn Tam', guildVi: 'Kim Ngọc Thương Minh', cityId: 1, targetCityId: 7, cash: 4200, fame: 180, progress: 0.25, specialtyCode: 'silk' },
-    { id: 2, nameVi: 'Mỹ Trúc Phu Nhân', guildVi: 'Bích Hải Thương Hội', cityId: 13, targetCityId: 29, cash: 5100, fame: 220, progress: 0.45, specialtyCode: 'pearl' },
+    { id: 2, nameVi: 'Mỹ Trúc', aliasVi: 'Mỹ Trúc Phu Nhân', guildVi: 'Bích Hải Thương Hội', cityId: 13, targetCityId: 29, cash: 5100, fame: 220, progress: 0.45, specialtyCode: 'pearl' },
     { id: 3, nameVi: 'Lý Trường An', guildVi: 'Tây Vực Lạc Đà Bang', cityId: 19, targetCityId: 21, cash: 3900, fame: 165, progress: 0.6, specialtyCode: 'horse' },
     { id: 4, nameVi: 'Trần Vô Danh', guildVi: 'Đan Đỉnh Các', cityId: 30, targetCityId: 6, cash: 6200, fame: 260, progress: 0.35, specialtyCode: 'elixir' },
-    { id: 5, nameVi: 'Hắc Ưng Đạo Chủ', guildVi: 'Bắc Cương Thiết Đội', cityId: 8, targetCityId: 26, cash: 4600, fame: 205, progress: 0.55, specialtyCode: 'ice' },
-    { id: 6, nameVi: 'A Manh Linh Nữ', guildVi: 'Nam Hoang Dược Minh', cityId: 20, targetCityId: 32, cash: 3700, fame: 190, progress: 0.15, specialtyCode: 'herb' }
+    { id: 5, nameVi: 'Ưng Vô Kỵ', aliasVi: 'Hắc Ưng Đạo Chủ', guildVi: 'Bắc Cương Thiết Đội', cityId: 8, targetCityId: 26, cash: 4600, fame: 205, progress: 0.55, specialtyCode: 'ice' },
+    { id: 6, nameVi: 'Mã Thanh Hà', aliasVi: 'A Manh Linh Nữ', guildVi: 'Nam Hoang Dược Minh', cityId: 20, targetCityId: 32, cash: 3700, fame: 190, progress: 0.15, specialtyCode: 'herb' }
   ];
 
   return {
@@ -294,11 +294,11 @@ export function ensureWorldSimState(state) {
   if (ws.rivals === undefined) {
     ws.rivals = [
       { id: 1, nameVi: 'Thẩm Vạn Tam', guildVi: 'Kim Ngọc Thương Minh', cityId: 1, targetCityId: 7, cash: 4200, fame: 180, progress: 0.25, specialtyCode: 'silk' },
-      { id: 2, nameVi: 'Mỹ Trúc Phu Nhân', guildVi: 'Bích Hải Thương Hội', cityId: 13, targetCityId: 29, cash: 5100, fame: 220, progress: 0.45, specialtyCode: 'pearl' },
+      { id: 2, nameVi: 'Mỹ Trúc', aliasVi: 'Mỹ Trúc Phu Nhân', guildVi: 'Bích Hải Thương Hội', cityId: 13, targetCityId: 29, cash: 5100, fame: 220, progress: 0.45, specialtyCode: 'pearl' },
       { id: 3, nameVi: 'Lý Trường An', guildVi: 'Tây Vực Lạc Đà Bang', cityId: 19, targetCityId: 21, cash: 3900, fame: 165, progress: 0.6, specialtyCode: 'horse' },
       { id: 4, nameVi: 'Trần Vô Danh', guildVi: 'Đan Đỉnh Các', cityId: 30, targetCityId: 6, cash: 6200, fame: 260, progress: 0.35, specialtyCode: 'elixir' },
-      { id: 5, nameVi: 'Hắc Ưng Đạo Chủ', guildVi: 'Bắc Cương Thiết Đội', cityId: 8, targetCityId: 26, cash: 4600, fame: 205, progress: 0.55, specialtyCode: 'ice' },
-      { id: 6, nameVi: 'A Manh Linh Nữ', guildVi: 'Nam Hoang Dược Minh', cityId: 20, targetCityId: 32, cash: 3700, fame: 190, progress: 0.15, specialtyCode: 'herb' }
+      { id: 5, nameVi: 'Ưng Vô Kỵ', aliasVi: 'Hắc Ưng Đạo Chủ', guildVi: 'Bắc Cương Thiết Đội', cityId: 8, targetCityId: 26, cash: 4600, fame: 205, progress: 0.55, specialtyCode: 'ice' },
+      { id: 6, nameVi: 'Mã Thanh Hà', aliasVi: 'A Manh Linh Nữ', guildVi: 'Nam Hoang Dược Minh', cityId: 20, targetCityId: 32, cash: 3700, fame: 190, progress: 0.15, specialtyCode: 'herb' }
     ];
   }
   if (ws.npcLocations === undefined) ws.npcLocations = {};
@@ -494,7 +494,7 @@ export function createCampaignState({ campaignId, name = 'Lữ Khách', scenario
     guilds: { memberships: {}, lastStipendMonthKey: '' },
     contracts: [],
     nextContractId: 1,
-    court: { sectId: 1, officeRank: 0, merit: 0, lastStipendMonthKey: '' },
+    court: { sectId: 1, officeRank: 0, merit: 0, lastStipendMonthKey: '', founded: null },
     arena: { clearedIds: [], wins: 0, lastChallengeDay: -999, challengeCooldowns: {} },
     chronicle: [
       {

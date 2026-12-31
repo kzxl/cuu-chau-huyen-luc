@@ -178,6 +178,8 @@ function lifeChronicle(state, r) {
 }
 
 function sectOrCityVi(state) {
+  const foundedName = String(state.court?.founded?.nameVi ?? '').trim();
+  if (foundedName) return foundedName;
   const sectId = state.court?.sectId;
   const sect = sectId != null && int(state.court?.officeRank) > 0 ? findFaction(sectId) : null;
   return sect?.nameVi ?? currentCityNameVi(state);

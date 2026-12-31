@@ -35,13 +35,12 @@ test('Every city has local people, with stable names and shared portraits', () =
   assert.deepEqual(again.map((p) => p.nameVi), localNpcsForCity(CITIES[0].id).map((p) => p.nameVi));
 });
 
-test('Named heroes reuse the shared portrait set instead of a unique drawing', () => {
+test('Named heroes use their own portrait code', () => {
   const codes = new Set(HERO_NPCS.map((hero) => portraitForHero(hero)));
   for (const hero of HERO_NPCS) {
-    const code = portraitForHero(hero);
-    assert.ok(PORTRAIT_ARCHETYPES.includes(code.replace(/_[bc]$/, '')), code);
+    assert.equal(portraitForHero(hero), hero.code);
   }
-  assert.ok(codes.size < HERO_NPCS.length);
+  assert.equal(codes.size, HERO_NPCS.length);
   assert.equal(portraitVariant('lady', 1), 'lady_b');
   assert.equal(portraitVariant('lady', 2), 'lady_c');
 });

@@ -60,6 +60,7 @@ export function renderTooltip(entity, clientX, clientY) {
     if (sigs.tournament && Number(sigs.tournament.cityId) === c.id) sigLabels.push('Đại Hội');
     if (sigs.calamity && Number(sigs.calamity.cityId) === c.id) sigLabels.push('Đại Kiếp');
     if (sigs.abode && Number(sigs.abode.cityId) === c.id) sigLabels.push('Động Phủ');
+    if (sigs.sect && Number(sigs.sect.cityId) === c.id) sigLabels.push(sigs.sect.nameVi || 'Sơn môn');
     if ((sigs.escortCityIds || []).some((e) => Number(e.cityId) === c.id)) sigLabels.push('Hộ Pháp');
     tip.append(
       el('div', 'map-tooltip-title', `${c.nameVi}${c.underSiege ? ' (Tranh linh mạch)' : ''}`),

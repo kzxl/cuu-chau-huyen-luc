@@ -30,7 +30,7 @@ import {
 import { ensureCultivationState, ensureWorldSimState, syncSubStage } from '../../core/state.js';
 import { clampFinite as clamp, logChronicle } from '../../core/state-utils.js';
 import { HERO_NPCS, SUB_STAGE_NAMES, getSpiritRootTier } from '../character-data.js';
-import { findLocalNpc, localNpcsForCity, portraitForHero, walksWithPlayer } from '../local-npcs.js';
+import { findLocalNpc, governorOf, localNpcsForCity, portraitForHero, walksWithPlayer } from '../local-npcs.js';
 import { awaitingCare, companionsOf } from '../party.js';
 import { escortedIds, jobOffers, jobSignals } from '../town-jobs.js';
 import { cityBoardStatics, dangerNotes } from '../city-board.js';
@@ -109,7 +109,7 @@ export function getStaticWorldAtlas() {
       topographyVi: entry.topographyVi,
       primarySpecialtyVi: entry.primarySpecialtyVi,
       secondarySpecialtyVi: entry.secondarySpecialtyVi,
-      governorNameVi: entry.governorNameVi,
+      governorNameVi: governorOf(entry.id)?.nameVi ?? entry.governorNameVi,
       tier: entry.tier || 'citadel',
       ...cityBoardStatics(entry),
       isStarterVillage: Boolean(entry.isStarterVillage),
@@ -327,7 +327,7 @@ export function buildMapScene(state, recommendation = null, options = {}) {
       topographyVi: entry.topographyVi,
       primarySpecialtyVi: entry.primarySpecialtyVi,
       secondarySpecialtyVi: entry.secondarySpecialtyVi,
-      governorNameVi: entry.governorNameVi,
+      governorNameVi: governorOf(entry.id)?.nameVi ?? entry.governorNameVi,
       tier: entry.tier || 'citadel',
       isStarterVillage: Boolean(entry.isStarterVillage),
       resourceNamesVi: (entry.resourceNodes || []).map((id) => findItem(id)?.nameVi).filter(Boolean),
@@ -462,6 +462,9 @@ export function buildMapScene(state, recommendation = null, options = {}) {
           hasLoot: (state.abode.storedExp || 0) > 0 || (state.abode.storedHerbs || 0) > 0
         }
         : null;
+      const sect = state.court?.founded?.nameVi
+        ? { cityId: state.court.founded.cityId, nameVi: state.court.founded.nameVi }
+        : null;
       const urgentGateRaw = (sim.gates || []).find((g) => g.isRedGate || ((g.expiresDay ?? dayNow) - dayNow) <= 3);
       const urgentGate = urgentGateRaw
         ? {
@@ -478,7 +481,7 @@ export function buildMapScene(state, recommendation = null, options = {}) {
       const letters = (sim.npcProposals || [])
         .filter((p) => (p.kind === 'rescue_sos' || p.kind === 'spar_challenge') && (p.expiresDay ?? dayNow) >= dayNow)
         .map((p) => ({ id: p.id, titleVi: p.titleVi, cityId: p.cityId, daysRemaining: (p.expiresDay ?? dayNow) - dayNow }));
-      return { auction, tournament, calamity, abode, escortCityIds, urgentGate, letters, hunts: huntSignals(state), wounded: awaitingCare(state), jobs: jobSignals(state), leads: leadSignals(state), proposalCount: (sim.npcProposals || []).length };
+      return { auction, tournament, calamity, abode, sect, escortCityIds, urgentGate, letters, hunts: huntSignals(state), wounded: awaitingCare(state), jobs: jobSignals(state), leads: leadSignals(state), proposalCount: (sim.npcProposals || []).length };
     })(),
     worldFeed: Array.isArray(sim.worldFeed) ? [...sim.worldFeed].slice(-6).reverse() : [],
     bookmarks: readWildBookmarks(state)
