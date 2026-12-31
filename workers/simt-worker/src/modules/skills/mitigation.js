@@ -228,3 +228,110 @@ export function formatEnemyDefenseVi(enemyDefense) {
   const nativeRes = enemyDefense.resists?.[enemyDefense.element] ?? 0;
   return `Hệ ${elLabel(enemyDefense.element)} (kháng +${nativeRes}%) · Giáp ${enemyDefense.armor}${weak ? ` · Yếu ${weak}` : ''}`;
 }
+
+const elLabel = (el) => ELEMENT_LABELS_VI[el] || el;
+
+/**
+ * What a cultivator can read before a fight. Level 0 already senses count, element,
+ * threat, and native resistance. Appraisal ranks open armor, weakness, the full
+ * resistance sheet, lineage, then a rough power estimate.
+ */
+export function buildFoeSight({
+  enemies = [],
+  defense = null,
+  threat = 0,
+  appraisalLevel = 0,
+  estimatePower = null,
+  eyeOpened = false,
+  titleVi = 'Yêu vật',
+} = {}) {
+  const level = Math.max(0, Math.trunc(Number(appraisalLevel) || 0));
+  const profile = defense || buildEnemyDefenseProfile();
+  const element = profile.element || 'thổ';
+  const label = elLabel(element);
+  const native = Number(profile.resists?.[element] ?? 0);
+  const list = Array.isArray(enemies) ? enemies : [];
+  const boss = list.find((enemy) => enemy?.isBoss);
+  const elite = list.find((enemy) => enemy?.role === 'elite');
+  const lines = [];
+  if (list.length > 1) {
+    const marks = [elite ? `có ${elite.nameVi}` : '', boss ? boss.nameVi : ''].filter(Boolean);
+    lines.push(`${list.length} yêu${marks.length ? ` · ${marks.join(' · ')}` : ''}`);
+  } else {
+    lines.push(list[0]?.nameVi || titleVi);
+  }
+  lines.push(`Hệ ${label}`);
+  lines.push(`Uy áp ${Math.max(1, Math.trunc(Number(threat) || 1))}`);
+  lines.push(`Kháng ${label} ${native >= 0 ? '+' : ''}${native}%`);
+  if (level >= 1) lines.push(`Giáp ${Math.max(0, Math.trunc(Number(profile.armor) || 0))}`);
+  if (level >= 2) {
+    const weak = (profile.weaknessElements || []).map(elLabel).join(', ');
+    lines.push(weak ? `Yếu ${weak}` : 'Không lộ điểm yếu');
+  }
+  if (level >= 3) {
+    lines.push(COMBAT_ELEMENTS.map((el) => {
+      const value = Number(profile.resists?.[el] ?? 0);
+      return `${elLabel(el)} ${value >= 0 ? '+' : ''}${value}%`;
+    }).join(' · '));
+  }
+  if (level >= 4) {
+    if (boss) lines.push(`Thủ lĩnh: ${boss.nameVi}`);
+    else if (elite) lines.push(`Tinh anh: ${elite.nameVi}`);
+    lines.push(`Huyết mạch hệ ${label}`);
+  }
+  if (level >= 5 && estimatePower != null) {
+    lines.push(`Ước lượng giao chiến: ${Math.max(0, Math.trunc(Number(estimatePower) || 0))} đối ${Math.max(1, Math.trunc(Number(threat) || 1))}`);
+  }
+  if (eyeOpened) lines.push('Thiên Nhãn đã nhìn ra nhược điểm');
+  return { titleVi, level, lines };
+}
+
+/** Short combat chips: outcome, remaining blood, fatigue, then cultivation notes. */
+export function combatBeatDelta({ win, stamina, maxStamina, fatigue = 0, notes = [] } = {}) {
+  const parts = [
+    win ? 'Thắng' : 'Bị đẩy lui',
+    `khí huyết ${Math.max(0, Math.trunc(Number(stamina) || 0))}/${Math.max(1, Math.trunc(Number(maxStamina) || 1))}`,
+  ];
+  const tired = Math.max(0, Math.trunc(Number(fatigue) || 0));
+  if (tired > 0) parts.push(`+${tired} mệt`);
+  for (const note of notes) {
+    const text = String(note || '').trim();
+    if (text) parts.push(text);
+  }
+  return parts.join(' · ');
+}
+
+export function combatProgressNotes(masteryUpdate) {
+  const notes = [];
+  if (masteryUpdate?.reachedBottleneck && masteryUpdate.nameVi) notes.push(`${masteryUpdate.nameVi} chạm bình cảnh`);
+  if (masteryUpdate?.insightGained?.length) {
+    notes.push(`Cảm ngộ ${masteryUpdate.insightGained.map((skill) => skill.nameVi).join(', ')}`);
+  }
+  return notes;
+}
+
+/** Old fight beats stored the armor formula. Keep the outcome and cultivation notes. */
+export function tidyCombatBeat(beat) {
+  if (!beat || typeof beat !== 'object') return beat;
+  const delta = String(beat.deltaVi || '');
+  if (beat.textVi) beat.textVi = String(beat.textVi).replace(/\s*\(\d+ vs \d+\)\.?/g, '').trim();
+  if (!/Giáp địch|-> ST | vs /.test(delta)) return beat;
+  const notes = [];
+  const bottleneck = delta.match(/([^·\[]+?) chạm bình cảnh/);
+  if (bottleneck) notes.push(`${bottleneck[1].trim()} chạm bình cảnh`);
+  const insight = delta.match(/Cảm ngộ ([^·]+)/);
+  if (insight) notes.push(`Cảm ngộ ${insight[1].trim()}`);
+  const tired = delta.match(/\+(\d+) mệt/);
+  const lost = /Phản Kích|Bại/.test(String(beat.phaseVi || ''));
+  const parts = [lost ? 'Bị đẩy lui' : 'Thắng'];
+  if (tired) parts.push(`+${tired[1]} mệt`);
+  parts.push(...notes);
+  beat.deltaVi = parts.join(' · ');
+  return beat;
+}
+
+export function tidyCombatBeats(session) {
+  if (!Array.isArray(session?.beats)) return session;
+  for (const beat of session.beats) tidyCombatBeat(beat);
+  return session;
+}

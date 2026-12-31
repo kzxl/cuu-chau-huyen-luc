@@ -6,6 +6,7 @@ export {
   ELEMENT_LABELS_VI,
   ROLE_LABELS_VI,
   MASTERY_RANKS,
+  TRAIN_RANKS,
   SKILL_COMBOS,
   SKILL_EVOLUTIONS,
   BASIC_SKILLS,
@@ -18,6 +19,7 @@ export {
 } from './skills/catalog.js';
 export {
   getSkillMastery,
+  getSkillBreakthroughChancePermille,
   recordSkillUse,
   ensureEquippedSkills,
   autoEquipIfSlotFree,
@@ -56,4 +58,9 @@ export {
   buildPlayerDefenseProfile,
   resolveCombatMitigation,
   formatEnemyDefenseVi,
+  buildFoeSight,
+  combatBeatDelta,
+  combatProgressNotes,
+  tidyCombatBeat,
+  tidyCombatBeats,
 } from './skills/mitigation.js';

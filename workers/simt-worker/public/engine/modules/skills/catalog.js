@@ -120,6 +120,15 @@ export const MASTERY_RANKS = [
   { rank: 5, nameVi: 'Hóa Cảnh', maxXp: 150, powerBonus: 10, effectMult: 1.6 },
 ];
 
+/** Practice ranks. speedPct scales thông thạo gained when the skill is used. */
+export const TRAIN_RANKS = [
+  { rank: 1, nameVi: 'Sơ Luyện', maxXp: 30, speedPct: 0 },
+  { rank: 2, nameVi: 'Thuần Luyện', maxXp: 60, speedPct: 15 },
+  { rank: 3, nameVi: 'Tinh Luyện', maxXp: 100, speedPct: 30 },
+  { rank: 4, nameVi: 'Viên Luyện', maxXp: 150, speedPct: 45 },
+  { rank: 5, nameVi: 'Luyện Hóa', maxXp: 150, speedPct: 60 },
+];
+
 export const BASIC_SKILLS = [
   {
     code: 'basic_whirlwind_slash',

@@ -230,6 +230,44 @@ function useItems(state, item, qty) {
   return { used, summary };
 }
 
+const SESSION_USE_CATEGORIES = new Set(['pill', 'dish']);
+
+/** Recovery goods a cultivator can swallow inside a rift or a wild trip. Breakthrough pills stay for seclusion. */
+export function listSessionConsumables(state) {
+  const cityId = Number(state.player?.currentCityId ?? 1);
+  const bag = bagOf(state, cityId) || {};
+  const rows = [];
+  for (const [rawId, rawQty] of Object.entries(bag)) {
+    const item = findItem(Number(rawId));
+    const qty = Math.max(0, Math.trunc(Number(rawQty) || 0));
+    if (!item?.effect || qty < 1) continue;
+    if (!SESSION_USE_CATEGORIES.has(item.category)) continue;
+    if (item.breakthroughTier != null) continue;
+    const effect = item.effect;
+    if (!(effect.stamina || effect.qi || effect.fatigueRelief || effect.heartDemonRelief || effect.toxicityRelief)) continue;
+    rows.push({
+      id: item.id,
+      nameVi: item.nameVi,
+      qty,
+      hintVi: describeRoom(effect) || item.descVi || '',
+    });
+  }
+  return rows.sort((a, b) => a.nameVi.localeCompare(b.nameVi, 'vi'));
+}
+
+/** Swallow one bag consumable immediately. Same rules as the bag's Dùng action. */
+export function useBagConsumable(state, itemId) {
+  const item = findItem(Number(itemId));
+  if (!item?.effect) throw new SimError('economy.cannot_use', 'Món này không nuốt được.');
+  if (!SESSION_USE_CATEGORIES.has(item.category) || item.breakthroughTier != null) {
+    throw new SimError('economy.cannot_use', `${item.nameVi} không dùng giữa trận.`);
+  }
+  const cityId = Number(state.player?.currentCityId ?? 1);
+  if (cityItemQty(state, cityId, item.id) < 1) throw new SimError('bag.insufficient', `Trong túi không còn ${item.nameVi}.`);
+  const used = useItems(state, item, 1);
+  return { message: `Đã dùng ${used.used} ${item.nameVi}: ${used.summary}.`, daysAdvanced: 0 };
+}
+
 export function bestCargo(state, fromId, toId) {
   let best = null;
   for (const item of ITEMS) {

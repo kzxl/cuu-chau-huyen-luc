@@ -9,6 +9,7 @@ import {
   ELEMENT_LABELS_VI,
   EQUIPPED_SKILL_CLASH_BONUS,
   MASTERY_RANKS,
+  TRAIN_RANKS,
   MAX_CUSTOM_SKILLS,
   MAX_EQUIPPED_SKILLS,
   SKILL_COMBOS,
@@ -27,6 +28,7 @@ function ensureSocial(state) {
       equippedSkills: [],
       skillMastery: {},
       skillAttempts: {},
+      skillInsight: {},
       skillEvolutions: {},
       pinnedSkill: null,
       lastChatDay: {},
@@ -37,6 +39,7 @@ function ensureSocial(state) {
   if (!Array.isArray(state.social.equippedSkills)) state.social.equippedSkills = [];
   if (!state.social.skillMastery || typeof state.social.skillMastery !== 'object') state.social.skillMastery = {};
   if (!state.social.skillAttempts || typeof state.social.skillAttempts !== 'object') state.social.skillAttempts = {};
+  if (!state.social.skillInsight || typeof state.social.skillInsight !== 'object') state.social.skillInsight = {};
   if (!state.social.skillEvolutions || typeof state.social.skillEvolutions !== 'object') state.social.skillEvolutions = {};
   if (state.social.pinnedSkill && !state.social.equippedSkills.includes(state.social.pinnedSkill)) {
     state.social.pinnedSkill = null;
@@ -49,24 +52,110 @@ function masteryEntryForRank(rank) {
   return MASTERY_RANKS[clamped - 1];
 }
 
+function trainEntryForRank(rank) {
+  const clamped = Math.max(1, Math.min(TRAIN_RANKS.length, Math.trunc(Number(rank) || 1)));
+  return TRAIN_RANKS[clamped - 1];
+}
+
+function readTrack(raw, rankKey, xpKey, table) {
+  const rank = Math.max(1, Math.min(table.length, Math.trunc(Number(raw?.[rankKey]) || 1)));
+  const info = table[rank - 1];
+  const isMax = rank >= table.length;
+  const xp = isMax ? info.maxXp : Math.max(0, Math.min(info.maxXp, Math.trunc(Number(raw?.[xpKey]) || 0)));
+  return { rank, info, isMax, xp, atBottleneck: !isMax && xp >= info.maxXp };
+}
+
+function readMasteryRecord(state, code) {
+  const raw = state?.social?.skillMastery?.[code] ?? {};
+  const mastery = readTrack(raw, 'rank', 'xp', MASTERY_RANKS);
+  const train = readTrack(raw, 'trainRank', 'trainXp', TRAIN_RANKS);
+  return {
+    rank: mastery.rank,
+    xp: mastery.xp,
+    uses: Math.max(0, Math.trunc(Number(raw?.uses) || 0)),
+    breakAttempts: Math.max(0, Math.trunc(Number(raw?.breakAttempts) || 0)),
+    trainRank: train.rank,
+    trainXp: train.xp,
+    trainBreakAttempts: Math.max(0, Math.trunc(Number(raw?.trainBreakAttempts) || 0)),
+    mastery,
+    train,
+  };
+}
+
+function writeMasteryRecord(social, code, rec) {
+  social.skillMastery[code] = {
+    rank: rec.rank,
+    xp: rec.xp,
+    uses: rec.uses,
+    breakAttempts: rec.breakAttempts,
+    trainRank: rec.trainRank,
+    trainXp: rec.trainXp,
+    trainBreakAttempts: rec.trainBreakAttempts,
+  };
+}
+
+const BREAK_BASE_PERMILLE = Object.freeze({
+  mastery: Object.freeze([0, 700, 560, 420, 300]),
+  train: Object.freeze([0, 760, 620, 480, 340]),
+});
+
+function breakthroughChancePermille(state, rec, track) {
+  const lane = track === 'train' ? rec.train : rec.mastery;
+  if (!lane.atBottleneck) return 0;
+  const attempts = track === 'train' ? rec.trainBreakAttempts : rec.breakAttempts;
+  const attrs = state?.player?.attributes ?? {};
+  const wil = Number(attrs.wil ?? 50);
+  const lck = Number(attrs.lck ?? 50);
+  const base = BREAK_BASE_PERMILLE[track === 'train' ? 'train' : 'mastery'][lane.rank] ?? 280;
+  return Math.max(80, Math.min(920, Math.round(base + (wil - 50) * 4 + (lck - 50) * 3 + attempts * 70)));
+}
+
+function requirePracticeVigor(state) {
+  if ((state.player?.fatigue ?? 0) >= 92 || (state.player?.stamina ?? 0) < 10) {
+    throw new SimError('skill.exhausted', 'Khí huyết suy kiệt (cần ≥10 thể lực, mệt <92%). Hãy nghỉ ngơi trước khi lĩnh ngộ.');
+  }
+}
+
+function spendPracticeVigor(state) {
+  state.player.stamina = Math.max(0, (state.player.stamina ?? 0) - 10);
+  state.player.fatigue = Math.min(100, (state.player.fatigue ?? 0) + 4);
+}
+
 export function getSkillMastery(state, code) {
   const key = String(code ?? '').trim();
-  const raw = state?.social?.skillMastery?.[key];
-  const rank = Math.max(1, Math.min(MASTERY_RANKS.length, Math.trunc(Number(raw?.rank) || 1)));
-  const info = masteryEntryForRank(rank);
-  const isMax = rank >= MASTERY_RANKS.length;
-  const xp = isMax ? info.maxXp : Math.max(0, Math.min(info.maxXp, Math.trunc(Number(raw?.xp) || 0)));
-  const uses = Math.max(0, Math.trunc(Number(raw?.uses) || 0));
+  const rec = readMasteryRecord(state, key);
+  const info = rec.mastery.info;
+  const trainInfo = rec.train.info;
+  const masteryChance = breakthroughChancePermille(state, rec, 'mastery');
+  const trainChance = breakthroughChancePermille(state, rec, 'train');
   return {
     rank: info.rank,
     nameVi: info.nameVi,
-    xp,
+    xp: rec.xp,
     maxXp: info.maxXp,
-    uses,
-    isMax,
+    uses: rec.uses,
+    isMax: rec.mastery.isMax,
+    atBottleneck: rec.mastery.atBottleneck,
+    breakthroughPct: Math.round(masteryChance / 10),
     powerBonus: info.powerBonus,
     effectMult: info.effectMult,
+    trainRank: trainInfo.rank,
+    trainNameVi: trainInfo.nameVi,
+    trainXp: rec.trainXp,
+    trainMaxXp: trainInfo.maxXp,
+    trainIsMax: rec.train.isMax,
+    trainAtBottleneck: rec.train.atBottleneck,
+    trainBreakthroughPct: Math.round(trainChance / 10),
+    trainSpeedPct: trainInfo.speedPct,
   };
+}
+
+/** Permille breakthrough chance for a bottlenecked track. 0 when the bar is not full. */
+export function getSkillBreakthroughChancePermille(state, code, track = 'mastery') {
+  const key = String(code ?? '').trim();
+  const learned = state?.social?.learnedSkills?.some((s) => String(s?.code ?? '') === key);
+  if (!key || !learned) return 0;
+  return breakthroughChancePermille(state, readMasteryRecord(state, key), track === 'train' ? 'train' : 'mastery');
 }
 
 export function recordSkillUse(state, code, xpGain = 10) {
@@ -76,44 +165,137 @@ export function recordSkillUse(state, code, xpGain = 10) {
   const learned = social.learnedSkills.some((s) => String(s?.code ?? '') === key);
   if (!key || !learned) return null;
 
+  const rec = readMasteryRecord(state, key);
   const evo = SKILL_EVOLUTIONS[social.skillEvolutions[key]] ?? null;
   const comboXpPct = computeEquippedSkillCombos(state).masteryXpPct || 0;
-  const xpPctBonus = (evo?.masteryXpPct || 0) + comboXpPct;
+  const xpPctBonus = rec.train.info.speedPct + (evo?.masteryXpPct || 0) + comboXpPct;
   const gain = xpPctBonus > 0 ? Math.max(rawGain, Math.round(rawGain * (1 + xpPctBonus / 100))) : rawGain;
 
-  const prev = social.skillMastery[key];
-  let rank = Math.max(1, Math.min(MASTERY_RANKS.length, Math.trunc(Number(prev?.rank) || 1)));
-  let xp = Math.max(0, Math.trunc(Number(prev?.xp) || 0)) + gain;
-  const uses = Math.max(0, Math.trunc(Number(prev?.uses) || 0)) + 1;
-  let leveledUp = false;
+  const wasBelow = rec.xp < rec.mastery.info.maxXp;
+  rec.uses += 1;
+  if (!rec.mastery.isMax) rec.xp = Math.min(rec.mastery.info.maxXp, rec.xp + gain);
+  else rec.xp = rec.mastery.info.maxXp;
+  writeMasteryRecord(social, key, rec);
+  const insightGained = grantSameElementInsight(state, key, rec.uses);
 
-  while (rank < MASTERY_RANKS.length) {
-    const needed = masteryEntryForRank(rank).maxXp;
-    if (xp >= needed) {
-      xp -= needed;
-      rank += 1;
-      leveledUp = true;
-    } else {
-      break;
-    }
-  }
-  const info = masteryEntryForRank(rank);
-  const isMax = rank >= MASTERY_RANKS.length;
-  if (isMax) xp = info.maxXp;
-
-  social.skillMastery[key] = { rank, xp, uses };
+  const info = masteryEntryForRank(rec.rank);
+  const reachedBottleneck = !rec.mastery.isMax && wasBelow && rec.xp >= info.maxXp;
   return {
     code: key,
     xpGain: gain,
-    leveledUp,
+    leveledUp: false,
+    reachedBottleneck,
+    atBottleneck: !rec.mastery.isMax && rec.xp >= info.maxXp,
+    insightGained,
     rank: info.rank,
     nameVi: info.nameVi,
-    xp,
+    xp: rec.xp,
     maxXp: info.maxXp,
-    isMax,
+    isMax: rec.mastery.isMax,
     powerBonus: info.powerBonus,
     effectMult: info.effectMult,
   };
+}
+
+const INSIGHT_CAP = 8;
+const INSIGHT_CHANCE_PCT = 30;
+const INSIGHT_PERMILLE = 40;
+
+function skillElementsOf(state, code) {
+  const social = state?.social;
+  const skill = social?.learnedSkills?.find((s) => String(s?.code ?? '') === code) ?? findBasicSkill(code);
+  if (!skill) return [];
+  const meta = getSkillMeta(skill, 1);
+  return [...new Set([meta.element, meta.secondaryElement].filter((el) => el && el !== 'hư'))];
+}
+
+/** Using a learned skill can raise insight for unlearned manuals of the same element. */
+function grantSameElementInsight(state, usedCode, uses) {
+  const social = ensureSocial(state);
+  const elements = new Set(skillElementsOf(state, usedCode));
+  if (elements.size === 0) return [];
+  const learned = new Set(social.learnedSkills.map((s) => String(s?.code ?? '')));
+  const gained = [];
+  for (const basic of BASIC_SKILLS) {
+    if (learned.has(basic.code) || !elements.has(basic.element)) continue;
+    const current = Math.max(0, Math.min(INSIGHT_CAP, Math.trunc(Number(social.skillInsight[basic.code]) || 0)));
+    if (current >= INSIGHT_CAP) continue;
+    const roll = hash32(`insight:${state.meta?.seed ?? 1}:${state.clock?.dayIndex ?? 0}:${usedCode}:${basic.code}:${uses}`) % 100;
+    if (roll >= INSIGHT_CHANCE_PCT) continue;
+    social.skillInsight[basic.code] = current + 1;
+    gained.push({ code: basic.code, nameVi: basic.nameVi, insight: current + 1 });
+  }
+  return gained;
+}
+
+function learnedSkillOrThrow(state, code) {
+  const social = ensureSocial(state);
+  const skill = social.learnedSkills.find((s) => String(s?.code ?? '') === code);
+  if (!skill) throw new SimError('skill.not_learned', 'Bạn chưa lĩnh hội tuyệt kỹ này.');
+  return { social, skill };
+}
+
+function attemptTrackBreakthrough(state, code, track) {
+  const { social, skill } = learnedSkillOrThrow(state, code);
+  const rec = readMasteryRecord(state, code);
+  const lane = track === 'train' ? rec.train : rec.mastery;
+  if (lane.isMax) {
+    throw new SimError('skill.max_rank', `${skill.nameVi} đã đạt ${lane.info.nameVi}.`);
+  }
+  if (!lane.atBottleneck) {
+    throw new SimError('skill.not_bottleneck', `${skill.nameVi} chưa tới bình cảnh ${track === 'train' ? 'luyện' : 'thông thạo'}.`);
+  }
+
+  const attempts = track === 'train' ? rec.trainBreakAttempts : rec.breakAttempts;
+  const chance = breakthroughChancePermille(state, rec, track);
+  const roll = (hash32(`break:${track}:${state.meta?.seed ?? 1}:${state.clock?.dayIndex ?? 0}:${code}:${lane.rank}:${attempts}`) % 1000) + 1;
+  const nextInfo = track === 'train' ? trainEntryForRank(lane.rank + 1) : masteryEntryForRank(lane.rank + 1);
+
+  if (roll <= chance) {
+    if (track === 'train') {
+      rec.trainRank = nextInfo.rank;
+      rec.trainXp = 0;
+      rec.trainBreakAttempts = 0;
+    } else {
+      rec.rank = nextInfo.rank;
+      rec.xp = 0;
+      rec.breakAttempts = 0;
+    }
+    writeMasteryRecord(social, code, rec);
+    const speedNote = track === 'train' ? ` Tốc độ thông thạo +${nextInfo.speedPct}%.` : '';
+    return {
+      message: `${skill.nameVi} đột phá ${track === 'train' ? 'luyện' : 'thông thạo'} ${nextInfo.nameVi} (Bậc ${nextInfo.rank})!${speedNote}`,
+      daysAdvanced: 0,
+      leveledUp: track !== 'train',
+      trainLeveledUp: track === 'train',
+      mastery: getSkillMastery(state, code),
+    };
+  }
+
+  if (track === 'train') rec.trainBreakAttempts = attempts + 1;
+  else rec.breakAttempts = attempts + 1;
+  writeMasteryRecord(social, code, rec);
+  const nextPct = Math.round(breakthroughChancePermille(state, readMasteryRecord(state, code), track) / 10);
+  return {
+    message: `${skill.nameVi} chưa qua bình cảnh ${track === 'train' ? 'luyện' : 'thông thạo'}. Lần sau ${nextPct}%.`,
+    daysAdvanced: 0,
+    leveledUp: false,
+    trainLeveledUp: false,
+    mastery: getSkillMastery(state, code),
+  };
+}
+
+export function breakthroughSkillMastery(state, skillCode) {
+  const code = String(skillCode ?? '').trim();
+  const { skill } = learnedSkillOrThrow(state, code);
+  const mastery = getSkillMastery(state, code);
+  if (mastery.isMax) throw new SimError('skill.max_rank', `${skill.nameVi} đã Hóa Cảnh.`);
+  if (!mastery.atBottleneck) {
+    throw new SimError('skill.not_bottleneck', `${skill.nameVi} chưa tới bình cảnh thông thạo.`);
+  }
+  requirePracticeVigor(state);
+  spendPracticeVigor(state);
+  return attemptTrackBreakthrough(state, code, 'mastery');
 }
 
 export function ensureEquippedSkills(state) {
@@ -420,7 +602,7 @@ export function getLearnedUnequippedDetails(state) {
     .map((skill) => hydrateSkillDetail(state, skill));
 }
 
-/** Exact C# PlayerModule.cs:845 awakening formula in permille (50..950). */
+/** Awakening chance in permille (50..950). Failed tries do not raise it; same-element insight does. */
 export function getAwakeningChancePermille(state, skillCode) {
   const code = String(skillCode ?? '').trim();
   const social = state?.social;
@@ -431,14 +613,14 @@ export function getAwakeningChancePermille(state, skillCode) {
   const pVal = Number(attrs[pKey] ?? 50);
   const sVal = Number(attrs[sKey] ?? 50);
   const lckVal = Number(attrs.lck ?? 50);
-  const attempts = Math.max(0, Math.trunc(Number(social?.skillAttempts?.[code]) || 0));
+  const insight = Math.max(0, Math.min(INSIGHT_CAP, Math.trunc(Number(social?.skillInsight?.[code]) || 0)));
 
   const baseChance = 250;
   const primaryBonus = (pVal - 50) * 12;
   const secondaryBonus = (sVal - 50) * 8;
   const lckBonus = (lckVal - 50) * 5;
-  const attemptBonus = attempts * 150;
-  return Math.max(50, Math.min(950, Math.round(baseChance + primaryBonus + secondaryBonus + lckBonus + attemptBonus)));
+  const insightBonus = insight * INSIGHT_PERMILLE;
+  return Math.max(50, Math.min(950, Math.round(baseChance + primaryBonus + secondaryBonus + lckBonus + insightBonus)));
 }
 
 export function getComprehendableBasicSkills(state) {
@@ -450,6 +632,7 @@ export function getComprehendableBasicSkills(state) {
     .map((s) => {
       const chancePermille = getAwakeningChancePermille(state, s.code);
       const attempts = Math.max(0, Math.trunc(Number(social.skillAttempts[s.code]) || 0));
+      const insight = Math.max(0, Math.min(INSIGHT_CAP, Math.trunc(Number(social.skillInsight[s.code]) || 0)));
       const meta = getSkillMeta(s, 1.0);
       return {
         code: s.code,
@@ -468,6 +651,7 @@ export function getComprehendableBasicSkills(state) {
         chancePermille,
         chancePct: Math.round(chancePermille / 10),
         attempts,
+        insight,
         matchAttrsLabelVi: s.matchAttrs.map((k) => ATTR_LABELS_VI[k] || k).join(' + '),
         effectSummaryVi: meta.effectSummaryVi,
       };
@@ -486,21 +670,30 @@ export function practiceSkill(state, skillCode) {
   const basic = findBasicSkill(code);
   if (!learned && !basic) throw new SimError('skill.not_found', 'Không tìm thấy công pháp này.');
 
-  if ((state.player?.fatigue ?? 0) >= 92 || (state.player?.stamina ?? 0) < 10) {
-    throw new SimError('skill.exhausted', 'Khí huyết suy kiệt (cần ≥10 thể lực, mệt <92%). Hãy nghỉ ngơi trước khi lĩnh ngộ.');
-  }
+  requirePracticeVigor(state);
 
   if (learned) {
-    state.player.stamina = Math.max(0, (state.player.stamina ?? 0) - 10);
-    state.player.fatigue = Math.min(100, (state.player.fatigue ?? 0) + 4);
-    const update = recordSkillUse(state, code, 15);
-    const rankNote = update?.leveledUp ? ` Đột phá ${update.nameVi} (Bậc ${update.rank})!` : ` (${update.xp}/${update.maxXp} ${update.nameVi})`;
+    const mastery = getSkillMastery(state, code);
+    if (mastery.trainIsMax) {
+      throw new SimError('skill.train_max', `${learned.nameVi} đã Luyện Hóa.`);
+    }
+    spendPracticeVigor(state);
+    if (mastery.trainAtBottleneck) return attemptTrackBreakthrough(state, code, 'train');
+
+    const rec = readMasteryRecord(state, code);
+    const before = rec.trainXp;
+    rec.trainXp = Math.min(rec.train.info.maxXp, rec.trainXp + 15);
+    writeMasteryRecord(social, code, rec);
+    const next = getSkillMastery(state, code);
+    const bottleNote = before < next.trainMaxXp && next.trainAtBottleneck
+      ? ` Chạm bình cảnh luyện, đột phá ${next.trainBreakthroughPct}%.`
+      : ` (${next.trainXp}/${next.trainMaxXp} ${next.trainNameVi}).`;
     return {
-      message: `Khổ luyện ${learned.nameVi} (+15 thuần thục).${rankNote}`,
+      message: `Khổ luyện ${learned.nameVi} (+15 luyện).${bottleNote}`,
       daysAdvanced: 0,
       awakened: false,
-      leveledUp: Boolean(update?.leveledUp),
-      mastery: update,
+      leveledUp: false,
+      mastery: next,
     };
   }
 
@@ -510,8 +703,7 @@ export function practiceSkill(state, skillCode) {
     throw new SimError('skill.realm_locked', `Công pháp ${basic.nameVi} (${basic.gradeVi}) yêu cầu cảnh giới ${reqName}.`);
   }
 
-  state.player.stamina = Math.max(0, (state.player.stamina ?? 0) - 10);
-  state.player.fatigue = Math.min(100, (state.player.fatigue ?? 0) + 4);
+  spendPracticeVigor(state);
 
   const chance = getAwakeningChancePermille(state, code);
   const attempts = Math.max(0, Math.trunc(Number(social.skillAttempts[code]) || 0));
@@ -532,9 +724,9 @@ export function practiceSkill(state, skillCode) {
 
   social.skillAttempts[code] = attempts + 1;
   addConsolationExp(state, 4);
-  const nextPct = Math.round(getAwakeningChancePermille(state, code) / 10);
+  const pct = Math.round(getAwakeningChancePermille(state, code) / 10);
   return {
-    message: `Chưa thể đốn ngộ ${basic.nameVi}. Tích lũy cảm ngộ (+4 Tu Vi, lần sau ${nextPct}%).`,
+    message: `Chưa thể đốn ngộ ${basic.nameVi}. Tỉ lệ vẫn ${pct}% (+4 Tu Vi). Dùng chiêu cùng hệ ${ELEMENT_LABELS_VI[basic.element] || basic.element} để tăng cảm ngộ.`,
     daysAdvanced: 0,
     awakened: false,
     leveledUp: false,
@@ -589,16 +781,28 @@ export function previewSkillEquipCommand(state, commandId) {
     if (!basic) return 'Không tìm thấy bí kíp này.';
     return `Mua ${basic.nameVi} (${basic.gradeVi}) giá ${basic.price} linh thạch. Học ngay và tự lắp nếu còn ô trống.`;
   }
+  if (verb === 'breakthrough_skill') {
+    const learned = social.learnedSkills.find((s) => String(s?.code ?? '') === code);
+    if (!learned) return 'Không tìm thấy kỹ năng để đột phá.';
+    const m = getSkillMastery(state, code);
+    if (m.isMax) return `${learned.nameVi} đã Hóa Cảnh.`;
+    if (!m.atBottleneck) return `${learned.nameVi} chưa tới bình cảnh thông thạo (${m.xp}/${m.maxXp}).`;
+    return `Đột phá thông thạo ${learned.nameVi} (-10 thể lực, +4 mệt): tỉ lệ ${m.breakthroughPct}%. Thành công lên ${masteryEntryForRank(m.rank + 1).nameVi}.`;
+  }
   if (verb === 'practice_skill') {
     const learned = social.learnedSkills.find((s) => String(s?.code ?? '') === code);
     if (learned) {
       const m = getSkillMastery(state, code);
-      return `Khổ luyện ${learned.nameVi} (-10 thể lực, +4 mệt): +15 thuần thục (hiện ${m.nameVi} ${m.xp}/${m.maxXp}).`;
+      if (m.trainIsMax) return `${learned.nameVi} đã Luyện Hóa. Thông thạo tăng khi thi triển chiêu.`;
+      if (m.trainAtBottleneck) {
+        return `Đột phá luyện ${learned.nameVi} (-10 thể lực, +4 mệt): tỉ lệ ${m.trainBreakthroughPct}%. Thành công lên ${trainEntryForRank(m.trainRank + 1).nameVi}.`;
+      }
+      return `Khổ luyện ${learned.nameVi} (-10 thể lực, +4 mệt): +15 luyện (hiện ${m.trainNameVi} ${m.trainXp}/${m.trainMaxXp}, tốc độ thông thạo +${m.trainSpeedPct}%).`;
     }
     const basic = findBasicSkill(code);
     if (!basic) return 'Không tìm thấy công pháp này.';
     const pct = Math.round(getAwakeningChancePermille(state, code) / 10);
-    return `Thử lĩnh ngộ ${basic.nameVi} (-10 thể lực, +4 mệt): tỉ lệ đốn ngộ ${pct}% (thất bại vẫn +4 Tu Vi & tăng +15% lần sau).`;
+    return `Thử lĩnh ngộ ${basic.nameVi} (-10 thể lực, +4 mệt): tỉ lệ hiện tại ${pct}%. Thất bại vẫn +4 Tu Vi. Dùng chiêu cùng hệ mới tăng cảm ngộ.`;
   }
 
   if (verb === 'evolve_skill') {
@@ -642,6 +846,7 @@ export function executeSkillEquipCommand(state, commandId) {
 
   if (verb === 'buy_skill') return buyBasicSkill(state, code);
   if (verb === 'practice_skill') return practiceSkill(state, code);
+  if (verb === 'breakthrough_skill') return breakthroughSkillMastery(state, code);
   if (verb === 'evolve_skill') return evolveSkill(state, rest[0], rest[1]);
   if (verb === 'pin_skill') return pinCombatSkill(state, rest[0]);
   if (verb === 'fuse_skill') return fuseSkills(state, rest[0], rest[1]);

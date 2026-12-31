@@ -70,12 +70,14 @@ export const WORLD_BEATS = [
   },
 ];
 
-export function screenDto({ screenId, title, statusLine, recommendation = '', metrics = [], alerts = [], commands = [], sections = [] }) {
+export function screenDto({ screenId, title, statusLine, statusTip = [], recommendation = '', adviceNotes = [], metrics = [], alerts = [], commands = [], sections = [] }) {
   return {
     screenId,
     title,
     statusLine,
+    statusTip,
     recommendation,
+    adviceNotes,
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',

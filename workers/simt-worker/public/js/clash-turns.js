@@ -179,11 +179,72 @@ export function buildClashTurns(clash, autoSkillOn = true) {
   return { turns: plan.turns, beats, playerStart, playerMax, playerHp, enemyHp };
 }
 
+/** One log row for a blow: damage dealt on a player beat, damage taken on an enemy beat. */
+export function clashLogEntry(beat, clash, enemies) {
+  const names = new Map((enemies || []).map((e) => [e.id, e.nameVi]));
+  if (beat?.side === 'player') {
+    const hits = beat.hits || [];
+    const dealt = hits.reduce((sum, hit) => sum + (Number(hit.damage) || 0), 0);
+    const parts = hits.map((hit) => {
+      const name = names.get(hit.enemyId) || 'Yêu vật';
+      return hit.downed ? `${name} −${hit.damage} · gục` : `${name} −${hit.damage}`;
+    });
+    const who = beat.skillName || clash?.playerName || 'Ngươi';
+    return {
+      turn: beat.turn,
+      tone: 'deal',
+      text: `${who} · gây ${dealt}`,
+      detail: parts.join(' · '),
+    };
+  }
+  const foeId = beat?.attackerIds?.[0];
+  const foe = names.get(foeId) || clash?.enemyName || 'Yêu vật';
+  const taken = Math.max(0, Number(beat?.playerDamage) || 0);
+  return {
+    turn: beat?.turn || 0,
+    tone: 'take',
+    text: `${foe} · nhận ${taken}`,
+    detail: taken > 0 ? '' : String(beat?.outcome || ''),
+  };
+}
+
+/**
+ * Cast share of each skill in this fight: player turns that skill is used, over player turns.
+ * Selection is already settled, so an unused skill is 0%.
+ */
+export function skillCastPercents(script) {
+  const player = (script?.beats || []).filter((beat) => beat.side === 'player');
+  const total = player.length;
+  const counts = {};
+  for (const beat of player) {
+    if (!beat.skillCode) continue;
+    counts[beat.skillCode] = (counts[beat.skillCode] || 0) + 1;
+  }
+  const pct = {};
+  for (const [code, count] of Object.entries(counts)) {
+    pct[code] = total > 0 ? Math.round((count / total) * 100) : 0;
+  }
+  return { total, counts, pct };
+}
+
+/** A fight may stay readable, but a crowded loss must not sit on screen past this. */
+export const CLASH_PLAYBACK_CAP_MS = 12000;
+
 /** Wind-up and hold times of one beat, in milliseconds. A crowd's blows come quicker than a duel's. */
-export function clashBeatTiming(beat, enemyCount = 1, fast = false) {
+export function clashBeatTiming(beat, enemyCount = 1, fast = false, pace = 1) {
   const crowd = beat.side === 'enemy' && enemyCount >= 3;
   const windUp = crowd ? 260 : 420;
   const hold = beat.kind === 'finisher' ? 1000 : crowd ? 520 : 820;
-  const scale = fast ? 0.45 : 1;
+  const scale = (fast ? 0.45 : 1) * (Number(pace) > 0 ? Number(pace) : 1);
   return { windUp: Math.round(windUp * scale), hold: Math.round(hold * scale) };
+}
+
+/** Shrink only the fights whose natural beat time runs past the playback cap. */
+export function clashPace(beats, enemyCount = 1) {
+  const total = (beats || []).reduce((sum, beat) => {
+    const timing = clashBeatTiming(beat, enemyCount, false);
+    return sum + timing.windUp + timing.hold;
+  }, 0);
+  if (total <= CLASH_PLAYBACK_CAP_MS) return 1;
+  return CLASH_PLAYBACK_CAP_MS / total;
 }

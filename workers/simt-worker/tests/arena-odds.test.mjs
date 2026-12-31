@@ -85,9 +85,15 @@ test('a king is fought only in its own city, and returns 60 days after a defeat'
 test('the power line on the screen adds up to the total', () => {
   const { state } = fighter(4);
   state.cultivation.daoPath = 'sword';
-  const line = renderArenaScreen(state).statusLine;
+  const screen = renderArenaScreen(state);
+  assert.match(screen.statusLine, /^Chiến lực \d+$/);
+  const line = screen.adviceNotes?.[0] ?? '';
   const [, total, parts] = line.match(/^Chiến lực (\d+) = (.*)$/);
   const sum = parts.replace(/\([^)]*\)/g, '').match(/[+-]?\s*[^\d+-]*\d+/g).reduce((acc, part) => acc + (part.trim().startsWith('-') ? -1 : 1) * Number(part.match(/\d+/)[0]), 0);
   assert.equal(Number(total), computeCombatBreakdown(state).total);
   assert.equal(sum, Number(total), line);
+  assert.equal(screen.statusLine, `Chiến lực ${total}`);
+  assert.deepEqual(screen.statusTip, [line]);
+  assert.equal(screen.metrics[0].hint, '');
+  assert.match(screen.metrics[0].tip?.[0] ?? '', /Võ /);
 });

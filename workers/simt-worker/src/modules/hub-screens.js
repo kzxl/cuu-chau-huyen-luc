@@ -204,7 +204,7 @@ function routeHubTarget(screenId, commandId) {
   const v = verbOf(commandId);
   if (v === 'gate') return 'gates';
   if (v === 'wild') return 'wilderness';
-  if (['equip_skill', 'unequip_skill', 'buy_skill', 'practice_skill', 'evolve_skill', 'pin_skill', 'fuse_skill'].includes(v)) return 'combat_skills';
+  if (['equip_skill', 'unequip_skill', 'buy_skill', 'practice_skill', 'breakthrough_skill', 'evolve_skill', 'pin_skill', 'fuse_skill'].includes(v)) return 'combat_skills';
   if (v === 'npc_chat') return 'npc_chat';
   if (['npc_prop', 'npc_coop', 'npc_rescue', 'npc_spar', 'npc_enc', 'npc_stall'].includes(v)) return 'npc_interactions';
   if (v === 'tribulation' || v === 'delve' || v === 'succession') return 'adventures';

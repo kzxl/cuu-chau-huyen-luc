@@ -13,7 +13,9 @@ import {
   visibleFeed
 } from './settings.js';
 import { createAmbienceController } from './ambience-audio.js';
-import { buildClashTurns, clashBeatTiming, normalizeClashEnemies } from './clash-turns.js';
+import { buildClashTurns, clashBeatTiming, clashLogEntry, clashPace, normalizeClashEnemies, skillCastPercents } from './clash-turns.js';
+import { attachTip, helpButton } from './screen-sections.js';
+import { deltaParts } from './delta-chips.js';
 
 const ambience = createAmbienceController();
 
@@ -277,8 +279,17 @@ function compactDrawerStatus(line, hud = state.hud) {
   return kept.join(' · ');
 }
 
-function setDrawerStatus(line) {
-  if (dom.drawerStatus) dom.drawerStatus.textContent = compactDrawerStatus(line);
+const drawerStatusTips = [];
+if (dom.drawerStatus) {
+  dom.drawerStatus.tabIndex = 0;
+  attachTip(dom.drawerStatus, drawerStatusTips);
+}
+
+function setDrawerStatus(line, tips = []) {
+  drawerStatusTips.splice(0, drawerStatusTips.length, ...(Array.isArray(tips) ? tips.filter(Boolean) : []));
+  if (!dom.drawerStatus) return;
+  dom.drawerStatus.textContent = compactDrawerStatus(line);
+  dom.drawerStatus.classList.toggle('has-tip', drawerStatusTips.length > 0);
 }
 
 function updateHud(hud) {
@@ -325,7 +336,6 @@ function updateHud(hud) {
     dom.barExp.style.transform = `scaleX(${ratio(c.cultivationExp, c.nextTierExp)})`;
     dom.barExp.className = `vital-fill${c.canBreakthrough ? ' is-ready' : ' is-jade'}`;
     dom.valExp.textContent = `${c.cultivationExp}/${c.nextTierExp}`;
-    dom.valExp.classList.toggle('hidden', c.canBreakthrough);
     dom.btnBreakthrough.classList.toggle('hidden', !c.canBreakthrough);
     dom.barQi.style.transform = `scaleX(${ratio(c.spiritQi, c.maxSpiritQi)})`;
     dom.valQi.textContent = `${c.spiritQi}/${c.maxSpiritQi}`;
@@ -484,7 +494,7 @@ async function openScreen(screenId, opts = {}) {
     sr.query = '';
     sr.activeChip = filterChip || 'all';
     dom.drawerTitle.textContent = screen.title;
-    setDrawerStatus(screen.statusLine);
+    setDrawerStatus(screen.statusLine, screen.statusTip);
     const chipKeys = new Set((screen.filterChips || []).map((chip) => chip.key));
     if (!filterChip && screen.defaultChip && chipKeys.has(screen.defaultChip)) {
       sr.activeChip = screen.defaultChip;
@@ -515,7 +525,7 @@ async function executeCommand(screenId, commandId, qty) {
   state.busy = true;
   const includeMap = !(state.activeScreenId && screenId !== 'world.map');
   try {
-    const res = await Api.executeCommand(screenId, commandId, qty, { includeMap });
+    let res = await Api.executeCommand(screenId, commandId, qty, { includeMap });
     if (res.state) updateHud(res.state);
     if (res.map) {
       state.mapDirty = false;
@@ -526,7 +536,7 @@ async function executeCommand(screenId, commandId, qty) {
 
     if (res.screen && state.activeScreenId === screenId) {
       dom.drawerTitle.textContent = res.screen.title;
-      setDrawerStatus(res.screen.statusLine);
+      setDrawerStatus(res.screen.statusLine, res.screen.statusTip);
       (await lazyScreenRenderer.get()).render(res.screen, { keepSelection: true });
     }
 
@@ -534,10 +544,28 @@ async function executeCommand(screenId, commandId, qty) {
     const isHeldBySession = res.errorCode === 'session.active';
     const hasUpdatedSession = Boolean(res.session && (isHeldBySession || res.sessionUpdated !== false));
     if (res.clash) {
-      await playClashScene(res.clash);
-      if (!hasUpdatedSession && !res.completedSession) {
-        closeModal();
+      let clashRes = res;
+      for (;;) {
+        const clashEnd = await playClashScene(clashRes.clash);
+        if (!clashEnd?.again || !clashRes.clash?.againCommand || !clashRes.session) break;
+        const nextCommand = clashRes.clash.againCommand;
+        const nextScreen = clashRes.session.kind === 'wild' ? 'world.chronicle' : 'world.realms';
+        clashRes = await Api.executeCommand(nextScreen, nextCommand, qty, { includeMap });
+        if (clashRes.state) updateHud(clashRes.state);
+        if (nextCommand === 'wild:act:advance_deep' || !clashRes.clash) break;
       }
+      res = clashRes;
+      if (res.session) {
+        const resumed = await Api.executeCommand(
+          res.session.kind === 'wild' ? 'world.chronicle' : 'world.realms',
+          'session:resume',
+          null,
+          { includeMap: false }
+        );
+        if (resumed.state) updateHud(resumed.state);
+        if (resumed.session) res = { ...res, session: resumed.session };
+      }
+      if (!res.session && !res.completedSession) closeModal();
     }
 
     if (res.dialogue && (String(commandId).startsWith('npc_chat:') || state.settings.chatDialog !== false)) {
@@ -545,7 +573,7 @@ async function executeCommand(screenId, commandId, qty) {
     } else if (res.completedSession) {
       showCompletedSessionModal(res.completedSession);
     } else if (hasUpdatedSession && !isChatCmd) {
-      showInteractiveModal(res.session, screenId);
+      if (res.session) showInteractiveModal(res.session, screenId);
     } else if (res.place) {
       showPlaceModal(res.place);
     } else if (res.haggle) {
@@ -601,7 +629,7 @@ async function advanceTime(days) {
         ? res.screen
         : await Api.getScreen(activeScreenId);
       dom.drawerTitle.textContent = screen.title;
-      setDrawerStatus(screen.statusLine);
+      setDrawerStatus(screen.statusLine, screen.statusTip);
       (await lazyScreenRenderer.get()).render(screen, { keepSelection: true });
     }
     const netText = res.report
@@ -636,7 +664,7 @@ async function restDay() {
         ? res.screen
         : await Api.getScreen(activeScreenId);
       dom.drawerTitle.textContent = screen.title;
-      setDrawerStatus(screen.statusLine);
+      setDrawerStatus(screen.statusLine, screen.statusTip);
       (await lazyScreenRenderer.get()).render(screen, { keepSelection: true });
     }
     if (res.session) showInteractiveModal(res.session, 'social.heroes');
@@ -723,15 +751,24 @@ function renderBeatFeed(beats, fallbackLogs = []) {
       el('span', 'beat-actor', b.actorVi || '')
     );
     card.append(head, el('p', 'beat-text', b.textVi || ''));
-    if (b.deltaVi) {
-      card.append(el('span', 'beat-delta', b.deltaVi));
-    }
+    const deltas = renderDeltaRow(b.deltaVi);
+    if (deltas) card.append(deltas);
     feed.appendChild(card);
   });
   queueMicrotask(() => {
     feed.scrollTop = feed.scrollHeight;
   });
   return feed;
+}
+
+function renderDeltaRow(raw) {
+  const parts = deltaParts(raw);
+  if (parts.length === 0) return null;
+  const row = el('div', 'beat-deltas');
+  for (const part of parts) {
+    row.appendChild(el('span', `beat-chip is-${part.tone}`, part.text));
+  }
+  return row;
 }
 
 function waitMs(ms) {
@@ -742,14 +779,32 @@ function prefersReducedMotion() {
   return motionReduced(state.settings);
 }
 
+function clashDetailLines(clash) {
+  const lines = [];
+  if (clash.supportResult?.summaryVi) lines.push(`Hộ thể: ${clash.supportResult.summaryVi}`);
+  if (clash.masteryUpdate?.reachedBottleneck) lines.push(`${clash.masteryUpdate.nameVi} chạm bình cảnh`);
+  if (clash.masteryUpdate?.insightGained?.length) {
+    lines.push(`Cảm ngộ ${clash.masteryUpdate.insightGained.map((s) => s.nameVi).join(', ')}`);
+  }
+  return lines;
+}
+
+function clashVerdictText(clash, script) {
+  const dealt = (script.beats || [])
+    .filter((beat) => beat.side === 'player')
+    .reduce((sum, beat) => sum + (beat.hits || []).reduce((hitSum, hit) => hitSum + (Number(hit.damage) || 0), 0), 0);
+  const taken = Math.max(0, (Number(script.playerStart) || 0) - (Number(script.playerHp) || 0));
+  const blood = `${script.playerHp}/${script.playerMax}`;
+  return `${clash.win ? 'Thắng' : 'Bị đẩy lui'} · gây ${dealt} · nhận ${taken} · khí huyết ${blood}`;
+}
+
 function playClashScene(clash) {
   return new Promise((resolve) => {
     const enemies = normalizeClashEnemies(clash);
     const script = buildClashTurns(clash, state.settings.autoSkill !== false);
+    const pace = clashPace(script.beats, enemies.length);
     const isMulti = enemies.length >= 2;
     const stage = el('div', 'clash-stage');
-    stage.setAttribute('role', 'status');
-    stage.setAttribute('aria-live', 'polite');
 
     const timers = new Set();
     const schedule = (fn, ms) => {
@@ -864,14 +919,46 @@ function playClashScene(clash) {
       const items = equippedList.length > 0
         ? equippedList
         : [{ code: clash.autoSkill.code, nameVi: clash.autoSkill.nameVi, glyph: clash.autoSkill.glyph, vfx: clash.autoSkill.vfx }];
+      const cast = skillCastPercents(script);
       for (const sk of items) {
         const pill = el('span', 'clash-skill-pill', `${sk.glyph || '訣'} ${sk.nameVi}`);
-        skillPillMap.set(String(sk.code), pill);
+        pill.tabIndex = 0;
+        const code = String(sk.code);
+        const uses = cast.counts[code] || 0;
+        const pct = cast.pct[code] || 0;
+        const tip = [`Thi triển ${pct}%`];
+        if (cast.total > 0) tip.push(`${uses}/${cast.total} lượt đánh`);
+        if (pct === 0) tip.push(state.settings.autoSkill === false ? 'Đã tắt tự chọn kỹ năng' : 'Trận này không ra chiêu');
+        else if (clash.daoTech?.nameVi && pct < 100) tip.push(`${clash.daoTech.nameVi} xen vào lượt còn lại`);
+        if (sk.masteryRank) tip.push(`Thông thạo bậc ${sk.masteryRank}`);
+        attachTip(pill, tip, sk.nameVi);
+        skillPillMap.set(code, pill);
         skillTray.appendChild(pill);
       }
     }
 
-    const log = el('p', 'clash-log', clash.skill ? 'Ngưng tụ linh khí...' : 'Hai bên áp sát...');
+    const log = el('ol', 'clash-log');
+    log.setAttribute('role', 'status');
+    log.setAttribute('aria-live', 'polite');
+    log.setAttribute('aria-label', 'Diễn biến giao chiến');
+    const logged = new Set();
+    const appendLog = (beat) => {
+      if (!beat || logged.has(beat)) return;
+      logged.add(beat);
+      const entry = clashLogEntry(beat, clash, enemies);
+      for (const row of log.querySelectorAll('.is-latest')) row.classList.remove('is-latest');
+      const item = el('li', `clash-log-line is-${entry.tone} is-latest`);
+      item.append(
+        el('span', 'clash-log-turn tabular', String(entry.turn)),
+        el('strong', 'clash-log-amount', entry.text)
+      );
+      if (entry.detail) item.appendChild(el('span', 'clash-log-detail', entry.detail));
+      log.appendChild(item);
+      log.scrollTop = log.scrollHeight;
+    };
+    const fillLog = () => {
+      for (const beat of script.beats) appendLog(beat);
+    };
     const verdict = el('div', 'clash-verdict hidden');
     const actions = el('div', 'clash-actions');
     const autoLabel = el('label', 'clash-auto-opt');
@@ -899,7 +986,10 @@ function playClashScene(clash) {
     skipBtn.type = 'button';
     const nextBtn = el('button', 'btn btn-seal hidden', 'Tiếp tục');
     nextBtn.type = 'button';
-    btnGroup.append(speedBtn, skipBtn, nextBtn);
+    const againBtn = el('button', 'btn btn-seal hidden', clash.againCommand === 'wild:act:advance_deep' ? 'Đợt tiếp theo' : 'Đợt tiếp theo');
+    againBtn.type = 'button';
+    btnGroup.append(speedBtn, skipBtn, nextBtn, againBtn);
+    const pillRow = el('div', 'clash-pill-row hidden');
     actions.append(autoLabel, btnGroup);
 
     const packTag = isMulti ? ` · 1 đấu ${enemies.length}` : '';
@@ -911,7 +1001,7 @@ function playClashScene(clash) {
     kicker.appendChild(turnTag);
     stage.append(kicker, arena);
     if (skillTray) stage.appendChild(skillTray);
-    stage.append(log, verdict, actions);
+    stage.append(log, verdict, pillRow, actions);
 
     if (dom.modalCard) dom.modalCard.dataset.sessionKind = clash.kind || 'gate';
     const modalSub = clash.kind === 'arena'
@@ -921,6 +1011,7 @@ function playClashScene(clash) {
 
     let finished = false;
     let skipped = false;
+    let again = false;
     const setHp = (unit, value, instant = false) => {
       const max = unit === player ? script.playerMax : 100;
       const points = Math.max(0, Math.min(max, Math.round(value)));
@@ -979,7 +1070,7 @@ function playClashScene(clash) {
       finished = true;
       clearTimers();
       if (clashAbort === finish) clashAbort = null;
-      resolve();
+      resolve({ again });
     };
     clashAbort = finish;
 
@@ -998,36 +1089,77 @@ function playClashScene(clash) {
         unit.card.classList.toggle('is-down', Boolean(clash.win));
         unit.downTag?.classList.toggle('hidden', !clash.win);
       }
+      fillLog();
       skillBanner.classList.add('hidden');
       aoeSweep.classList.add('hidden');
       arena.classList.remove('is-shake');
       verdict.classList.remove('hidden');
       verdict.classList.toggle('is-win', Boolean(clash.win));
       verdict.classList.toggle('is-lose', !clash.win);
-      const skillNote = clash.autoSkill?.powerBonus > 0 ? ` · ${clash.autoSkill.nameVi}` : '';
-      const cutNote = clash.targeting?.cut > 0 ? ` · ${clash.targeting.labelVi} -${clash.targeting.cut}` : '';
-      const elNote = clash.elemental?.labelVi ? ` · ${clash.elemental.labelVi} (${clash.elemental.powerDelta >= 0 ? '+' : ''}${clash.elemental.powerDelta})` : '';
-      const mitNote = clash.mitigation?.summaryVi ? ` · ${clash.mitigation.summaryVi}` : '';
-      const supNote = clash.supportResult?.summaryVi ? ` · Hộ thể: ${clash.supportResult.summaryVi}` : '';
-      const mastNote = clash.masteryUpdate?.leveledUp ? ` · Thuần thục lên ${clash.masteryUpdate.nameVi}!` : '';
-      verdict.textContent = clash.win
-        ? `Thắng · ${clash.playerPower} vs ${clash.enemyPower}${skillNote}${cutNote}${elNote}${mitNote}`
-        : `Bị đẩy lui · ${clash.playerPower} vs ${clash.enemyPower}${cutNote}${elNote}${mitNote}`;
-      log.textContent = (clash.win
-        ? (clash.kind === 'arena'
-          ? `${clash.enemyName} đã bại dưới tay ${clash.playerName}.`
-          : clash.kind === 'wild'
-            ? (isMulti ? `Quét sạch ${enemies.length} yêu vật hoang dã ở nhịp ${clash.floor}.` : `Đã hạ ${clash.enemyName} ở nhịp ${clash.floor}.`)
-            : clash.kind === 'delve'
-              ? `Phá giải trận thú tầng ${clash.floor} trong bí cảnh.`
-              : clash.kind === 'calamity'
-                ? `Đã đẩy lùi tiên phong ${clash.titleVi}!`
-                : (isMulti ? `Toàn bộ ${enemies.length} yêu vật ở tầng ${clash.floor} đã bị hạ.` : `${clash.enemyName} đã bị hạ ở tầng ${clash.floor}.`))
-        : `${clash.playerName} chịu phản kích của ${isMulti ? 'bầy yêu' : clash.enemyName}.`) + supNote + mastNote;
+      paintClashVerdict();
       skipBtn.classList.add('hidden');
       speedBtn.classList.add('hidden');
       nextBtn.classList.remove('hidden');
-      nextBtn.focus();
+      if (clash.againCommand) {
+        againBtn.classList.remove('hidden');
+        againBtn.focus();
+      } else {
+        nextBtn.focus();
+      }
+      renderClashPills();
+    };
+
+    const paintClashVerdict = () => {
+      const details = clashDetailLines(clash);
+      verdict.replaceChildren(document.createTextNode(clashVerdictText(clash, script)));
+      if (details.length > 0) verdict.appendChild(helpButton('giao chiến', details));
+    };
+
+    let pillBusy = false;
+    const renderClashPills = () => {
+      const uses = Array.isArray(clash.bagUses) ? clash.bagUses : [];
+      pillRow.replaceChildren();
+      if (!uses.length || !clash.pillPrefix) {
+        pillRow.classList.add('hidden');
+        return;
+      }
+      pillRow.classList.remove('hidden');
+      for (const item of uses) {
+        const btn = el('button', 'btn btn-ghost', `${item.nameVi} ×${item.qty}`);
+        btn.type = 'button';
+        btn.title = item.hintVi || '';
+        btn.addEventListener('click', async () => {
+          if (pillBusy || finished) return;
+          pillBusy = true;
+          try {
+            const res = await Api.executeCommand(
+              clash.pillScreenId || 'world.realms',
+              `${clash.pillPrefix}${item.id}`,
+              null,
+              { includeMap: false }
+            );
+            if (!res?.ok) {
+              toast(res?.message || 'Không dùng được.', 'error');
+              return;
+            }
+            if (res.state) updateHud(res.state);
+            toast(res.message, 'ok');
+            clash.bagUses = res.session?.bagUses ?? [];
+            if (res.state) {
+              script.playerHp = res.state.stamina;
+              script.playerMax = res.state.maxStamina;
+              setHp(player, res.state.stamina, true);
+            }
+            paintClashVerdict();
+            renderClashPills();
+          } catch (err) {
+            toast(err.message, 'error');
+          } finally {
+            pillBusy = false;
+          }
+        });
+        pillRow.appendChild(btn);
+      }
     };
 
     const waitRound = (ms) => new Promise((res) => {
@@ -1035,6 +1167,10 @@ function playClashScene(clash) {
     });
 
     nextBtn.addEventListener('click', finish);
+    againBtn.addEventListener('click', () => {
+      again = true;
+      finish();
+    });
     skipBtn.addEventListener('click', () => {
       skipped = true;
       revealVerdict();
@@ -1058,10 +1194,9 @@ function playClashScene(clash) {
           for (const id of round.attackerIds) enemyUnits.get(id)?.card.classList.add('is-lunge', 'is-acting');
         }
         triggerVfx(round);
-        log.textContent = round.text;
-        await waitRound(clashBeatTiming(round, enemies.length, state.settings.fastClash).windUp);
+        await waitRound(clashBeatTiming(round, enemies.length, state.settings.fastClash, pace).windUp);
         if (skipped || finished) return;
-        if (round.outcome) log.textContent = `${round.text} ${round.outcome}`;
+        appendLog(round);
 
         if (round.side === 'player') {
           stage.classList.add('is-hit-enemy');
@@ -1083,7 +1218,7 @@ function playClashScene(clash) {
           spawnFloater(player, 'player', round.playerDamage, round.isCrit);
           setHp(player, round.playerHp);
         }
-        await waitRound(clashBeatTiming(round, enemies.length, state.settings.fastClash).hold);
+        await waitRound(clashBeatTiming(round, enemies.length, state.settings.fastClash, pace).hold);
         if (skipped || finished) return;
       }
       if (!finished && !skipped && verdict.classList.contains('hidden') && !dom.modalBackdrop.classList.contains('hidden')) {

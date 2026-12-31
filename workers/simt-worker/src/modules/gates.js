@@ -21,6 +21,7 @@ import {
   applySupportSkillEffect,
   buildCombatClash,
   buildEnemyDefenseProfile,
+  buildFoeSight,
   buildMatchupOptions,
   buildPlayerDefenseProfile,
   computeElementalMatchup,
@@ -33,10 +34,14 @@ import {
   resolveCombatMitigation,
   selectCombatSkill,
   skillTargeting,
+  combatBeatDelta,
+  combatProgressNotes,
+  tidyCombatBeats,
 } from './combat-skills.js';
+import { appraisalProgress } from './appraisal.js';
 import { scaleFatigueGain } from './constitutions.js';
 import { ensureNpcStates, recordKarmaAction } from './world-sim.js';
-import { pushSessionBeat } from './event-beats.js';
+import { endingRewardVi, pushSessionBeat } from './event-beats.js';
 import { computeHeavenlyBoardBonuses } from './heavenly-board.js';
 import { computeSocketBonuses } from './talisman-socketing.js';
 import { computeWorkshopArtifactBonuses } from './crafting-workshop.js';
@@ -48,6 +53,7 @@ import { resolveBeastThreatCut } from './skills/combat.js';
 import { awardBeastBattleXp, computeBeastTacticalSupport, recordTameableBeast } from './spirit-beasts.js';
 import { computeResistanceBonuses, computeTitleBonuses, recordResistanceXp, recordTitleProgress } from './resistances-titles.js';
 import { consumeFieldFormationForCombat } from './tactics-avatar-queue.js';
+import { listSessionConsumables, useBagConsumable } from './economy/commands.js';
 
 const GATE_ELEMENT_RESISTANCE = Object.freeze({ 'lôi': 'thunder', 'thủy': 'poison' });
 
@@ -401,11 +407,14 @@ function gateFoeName(session) {
   return session.step >= 3 ? 'Yêu Vương' : 'Yêu vật';
 }
 
-function refreshGateView(state, session) {
+export function refreshGateView(state, session) {
+  tidyCombatBeats(session);
   const cityId = state.player?.currentCityId ?? 1;
   const hasWard = qtyAt(state, cityId, WARD_TALISMAN_ID) > 0;
   const power = computeCombatBreakdown(state, { withParty: true }).total;
   session.rankVi = gateGrade(session.rank).rankVi;
+  session.foeSight = null;
+  session.bagUses = listSessionConsumables(state);
 
   if (session.step === 4) {
     session.subtitleVi = 'Cảnh Trung Cảnh · Tế Đàn Cổ Thần';
@@ -451,6 +460,22 @@ function refreshGateView(state, session) {
     screenId: 'world.realms'
   });
   session.choices = choices;
+  const biomeElement = resolveBiomeElement(findCity(session.anchorCityId), session.element) || 'thổ';
+  const sightThreat = Math.max(1, session.threat + (session.step - 1) * 8);
+  session.foeSight = buildFoeSight({
+    enemies: buildGateEncounter(state, session, sightThreat),
+    defense: buildEnemyDefenseProfile({
+      danger: session.danger,
+      element: biomeElement,
+      isBoss: session.step >= 3,
+      isRedGate: session.isRedGate,
+    }),
+    threat: sightThreat,
+    appraisalLevel: appraisalProgress(state).level,
+    estimatePower: power,
+    eyeOpened: computeTitleBonuses(state).appraisalCutPct > 0,
+    titleVi: session.step >= 3 ? 'Yêu Vương' : `Yêu vật tầng ${session.step}`,
+  });
 }
 
 function settleGateRewards(state, sim, session, clearedBoss, extraNote = '') {
@@ -492,12 +517,12 @@ function settleGateRewards(state, sim, session, clearedBoss, extraNote = '') {
     if (dropSkill) {
       const learnedRes = learnBasicSkill(state, dropSkill.code, `Rơi từ ${session.titleVi}`);
       if (learnedRes.learned) {
-        dropNote = ` Nhặt bí kíp ${dropSkill.nameVi} (${dropSkill.gradeVi})${learnedRes.autoEquipped ? ', đã tự lắp' : ''}!`;
+        dropNote = ` Nhặt bí kíp ${dropSkill.nameVi} (${dropSkill.gradeVi})${learnedRes.autoEquipped ? ' · đã tự lắp' : ''}`;
       }
     }
     const discoveredMethod = tryDiscoverCultivationMethod(state, { source: 'gate', sourceLabelVi: `Phong ấn ${session.titleVi}` });
     if (discoveredMethod?.learned) {
-      dropNote += ` Đốn ngộ tâm pháp ${discoveredMethod.method.nameVi}!`;
+      dropNote += ` · Đốn ngộ ${discoveredMethod.method.nameVi}`;
     }
     const tb = computeTitleBonuses(state);
     const gateTitles = recordTitleProgress(state, 'gatesCleared', 1);
@@ -507,14 +532,22 @@ function settleGateRewards(state, sim, session, clearedBoss, extraNote = '') {
       isBoss: true,
       tameBonusPct: tb.tameBonusPct,
     });
-    if (tame.egg) dropNote += ' Nhặt được một Linh thú noãn!';
-    else if (tame.encountered) dropNote += ' Phát hiện dấu vết linh thú có thể kết khế!';
+    if (tame.egg) dropNote += ' · Nhặt được một Linh thú noãn';
+    else if (tame.encountered) dropNote += ' · Phát hiện dấu vết linh thú có thể kết khế';
     dropNote += formatUnlockedTitlesNote(gateTitles);
   }
   advanceClockLocal(state, 1);
   state.activeSession = null;
-  const itemText = loot.items.map((it) => `${it.qty} ${findItem(it.id)?.nameVi || `#${it.id}`}`).join(', ');
+  const itemLabels = loot.items.map((it) => `${it.qty} ${findItem(it.id)?.nameVi || `#${it.id}`}`);
+  const itemText = itemLabels.join(', ');
   const combinedExtra = `${share.noteVi}${extraNote ? ` ${extraNote}` : ''}${dropNote}`;
+  const rewardVi = endingRewardVi({
+    cash: finalCash,
+    exp: finalExp,
+    itemLabels,
+    shareNote: share.noteVi,
+    extras: `${extraNote || ''}${dropNote}`,
+  });
   logChronicle(
     state,
     clearedBoss ? `Phong ấn ${session.titleVi}` : `Rời ${session.titleVi}`,
@@ -522,7 +555,9 @@ function settleGateRewards(state, sim, session, clearedBoss, extraNote = '') {
     session.anchorCityId
   );
   return {
-    message: `${clearedBoss ? `Đã phong ấn ${session.titleVi}!` : `Đã rút khỏi ${session.titleVi}.`} +${finalCash} linh thạch, +${finalExp} Tu Vi${itemText ? `, ${itemText}` : ''}.${combinedExtra}`,
+    message: clearedBoss ? `Đã phong ấn ${session.titleVi}.` : `Đã rút khỏi ${session.titleVi}.`,
+    rewardVi,
+    verdictTone: clearedBoss ? 'positive' : 'warn',
     daysAdvanced: 1
   };
 }
@@ -530,6 +565,7 @@ function settleGateRewards(state, sim, session, clearedBoss, extraNote = '') {
 export function enterGate(state, gateIdRaw) {
   ensureInteractiveState(state);
   if (state.activeSession?.kind === 'gate' && String(state.activeSession.gateId) === String(gateIdRaw)) {
+    refreshGateView(state, state.activeSession);
     return { message: `Tiếp tục ${state.activeSession.titleVi}.`, daysAdvanced: 0, resumed: true };
   }
   if (state.activeSession) {
@@ -599,6 +635,12 @@ export function actGate(state, choiceKeyRaw) {
   const key = String(choiceKeyRaw || '').trim();
   const cityId = state.player?.currentCityId ?? 1;
   const c = ensureCultivationState(state);
+
+  if (key.startsWith('pill:')) {
+    const used = useBagConsumable(state, key.slice(5));
+    refreshGateView(state, session);
+    return { message: used.message, daysAdvanced: 0 };
+  }
 
   if (session.step === 4) {
     if (key === 'altar_accept') {
@@ -725,7 +767,7 @@ export function actGate(state, choiceKeyRaw) {
     : null;
   const win = guaranteed || (mitigation ? mitigation.win : myPower >= threshold);
   const effectiveThreshold = mitigation?.effectiveEnemyThreat ?? threshold;
-  let beastNote = '';
+  const progressNotes = [];
   if (isCombatAction) {
     const heartDemonGain = applyFightHeartDemon(state, tb);
     awardBeastBattleXp(state, { won: win });
@@ -733,27 +775,20 @@ export function actGate(state, choiceKeyRaw) {
     const resTitles = [];
     if (!win) resTitles.push(...(recordResistanceXp(state, 'pain', 10)?.newlyUnlockedTitles ?? []));
     if (elementRes) resTitles.push(...(recordResistanceXp(state, elementRes, 6)?.newlyUnlockedTitles ?? []));
-    beastNote = ((beastSupport?.synergyPower || 0) > 0 ? ` · Linh thú cộng hưởng (+${beastSupport.synergyPower} lực)` : '')
-      + (beastCut > 0 ? ` · Linh thú kiềm chế (-${beastCut} uy áp)` : '')
-      + (resElementCut > 0 ? ` · Kháng tính (-${resElementCut} uy áp)` : '')
-      + (appraisalCut > 0 ? ` · Thiên Nhãn khám phá nhược điểm (-${appraisalCut} uy áp)` : '')
-    + (formationCut > 0 ? ` · ${fieldFormation.nameVi} (-${formationCut} uy áp)` : '')
-    + (fieldFormation?.combatBonus > 0 ? ` · ${fieldFormation.nameVi} (+${fieldFormation.combatBonus} lực)` : '')
-    + (fieldFormation?.losslessRetreat ? ' · Trận bàn bảo toàn đường lui' : '')
-      + (heartDemonGain > 0 ? ` · Sát nghiệp +${heartDemonGain} tâm ma` : '')
-      + formatUnlockedTitlesNote(resTitles);
+    if (heartDemonGain > 0) progressNotes.push(`Sát nghiệp +${heartDemonGain} tâm ma`);
+    const titleNote = formatUnlockedTitlesNote(resTitles).replace(/^ · /, '');
+    if (titleNote) progressNotes.push(titleNote);
   }
   const supportResult = (autoSkill?.source === 'equipped_skill') ? applySupportSkillEffect(state, autoSkill) : null;
   const masteryUpdate = (autoSkill?.source === 'equipped_skill') ? recordSkillUse(state, autoSkill.code, win ? 10 : 6) : null;
-  const daoNote = formatDaoCombatNote(daoEffect)
-    + (autoSkillBonus > 0 ? ` · Tự tung ${autoSkill.nameVi} (+${autoSkillBonus} lực)` : '')
-    + (tacticalCut.cut > 0 ? ` · ${tacticalCut.labelVi} (-${tacticalCut.cut} uy áp)` : '')
-    + (elemental?.labelVi ? ` · ${elemental.labelVi} (${elementalDelta >= 0 ? '+' : ''}${elementalDelta} lực)` : '')
-    + (supportResult?.summaryVi ? ` · Hộ thể: ${supportResult.summaryVi}` : '')
-    + (flameBonus > 0 ? ` · Dị hỏa (+${flameBonus} lực)` : '')
-    + (mitigation ? ` · [${mitigation.summaryVi}]` : '')
-    + (masteryUpdate?.leveledUp ? ` · ${autoSkill.nameVi} lên ${masteryUpdate.nameVi}!` : '')
-    + beastNote;
+  progressNotes.unshift(...combatProgressNotes(masteryUpdate));
+  const daoNote = `${formatDaoCombatNote(daoEffect)}${progressNotes.length ? ` · ${progressNotes.join(' · ')}` : ''}`;
+  const spendNotes = [];
+  if (supportResult?.summaryVi) spendNotes.push(`Hộ thể: ${supportResult.summaryVi}`);
+  if (fieldFormation?.active && fieldFormation.nameVi) spendNotes.push(fieldFormation.nameVi);
+  if ((beastSupport?.synergyPower || 0) > 0) spendNotes.push(`Linh thú cộng hưởng +${beastSupport.synergyPower} lực`);
+  if (beastCut > 0) spendNotes.push(`Linh thú kiềm chế -${beastCut} uy áp`);
+  const fightTail = `${daoNote}${spendNotes.length ? ` · ${spendNotes.join(' · ')}` : ''}`;
   const clash = key === 'ward' ? null : buildCombatClash(state, {
     kind: 'gate',
     action: key,
@@ -791,7 +826,7 @@ export function actGate(state, choiceKeyRaw) {
       if (!fieldFormation?.woundDowngrade) resolveDefeatWound(state, 'minor', `bại trận tại ${session.titleVi}`);
       session.loot.cash = Math.round(session.loot.cash * 0.45);
       session.loot.exp = Math.round(session.loot.exp * 0.45);
-      return withClash(settleGateRewards(state, sim, session, false, `Bị Yêu Vương đẩy lui (${myPower} vs ${effectiveThreshold}).${partyNote}${daoNote}`));
+      return withClash(settleGateRewards(state, sim, session, false, `Bị Yêu Vương đẩy lui.${partyNote}${fightTail}`));
     }
     pushSessionBeat(session, {
       step: session.step,
@@ -799,16 +834,22 @@ export function actGate(state, choiceKeyRaw) {
       actorVi: session.step === 3 ? 'Yêu Vương' : 'Yêu Vật',
       tone: 'danger',
       textVi: `Bị sát khí tầng ${session.step} đánh trúng, khí huyết chấn động mạnh.${partyNote}`,
-      deltaVi: `${myPower} vs ${effectiveThreshold} · +${failFatigue} mệt${daoNote}`
+      deltaVi: combatBeatDelta({
+        win: false,
+        stamina: state.player.stamina,
+        maxStamina: state.player.maxStamina,
+        fatigue: failFatigue,
+        notes: progressNotes,
+      }),
     });
     if (session.step < 3) {
       session.step += 1;
       session.narrativeVi = `Vết thương rát buốt nhưng ngươi đã đột phá sang tầng ${session.step}!`;
       refreshGateView(state, session);
-      return withClash({ message: `Chịu phản kích ở tầng ${session.step - 1}, gắng tiến sang tầng ${session.step}!${partyNote}${daoNote}`, daysAdvanced: 0 });
+      return withClash({ message: `Chịu phản kích ở tầng ${session.step - 1}, gắng tiến sang tầng ${session.step}!${partyNote}${fightTail}`, daysAdvanced: 0 });
     }
     resolveDefeatWound(state, fieldFormation?.woundDowngrade ? 'minor' : 'major', `thất thủ trong Huyết Môn ${session.titleVi}`);
-    return withClash(settleGateRewards(state, sim, session, false, `Thất bại trước Yêu Vương Huyết Môn, bị hất văng ra ngoài!${partyNote}${daoNote}`));
+    return withClash(settleGateRewards(state, sim, session, false, `Thất bại trước Yêu Vương Huyết Môn, bị hất văng ra ngoài!${partyNote}${fightTail}`));
   }
 
   // Floor victory!
@@ -821,14 +862,19 @@ export function actGate(state, choiceKeyRaw) {
       actorVi: 'Ngươi',
       tone: 'positive',
       textVi: `Quét sạch yêu vật tầng ${session.step}, tiếp tục tiến sâu vào lõi Liệt Phùng.`,
-      deltaVi: guaranteed ? 'Phù ấn' : `${myPower} vs ${threshold}${daoNote}`
+      deltaVi: guaranteed ? 'Phù ấn' : combatBeatDelta({
+        win: true,
+        stamina: state.player.stamina,
+        maxStamina: state.player.maxStamina,
+        notes: progressNotes,
+      }),
     });
     session.step += 1;
     session.narrativeVi = session.step === 3
       ? `Chạm trán Yêu Vương Đàn Chủ của ${session.titleVi}! Trảm hạ nó để phong ấn khe nứt!`
       : `Tiến sâu vào Hành Lang Liệt Phùng. Uy áp yêu khí đậm đặc hơn!`;
     refreshGateView(state, session);
-    return withClash({ message: `Vượt tầng ${session.step - 1}, tiến sang tầng ${session.step}!${daoNote}`, daysAdvanced: 0 });
+    return withClash({ message: `Vượt tầng ${session.step - 1}, tiến sang tầng ${session.step}!${fightTail}`, daysAdvanced: 0 });
   }
 
   // Boss defeated!
@@ -849,13 +895,13 @@ export function actGate(state, choiceKeyRaw) {
       actorVi: 'Tế Đàn Cổ Thần',
       tone: 'epic',
       textVi: 'Vách đá sau lưng Yêu Vương vỡ toác, để lộ Tế Đàn Cổ Thần ẩn chứa khảo nghiệm thượng cổ!',
-      deltaVi: `+${coreQty} ${findItem(session.coreItemId)?.nameVi}${daoNote}`
+      deltaVi: `+${coreQty} ${findItem(session.coreItemId)?.nameVi}`
     });
     refreshGateView(state, session);
-    return withClash({ message: `Hạ gục Yêu Vương! Bất ngờ phát hiện Cảnh Trung Cảnh!${daoNote}`, daysAdvanced: 0 });
+    return withClash({ message: `Hạ gục Yêu Vương! Bất ngờ phát hiện Cảnh Trung Cảnh!${fightTail}`, daysAdvanced: 0 });
   }
 
-  return withClash(settleGateRewards(state, sim, session, true, `Thu ${coreQty} ${findItem(session.coreItemId)?.nameVi}!${daoNote}`));
+  return withClash(settleGateRewards(state, sim, session, true, `Thu ${coreQty} ${findItem(session.coreItemId)?.nameVi}!${fightTail}`));
 }
 
 /** Open gates: red ones first, then by days left; among equals the ones within the player's strength. */
@@ -917,6 +963,6 @@ export function renderGatesSection(state) {
 export function executeGateCommand(state, commandId) {
   const parts = String(commandId || '').split(':');
   if (parts[0] === 'gate' && parts[1] === 'enter') return enterGate(state, parts[2]);
-  if (parts[0] === 'gate' && parts[1] === 'act') return actGate(state, parts[2]);
+  if (parts[0] === 'gate' && parts[1] === 'act') return actGate(state, parts.slice(2).join(':'));
   throw new SimError('gate.unknown', `Lệnh Liệt Phùng không hợp lệ: ${commandId}`);
 }

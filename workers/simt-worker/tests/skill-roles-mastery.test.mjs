@@ -85,7 +85,7 @@ test('bazaar sells Pham basic skills at tier 0 and locks Hoang until Luyen Khi (
   assert.ok(ensureEquippedSkills(e.state).includes('basic_earth_tremor'));
 });
 
-test('C#-style getAwakeningChancePermille scales with attributes and +15% pity per attempt', () => {
+test('awakening chance scales with attributes and same-element insight, not failed tries', () => {
   const e = newGame('awake_formula', 22);
   e.state.player.attributes.war = 50;
   e.state.player.attributes.con = 50;
@@ -97,16 +97,17 @@ test('C#-style getAwakeningChancePermille scales with attributes and +15% pity p
   e.state.player.attributes.lck = 60; // +50
   assert.equal(getAwakeningChancePermille(e.state, 'basic_whirlwind_slash'), 460);
 
-  e.state.social.skillAttempts = { basic_whirlwind_slash: 2 }; // +300
-  assert.equal(getAwakeningChancePermille(e.state, 'basic_whirlwind_slash'), 760);
-
   e.state.social.skillAttempts = { basic_whirlwind_slash: 10 };
-  assert.equal(getAwakeningChancePermille(e.state, 'basic_whirlwind_slash'), 950);
+  assert.equal(getAwakeningChancePermille(e.state, 'basic_whirlwind_slash'), 460);
+
+  e.state.social.skillInsight = { basic_whirlwind_slash: 2 };
+  assert.equal(getAwakeningChancePermille(e.state, 'basic_whirlwind_slash'), 540);
 
   e.state.player.attributes.war = 10;
   e.state.player.attributes.con = 10;
   e.state.player.attributes.lck = 10;
   e.state.social.skillAttempts = {};
+  e.state.social.skillInsight = {};
   assert.equal(getAwakeningChancePermille(e.state, 'basic_whirlwind_slash'), 50);
 });
 
@@ -133,18 +134,22 @@ test('practice_skill awakens deterministically without mutating rngState and tra
   assert.equal(awakened, true);
   assert.equal(e.state.rngState, rngBefore, 'practice_skill must not mutate rngState');
 
-  // Now practicing trains mastery XP and levels up
+  // Practice raises the luyện track. Thông thạo only moves when the skill is used.
   const before = getSkillMastery(e.state, 'basic_whirlwind_slash');
   assert.equal(before.rank, 1);
   assert.equal(before.powerBonus, EQUIPPED_SKILL_CLASH_BONUS);
+  const masteryXpBefore = before.xp;
 
   e.state.player.stamina = 120;
   e.state.player.fatigue = 0;
-  e.executeCommand('self.cultivation', 'practice_skill:basic_whirlwind_slash'); // +15 -> 25
+  e.executeCommand('self.cultivation', 'practice_skill:basic_whirlwind_slash');
   const after = getSkillMastery(e.state, 'basic_whirlwind_slash');
-  assert.equal(after.xp, 25);
+  assert.equal(after.xp, masteryXpBefore);
+  assert.equal(after.rank, 1);
+  assert.equal(after.trainXp, 15);
 
-  e.executeCommand('self.cultivation', 'practice_skill:basic_whirlwind_slash'); // +15 -> rank 2 (10/60)
+  e.state.social.skillMastery.basic_whirlwind_slash.rank = 2;
+  e.state.social.skillMastery.basic_whirlwind_slash.xp = 0;
   const r2 = getSkillMastery(e.state, 'basic_whirlwind_slash');
   assert.equal(r2.rank, 2);
   assert.equal(r2.nameVi, MASTERY_RANKS[1].nameVi);
@@ -165,9 +170,10 @@ test('mastery rank scales tactical threshold cuts and powerBonus', () => {
   assert.equal(cutR1.cut, 30);
   assert.equal(cutR3.cut, 39);
 
-  recordSkillUse(e.state, 'basic_whirlwind_slash', 300);
+  e.state.social.skillMastery.basic_whirlwind_slash.rank = 4;
+  e.state.social.skillMastery.basic_whirlwind_slash.xp = 0;
   const m = getSkillMastery(e.state, 'basic_whirlwind_slash');
-  assert.ok(m.rank >= 4);
+  assert.equal(m.rank, 4);
   assert.ok(m.powerBonus >= 8);
 });
 
@@ -258,6 +264,11 @@ test('Dao Phap is its own screen with 3 skill slots, and the character sheet no 
   const renderer = await readFile(new URL('../public/js/screen-renderer.js', import.meta.url), 'utf8');
   assert.match(renderer, /renderDaoSkills/);
   assert.match(renderer, /Kỹ năng chiến đấu/);
+  assert.match(renderer, /Thông thạo ·/);
+  assert.match(renderer, /Luyện ·/);
+  assert.match(renderer, /breakthrough_skill/);
+  assert.match(renderer, /Lĩnh ngộ \$\{sk\.chancePct\}%/);
+  assert.doesNotMatch(renderer, /Lĩnh ngộ \(\$\{sk\.chancePct\}%\)/);
 });
 
 test('every skill tag has its own icon, and learnable skills carry their seal glyph', async () => {

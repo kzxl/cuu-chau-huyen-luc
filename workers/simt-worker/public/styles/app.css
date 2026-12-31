@@ -929,6 +929,11 @@
   color: var(--ink-secondary);
 }
 
+.metric-box.has-tip,
+.drawer-status.has-tip {
+  cursor: help;
+}
+
 .advice-bar {
   display: flex;
   align-items: center;
@@ -2931,6 +2936,46 @@ html[data-motion="reduce"] .boot-loader:not(.is-hidden) .boot-loader-retry {
   color: var(--ink-secondary);
 }
 
+.foe-sight {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-sunk);
+}
+
+.foe-sight-title {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.foe-sight-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.session-bag-list,
+.clash-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.session-bag-btn,
+.clash-pill-row .btn {
+  flex: 1 1 9.5em;
+  align-items: flex-start;
+  text-align: left;
+}
+
 .session-choices {
   display: flex;
   flex-direction: column;
@@ -3097,14 +3142,57 @@ html[data-motion="reduce"] .boot-loader:not(.is-hidden) .boot-loader-retry {
 .clash-dmg.is-enemy { color: var(--jade); }
 
 .clash-log {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   margin: 0;
-  min-height: 2.6em;
-  font-size: 13px;
-  line-height: 1.45;
-  text-align: center;
+  padding: 6px 8px;
+  height: 11.5em;
+  min-height: 11.5em;
+  max-height: 11.5em;
+  flex-shrink: 0;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  background: var(--surface-sunk);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+.clash-log-line {
+  display: grid;
+  grid-template-columns: 1.2em 1fr;
+  column-gap: 6px;
+  row-gap: 0;
+  align-items: baseline;
+  color: var(--ink-secondary);
+}
+
+.clash-log-turn { grid-row: 1 / span 2; }
+
+.clash-log-amount,
+.clash-log-detail { grid-column: 2; }
+
+.clash-log-turn {
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+
+.clash-log-amount { font-weight: 700; }
+.clash-log-line.is-deal .clash-log-amount { color: var(--jade); }
+.clash-log-line.is-take .clash-log-amount { color: var(--seal); }
+.clash-log-line.is-latest .clash-log-amount { color: var(--ink); }
+
+.clash-log-detail {
+  color: var(--ink-muted);
+  font-size: 12px;
 }
 
 .clash-verdict {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   padding: 8px 10px;
   border: 1px solid var(--border-strong);
   text-align: center;
@@ -3297,17 +3385,46 @@ html[data-motion="reduce"] .boot-loader:not(.is-hidden) .boot-loader-retry {
   color: var(--ink);
 }
 
-.beat-delta {
-  display: inline-block;
-  margin-top: 4px;
-  padding: 1px 6px;
+.beat-deltas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.beat-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface-sunk);
   font-size: 12px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  line-height: 1.35;
   color: var(--ink-secondary);
+}
+
+.beat-chip.is-gain {
+  color: var(--jade);
+  background: var(--jade-soft);
+  border-color: transparent;
+}
+
+.beat-chip.is-cost {
+  color: var(--seal);
+  background: var(--seal-soft);
+  border-color: transparent;
+}
+
+.beat-chip.is-note,
+.beat-chip.is-status {
+  font-weight: 500;
+}
+
+.beat-chip.is-note {
+  flex: 1 1 100%;
 }
 
 .beat-verdict {
@@ -3849,10 +3966,14 @@ html[data-motion="reduce"] *::after {
   background: var(--gold);
 }
 
-.vital-ready {
-  min-height: 26px;
-  padding: 0 4px;
-  font-size: 11.5px;
+.hero-ready-btn {
+  width: 100%;
+  min-height: 28px;
+  font-size: 12px;
+}
+
+.hero-card:not(.is-collapsed) .hero-ready-btn {
+  display: none;
 }
 
 .vital-fill.is-calm {
@@ -5469,19 +5590,64 @@ html[data-motion="reduce"] *::after {
 
 .npc-chat-topics {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 6px;
   flex-shrink: 0;
 }
 
+.npc-chat-topics-label {
+  color: var(--ink-muted);
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+
+.npc-chat-topic-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
 .npc-chat-topic {
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 10px;
+  border-color: var(--border);
+  background: var(--surface-sunk);
+  color: var(--ink);
+  font-weight: 600;
+  white-space: normal;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.npc-chat-topic:hover:not(:disabled) {
+  background: var(--surface-hover);
   border-color: var(--border-strong);
+}
+
+.npc-chat-topic:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 
 .npc-chat-topic.is-asked,
 .npc-chat-topic:disabled {
-  opacity: 0.55;
+  opacity: 1;
+  color: var(--ink-muted);
+  background: transparent;
+  border-color: var(--border-subtle);
   cursor: default;
+}
+
+.npc-chat-topic.is-asked {
+  flex-direction: column;
+  gap: 1px;
+}
+
+.npc-chat-topic.is-asked::after {
+  content: 'đã nói';
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
 }
 
 .npc-chat-footer {
@@ -5663,6 +5829,12 @@ html[data-motion="reduce"] *::after {
   font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
+  cursor: help;
+}
+
+.clash-skill-pill:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: 1px;
 }
 
 .clash-skill-pill.is-active {
@@ -5681,8 +5853,13 @@ html[data-motion="reduce"] *::after {
 .clash-action-btns {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin-left: auto;
+}
+
+.clash-pill-row {
+  margin-top: 8px;
 }
 
 .clash-auto-opt {
@@ -6126,8 +6303,13 @@ html[data-motion="reduce"] *::after {
   transform-origin: left center;
 }
 
+.dao-skill-mastery-fill.is-train {
+  background: var(--gold);
+}
+
 .dao-skill-btns {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 

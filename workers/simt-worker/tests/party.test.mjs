@@ -37,7 +37,9 @@ test('a hired guard costs a fee once and adds power in the field, not in duels',
   assert.equal(state.ledger.liquid, cash - fee);
   assert.equal(computeCombatBreakdown(state, { withParty: true }).total, alone + power);
   assert.equal(computeCombatBreakdown(state).total, alone);
-  assert.match(engine.getScreen('military.arena').statusLine, new RegExp(`Đồng hành ${power}`));
+  const arena = engine.getScreen('military.arena');
+  assert.match(arena.statusLine, /^Chiến lực \d+$/);
+  assert.match(arena.adviceNotes?.[0] ?? '', new RegExp(`Đồng hành ${power}`));
   assert.equal(partyCommand(engine, 'invite', guard.id).errorCode, 'party.refused');
 });
 
@@ -125,7 +127,7 @@ test('rifts and the wilds share loot too, and a lost floor puts companions at ri
     for (let i = 0; i < 12 && engine.state.activeSession; i += 1) messages.push(step(engine));
     assert.ok(messages.every((m) => m.ok), messages.at(-1).message);
     assert.equal(engine.state.activeSession, null);
-    return { engine, text: messages.map((m) => m.message).join(' ') };
+    return { engine, text: messages.map((m) => m.message).join(' '), last: messages.at(-1) };
   };
   const enterGate = (engine) => engine.executeCommand('world.realms', `gate:enter:${engine.state.worldSim.gates.find((g) => !g.isRedGate && !g.hasDoubleDungeon).id}`);
   const strikeGate = (engine) => engine.executeCommand('world.realms', 'gate:act:advance');
@@ -135,8 +137,18 @@ test('rifts and the wilds share loot too, and a lost floor puts companions at ri
     const bold = ['wild:act:fight', 'wild:act:advance_deep', 'wild:act:force_gather', 'wild:act:rescue_trap'].find((id) => choices.includes(id));
     return engine.executeCommand('world.chronicle', bold ?? choices[0]);
   };
-  assert.match(run(enterGate, strikeGate, 600, 3).text, /Đã phong ấn .*Chia phần: /);
-  assert.match(run(enterWild, strikeWild, 600, 3).text, /Chia phần: /);
+  const gateRun = run(enterGate, strikeGate, 600, 3);
+  assert.match(gateRun.text, /Đã phong ấn /);
+  assert.match(String(gateRun.last.completedSession?.rewardVi || ''), /Chia phần:/);
+  const gateEnd = gateRun.last.completedSession?.beats?.at(-1);
+  assert.equal(gateEnd?.phaseVi, 'Hồi Kết');
+  assert.match(String(gateEnd?.textVi || ''), /^Đã phong ấn .+\.$/);
+  assert.doesNotMatch(String(gateEnd?.textVi || ''), /linh thạch|Tu Vi/);
+  assert.match(String(gateEnd?.deltaVi || ''), /linh thạch/);
+  assert.doesNotMatch(String(gateEnd?.deltaVi || ''), /Thu \d+/);
+  const wildRun = run(enterWild, strikeWild, 600, 3);
+  assert.match(wildRun.text, /Kết thúc /);
+  assert.match(String(wildRun.last.completedSession?.rewardVi || ''), /Chia phần:/);
 
   const hurt = [1, 2, 3, 4, 5, 6].map((seed) => run(enterGate, strikeGate, 1, seed)).filter(({ text }) => /bị thương, phải dừng bước/.test(text));
   assert.ok(hurt.length > 0);

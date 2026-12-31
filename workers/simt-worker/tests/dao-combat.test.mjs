@@ -17,11 +17,8 @@ function fighter({ seed, path = null, war = null, pillId = null } = {}) {
   return engine;
 }
 
-function combatPower(message) {
-  const win = String(message ?? '').match(/Chiến lực (\d+)\//);
-  if (win) return Number(win[1]);
-  const loss = String(message ?? '').match(/Chiến lực (\d+) không qua/);
-  return loss ? Number(loss[1]) : NaN;
+function combatPower(result) {
+  return Number(result?.clash?.playerPower);
 }
 
 test('old arena stances still accept fight:<id>:steady|fierce|qi', () => {
@@ -53,7 +50,7 @@ test('sword path technique raises power and names the cost in the result', () =>
   assert.equal(pathRes.ok, true, pathRes.message);
   assert.ok(pathRes.message.includes('Nhất Kiếm Phá Yêu'), pathRes.message);
   assert.ok(pathRes.message.includes('+14 lực'), pathRes.message);
-  assert.equal(combatPower(pathRes.message), combatPower(steadyRes.message) + 14);
+  assert.equal(combatPower(pathRes), combatPower(steadyRes) + 14);
 });
 
 test('sword path technique costs extra fatigue when the strike fails', () => {
@@ -65,7 +62,7 @@ test('sword path technique costs extra fatigue when the strike fails', () => {
   const pathRes = pathFight.executeCommand('military.arena', 'fight:6:path');
   assert.equal(steadyRes.ok, true, steadyRes.message);
   assert.equal(pathRes.ok, true, pathRes.message);
-  assert.match(pathRes.message, /không qua ngưỡng/);
+  assert.equal(pathRes.clash?.win, false);
   assert.ok(pathRes.message.includes('nếu thua mệt thêm 8'), pathRes.message);
   assert.ok(pathFight.state.player.fatigue > steady.state.player.fatigue, `${pathFight.state.player.fatigue} vs ${steady.state.player.fatigue}`);
 });
@@ -115,7 +112,7 @@ test('body path technique reduces fatigue on both a win and a loss', () => {
   const lossPathRes = lossPath.executeCommand('military.arena', 'fight:6:path');
   assert.equal(lossSteadyRes.ok, true, lossSteadyRes.message);
   assert.equal(lossPathRes.ok, true, lossPathRes.message);
-  assert.match(lossPathRes.message, /không qua ngưỡng/);
+  assert.equal(lossPathRes.clash?.win, false);
   assert.ok(lossPath.state.player.fatigue < lossSteady.state.player.fatigue, `loss fatigue ${lossPath.state.player.fatigue} vs ${lossSteady.state.player.fatigue}`);
 });
 

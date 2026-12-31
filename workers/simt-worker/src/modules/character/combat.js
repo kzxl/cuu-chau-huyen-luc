@@ -33,7 +33,7 @@ import {
   buildPlayerDefenseProfile,
   computeElementalMatchup,
   computeEquippedSkillCombos,
-  formatEnemyDefenseVi,
+  buildFoeSight,
   recordSkillUse,
   resolveCombatMitigation,
   selectCombatSkill,
@@ -67,6 +67,7 @@ import {
   recordResistanceXp,
   recordTitleProgress,
 } from '../resistances-titles.js';
+import { appraisalProgress } from '../appraisal.js';
 
 import {
   addFame,
@@ -422,7 +423,15 @@ export function renderArenaScreen(state) {
       isMuted: cdLeft > 0,
       details: [
         detail('Tích', challenge.loreVi),
-        detail('Phòng ngự địch', formatEnemyDefenseVi(enemyDef)),
+        detail('Yêu vật', buildFoeSight({
+          enemies: [{ nameVi: challenge.nameVi, isBoss: true }],
+          defense: enemyDef,
+          threat: threatOf(challenge),
+          appraisalLevel: appraisalProgress(state).level,
+          estimatePower: power,
+          eyeOpened: computeTitleBonuses(state).appraisalCutPct > 0,
+          titleVi: challenge.nameVi,
+        }).lines.join(' · ')),
         detail('Tỷ lệ thắng', oddsLine),
         detail('Thưởng', `${linhThach(challenge.rewardCash)} · ${challenge.rewardExp} tu vi · ${challenge.rewardFame} danh · ${challenge.rewardQi} linh khí`),
         detail('Chiến thuật', technique
@@ -438,11 +447,13 @@ export function renderArenaScreen(state) {
   return screenDto({
     screenId: 'military.arena',
     title: 'Trừ Yêu',
-    statusLine: formatCombatBreakdownVi(b),
+    statusLine: `Chiến lực ${b.total}`,
+    statusTip: [formatCombatBreakdownVi(b)],
     recommendation: 'Lệnh truy nã đổi theo ngày, yêu vương thì mỗi con giữ một thành. Hạ Giang Hồ Giao Yêu và La Sát Vạn Yêu Chủ lần đầu được +1 điểm mệnh.',
+    adviceNotes: [formatCombatBreakdownVi(b)],
     metrics: [
-      metric('Chiến lực nền', power, `Võ ${b.war} · Cảnh ${b.realmBonus} · Đồ ${b.gearBonus}${b.partyBonus > 0 ? ` · Đồng hành ${b.partyBonus}` : ''}`, power >= 50 ? 'Positive' : 'Warning'),
-      metric('Môn đồ & Kỹ', `+${b.retainerBonus + b.skillBonus}`, `Môn đồ +${b.retainerBonus} · Kỹ +${b.skillBonus}`, 'Positive'),
+      { ...metric('Chiến lực nền', power, '', power >= 50 ? 'Positive' : 'Warning'), tip: [`Võ ${b.war} · Cảnh ${b.realmBonus} · Đồ ${b.gearBonus}${b.partyBonus > 0 ? ` · Đồng hành ${b.partyBonus}` : ''}`] },
+      { ...metric('Môn đồ & Kỹ', `+${b.retainerBonus + b.skillBonus}`, '', 'Positive'), tip: [`Môn đồ +${b.retainerBonus} · Kỹ +${b.skillBonus}`] },
       metric('Trận thắng', arena.wins ?? 0, `${(arena.clearedIds ?? []).length}/${ARENA_CHALLENGES.length} yêu đã trừ`, 'Positive'),
       metric('Linh khí', `${state.cultivation?.spiritQi ?? 0}`, 'Ngự Khí Trảm cần 20 khí', (state.cultivation?.spiritQi ?? 0) >= 20 ? 'Positive' : 'Neutral'),
     ],
@@ -672,13 +683,11 @@ export function fightFoe(state, foe, stance = 'steady') {
     + (beastCut > 0 ? ` · Linh thú kiềm chế -${beastCut} ngưỡng` : '')
     + (heartDemonGain > 0 ? ` · Sát nghiệp +${heartDemonGain} tâm ma` : '');
   const daoNote = formatDaoCombatNote(daoEffect);
-  const autoSkillNote = (autoSkillBonus > 0 ? ` · Tự tung ${autoSkill.nameVi} (+${autoSkillBonus} lực)` : '')
-    + (flameBonus > 0 ? ` · Dị hỏa trợ chiêu (+${flameBonus} lực)` : '') + (elemental?.labelVi ? ` · ${elemental.labelVi}` : '');
-  const mitigationNote = ` · [${mitigation.summaryVi}]`;
   const supportResult = autoSkill?.source === 'equipped_skill' ? applySupportSkillEffect(state, autoSkill) : null;
   const masteryUpdate = autoSkill?.source === 'equipped_skill' ? recordSkillUse(state, autoSkill.code, won ? 10 : 6) : null;
   const skillExtraNote = (supportResult?.summaryVi ? ` · Hộ thể: ${supportResult.summaryVi}` : '')
-    + (masteryUpdate?.leveledUp ? ` · ${autoSkill.nameVi} lên ${masteryUpdate.nameVi}!` : '');
+    + (masteryUpdate?.reachedBottleneck ? ` · ${autoSkill.nameVi} chạm bình cảnh` : '')
+    + ((masteryUpdate?.insightGained?.length) ? ` · Cảm ngộ ${masteryUpdate.insightGained.map((s) => s.nameVi).join(', ')}` : '');
   const clash = buildCombatClash(state, { kind: 'arena', action: stance,
     isSkillAction: stance === 'qi' || stance === 'path', floor: 1, titleVi: foe.nameVi,
     stanceLabelVi: label, enemyName: foe.nameVi, enemyGlyph: foe.glyph ?? arenaEnemyGlyph(foe),
@@ -714,11 +723,11 @@ export function fightFoe(state, foe, stance = 'steady') {
   }
   const head = won ? `[${label}] Hạ ${foe.nameVi}!` : `[${label}] ${foe.nameVi} áp đảo.`;
   const summaryVi = won
-    ? `${head} Chiến lực ${power}/${mitigation.effectiveEnemyThreat} (quẻ +${roll}).`
-    : `${head} Chiến lực ${power} không qua ngưỡng ${mitigation.effectiveEnemyThreat} (quẻ +${roll}). Mệt +${fatigue}, rút lui 1 ngày. ${woundNote}`;
+    ? `${head} Khí huyết ${state.player.stamina}/${state.player.maxStamina}.`
+    : `${head} Mệt +${fatigue}, rút lui 1 ngày. ${woundNote}`;
   return { won, stance, stanceLabelVi: label, roll, power, threat: mitigation.effectiveEnemyThreat, clash,
     extraCashMult: daoEffect?.extraCashMult ?? 1,
-    noteVi: `${mitigationNote}${daoNote}${autoSkillNote}${skillExtraNote}${beastNote}${titleNote}`,
+    noteVi: `${daoNote}${skillExtraNote}${beastNote}${titleNote}`,
     summaryVi };
 }
 
