@@ -526,6 +526,9 @@ function settleGateRewards(state, sim, session, clearedBoss, extraNote = '') {
 
 export function enterGate(state, gateIdRaw) {
   ensureInteractiveState(state);
+  if (state.activeSession?.kind === 'gate' && String(state.activeSession.gateId) === String(gateIdRaw)) {
+    return { message: `Tiếp tục ${state.activeSession.titleVi}.`, daysAdvanced: 0, resumed: true };
+  }
   if (state.activeSession) {
     throw new SimError('session.active', `Hãy hoàn tất '${state.activeSession.titleVi}' trước.`);
   }

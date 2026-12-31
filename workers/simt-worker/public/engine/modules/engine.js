@@ -713,7 +713,7 @@ export class SimEngine {
         })
         : null;
       const sessionUpdated = Boolean(this.state.activeSession)
-        && (!prevSessionJson || JSON.stringify(this.state.activeSession) !== prevSessionJson);
+        && (Boolean(result?.resumed) || !prevSessionJson || JSON.stringify(this.state.activeSession) !== prevSessionJson);
       this.#touch();
       return {
         ...this.#ok(result?.message ?? '', settled, screenId, includeMap, mapOpts),
@@ -813,6 +813,11 @@ export class SimEngine {
   #dispatch(screenId, commandId, quantity) {
     const id = String(screenId ?? '').trim();
     const verb = String(commandId ?? '').split(':')[0];
+    if (commandId === 'session:resume') {
+      const session = this.state.activeSession;
+      if (!session) throw new SimError('session.none', 'Không có chuyến đi nào đang dở.');
+      return { message: `Tiếp tục ${session.titleVi}.`, daysAdvanced: 0, resumed: true };
+    }
     if (verb === 'tactics') return executeTacticsCommand(this.state, commandId);
     if (verb === 'leisure') return executeLeisureCommand(this.state, commandId);
     if (verb === 'appraise') return executeAppraisalCommand(this.state, commandId, { isFree: hasTitle(this.state, 'dao_insight_sage') });

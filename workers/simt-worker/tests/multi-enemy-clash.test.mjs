@@ -263,3 +263,27 @@ test('the battle scene shows the real vital energy before and after the fight', 
   assert.ok(res.clash, 'fighting a pack yields a battle scene');
   assert.deepEqual(res.clash.playerBlood, { before, after: e.state.player.stamina, max: e.state.player.maxStamina });
 });
+
+test('a rift left half done leads the realms screen and can be resumed from there', () => {
+  const e = newGame('resume_gate', 12);
+  assert.notEqual(e.getScreen('world.realms').sections[0].heading, 'Đang khám phá');
+  assert.equal(e.executeCommand('world.realms', 'session:resume').ok, false);
+
+  const gate = e.state.worldSim.gates[0];
+  assert.ok(e.executeCommand('world.realms', `gate:enter:${gate.id}`).ok);
+  const screen = e.getScreen('world.realms');
+  const [underway, gates] = screen.sections;
+  assert.equal(underway.heading, 'Đang khám phá');
+  assert.equal(underway.rows[0].title, e.state.activeSession.titleVi);
+  assert.ok(underway.rows[0].cells.some((cell) => cell.startsWith('Khí huyết ')));
+  assert.equal(gates.rows.some((row) => row.key === `gate:${gate.id}`), false, 'listed once, not twice');
+  assert.equal(screen.filterChips.find((chip) => chip.key === 'gate').count, e.state.worldSim.gates.length);
+
+  const before = JSON.stringify(e.state.activeSession);
+  for (const command of ['session:resume', `gate:enter:${gate.id}`]) {
+    const res = e.executeCommand('world.realms', command);
+    assert.ok(res.ok, command);
+    assert.equal(res.sessionUpdated, true, `${command} reopens the panel`);
+    assert.equal(JSON.stringify(e.state.activeSession), before, `${command} changes nothing`);
+  }
+});
