@@ -1,6 +1,6 @@
 # Cửu Châu Huyền Lục · SimT
 
-[![Tests](https://img.shields.io/badge/Tests-540%2F540%20Passed-emerald.svg)](workers/simt-worker/tests/)
+[![Tests](https://img.shields.io/badge/Tests-544%2F544%20Passed-emerald.svg)](workers/simt-worker/tests/)
 [![Runtime](https://img.shields.io/badge/Runtime-Local--First%20ES2022-blueviolet.svg)](workers/simt-worker/)
 [![Deploy](https://img.shields.io/badge/Deploy-Cloudflare%20Workers-orange.svg)](workers/simt-worker/wrangler.toml)
 [![License](https://img.shields.io/badge/License-MIT-gray.svg)](LICENSE)
@@ -34,7 +34,7 @@ Open `http://127.0.0.1:5185/` for local browser storage or `http://127.0.0.1:518
 
 ## Verification
 
-- `npm test`: 540 automated tests covering the worker, world catalogs, gameplay systems, browser storage, and save compatibility.
+- `npm test`: 544 automated tests covering the worker, world catalogs, gameplay systems, browser storage, and save compatibility.
 - `npm run sync-assets`: verifies standalone assets and mirrors engine modules into `public/engine/` without deleting files.
 
 ## Repository structure

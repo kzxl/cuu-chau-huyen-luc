@@ -522,7 +522,8 @@ async function executeCommand(screenId, commandId, qty) {
     }
 
     const isChatCmd = /^(npc_chat|chat|local_chat):/.test(String(commandId || ''));
-    const hasUpdatedSession = Boolean(res.session && res.sessionUpdated !== false);
+    const isHeldBySession = res.errorCode === 'session.active';
+    const hasUpdatedSession = Boolean(res.session && (isHeldBySession || res.sessionUpdated !== false));
     if (res.clash) {
       await playClashScene(res.clash);
       if (!hasUpdatedSession && !res.completedSession) {
@@ -588,7 +589,7 @@ async function advanceTime(days) {
       : '';
     if (res.session) showInteractiveModal(res.session, 'social.heroes');
     if (res.lifeSummary) showLifeSummaryModal(res.lifeSummary, res.reincarnationView);
-    toast(`${res.message}${netText}`);
+    toast(`${res.message}${netText}`, res.ok === false ? 'warn' : 'ok');
   } catch (err) {
     toast(err.message, 'error');
   } finally {
@@ -620,7 +621,7 @@ async function restDay() {
     }
     if (res.session) showInteractiveModal(res.session, 'social.heroes');
     if (res.lifeSummary) showLifeSummaryModal(res.lifeSummary, res.reincarnationView);
-    toast(res.message);
+    toast(res.message, res.ok === false ? 'warn' : 'ok');
   } catch (err) {
     toast(err.message, 'error');
   } finally {
@@ -635,7 +636,12 @@ async function triggerStroll() {
     const outcome = await Api.stroll();
     if (outcome.state) updateHud(outcome.state);
     if (outcome.map) mapCanvas.render(outcome.map);
-    showStrollModal(outcome);
+    if (outcome.errorCode === 'session.active' && outcome.session) {
+      showInteractiveModal(outcome.session);
+      toast(outcome.message, 'warn');
+    } else {
+      showStrollModal(outcome);
+    }
   } catch (err) {
     toast(err.message, 'error');
   } finally {

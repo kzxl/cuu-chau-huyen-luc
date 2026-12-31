@@ -6,6 +6,7 @@ import { SimError, createCampaignState, ensureCultivationState, ensureWorldSimSt
 import { ensurePlayerConstitution } from './constitutions.js';
 import { CITIES, CULTIVATION_TIERS, SCENARIOS, findCity, getCelestialPhenomenon, MYSTIC_REALMS } from '../core/world-data.js';
 import { readVisit } from './world/shared.js';
+import { assertCommandFitsSession, assertFreeToPassTime, isHeldByEvent } from './session-guard.js';
 import { SUB_STAGE_NAMES, findDaoPath } from './character-data.js';
 import { SEEDS } from './economy-data.js';
 import {
@@ -710,6 +711,7 @@ export class SimEngine {
       if (this.state.reincarnation?.pendingDeath && verb !== 'reincarnate') {
         throw new SimError('life.ended', 'Thọ nguyên hoặc tính mệnh đã tận, hãy hoàn tất Luân Hồi.');
       }
+      assertCommandFitsSession(this.state, commandId);
       const bloodBefore = bloodOf(this.state).value;
       const result = this.#dispatch(screenId, commandId, quantity);
       const bloodAfter = bloodOf(this.state);
@@ -752,6 +754,7 @@ export class SimEngine {
     const count = clampAdvance(days);
     const before = this.state.clock.dayIndex ?? 0;
     try {
+      assertFreeToPassTime(this.state);
       const settled = this.#applyElapsed(before, count, true);
       if (count === 1) {
         checkProactiveCityEncounter(this.state, { trigger: 'day' });
@@ -767,6 +770,7 @@ export class SimEngine {
   }
 
   rest(options = {}) {
+    if (isHeldByEvent(this.state)) return this.advanceDays(1, options); // refuses, and nothing has healed yet
     const player = this.state.player;
     const tier = CULTIVATION_TIERS.find((item) => item.tier === (this.state.cultivation?.realmTier ?? 0)) ?? CULTIVATION_TIERS[0];
     const socketBonuses = computeSocketBonuses(this.state);
@@ -794,6 +798,7 @@ export class SimEngine {
     const mapOpts = options?.mapMode === 'compact' ? { compact: true, quotesKey: options?.quotesKey || null } : null;
     const before = this.state.clock?.dayIndex ?? 0;
     try {
+      assertFreeToPassTime(this.state);
       leaveWildSite(this.state);
       const outcome = triggerStroll(this.state);
       if (!outcome || typeof outcome !== 'object') throw new SimError('stroll.failed', 'Dạo phố không thành.');
@@ -1097,6 +1102,7 @@ export class SimEngine {
       merchantOffers: [],
       message: error.message || 'Dạo phố không thành.',
       errorCode: error.code ?? 'stroll.failed',
+      session: this.state.activeSession || null,
       state: this.getHudState(),
     };
   }
