@@ -4,8 +4,9 @@ import { SimError, ensureCultivationState } from '../core/state.js';
 import { logChronicle } from '../core/state-utils.js';
 import { CULTIVATION_TIERS } from '../core/world-data.js';
 import { findItem } from './economy-data.js';
-import { EQUIP_SLOTS } from './equipment.js';
+import { EQUIP_SLOTS, slotForItem } from './equipment.js';
 import { queueArtifactTribulation } from './flame-tribulation.js';
+import { natalItemId, setNatalItem } from './gear-memory.js';
 import { awardGuildXp } from './guilds.js';
 
 export const ARTIFACT_SLOT_KEYS = ['sword', 'armor', 'mount', 'incense', 'pearl', 'ring', 'belt'];
@@ -14,6 +15,10 @@ export const BOND_QI_COST = 15;
 export const BOND_FEE = 80;
 export const NATAL_SCALE = 1.3;
 export const NATAL_BASE_COMBAT = 4;
+/** Breaking the bond with one treasure to bond another. */
+export const REBOND_SPIRIT_LOSS = 2;
+export const REBOND_HEART_DEMON = 12;
+export const REBOND_FOUNDATION_LOSS = 5;
 
 export const ARTIFACT_GRADES = Object.freeze([
   { grade: 0, code: 'mortal', nameVi: 'Phàm Phẩm', combat: 0, carry: 0, extraSocket: 0, fee: 0, qiCost: 0, minRealmTier: 0, reqMaterials: [] },
@@ -158,6 +163,28 @@ function resolveMaterials(state, cityId, reqMaterials) {
   return { picks, missing };
 }
 
+/** What the player gives up by bonding this slot's piece while another treasure is still bonded; '' for a first bond. */
+export function rebondCostVi(state, slotKey) {
+  const previous = natalItemId(state);
+  if (!previous || previous === Number(state.player?.equipment?.[slotKey])) return '';
+  const level = Math.trunc(Number(state.player?.workshop?.natalSpiritLevel) || 0);
+  return [
+    level > 0 ? `Khí Linh ${level} → ${Math.max(0, level - REBOND_SPIRIT_LOSS)}` : '',
+    `tâm ma +${REBOND_HEART_DEMON}`,
+    `căn cơ -${REBOND_FOUNDATION_LOSS}`,
+  ].filter(Boolean).join(', ');
+}
+
+function applyRebondBacklash(state) {
+  const c = ensureCultivationState(state);
+  c.heartDemon = Math.min(100, (Number(c.heartDemon) || 0) + REBOND_HEART_DEMON);
+  c.foundation = Math.max(0, (Number(c.foundation) || 0) - REBOND_FOUNDATION_LOSS);
+  const ws = state.player.workshop;
+  if (!ws || !(ws.natalSpiritLevel > 0)) return;
+  ws.natalSpiritLevel = Math.max(0, ws.natalSpiritLevel - REBOND_SPIRIT_LOSS);
+  if (ws.natalSpiritLevel === 0) ws.natalSpiritElement = null;
+}
+
 export function bondNatalArtifact(state, slotKey) {
   const slot = resolveSlot(state, slotKey);
   const a = ensureArtifactState(state);
@@ -173,10 +200,13 @@ export function bondNatalArtifact(state, slotKey) {
     chargeLiquid(state, BOND_FEE, 'ARTIFACT.BOND', `Nhỏ huyết luyện bản mệnh ${slotItemName(state, slot)}`, 'artifact');
     costVi = `-${BOND_FEE} linh thạch`;
   }
-  const previous = a.natalSlot;
+  const previous = natalItemId(state);
+  const lossVi = rebondCostVi(state, slot.key);
+  if (lossVi) applyRebondBacklash(state);
   a.natalSlot = slot.key;
+  setNatalItem(state, state.player.equipment[slot.key]);
   const name = slotItemName(state, slot);
-  const swapVi = previous ? ` Cắt đứt liên hệ với bản mệnh cũ ở ô ${slotMap().get(previous)?.label ?? previous}.` : '';
+  const swapVi = lossVi ? ` Cắt đứt liên hệ với bản mệnh cũ ${itemLabel(previous)}, bị phản phệ: ${lossVi}.` : '';
   logChronicle(state, 'Luyện hóa bản mệnh pháp bảo', `Nhỏ tinh huyết lên ${name}, tâm thần tương thông, kết thành bản mệnh pháp bảo (${costVi}).${swapVi}`);
   return { message: `${name} đã thành bản mệnh pháp bảo (${costVi}). Uy lực tế luyện tăng 30%.${swapVi}`, daysAdvanced: 0 };
 }
@@ -366,7 +396,8 @@ export function previewArtifactCommand(state, commandId) {
   if (cmd.verb === 'bond') {
     const qi = state.cultivation?.spiritQi ?? 0;
     const cost = qi >= BOND_QI_COST ? `${BOND_QI_COST} linh khí` : `${BOND_FEE} linh thạch`;
-    return `Luyện hóa ${slotItemName(state, slot)} thành bản mệnh pháp bảo (${cost}). Bản mệnh nhận +30% uy lực tế luyện, tối thiểu +${NATAL_BASE_COMBAT} chiến lực.`;
+    const lossVi = rebondCostVi(state, slot.key);
+    return `Luyện hóa ${slotItemName(state, slot)} thành bản mệnh pháp bảo (${cost}). Bản mệnh nhận +30% uy lực tế luyện, tối thiểu +${NATAL_BASE_COMBAT} chiến lực.${lossVi ? ` Phải bỏ bản mệnh cũ ${itemLabel(natalItemId(state))}, bị phản phệ: ${lossVi}.` : ''}`;
   }
   if (cmd.verb === 'refine') {
     const current = a.grades[slot.key];
@@ -439,7 +470,7 @@ export function renderArtifactSection(state) {
       });
     }
     const details = [
-      { label: 'Hiệu ứng gốc', value: slot.effect },
+      { label: 'Hiệu ứng gốc', value: slotForItem(equipment[slot.key])?.effect ?? '—' },
       { label: 'Tế luyện hiện tại', value: `+${def.combat} chiến lực${def.carry ? `, +${def.carry} sức mang` : ''}${def.extraSocket ? `, +${def.extraSocket} khảm lỗ` : ''}` },
     ];
     if (next) {

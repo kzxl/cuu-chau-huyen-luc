@@ -65,7 +65,15 @@ export const ITEMS = [
   { id: 60, code: 'bamboo_rice', nameVi: 'Cơm Lam Thanh Trúc', category: 'dish', rarity: 'uncommon', basePrice: 72, source: 'cooked', originCityIds: [], descVi: 'Cơm nướng trong ống linh trúc, món đi đường của người lữ hành.', effect: { stamina: 35, fatigueRelief: 8 } },
   { id: 61, code: 'brewed_dew_tea', nameVi: 'Trúc Lộ Trà Thang', category: 'dish', rarity: 'uncommon', basePrice: 38, source: 'cooked', originCityIds: [], descVi: 'Trà pha bằng nước vừa sôi, vị chát tan đi chỉ còn hương trúc.', effect: { fatigueRelief: 14, heartDemonRelief: 4 } },
   { id: 62, code: 'brewed_mist_tea', nameVi: 'Vân Vụ Trà Thang', category: 'dish', rarity: 'rare', basePrice: 92, source: 'cooked', originCityIds: [], descVi: 'Ấm trà mây núi pha đúng lửa, uống xong tâm cảnh lặng như hồ.', effect: { fatigueRelief: 22, exp: 10, heartDemonRelief: 14 } },
-  { id: 63, code: 'jade_dew_soup', nameVi: 'Canh Ngọc Lộ Linh Nhục', category: 'dish', rarity: 'rare', basePrice: 110, source: 'cooked', originCityIds: [], descVi: 'Canh hầm Ngọc Lộ Linh Hoa với thịt yêu thú, tạp chất đã hớt sạch.', effect: { stamina: 70, qi: 25, fatigueRelief: 8 } }
+  { id: 63, code: 'jade_dew_soup', nameVi: 'Canh Ngọc Lộ Linh Nhục', category: 'dish', rarity: 'rare', basePrice: 110, source: 'cooked', originCityIds: [], descVi: 'Canh hầm Ngọc Lộ Linh Hoa với thịt yêu thú, tạp chất đã hớt sạch.', effect: { stamina: 70, qi: 25, fatigueRelief: 8 } },
+  // Treasures that share an equipment slot with an ordinary piece; their stats live in equipment.js.
+  { id: 64, code: 'frost_edge_sword', nameVi: 'Hàn Sương Kiếm', category: 'weapon', rarity: 'epic', basePrice: 290, originCityIds: [8, 23, 26, 37], descVi: 'Kiếm tôi trong huyền băng, lực kém kiếm phôi nhưng khí lạnh dò được cấm chế (+8 chiến lực, +10% thưởng bí cảnh).' },
+  { id: 65, code: 'silver_scale_armor', nameVi: 'Ngân Lân Giáp', category: 'armor', rarity: 'epic', basePrice: 260, originCityIds: [13, 29, 31, 41], descVi: 'Giáp vảy bạc dẫn linh khí quanh thân (+6 chiến lực, +3 linh khí khi tĩnh tọa, giảm mệt khi thua).' },
+  { id: 66, code: 'black_wind_packhorse', nameVi: 'Hắc Phong Đà Mã', category: 'mount', rarity: 'epic', basePrice: 270, originCityIds: [3, 19, 22, 39], descVi: 'Ngựa thồ bờm đen biên ải, không nhanh nhưng chở nặng (+40 sức mang).' },
+  { id: 67, code: 'dragon_saliva_incense', nameVi: 'Long Diên Hương', category: 'incense', rarity: 'epic', basePrice: 230, originCityIds: [6, 13, 29, 41], descVi: 'Hương kết từ dãi rồng ngoài biển, khói dẫn lối vào bí cảnh (+2 linh khí khi tĩnh tọa, +8% thưởng bí cảnh).' },
+  { id: 68, code: 'sea_calming_pearl', nameVi: 'Định Hải Châu', category: 'gem', rarity: 'epic', basePrice: 300, originCityIds: [6, 29, 31, 47], descVi: 'Châu trấn sóng Đông Hải, công thủ vẹn toàn (+4 chiến lực, +8% thưởng bí cảnh).' },
+  { id: 69, code: 'dark_gold_ring', nameVi: 'Huyền Kim Giới', category: 'ring', rarity: 'epic', basePrice: 250, originCityIds: [5, 11, 35, 36], descVi: 'Nhẫn đúc huyền kim, chứa ít hơn nhẫn trữ vật nhưng có sát khí (+3 chiến lực, +10 sức mang).' },
+  { id: 70, code: 'crimson_scale_belt', nameVi: 'Xích Lân Đai', category: 'belt', rarity: 'epic', basePrice: 260, originCityIds: [11, 20, 33, 42], descVi: 'Đai vảy xích xà, gọn nhẹ và hộ thân (+3 chiến lực, +15 sức mang).' }
 ];
 
 // Overseas cities sell their own local goods at the origin discount.

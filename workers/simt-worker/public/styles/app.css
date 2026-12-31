@@ -4501,6 +4501,109 @@ html[data-motion="reduce"] *::after {
   outline-offset: 1px;
 }
 
+/* Cultivation methods above the figure, and the bonded treasure at its dantian. */
+.inv-methods {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 76px));
+  justify-content: center;
+  gap: 6px;
+}
+
+.inv-method-cell {
+  width: 100%;
+  height: 44px;
+  padding: 2px;
+  color: var(--jade);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.inv-doll-slot.inv-method {
+  align-items: stretch;
+  text-align: center;
+}
+
+.inv-method.is-bare .inv-method-cell,
+.inv-method.is-ready .inv-method-cell,
+.inv-method.is-locked .inv-method-cell {
+  color: var(--ink-muted);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+
+.inv-method.is-locked .inv-method-cell {
+  background: var(--surface-sunk);
+}
+
+.inv-doll-slot.is-natal {
+  grid-area: 2 / 2;
+  z-index: 1;
+}
+
+.inv-doll-slot.is-natal .inv-doll-cell {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+}
+
+.inv-doll-slot.is-natal .inv-slot-label {
+  padding: 0 6px;
+  border-radius: var(--radius-xs, 4px);
+  background: var(--surface-elevated);
+}
+
+.inv-doll-slot.is-resonant .inv-doll-cell {
+  border: 2px solid var(--seal);
+}
+
+.inv-resonance {
+  margin: 0;
+  color: var(--seal);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.inv-slot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.inv-slot-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+
+.inv-slot-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.inv-slot-choice .btn {
+  flex-shrink: 0;
+  margin-top: 0;
+}
+
+.inv-slot-choice-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.inv-slot-warning {
+  color: var(--seal);
+  font-size: 11.5px;
+}
+
 .inv-slot {
   display: flex;
   flex-direction: column;
@@ -5750,19 +5853,102 @@ html[data-motion="reduce"] *::after {
 
 .dao-skill-top {
   display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.dao-skill-title {
+  display: flex;
+  flex: 1 1 0;
   flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.skill-emblem,
+.skill-tag-icon {
+  --element-ink: var(--ink-secondary);
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs, 4px);
+  background: var(--surface-elevated);
+  color: var(--element-ink);
+  font: inherit;
+  cursor: help;
+}
+
+.skill-emblem {
+  width: 44px;
+  height: 44px;
+  border-width: 2px;
+  background: color-mix(in srgb, var(--element-ink) 9%, var(--surface-elevated));
+  font-family: var(--font-display, serif);
+  font-size: 23px;
+  line-height: 1;
+}
+
+.skill-tag-icon {
+  width: 26px;
+  height: 26px;
+}
+
+.skill-tag-icon .inv-glyph {
+  width: 17px;
+  height: 17px;
+  color: inherit;
+}
+
+.skill-tag-row {
+  display: flex;
+  flex-wrap: wrap;
   gap: 4px;
+}
+
+.skill-emblem:hover,
+.skill-tag-icon:hover,
+.skill-tag-icon[aria-describedby] {
+  background: var(--surface-sunk);
+}
+
+.skill-emblem[data-grade="hoang"] { border-color: var(--tier-uncommon); }
+.skill-emblem[data-grade="huyen"] { border-color: var(--tier-rare); }
+.skill-emblem[data-grade="dia"] { border-color: var(--tier-epic); }
+.skill-emblem[data-grade="thien"],
+.skill-emblem[data-grade="dao"] { border-color: var(--tier-legendary); }
+
+[data-element="kim"] { --element-ink: var(--mystic-gold); }
+[data-element="mộc"] { --element-ink: var(--mystic-jade); }
+[data-element="thủy"] { --element-ink: var(--mystic-azure); }
+[data-element="hỏa"] { --element-ink: var(--mystic-crimson); }
+[data-element="thổ"] { --element-ink: var(--amber); }
+[data-element="lôi"],
+[data-element="nguyệt"] { --element-ink: var(--mystic-violet); }
+
+.skill-tag-icon.is-role-aoe { --element-ink: var(--seal); }
+.skill-tag-icon.is-role-single { --element-ink: var(--amber); }
+.skill-tag-icon.is-role-support { --element-ink: var(--jade); }
+.skill-tag-icon.is-role-cleave { --element-ink: var(--mystic-azure); }
+
+.skill-tag-icon.is-lead {
+  --element-ink: var(--seal);
+  border-color: var(--seal);
+  background: var(--seal-soft);
+}
+
+.skill-tag-icon.is-evolution {
+  --element-ink: var(--mystic-violet);
+  border-color: var(--mystic-violet);
 }
 
 .dao-skill-name {
   font-size: 13px;
   color: var(--ink);
-}
-
-.dao-skill-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
 }
 
 .dao-skill-tag {
@@ -5772,30 +5958,6 @@ html[data-motion="reduce"] *::after {
   color: var(--ink-secondary);
   font-size: 11px;
   line-height: 1.4;
-}
-
-.dao-skill-tag.is-role-aoe {
-  border-color: var(--seal);
-  color: var(--seal);
-  background: var(--seal-soft);
-}
-
-.dao-skill-tag.is-role-single {
-  border-color: var(--amber);
-  color: var(--ink);
-  background: var(--amber-soft);
-}
-
-.dao-skill-tag.is-role-support {
-  border-color: var(--jade);
-  color: var(--jade);
-  background: var(--jade-soft);
-}
-
-.dao-skill-tag.is-role-cleave {
-  border-color: var(--mystic-azure);
-  color: var(--ink);
-  background: var(--mystic-azure-soft);
 }
 
 .dao-skill-effect {

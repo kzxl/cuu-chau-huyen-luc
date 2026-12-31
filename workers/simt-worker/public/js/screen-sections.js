@@ -35,6 +35,27 @@ export const BAG_GLYPHS = {
   demon: ['M12 3.8c3.6 3.4 5.8 6 5.8 9.4a5.8 5.8 0 0 1-11.6 0c0-2 .9-3.6 2.4-5 .3 1.4.9 2.2 1.8 2.6-.2-2.6.4-4.8 1.6-7z', 'M9.8 14.4h.01', 'M14.2 14.4h.01'],
 };
 
+/** Marks for skill tags: who a skill hits, its element, its awakened intent, and the pinned lead skill. */
+const SKILL_GLYPHS = {
+  'role-single': ['M12 5.2a6.8 6.8 0 1 1 0 13.6 6.8 6.8 0 0 1 0-13.6z', 'M12 2.8v5', 'M12 16.2v5', 'M2.8 12h5', 'M16.2 12h5'],
+  'role-cleave': ['M4 15.4C7.4 8 13.4 4.8 20.4 5.6 15.6 7.6 11.8 11.4 10 17.4', 'M13.4 18.6c1-2.6 2.8-4.6 5.4-6'],
+  'role-aoe': ['M12 9.4a2.6 2.6 0 1 1 0 5.2 2.6 2.6 0 0 1 0-5.2z', 'M12 2.8v3.6', 'M12 17.6v3.6', 'M2.8 12h3.6', 'M17.6 12h3.6', 'M5.5 5.5L8 8', 'M16 16l2.5 2.5', 'M18.5 5.5L16 8', 'M8 16l-2.5 2.5'],
+  'role-support': ['M12 3.4l7 2.5v5.3c0 4.7-2.8 7.6-7 9.4-4.2-1.8-7-4.7-7-9.4V5.9z', 'M12 8.4v7', 'M8.5 11.9h7'],
+  'role-none': ['M12 4.6a7.4 7.4 0 1 1 0 14.8 7.4 7.4 0 0 1 0-14.8z', 'M12 11.9h.01'],
+  'el-kim': ['M6 18.4L17.6 6.8', 'M17.6 6.8l1.6-3.2-3.4 1.4', 'M6 13.6l4.6 4.6', 'M4.4 20l2.2-2.2'],
+  'el-mộc': ['M5.6 18.6C5 10.4 10 5 19 4.8c.4 9-4.6 14.4-13.4 13.8z', 'M4.4 20.2L14 10'],
+  'el-thủy': ['M12 3.6c3.2 4.2 5.6 7.2 5.6 10.4a5.6 5.6 0 0 1-11.2 0c0-3.2 2.4-6.2 5.6-10.4z', 'M9.2 14.2a2.8 2.8 0 0 0 2.8 2.8'],
+  'el-hỏa': ['M12.6 3.2c.4 3.6 5.4 5.6 5.4 11a6 6 0 0 1-12 0c0-2.6 1.4-4.2 2.6-5.6.2 1.6.8 2.4 1.8 2.8-.4-3.2.4-6 2.2-8.2z', 'M12 20c-1.8-1.6-1.8-3.4 0-5.2 1.8 1.8 1.8 3.6 0 5.2z'],
+  'el-thổ': ['M2.8 18.6L9.4 7l4 7', 'M11.4 10.6l2.6-3.2 7.2 11.2z', 'M2.8 18.6h18.4'],
+  'el-lôi': ['M13.6 2.8L5.8 13.4h5.4l-1.4 7.8 8.4-11h-5.6z'],
+  'el-nguyệt': ['M18.8 14.8A7.8 7.8 0 1 1 9.8 4.4a6.4 6.4 0 0 0 9 10.4z'],
+  'el-hư': ['M12 12a1.8 1.8 0 1 1 1.8-1.8c0 3-2 4.8-4.4 4.8-2.8 0-4.6-2.2-4.6-5 0-3.8 3-6.4 6.8-6.4 4.6 0 7.6 3.4 7.6 7.8 0 5-3.6 8.4-8.6 8.4'],
+  'evo-fierce': ['M4.6 4.6l14 14', 'M19.4 4.6l-14 14', 'M4.8 15.6l3.6 3.6', 'M19.2 15.6l-3.6 3.6'],
+  'evo-refined': ['M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16z', 'M12 4a4 4 0 0 1 0 8 4 4 0 0 0 0 8'],
+  'evo-elemental': ['M12 3.4l8.4 6.2-3.2 10H6.8l-3.2-10z', 'M12 8.6l3.6 2.6-1.4 4.2H9.8l-1.4-4.2z'],
+  lead: ['M12 3.6l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z'],
+};
+
 export function bagIcon(row) {
   if (!row.icon) return bagGlyph(row.glyph || row.iconHint);
   const img = document.createElement('img');
@@ -49,12 +70,12 @@ export function bagIcon(row) {
   return img;
 }
 
-export function bagGlyph(category) {
+function strokeGlyph(paths) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
   svg.classList.add('inv-glyph');
-  for (const d of BAG_GLYPHS[category] || BAG_GLYPHS.relic) {
+  for (const d of paths) {
     const path = document.createElementNS(SVG_NS, 'path');
     path.setAttribute('d', d);
     path.setAttribute('fill', 'none');
@@ -65,6 +86,10 @@ export function bagGlyph(category) {
     svg.appendChild(path);
   }
   return svg;
+}
+
+export function bagGlyph(category) {
+  return strokeGlyph(BAG_GLYPHS[category] || BAG_GLYPHS.relic);
 }
 
 export function cmdClass(kind) {
@@ -347,6 +372,15 @@ export function renderDestinyWheel(sec, items, sIdx) {
   if (gifts.childElementCount > 0) wrap.appendChild(gifts);
   if (place > 0) wrap.appendChild(ring);
   return wrap;
+}
+
+/** One skill tag as an icon; its name and meaning sit in the tooltip. */
+export function skillTagIcon(glyph, label, lines = [], tone = '') {
+  const btn = el('button', `skill-tag-icon${tone ? ` ${tone}` : ''}`);
+  btn.type = 'button';
+  btn.setAttribute('aria-label', label);
+  btn.appendChild(strokeGlyph(SKILL_GLYPHS[glyph] || SKILL_GLYPHS['role-none']));
+  return attachTip(btn, lines, label);
 }
 
 export function renderStatusIcons(items) {

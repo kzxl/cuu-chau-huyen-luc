@@ -30,7 +30,7 @@ import { ensureCultivationState, ensureWorldSimState, syncSubStage } from '../..
 import { clampFinite as clamp, logChronicle } from '../../core/state-utils.js';
 import { HERO_NPCS, SUB_STAGE_NAMES, getSpiritRootTier } from '../character-data.js';
 import { localNpcsForCity } from '../local-npcs.js';
-import { isEquipped, storageCarryBonus } from '../equipment.js';
+import { hasSwiftMount, storageCarryBonus } from '../equipment.js';
 import { computeSocketBonuses } from '../talisman-socketing.js';
 import { constitutionEffects, constitutionExpMult, scaleFatigueGain, scaleHeartDemonGain, scalePillToxicity } from '../constitutions.js';
 import { ITEMS, findItem } from '../economy-data.js';
@@ -242,7 +242,7 @@ export function buildMapScene(state, recommendation = null, options = {}) {
   }
   const tradeHints = buildCityBestTradeHintsMap(state);
   const discoveredCitySet = buildEffectiveDiscoveredSet(state);
-  const hasWarhorse = isEquipped(state, 7);
+  const hasWarhorse = hasSwiftMount(state);
   const storageBonus = storageCarryBonus(state) - (hasWarhorse ? 15 : 0);
   const quotesKey = `${city.id}:${hasWarhorse ? 1 : 0}:${storageBonus}:${hazardSig}`;
   const quotesReused = compact && Boolean(options?.quotesKey) && options.quotesKey === quotesKey;

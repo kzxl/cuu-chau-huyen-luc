@@ -39,7 +39,7 @@ import {
   selectCombatSkill,
 } from '../combat-skills.js';
 import { constitutionEffects, constitutionExpMult, ensurePlayerConstitution, scaleFatigueGain } from '../constitutions.js';
-import { ensureEquipment, isEquipped } from '../equipment.js';
+import { hasSwiftMount, wornGear } from '../equipment.js';
 import { computeSocketBonuses } from '../talisman-socketing.js';
 import { computeArtifactBonuses } from '../artifact-abode-wards.js';
 import { computePuppetCombatBonus, computeWoundPenalties, inflictDaoWound, recordDefeatedBossSoul, renderPuppetsSection } from '../soul-puppets-wounds.js';
@@ -88,26 +88,15 @@ import {
 } from './shared.js';
 
 export function computeActiveGear(state) {
-  ensureEquipment(state);
-  const has = (id) => isEquipped(state, id);
+  const worn = wornGear(state);
+  const wears = (slotKey) => worn.some((piece) => piece.slot === slotKey);
   const gear = {
-    hasSword: has(16),
-    hasArmor: has(6),
-    hasWarhorse: has(7),
-    hasIncense: has(8),
-    hasPearl: has(9),
-    hasRing: has(37),
-    hasBelt: has(38),
-    combatBonus: 0,
-    activeNames: [],
+    hasSword: wears('sword'),
+    hasArmor: wears('armor'),
+    hasWarhorse: hasSwiftMount(state),
+    combatBonus: worn.reduce((sum, piece) => sum + (piece.combat ?? 0), 0),
+    activeNames: worn.map((piece) => `${findItem(piece.itemId)?.nameVi ?? piece.label} (${piece.effect})`),
   };
-  if (gear.hasSword) { gear.combatBonus += 12; gear.activeNames.push('Kiếm Phôi (+12 lực)'); }
-  if (gear.hasArmor) { gear.combatBonus += 10; gear.activeNames.push('Huyền Thiết Giáp (+10 lực, giảm mệt)'); }
-  if (gear.hasWarhorse) { gear.activeNames.push('Chiến Mã (+15 mang, -20% ngày)'); }
-  if (gear.hasIncense) { gear.activeNames.push('Trầm Hương (+4 khí tĩnh tọa)'); }
-  if (gear.hasPearl) { gear.activeNames.push('Dạ Minh Châu (+20% thưởng bí cảnh)'); }
-  if (gear.hasRing) { gear.activeNames.push('Nhẫn Trữ Vật (+20 mang)'); }
-  if (gear.hasBelt) { gear.activeNames.push('Đai Trữ Vật (+30 mang)'); }
   if (state?.cultivation?.daoPath === 'forging' && gear.combatBonus > 0) {
     gear.combatBonus = Math.round(gear.combatBonus * 1.5);
     gear.activeNames.push('Khí Tu (pháp bảo ×1.5)');

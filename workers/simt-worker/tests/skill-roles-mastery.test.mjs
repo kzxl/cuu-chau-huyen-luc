@@ -5,9 +5,12 @@ import { SimEngine } from '../src/modules/engine.js';
 import { HERO_NPCS } from '../src/modules/character-data.js';
 import {
   BASIC_SKILLS,
+  ELEMENT_LABELS_VI,
   EQUIPPED_SKILL_CLASH_BONUS,
   HERO_SKILL_SUPPORT,
   MASTERY_RANKS,
+  ROLE_LABELS_VI,
+  SKILL_EVOLUTIONS,
   SKILL_TARGETING,
   computeElementalMatchup,
   computeTacticalThresholdCut,
@@ -255,4 +258,17 @@ test('Dao Phap is its own screen with 3 skill slots, and the character sheet no 
   const renderer = await readFile(new URL('../public/js/screen-renderer.js', import.meta.url), 'utf8');
   assert.match(renderer, /renderDaoSkills/);
   assert.match(renderer, /Kỹ năng chiến đấu/);
+});
+
+test('every skill tag has its own icon, and learnable skills carry their seal glyph', async () => {
+  const e = newGame('skill_tag_icons', 7);
+  const { skills } = e.getScreen('self.arts');
+  assert.ok(skills.comprehendable.every((sk) => sk.glyph));
+  const sections = await readFile(new URL('../public/js/screen-sections.js', import.meta.url), 'utf8');
+  const keys = [
+    ...Object.keys(ROLE_LABELS_VI).map((k) => `role-${k}`),
+    ...Object.keys(ELEMENT_LABELS_VI).map((k) => `el-${k}`),
+    ...Object.keys(SKILL_EVOLUTIONS).map((k) => `evo-${k}`),
+  ];
+  for (const key of keys) assert.ok(sections.includes(`'${key}':`), key);
 });

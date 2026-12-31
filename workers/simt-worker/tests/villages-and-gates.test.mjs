@@ -69,9 +69,9 @@ test('6 Starter Villages distribute spawns randomly across seeds while staying d
   assert.equal(a.state.player.honorificVi, 'Tiên Tử');
 });
 
-test('World catalog holds every settlement, 63 items, 32 recipes, and village regional gathering works', () => {
+test('World catalog holds every settlement, 70 items, 32 recipes, and village regional gathering works', () => {
   assert.equal(CITIES.length, 132);
-  assert.equal(ITEMS.length, 63);
+  assert.equal(ITEMS.length, 70);
   assert.equal(RECIPES.length, 32);
   assert.ok(GATE_RANKS.E && GATE_RANKS.S);
 

@@ -1,7 +1,7 @@
 import { stripDiacritics } from '@kzxl/zerojs/text';
 import { bustPortrait, el, isCompactLayout, leaderRow, portrait } from './dom-utils.js';
 import { previewEnabled } from './settings.js';
-import { cmdClass, planCommands, plannedCmdClass, progressBar, tagChip, rowFlag, pips, familyTree, splitDetails, attachTip, helpButton, hideTip, renderStatusIcons, renderLadder, renderActionChips, renderDestinyWheel, bagIcon, renderBagGrid as renderBagGridImpl, renderRowsSection as renderRowsSectionImpl, renderRelationSection as renderRelationSectionImpl, personCard as personCardImpl, renderCardsSection as renderCardsSectionImpl, renderPlannedCardActions as renderPlannedCardActionsImpl } from './screen-sections.js';
+import { cmdClass, planCommands, plannedCmdClass, progressBar, tagChip, rowFlag, pips, familyTree, splitDetails, attachTip, helpButton, hideTip, renderStatusIcons, skillTagIcon, renderLadder, renderActionChips, renderDestinyWheel, bagIcon, renderBagGrid as renderBagGridImpl, renderRowsSection as renderRowsSectionImpl, renderRelationSection as renderRelationSectionImpl, personCard as personCardImpl, renderCardsSection as renderCardsSectionImpl, renderPlannedCardActions as renderPlannedCardActionsImpl } from './screen-sections.js';
 
 /** Screen commands follow the open chip when they carry tags; untagged commands stay on every chip. */
 export function commandsForChip(commands, chip) {
@@ -25,6 +25,45 @@ export function visibleMetrics(screen) {
 
 export function shouldHideDrawerSearch(rowCount, query = '') {
   return Number(rowCount) < DRAWER_SEARCH_ROW_LIMIT && !String(query || '').trim();
+}
+
+const SKILL_ROLE_TIPS = {
+  single: 'Dồn lực vào Thủ Lĩnh.',
+  cleave: 'Đánh lan sang hai yêu phụ.',
+  aoe: 'Làm yếu cả bầy yêu.',
+  support: 'Hồi phục hoặc che chắn cho bản thân.',
+  none: 'Có tác dụng sẵn, không cần xuất chiêu.',
+};
+
+/** A skill's seal: its glyph, bordered by grade and tinted by element. Hover or tap for the full sheet. */
+function skillEmblem(sk) {
+  const btn = el('button', 'skill-emblem', sk.glyph || '掌');
+  btn.type = 'button';
+  btn.dataset.element = sk.element || 'hư';
+  btn.dataset.grade = sk.grade || 'pham';
+  btn.setAttribute('aria-label', `${sk.nameVi}, ${sk.gradeVi || 'Cơ bản'}`);
+  const elements = [sk.elementLabelVi, sk.secondaryElementLabelVi].filter(Boolean).join('/');
+  return attachTip(btn, [
+    [sk.gradeVi, sk.roleLabelVi, elements && `hệ ${elements}`].filter(Boolean).join(' · '),
+    sk.descVi,
+    sk.effectSummaryVi,
+    sk.teacherNameVi && `Học từ ${sk.teacherNameVi}`,
+  ].filter(Boolean), sk.nameVi);
+}
+
+/** The row of tag icons under a skill's name: lead mark, awakened intent, role, element(s). */
+function skillTagRow(sk) {
+  const row = el('div', 'skill-tag-row');
+  if (sk.isPinned) row.appendChild(skillTagIcon('lead', 'Chiêu chủ lực', ['Được ghim làm chiêu chính khi giao chiến.'], 'is-lead'));
+  if (sk.evolution) row.appendChild(skillTagIcon(`evo-${sk.evolution.code}`, sk.evolution.nameVi, [sk.evolution.descVi], 'is-evolution'));
+  row.appendChild(skillTagIcon(`role-${sk.targeting || 'single'}`, sk.roleLabelVi || 'Chiêu thức', [SKILL_ROLE_TIPS[sk.targeting] || ''].filter(Boolean), `is-role-${sk.targeting || 'single'}`));
+  for (const [element, label] of [[sk.element, sk.elementLabelVi], [sk.secondaryElement, sk.secondaryElementLabelVi]]) {
+    if (!element) continue;
+    const icon = skillTagIcon(`el-${element}`, `Hệ ${label || element}`);
+    icon.dataset.element = element;
+    row.appendChild(icon);
+  }
+  return row;
 }
 
 /** Optional command fields: isMain (the one recommended action), group (label it is filed under, behind "Việc khác"). */
@@ -800,6 +839,13 @@ export class ScreenRenderer {
       el('span', `inv-carry tabular-nums${equipment.overweight ? ' is-over' : ''}`, `${equipment.load}/${equipment.capacity} đơn vị`)
     );
     wrap.appendChild(head);
+    const { natal } = equipment;
+    const methodSlots = equipment.methods?.slots || [];
+    if (methodSlots.length > 0) {
+      const row = el('div', 'inv-methods');
+      for (const slot of methodSlots) row.appendChild(this.renderMethodSlot(slot, slot.isPrimary && Boolean(natal?.resonance)));
+      wrap.appendChild(row);
+    }
     const doll = el('div', 'inv-doll');
     const figure = el('img', 'inv-doll-figure');
     figure.src = `/assets/scenes/figures/${equipment.figure}.webp`;
@@ -808,38 +854,156 @@ export class ScreenRenderer {
     doll.appendChild(figure);
     const slots = equipment.slots || [];
     for (const slot of slots) doll.appendChild(this.renderEquipmentSlot(slot));
+    if (natal) doll.appendChild(this.renderNatalSlot(natal));
     wrap.appendChild(doll);
+    if (natal?.resonance) wrap.appendChild(el('p', 'inv-resonance', natal.resonance));
     const open = slots.find((slot) => slot.key === this.openSlotKey);
+    const openMethod = methodSlots.find((slot) => slot.key === this.openSlotKey);
     if (open) wrap.appendChild(this.renderEquipmentDetail(open));
+    else if (openMethod) wrap.appendChild(this.renderMethodDetail(openMethod));
+    else if (natal && this.openSlotKey === 'natal') wrap.appendChild(this.renderNatalDetail(natal));
     return wrap;
   }
 
-  /** One slot on the figure; its place comes from the slot key in the stylesheet. */
-  renderEquipmentSlot(slot) {
-    const state = slot.equipped ? 'is-worn' : slot.command ? 'is-ready' : 'is-bare';
-    const btn = el('button', `inv-doll-slot is-${slot.key} ${state}${slot.key === this.openSlotKey ? ' is-selected' : ''}`);
+  /** A cell of the figure: a button with a tooltip that opens or closes the slot's details below. */
+  figureSlotButton({ key, state, label, status, effect = null, cell }) {
+    const btn = el('button', `inv-doll-slot is-${key} ${state}${key === this.openSlotKey ? ' is-selected' : ''}`);
     btn.type = 'button';
-    const status = slot.equipped ? slot.name : slot.command ? `Trống, có ${slot.name} trong túi` : 'Trống';
-    btn.setAttribute('aria-label', `${slot.label}: ${status}`);
-    const cell = el('span', 'inv-doll-cell');
-    cell.appendChild(bagIcon({ icon: slot.icon, iconHint: 'relic' }));
-    btn.append(cell, el('span', 'inv-slot-label', slot.label));
-    attachTip(btn, [status, slot.effect], slot.label);
+    btn.setAttribute('aria-label', `${label}: ${status}`);
+    btn.append(cell, el('span', 'inv-slot-label', label));
+    attachTip(btn, [status, effect].filter(Boolean), label);
     btn.addEventListener('click', () => {
-      this.openSlotKey = this.openSlotKey === slot.key ? null : slot.key;
+      this.openSlotKey = this.openSlotKey === key ? null : key;
       hideTip();
       this.render(this.screen, { keepSelection: true });
     });
     return btn;
   }
 
+  /** Cultivation method slots sit above the figure; the art itself is shown by its element. */
+  renderMethodSlot(slot, isResonant) {
+    const { method } = slot;
+    const state = method ? 'is-worn' : slot.lockedVi ? 'is-locked' : slot.choices.length > 0 ? 'is-ready' : 'is-bare';
+    const cell = el('span', 'inv-doll-cell inv-method-cell', method ? method.element : slot.lockedVi || 'Trống');
+    return this.figureSlotButton({
+      key: slot.key,
+      state: `inv-method ${state}${isResonant ? ' is-resonant' : ''}`,
+      label: slot.label,
+      status: method ? `${method.name} · Tầng ${method.layer}` : slot.lockedVi || 'Trống',
+      effect: method?.effect,
+      cell,
+    });
+  }
+
+  /** The bonded treasure rests at the dantian, in the middle of the figure. */
+  renderNatalSlot(natal) {
+    const cell = el('span', 'inv-doll-cell');
+    if (natal.itemId) cell.appendChild(bagIcon({ icon: natal.icon, iconHint: 'relic' }));
+    const state = !natal.itemId ? (natal.choices.length > 0 ? 'is-ready' : 'is-bare') : natal.worn ? 'is-worn' : 'is-bare';
+    return this.figureSlotButton({
+      key: 'natal',
+      state: `${state}${natal.resonance ? ' is-resonant' : ''}`,
+      label: 'Bản mệnh',
+      status: !natal.itemId ? 'Trống' : natal.worn ? natal.name : `${natal.name}, đang cất trong túi`,
+      effect: natal.worn ? this.natalSummary(natal) : null,
+      cell,
+    });
+  }
+
+  natalSummary(natal) {
+    const spirit = natal.spiritLevel > 0
+      ? `Khí Linh ${natal.spiritLevel}/5${natal.spiritElement ? ` hệ ${natal.spiritElement}` : ''} (+${natal.spiritCombat} chiến lực)`
+      : 'Khí Linh chưa thức tỉnh';
+    return `${natal.gradeNameVi} · ${spirit}`;
+  }
+
+  renderNatalDetail(natal) {
+    const card = el('div', `inv-slot${natal.worn ? ' is-worn' : ''}`);
+    card.appendChild(el('span', 'inv-slot-label', 'Đan điền · Bản mệnh pháp bảo'));
+    if (natal.itemId) {
+      card.append(
+        el('strong', '', natal.name),
+        el('span', 'inv-slot-effect', natal.worn ? this.natalSummary(natal) : `Không mang trên người. Trang bị lại vào ô ${natal.slotLabel} thì bản mệnh mới có tác dụng.`)
+      );
+    } else if (natal.choices.length === 0) {
+      card.appendChild(el('span', 'inv-slot-effect', 'Trang bị một pháp bảo trước, rồi luyện nó thành bản mệnh.'));
+    }
+    this.appendSlotChoices(card, natal.choices.map((choice) => ({
+      ...choice,
+      effect: `Tốn ${choice.priceVi}`,
+      warning: choice.lossVi ? `Phản phệ: ${choice.lossVi}` : null,
+    })));
+    return card;
+  }
+
+  renderMethodDetail(slot) {
+    const { method } = slot;
+    const card = el('div', `inv-slot${method ? ' is-worn' : ''}`);
+    card.appendChild(el('span', 'inv-slot-label', method ? slot.label : `${slot.label} · ${slot.lockedVi || 'Trống'}`));
+    if (method) {
+      card.append(
+        el('strong', '', `${method.name} · Tầng ${method.layer}`),
+        el('span', 'inv-slot-effect', `Hệ ${method.element} · ${method.effect}`)
+      );
+    } else if (!slot.lockedVi && slot.choices.length === 0) {
+      card.appendChild(el('span', 'inv-slot-effect', 'Chưa có công pháp nào để lắp vào ô này.'));
+    }
+    this.appendSlotChoices(card, slot.choices.map((choice) => ({
+      ...choice,
+      name: `${choice.name} · Tầng ${choice.layer}`,
+      effect: `Hệ ${choice.element} · ${choice.effect}`,
+    })));
+    const actions = el('div', 'inv-slot-actions');
+    if (method) actions.appendChild(this.slotButton(method.command));
+    if (!slot.lockedVi) {
+      const open = el('button', 'btn btn-sm btn-ghost', 'Mở Đạo Pháp');
+      open.type = 'button';
+      open.addEventListener('click', () => this.onOpenScreen?.('self.arts'));
+      actions.appendChild(open);
+    }
+    card.appendChild(actions);
+    return card;
+  }
+
+  slotButton(command) {
+    const btn = el('button', 'btn btn-sm btn-ghost', command.label);
+    btn.type = 'button';
+    btn.addEventListener('click', () => this.triggerCommand(command));
+    return btn;
+  }
+
+  /** What could go into the open slot, one line and one button each. */
+  appendSlotChoices(card, choices) {
+    if (!choices || choices.length === 0) return;
+    const list = el('div', 'inv-slot-choices');
+    for (const choice of choices) {
+      const row = el('div', 'inv-slot-choice');
+      const text = el('div', 'inv-slot-choice-text');
+      text.append(
+        el('strong', '', choice.gradeNameVi ? `${choice.name} · ${choice.gradeNameVi}` : choice.name),
+        el('span', 'inv-slot-effect', choice.effect)
+      );
+      if (choice.warning) text.appendChild(el('span', 'inv-slot-warning', choice.warning));
+      row.append(text, this.slotButton(choice.command));
+      list.appendChild(row);
+    }
+    card.appendChild(list);
+  }
+
+  /** One slot on the figure; its place comes from the slot key in the stylesheet. */
+  renderEquipmentSlot(slot) {
+    const state = slot.equipped ? 'is-worn' : slot.command ? 'is-ready' : 'is-bare';
+    const status = slot.equipped ? slot.name : slot.command ? `Trống, có ${slot.name} trong túi` : 'Trống';
+    const cell = el('span', 'inv-doll-cell');
+    cell.appendChild(bagIcon({ icon: slot.icon, iconHint: 'relic' }));
+    return this.figureSlotButton({ key: slot.key, state, label: slot.label, status, effect: slot.effect, cell });
+  }
+
   renderEquipmentDetail(slot) {
     const card = el('div', `inv-slot${slot.equipped ? ' is-worn' : ''}`);
-    card.append(
-      el('span', 'inv-slot-label', slot.equipped ? slot.label : `${slot.label} · Trống`),
-      el('strong', '', slot.name),
-      el('span', 'inv-slot-effect', slot.equipped || slot.command ? slot.effect : `${slot.effect} · Chưa có trong túi`)
-    );
+    card.appendChild(el('span', 'inv-slot-label', slot.equipped ? slot.label : `${slot.label} · Trống`));
+    if (slot.equipped) card.append(el('strong', '', slot.name), el('span', 'inv-slot-effect', slot.effect));
+    else if (!slot.command) card.appendChild(el('span', 'inv-slot-effect', 'Trong túi chưa có món nào hợp ô này.'));
     if (slot.equipped && (slot.isNatal || (slot.grade ?? 0) > 0)) {
       const badgeRow = el('div', 'inv-slot-badges');
       if (slot.isNatal) badgeRow.appendChild(el('span', 'inv-natal-tag', '★ Bản Mệnh'));
@@ -873,12 +1037,8 @@ export class ScreenRenderer {
       sockWrap.appendChild(pips);
       card.appendChild(sockWrap);
     }
-    if (slot.command) {
-      const btn = el('button', 'btn btn-sm btn-ghost', slot.command.label);
-      btn.type = 'button';
-      btn.addEventListener('click', () => this.triggerCommand(slot.command));
-      card.appendChild(btn);
-    }
+    if (slot.equipped) card.appendChild(this.slotButton(slot.command));
+    this.appendSlotChoices(card, slot.choices);
     return card;
   }
 
@@ -1389,9 +1549,9 @@ export class ScreenRenderer {
     if (activeCombos.length > 0) {
       const comboBar = el('div', 'dao-method-resonances');
       for (const c of activeCombos) {
-        const tag = el('span', 'dao-skill-tag is-grade', `✦ Liên chiêu: ${c.nameVi}`);
-        tag.title = c.summaryVi;
-        comboBar.appendChild(tag);
+        const tag = el('button', 'dao-skill-tag is-grade', `✦ Liên chiêu: ${c.nameVi}`);
+        tag.type = 'button';
+        comboBar.appendChild(attachTip(tag, [c.summaryVi], c.nameVi));
       }
       wrap.appendChild(comboBar);
     }
@@ -1401,16 +1561,9 @@ export class ScreenRenderer {
       const m = sk.mastery || { rank: 1, nameVi: 'Sơ Nhập', xp: 0, maxXp: 30, isMax: false };
       const card = el('div', `dao-skill-slot is-filled${sk.isPinned ? ' is-primary-method' : ''}`);
       const top = el('div', 'dao-skill-top');
-      top.appendChild(el('strong', 'dao-skill-name', sk.nameVi));
-      const badges = el('div', 'dao-skill-badges');
-      if (sk.isPinned) badges.appendChild(el('span', 'dao-skill-tag is-grade', '★ Chủ lực'));
-      if (sk.evolution) badges.appendChild(el('span', 'dao-skill-tag is-grade', sk.evolution.shortVi));
-      badges.append(
-        el('span', `dao-skill-tag is-role-${sk.targeting || 'single'}`, sk.roleLabelVi || 'Chiêu thức'),
-        el('span', 'dao-skill-tag', sk.secondaryElementLabelVi ? `${sk.elementLabelVi}/${sk.secondaryElementLabelVi}` : (sk.elementLabelVi || 'Hư')),
-        el('span', 'dao-skill-tag is-grade', sk.gradeVi || 'Cơ bản')
-      );
-      top.appendChild(badges);
+      const title = el('div', 'dao-skill-title');
+      title.append(el('strong', 'dao-skill-name', sk.nameVi), skillTagRow(sk));
+      top.append(skillEmblem(sk), title);
       card.appendChild(top);
       if (sk.effectSummaryVi) card.appendChild(el('p', 'dao-skill-effect', `${sk.effectSummaryVi} · +${sk.powerBonus ?? 4} lực`));
 
@@ -1520,7 +1673,8 @@ export class ScreenRenderer {
           const info = el('div', 'dao-skill-lib-info');
           info.append(
             el('strong', '', sk.nameVi),
-            el('span', 'dao-sheet-note', `${sk.roleLabelVi} · ${sk.elementLabelVi} · ${m.nameVi} (Bậc ${m.rank})`)
+            skillTagRow(sk),
+            el('span', 'dao-sheet-note', `Bậc ${m.rank} · ${m.nameVi}`)
           );
           const acts = el('div', 'dao-skill-lib-acts');
           const eqBtn = el('button', 'btn btn-sm btn-seal', 'Trang bị');
@@ -1541,7 +1695,7 @@ export class ScreenRenderer {
             cost: '-10 thể lực',
           }));
           acts.append(eqBtn, prBtn);
-          row.append(info, acts);
+          row.append(skillEmblem(sk), info, acts);
           group.appendChild(row);
         }
         lib.appendChild(group);
@@ -1555,11 +1709,10 @@ export class ScreenRenderer {
           const info = el('div', 'dao-skill-lib-info');
           const name = el('strong', '', sk.nameVi);
           name.appendChild(helpButton(sk.nameVi, [
-            `${sk.gradeVi} · ${sk.roleLabelVi} · hệ ${sk.elementLabelVi}`,
             `Mỗi lần thử tốn 10 thể lực, thành ${sk.chancePct}%.`,
             `Có thể mua với giá ${sk.price} linh thạch ở Phường Thị.`,
           ]));
-          info.append(name, el('span', 'dao-sheet-note', `${sk.elementLabelVi} · ${sk.effectSummaryVi}`));
+          info.append(name, skillTagRow(sk), el('span', 'dao-sheet-note', sk.effectSummaryVi));
           const acts = el('div', 'dao-skill-lib-acts');
           const btn = el('button', 'btn btn-sm btn-seal', `Lĩnh ngộ (${sk.chancePct}%)`);
           btn.type = 'button';
@@ -1571,7 +1724,7 @@ export class ScreenRenderer {
             cost: `${sk.chancePct}% · -10 thể lực`,
           }));
           acts.appendChild(btn);
-          row.append(info, acts);
+          row.append(skillEmblem(sk), info, acts);
           group.appendChild(row);
         }
         lib.appendChild(group);

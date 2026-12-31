@@ -30,7 +30,7 @@ import { ensureCultivationState, ensureWorldSimState, syncSubStage } from '../..
 import { clampFinite as clamp, logChronicle } from '../../core/state-utils.js';
 import { HERO_NPCS, SUB_STAGE_NAMES, getSpiritRootTier } from '../character-data.js';
 import { localNpcsForCity } from '../local-npcs.js';
-import { isEquipped, storageCarryBonus } from '../equipment.js';
+import { hasSwiftMount, storageCarryBonus } from '../equipment.js';
 import { computeSocketBonuses } from '../talisman-socketing.js';
 import { constitutionEffects, constitutionExpMult, scaleFatigueGain, scaleHeartDemonGain, scalePillToxicity } from '../constitutions.js';
 import { ITEMS, findItem } from '../economy-data.js';
@@ -183,7 +183,7 @@ export function buildQuoteFromPath(modeKey, path, danger, blockedReasonVi, hasWa
 export function travelQuote(state, fromId, toId, modeKey, hazardMap = null) {
   const path = findShortestPath(fromId, toId);
   const { danger, blockedReasonVi } = evaluatePathHazards(state, path, hazardMap);
-  const hasWarhorse = isEquipped(state, 7);
+  const hasWarhorse = hasSwiftMount(state);
   const storageBonus = storageCarryBonus(state) - (hasWarhorse ? 15 : 0);
   // Read-only: skip saves that never kept beasts so quoting never lazily creates beast state.
   const beastTravelCutPct = state?.player?.beasts ? (computeBeastCombatBonus(state).travelCutPct || 0) : 0;
