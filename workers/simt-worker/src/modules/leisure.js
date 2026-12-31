@@ -15,11 +15,11 @@ export const MAX_FISH_CASTS_PER_DAY = 3;
 export const MAX_POND_SIZE = 12;
 
 export const TEA_CATALOG = Object.freeze([
-  Object.freeze({ code: 'mountain_spring', nameVi: 'Suối Trúc Thanh Trà', season: 'any', herbId: null, stress: 10, demon: 4, stamina: 8, foundation: 2, descVi: 'Nước suối đầu nguồn, uống nhàn hạ giúp lắng tâm.' }),
-  Object.freeze({ code: 'spring_lotus', nameVi: 'Xuân Liên Linh Trà', season: 'spring', herbId: 3, stress: 16, demon: 8, stamina: 14, foundation: 4, descVi: 'Hợp tiết Xuân, hương sen non xua mệt mỏi.' }),
-  Object.freeze({ code: 'summer_jade_dew', nameVi: 'Hạ Lộ Bích Trà', season: 'summer', herbId: 4, stress: 16, demon: 8, stamina: 16, foundation: 4, descVi: 'Hợp tiết Hạ, thanh nhiệt dưỡng khí huyết.' }),
-  Object.freeze({ code: 'autumn_osmanthus', nameVi: 'Thu Quế Kim Trà', season: 'autumn', herbId: 5, stress: 16, demon: 8, stamina: 14, foundation: 4, descVi: 'Hợp tiết Thu, hương quế ấm lòng an thần.' }),
-  Object.freeze({ code: 'winter_plum', nameVi: 'Đông Mai Tuyết Trà', season: 'winter', herbId: 5, stress: 16, demon: 10, stamina: 14, foundation: 5, descVi: 'Hợp tiết Đông, tuyết mai tĩnh tâm trừ ma.' }),
+  Object.freeze({ code: 'mountain_spring', nameVi: 'Suối Trúc Thanh Trà', season: 'any', herbId: 2, stress: 10, demon: 4, stamina: 8, foundation: 1, descVi: 'Lá Trúc Lộ Linh Trà pha cùng nước suối đầu nguồn, giúp lắng tâm.' }),
+  Object.freeze({ code: 'spring_lotus', nameVi: 'Xuân Liên Linh Trà', season: 'spring', herbId: 33, stress: 16, demon: 8, stamina: 14, foundation: 4, descVi: 'Ngọc Lộ Linh Hoa thoảng hương sen, hợp tiết Xuân và xua mệt mỏi.' }),
+  Object.freeze({ code: 'summer_jade_dew', nameVi: 'Hạ Lộ Bích Trà', season: 'summer', herbId: 2, stress: 16, demon: 8, stamina: 16, foundation: 4, descVi: 'Trúc Lộ Linh Trà ướp sương ngọc, hợp tiết Hạ và thanh nhiệt.' }),
+  Object.freeze({ code: 'autumn_osmanthus', nameVi: 'Thu Quế Kim Trà', season: 'autumn', herbId: 5, stress: 16, demon: 8, stamina: 14, foundation: 4, descVi: 'Dược Thảo Bạch Thủy ủ hương quế, hợp tiết Thu và giúp an thần.' }),
+  Object.freeze({ code: 'winter_plum', nameVi: 'Đông Mai Tuyết Trà', season: 'winter', herbId: 22, stress: 16, demon: 10, stamina: 14, foundation: 5, descVi: 'Linh Trà Vân Vụ thoảng hương tuyết mai, hợp tiết Đông và giúp tĩnh tâm.' }),
 ]);
 
 export const FISH_CATALOG = Object.freeze([
@@ -176,7 +176,7 @@ export function wonderSealFor(wonder) {
 export function brewSpiritTea(state, teaCode = 'mountain_spring') {
   const tea = teaByCode.get(String(teaCode || '').trim());
   if (!tea) throw new SimError('leisure.tea_unknown', 'Không có loại linh trà này.');
-  const l = ensureLeisureState(state);
+  const l = readLeisureState(state);
   const today = todayOf(state);
   if (l.lastTeaDay === today) throw new SimError('leisure.tea_done', 'Hôm nay đã thưởng trà rồi, hãy để dư vị lắng lại đến ngày mai.');
   const cityId = cityIdOf(state);
@@ -184,12 +184,13 @@ export function brewSpiritTea(state, teaCode = 'mountain_spring') {
     if (bagQty(state, cityId, tea.herbId) < 1) {
       throw new SimError('leisure.herb_missing', `Thiếu ${findItem(tea.herbId)?.nameVi || 'linh thảo'} để pha ${tea.nameVi}.`);
     }
-    addBagQty(state, cityId, tea.herbId, -1);
   }
   const season = getSeason(state.clock?.month ?? 1);
   const inSeason = tea.season === 'any' || tea.season === season.key;
   const mult = tea.season !== 'any' && inSeason ? 1.5 : 1.0;
   const c = ensureCultivationState(state);
+  const writableLeisure = ensureLeisureState(state);
+  addBagQty(state, cityId, tea.herbId, -1);
   const stressCut = Math.round(tea.stress * mult);
   const demonCut = Math.round(tea.demon * mult);
   const staminaGain = Math.round(tea.stamina * mult);
@@ -198,7 +199,7 @@ export function brewSpiritTea(state, teaCode = 'mountain_spring') {
   state.player.stamina = clamp((state.player.stamina ?? 0) + staminaGain, 0, state.player.maxStamina ?? 120);
   c.heartDemon = clamp((c.heartDemon ?? 0) - demonCut, 0, 100);
   c.foundation = clamp((c.foundation ?? 80) + foundationGain, 0, 100);
-  l.lastTeaDay = today;
+  writableLeisure.lastTeaDay = today;
   const seasonNote = tea.season !== 'any' && inSeason ? ' (Hợp mùa ×1.5!)' : '';
   return {
     ok: true,
@@ -211,7 +212,7 @@ export function brewSpiritTea(state, teaCode = 'mountain_spring') {
 export function inviteTeaGuest(state, heroIdRaw) {
   const hero = findHero(Number(heroIdRaw)) ?? HERO_NPCS[0];
   if (!hero) throw new SimError('leisure.guest_missing', 'Không tìm thấy danh sĩ để mời trà.');
-  const l = ensureLeisureState(state);
+  const l = readLeisureState(state);
   const today = todayOf(state);
   if (l.lastInviteDay === today) throw new SimError('leisure.invite_done', 'Hôm nay đã tiếp khách uống trà rồi.');
   const aff = Math.trunc(Number(state.social?.affinity?.[hero.id] ?? state.social?.affinity?.[String(hero.id)] ?? 0));
@@ -219,6 +220,11 @@ export function inviteTeaGuest(state, heroIdRaw) {
   if (aff < 10 && !state.abode?.founded && loc !== cityIdOf(state)) {
     throw new SimError('leisure.guest_far', `${hero.nameVi} chưa đủ thân tình (cần ≥10 hảo cảm, cùng thành, hoặc đã lập Động Phủ).`);
   }
+  const cityId = cityIdOf(state);
+  const teaLeafId = bagQty(state, cityId, 2) > 0 ? 2 : bagQty(state, cityId, 22) > 0 ? 22 : null;
+  if (teaLeafId == null) throw new SimError('leisure.tea_leaf_missing', 'Thiếu Trúc Lộ Linh Trà hoặc Linh Trà Vân Vụ để mời khách.');
+  const writableLeisure = ensureLeisureState(state);
+  addBagQty(state, cityId, teaLeafId, -1);
   if (!state.social) state.social = {};
   if (!state.social.affinity) state.social.affinity = {};
   const nextAff = clamp(aff + 6, 0, 100);
@@ -226,7 +232,7 @@ export function inviteTeaGuest(state, heroIdRaw) {
   const c = ensureCultivationState(state);
   state.player.stress = clamp((state.player.stress ?? 0) - 10, 0, 100);
   c.heartDemon = clamp((c.heartDemon ?? 0) - 5, 0, 100);
-  l.lastInviteDay = today;
+  writableLeisure.lastInviteDay = today;
   if (state.clock) logChronicle(state, 'Trà đàm cùng cố nhân', `Mời ${hero.nameVi} thưởng trà dưới hiên trúc, chuyện xưa nhẹ nhàng tan vào làn khói.`);
   return {
     ok: true,
@@ -340,12 +346,15 @@ export function playWithSpiritBeast(state, beastIdRaw) {
   const roster = state.player?.beasts?.roster ?? [];
   const pet = roster.find((p) => Number(p.id) === Number(beastIdRaw));
   if (!pet) throw new SimError('leisure.beast_missing', 'Không tìm thấy linh thú này.');
-  const l = ensureLeisureState(state);
+  const l = readLeisureState(state);
   const today = todayOf(state);
   if (l.petPlayDay[pet.id] === today) {
     throw new SimError('leisure.pet_done', `Hôm nay đã dắt ${pet.nameVi} đi dạo rồi.`);
   }
-  l.petPlayDay[pet.id] = today;
+  if ((state.player?.stamina ?? 0) < 5) throw new SimError('leisure.pet_stamina', 'Cần 5 thể lực để chơi với linh thú.');
+  const writableLeisure = ensureLeisureState(state);
+  writableLeisure.petPlayDay[pet.id] = today;
+  state.player.stamina -= 5;
   pet.bond = Math.min(100, (Number(pet.bond) || 0) + 8);
   state.player.stress = clamp((state.player.stress ?? 0) - 6, 0, 100);
   state.player.fatigue = clamp((state.player.fatigue ?? 0) - 4, 0, 100);
@@ -475,13 +484,13 @@ export function previewLeisureCommand(state, commandId) {
   const [, action, arg] = String(commandId || '').split(':');
   if (action === 'tea') {
     const t = teaByCode.get(arg);
-    return t ? `Pha ${t.nameVi}: ${t.descVi} (mỗi ngày 1 ấm, 0 ngày).` : 'Pha linh trà.';
+    return t ? `Pha ${t.nameVi}: cần 1 ${findItem(t.herbId)?.nameVi || 'linh thảo'}; ${t.descVi} (mỗi ngày 1 ấm, 0 ngày).` : 'Pha linh trà.';
   }
-  if (action === 'tea_invite') return `Mời ${findHero(Number(arg))?.nameVi ?? 'danh sĩ'} uống trà: +6 hảo cảm, -10 căng thẳng (0 ngày).`;
+  if (action === 'tea_invite') return `Mời ${findHero(Number(arg))?.nameVi ?? 'danh sĩ'} uống trà: cần 1 lá trà (ưu tiên Trúc Lộ Linh Trà, sau đó Linh Trà Vân Vụ), +6 hảo cảm, -10 căng thẳng (0 ngày).`;
   if (action === 'fish') return `Buông cần linh hồ tại ${findCity(cityIdOf(state))?.nameVi ?? 'thành'}: 6 thể lực, +3 Lịch luyện, tối đa ${MAX_FISH_CASTS_PER_DAY} lần/ngày.`;
   if (action === 'fish_feed') return 'Đút cá linh từ ao cho linh thú để tăng gắn kết & kinh nghiệm (0 ngày).';
   if (action === 'fish_sell') return 'Bán toàn bộ cá linh đang có trong ao đổi linh thạch (0 ngày).';
-  if (action === 'pet_play') return 'Dắt linh thú đi dạo & chải lông: +8 gắn kết, -6 căng thẳng, có duyên tha linh thảo về (0 ngày).';
+  if (action === 'pet_play') return 'Dắt linh thú đi dạo & chải lông: tốn 5 thể lực, +8 gắn kết, -6 căng thẳng, có duyên tha linh thảo về (0 ngày).';
   if (action === 'festival') return `Đón lễ tiết: ${WISH_DEFS[arg]?.descVi || 'nhận chúc phúc ấm áp'} (0 ngày).`;
   if (action === 'fortune') return 'Gieo quẻ nhàn theo 24 tiết khí: -8 căng thẳng, +6 thể lực, +5 Lịch luyện (mỗi tiết 1 lần).';
   if (action === 'stamp') return 'Đóng dấu triện đỏ lưu bút vào Du Ký Họa Quyển: +5 danh vọng, -8 căng thẳng, +3 căn cơ (0 ngày).';
@@ -508,28 +517,30 @@ function buildTeaRows(state, l) {
   const cityId = cityIdOf(state);
   const rows = [];
   const teaDone = l.lastTeaDay === today;
-  const seasonalTea = TEA_CATALOG.find((t) => t.season === season.key);
-  const baseTea = TEA_CATALOG[0];
-  const canBrewSeason = seasonalTea && seasonalTea.herbId != null && bagQty(state, cityId, seasonalTea.herbId) >= 1;
-  const teaCmds = teaDone ? [] : [
-    cmd(`leisure:tea:${baseTea.code}`, 'Pha trà suối', 'Secondary'),
-    ...(canBrewSeason ? [cmd(`leisure:tea:${seasonalTea.code}`, `Pha ${seasonalTea.nameVi}`, 'Primary', `1 ${findItem(seasonalTea.herbId)?.nameVi}`)] : []),
-  ];
-  rows.push({
-    cells: ['Trà đạo', teaDone ? 'Đã thưởng trà hôm nay' : `Hợp mùa: ${seasonalTea?.nameVi ?? baseTea.nameVi}`, teaDone ? 'Nghỉ đến mai' : 'Sẵn sàng'],
-    commands: teaCmds,
-    title: 'Trà Đạo Động Phủ',
-    details: [{ label: 'Ghi chú', value: seasonalTea ? `${seasonalTea.descVi} (Đúng mùa ×1.5)` : baseTea.descVi }],
-  });
+  for (const tea of TEA_CATALOG.filter((t) => t.season === 'any' || t.season === season.key)) {
+    const ingredient = findItem(tea.herbId)?.nameVi || 'linh thảo';
+    const canPay = bagQty(state, cityId, tea.herbId) >= 1;
+    const inSeason = tea.season === season.key;
+    rows.push({
+      cells: [tea.nameVi, teaDone ? 'Đã thưởng trà hôm nay' : canPay ? (inSeason ? 'Đúng mùa, hiệu quả ×1.5' : 'Pha được quanh năm') : `Thiếu ${ingredient}`, teaDone || !canPay ? 'Chưa thể pha' : 'Sẵn sàng'],
+      commands: !teaDone && canPay ? [cmd(`leisure:tea:${tea.code}`, `Pha ${tea.nameVi}`, inSeason ? 'Primary' : 'Secondary', `1 ${ingredient}`)] : [],
+      title: tea.nameVi,
+      details: [{ label: 'Chi phí', value: `1 ${ingredient}` }, { label: 'Ghi chú', value: `${tea.descVi}${inSeason ? ' (Đúng mùa ×1.5)' : ''}` }],
+      isMuted: teaDone || !canPay,
+    });
+  }
 
   if (l.lastInviteDay !== today) {
     const guest = HERO_NPCS.find((h) => Number(state.social?.affinity?.[h.id] ?? 0) >= 10 || Number(state.worldSim?.npcLocations?.[h.id] ?? h.cityId) === cityId) ?? HERO_NPCS[0];
     if (guest && (state.abode?.founded || Number(state.social?.affinity?.[guest.id] ?? 0) >= 10 || Number(state.worldSim?.npcLocations?.[guest.id] ?? guest.cityId) === cityId)) {
+      const teaLeafId = bagQty(state, cityId, 2) > 0 ? 2 : bagQty(state, cityId, 22) > 0 ? 22 : null;
+      const teaLeafName = teaLeafId == null ? 'Trúc Lộ Linh Trà hoặc Linh Trà Vân Vụ' : findItem(teaLeafId)?.nameVi;
       rows.push({
-        cells: ['Mời trà', guest.nameVi, '+6 hảo cảm, -10 căng'],
-        commands: [cmd(`leisure:tea_invite:${guest.id}`, `Mời ${guest.nameVi}`, 'Secondary')],
+        cells: ['Mời trà', guest.nameVi, teaLeafId == null ? `Thiếu ${teaLeafName}` : '+6 hảo cảm, -10 căng'],
+        commands: teaLeafId == null ? [] : [cmd(`leisure:tea_invite:${guest.id}`, `Mời ${guest.nameVi}`, 'Secondary', `1 ${teaLeafName}`)],
         title: `Mời trà ${guest.nameVi}`,
         details: [],
+        isMuted: teaLeafId == null,
       });
     }
   }
@@ -556,11 +567,13 @@ function buildFishAndPetRows(state, l) {
   }];
   for (const pet of roster.slice(0, 3)) {
     const played = l.petPlayDay[pet.id] === today;
+    const canPay = (state.player?.stamina ?? 0) >= 5;
     rows.push({
-      cells: ['Linh viên', `${pet.nameVi} (Gắn ${pet.bond ?? 0}/100)`, played ? 'Đã dạo hôm nay' : 'Đang đợi chủ'],
-      commands: played ? [] : [cmd(`leisure:pet_play:${pet.id}`, 'Dắt dạo', 'Secondary')],
+      cells: ['Linh viên', `${pet.nameVi} (Gắn ${pet.bond ?? 0}/100)`, played ? 'Đã dạo hôm nay' : canPay ? 'Đang đợi chủ' : 'Thiếu 5 thể lực'],
+      commands: played || !canPay ? [] : [cmd(`leisure:pet_play:${pet.id}`, 'Dắt dạo', 'Secondary', '5 thể lực')],
       title: `Chăm sóc ${pet.nameVi}`,
-      details: [],
+      details: [{ label: 'Chi phí', value: '5 thể lực' }],
+      isMuted: played || !canPay,
     });
   }
   return rows;

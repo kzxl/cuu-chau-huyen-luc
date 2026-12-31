@@ -71,6 +71,7 @@ test('campaign state is serializable and seeded from its scenario', () => {
   assert.ok(STARTER_VILLAGE_IDS.includes(state.player.currentCityId));
   assert.equal(state.bag[state.player.currentCityId][1], 5);
   assert.equal(state.farms.length, 2);
+  assert.deepEqual(state.farms.map((plot) => plot.rented), [false, false]);
   assert.equal(state.worldSim.rivals.length, 6);
   assert.equal(Object.keys(state.worldSim.cityOwners).length, CITIES.length);
   assert.doesNotThrow(() => JSON.stringify(state));

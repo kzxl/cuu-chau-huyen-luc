@@ -435,8 +435,8 @@ export function createCampaignState({ campaignId, name = 'Lữ Khách', scenario
     bank: { debt: 0, creditLimit: 1500, lastInterestDayIndex: dayIndex },
     caravans: [],
     farms: [
-      { id: 1, cityId, rented: true, seedId: null, plantedDayIndex: null, growthDays: 0, waterCount: 0 },
-      { id: 2, cityId, rented: true, seedId: null, plantedDayIndex: null, growthDays: 0, waterCount: 0 }
+      { id: 1, cityId, rented: false, seedId: null, plantedDayIndex: null, growthDays: 0, waterCount: 0 },
+      { id: 2, cityId, rented: false, seedId: null, plantedDayIndex: null, growthDays: 0, waterCount: 0 }
     ],
     cultivation: {
       realmTier: 0,
