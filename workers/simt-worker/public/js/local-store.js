@@ -20,24 +20,23 @@ const INDEX_KEY = 'simt.local.v1.index';
 const SAVE_KEY_PREFIX = 'simt.local.v1.save.';
 const QUOTA_MESSAGE = 'Bộ nhớ trình duyệt đã đầy. Hãy xuất file .simt.json rồi xóa bớt bản lưu cũ.';
 
-function makeId(prefix = 'cmp') {
-  if (typeof globalThis.crypto?.getRandomValues === 'function') {
-    return `${prefix}_${randomId(6)}`;
-  }
+function lcgFallbackUint32() {
   let seed = Date.now() >>> 0;
-  let hex = '';
-  for (let i = 0; i < 6; i += 1) {
+  seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+  return seed;
+}
+
+function makeId(prefix = 'cmp') {
+  let seed = Date.now() >>> 0;
+  const fallback = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    hex += ((seed >>> 24) & 0xff).toString(16).padStart(2, '0');
-  }
-  return `${prefix}_${hex}`;
+    return seed;
+  };
+  return `${prefix}_${randomId(6, { fallback })}`;
 }
 
 function makeSeed() {
-  if (typeof globalThis.crypto?.getRandomValues === 'function') {
-    return (randomUint32() || 1840502) >>> 0;
-  }
-  return (Date.now() ^ 1840502) >>> 0;
+  return (randomUint32({ fallback: () => (lcgFallbackUint32() ^ 1840502) >>> 0 }) || 1840502) >>> 0;
 }
 
 function slugifyName(name) {

@@ -27,7 +27,7 @@ const REQUIRED_PUBLIC_FILES = [
   'styles/tokens.css'
 ];
 
-const ZEROJS_VENDOR_MODS = ['math', 'text', 'rng', 'result', 'graph', 'geom', 'async', 'bytes', 'resilience', 'storage', 'collections', 'lazy'];
+const ZEROJS_VENDOR_MODS = ['math', 'text', 'rng', 'result', 'graph', 'geom', 'async', 'bytes', 'resilience', 'storage', 'collections', 'lazy', 'hash', 'codec'];
 
 async function exists(filePath) {
   try {
@@ -96,7 +96,8 @@ if (vendorMirrorPath) {
   const res = await mirrorZeroJs({
     zeroJsRoot,
     destDir: vendorDir,
-    modules: ZEROJS_VENDOR_MODS
+    modules: ZEROJS_VENDOR_MODS,
+    prune: true
   });
   syncedVendor = res.updated;
 } else {

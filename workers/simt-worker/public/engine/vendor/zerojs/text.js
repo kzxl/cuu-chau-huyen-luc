@@ -81,12 +81,14 @@ export function formatCompact(value, { decimals = 1, sign = false, decimalSep = 
   let abs = Math.abs(n);
   let tier = 0;
   while (abs >= 1000 && tier < units.length - 1) { abs /= 1000; tier += 1; }
+  const prefix = n < 0 ? '-' : sign ? '+' : '';
+  // Values >= 1e21 produce exponential notation from toFixed(); format without appending a unit suffix twice.
+  if (abs >= 1e21) return prefix + n.toExponential(decimals).replace(/^\-/, '').replace('.', decimalSep);
   let fixed = abs.toFixed(decimals);
-  // Rounding may carry into the next tier (e.g. 999950 -> '1000.0K' -> '1M').
+  // Rounding may carry into the next tier (e.g. 999999 -> '1000.0K' -> '1M').
   if (Number(fixed) >= 1000 && tier < units.length - 1) { abs = Number(fixed) / 1000; tier += 1; fixed = abs.toFixed(decimals); }
   if (fixed.includes('.')) fixed = fixed.replace(/0+$/, '').replace(/\.$/, '');
   if (fixed === '0') return '0';
-  const prefix = n < 0 ? '-' : sign ? '+' : '';
   return prefix + fixed.replace('.', decimalSep) + units[tier];
 }
 
