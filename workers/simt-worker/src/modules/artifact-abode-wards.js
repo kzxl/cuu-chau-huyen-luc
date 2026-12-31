@@ -1,12 +1,14 @@
 /** Natal artifact bonding, grade refinement, and abode ward talismans. Pure ES2022 module. */
 import { chargeLiquid } from '../core/ledger.js';
 import { SimError, ensureCultivationState } from '../core/state.js';
+import { bagQty, takeBagItem } from '../core/inventory-bag.js';
+import { realmTierOf } from '../core/player-stats.js';
 import { logChronicle } from '../core/state-utils.js';
 import { CULTIVATION_TIERS } from '../core/world-data.js';
 import { findItem } from './economy-data.js';
 import { EQUIP_SLOTS, slotForItem } from './equipment.js';
 import { queueArtifactTribulation } from './flame-tribulation.js';
-import { natalItemId, setNatalItem } from './gear-memory.js';
+import { natalItemId, recordGearDeed, setNatalItem } from './gear-memory.js';
 import { awardGuildXp } from './guilds.js';
 
 export const ARTIFACT_SLOT_KEYS = ['sword', 'armor', 'mount', 'incense', 'pearl', 'ring', 'belt'];
@@ -80,19 +82,8 @@ function cityNow(state) {
   return state?.player?.currentCityId ?? 1;
 }
 
-function bagQty(state, cityId, itemId) {
-  const bag = state?.bag?.[cityId];
-  if (!bag) return 0;
-  const qty = Number(bag[itemId] ?? bag[String(itemId)] ?? 0);
-  return Number.isFinite(qty) && qty > 0 ? Math.trunc(qty) : 0;
-}
-
 function takeFromBag(state, cityId, itemId, qty) {
-  const next = bagQty(state, cityId, itemId) - qty;
-  if (next < 0) throw new SimError('bag.insufficient', 'Trong túi không đủ món này.');
-  const bag = state.bag[cityId];
-  delete bag[String(itemId)];
-  if (next > 0) bag[itemId] = next;
+  takeBagItem(state, cityId, itemId, qty, 'Trong túi không đủ món này.');
 }
 
 function itemLabel(itemId) {
@@ -208,6 +199,7 @@ export function bondNatalArtifact(state, slotKey) {
   const name = slotItemName(state, slot);
   const swapVi = lossVi ? ` Cắt đứt liên hệ với bản mệnh cũ ${itemLabel(previous)}, bị phản phệ: ${lossVi}.` : '';
   logChronicle(state, 'Luyện hóa bản mệnh pháp bảo', `Nhỏ tinh huyết lên ${name}, tâm thần tương thông, kết thành bản mệnh pháp bảo (${costVi}).${swapVi}`);
+  recordGearDeed(state, slot.key, { kind: 'bond', summary: 'Nhỏ tinh huyết kết thành bản mệnh pháp bảo', fameDelta: 10 });
   return { message: `${name} đã thành bản mệnh pháp bảo (${costVi}). Uy lực tế luyện tăng 30%.${swapVi}`, daysAdvanced: 0 };
 }
 
@@ -220,7 +212,7 @@ export function refineArtifactSlot(state, slotKey) {
   }
   const next = ARTIFACT_GRADES[current + 1];
   const c = ensureCultivationState(state);
-  if ((c.realmTier ?? 0) < next.minRealmTier) {
+  if (realmTierOf(state) < next.minRealmTier) {
     throw new SimError('artifact.realm_short', `Cần cảnh giới ${realmLabel(next.minRealmTier)} để tế luyện lên ${next.nameVi}.`);
   }
   if ((c.spiritQi ?? 0) < next.qiCost) {
@@ -243,6 +235,7 @@ export function refineArtifactSlot(state, slotKey) {
   const usedVi = picks.map((p) => `${p.qty} ${itemLabel(p.itemId)}`).join(', ');
   const kiepVi = next.grade >= 3 ? ' Độ Khí Kiếp thành công!' : '';
   logChronicle(state, `Tế luyện ${next.nameVi}`, `${name} hấp thụ ${usedVi || 'linh khí'}, thăng lên ${next.nameVi}.${kiepVi}`);
+  recordGearDeed(state, slot.key, { kind: 'refine', summary: `Tế luyện thăng cấp ${next.nameVi}`, fameDelta: 6 + next.grade * 4 });
   const xpVi = xp > 0 ? ` · +${xp} cống hiến Thần Binh` : '';
   const artifactTrib = current === 3 && next.grade === 4
     ? queueArtifactTribulation(state, { slotKey: slot.key, slotLabelVi: name })

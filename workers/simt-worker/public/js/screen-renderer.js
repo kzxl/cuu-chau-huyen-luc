@@ -2,7 +2,28 @@ import { stripDiacritics } from '@kzxl/zerojs/text';
 import { bustPortrait, creatureArt, el, isCompactLayout, leaderRow, portrait } from './dom-utils.js';
 import { siteUrl } from './site-url.js';
 import { previewEnabled } from './settings.js';
-import { cmdClass, planCommands, plannedCmdClass, progressBar, tagChip, rowFlag, pips, familyTree, splitDetails, attachTip, helpButton, hideTip, renderStatusIcons, skillTagIcon, renderLadder, renderActionChips, renderDestinyWheel, bagIcon, renderBagGrid as renderBagGridImpl, renderRowsSection as renderRowsSectionImpl, renderRelationSection as renderRelationSectionImpl, personCard as personCardImpl, renderCardsSection as renderCardsSectionImpl, renderPlannedCardActions as renderPlannedCardActionsImpl } from './screen-sections.js';
+import { cmdClass, planCommands, plannedCmdClass, progressBar, tagChip, rowFlag, pips, familyTree, splitDetails, attachTip, helpButton, hideTip, renderStatusIcons, skillTagIcon, renderLadder, renderActionChips, renderDestinyWheel, bagIcon, renderBagGrid as renderBagGridImpl, renderRowsSection as renderRowsSectionImpl, renderRelationSection as renderRelationSectionImpl, personCard as personCardImpl, renderCardsSection as renderCardsSectionImpl, renderPlannedCardActions as renderPlannedCardActionsImpl, sectionHeading, craftEmblem } from './screen-sections.js';
+import { t } from '../engine/core/i18n.js';
+
+/** Localized label with a Vietnamese fallback while the key is absent from the catalogs. */
+function tr(key, fallback, params) {
+  const text = t(key, params);
+  return text === key ? fallback : text;
+}
+
+/** Inscription needs a tempered piece, a master seal, or fame >= 30 (same gate as the engine). */
+export function canInscribeSlot(slot) {
+  const p = slot?.provenance;
+  if (!slot?.equipped || !p) return false;
+  return Number(slot.grade ?? 0) >= 1 || Boolean(p.masterSeal) || Number(p.fameScore ?? 0) >= 30;
+}
+
+/** Legend tier from the record when present, else from fame (30 / 60 / 100 thresholds). */
+function provenanceLegendTier(p) {
+  if (p?.legendTier != null && Number.isFinite(Number(p.legendTier))) return Number(p.legendTier);
+  const fame = Number(p?.fameScore ?? 0);
+  return fame >= 100 ? 3 : fame >= 60 ? 2 : fame >= 30 ? 1 : 0;
+}
 
 /** Screen commands follow the open chip when they carry tags; untagged commands stay on every chip. */
 export function commandsForChip(commands, chip) {
@@ -423,7 +444,7 @@ export class ScreenRenderer {
       if (filteredRows.length === 0 && (sec.isHiddenWhenEmpty || isFiltering) && !isBagGrid) return;
 
       const block = el('div', 'section-block');
-      if (!sec.isHeadingHidden) block.appendChild(el('h3', 'section-heading', sec.heading));
+      if (!sec.isHeadingHidden) block.appendChild(sectionHeading(sec));
 
       const targetContainer = isTradeWorkspace ? tradeMain : this.bodyEl;
       const placeSection = (node) => {
@@ -1131,6 +1152,81 @@ export class ScreenRenderer {
     return this.figureSlotButton({ key: slot.key, state, label: slot.label, status, effect: slot.effect, cell });
   }
 
+  /** Provenance of a worn piece: name, LOT, maker, origin, renown badges, recent deeds, and Khắc Danh. */
+  renderProvenanceCard(slot) {
+    const p = slot.provenance;
+    const info = el('div', 'inv-slot-provenance inv-provenance-card');
+    info.appendChild(el('strong', 'inv-provenance-name', p.customName ? `「${p.customName}」` : `LOT ${p.lotCode || '—'}`));
+    if (p.customName && p.lotCode) info.appendChild(el('span', 'inv-provenance-lot tabular-nums', `LOT ${p.lotCode}`));
+    const badges = el('div', 'inv-slot-badges');
+    if (p.masterSeal && p.masterSealLabel) {
+      const seal = el('span', 'inv-grade-tag inv-provenance-badge');
+      seal.append(craftEmblem('crafting/master_seal', 16), document.createTextNode(`${tr('crafting.masterSeal', 'Ấn Ký Tông Sư')} · ${p.masterSealLabel}`));
+      badges.appendChild(seal);
+    }
+    if (p.legendTierName) {
+      const legend = el('span', 'inv-grade-tag inv-provenance-badge');
+      if (provenanceLegendTier(p) >= 2) legend.appendChild(craftEmblem('crafting/legend_tier_divine', 16));
+      legend.appendChild(document.createTextNode(p.legendTierName));
+      badges.appendChild(legend);
+    }
+    if (badges.childNodes.length) info.appendChild(badges);
+    const maker = [p.creatorName, p.qualityNameVi].filter(Boolean);
+    if (maker.length) info.appendChild(el('span', 'inv-slot-effect', `${tr('crafting.maker', 'Người rèn')}: ${maker.join(' · ')}`));
+    const origins = [p.forgedCityName, p.flameNameVi].filter(Boolean);
+    if (origins.length) info.appendChild(el('span', 'inv-slot-effect', origins.join(' · ')));
+    info.appendChild(el('span', 'inv-slot-effect tabular-nums', `${p.killCount || 0} trảm · Danh vọng ${p.fameScore || 0}`));
+    const deeds = (p.history || []).slice(-4);
+    if (deeds.length) {
+      const history = el('details', 'inv-slot-history');
+      history.appendChild(el('summary', '', tr('crafting.recentDeeds', 'Sự tích gần đây')));
+      const list = el('ol', 'inv-provenance-history');
+      for (const deed of deeds.slice().reverse()) list.appendChild(el('li', '', deed?.text || String(deed)));
+      history.appendChild(list);
+      info.appendChild(history);
+    }
+    if (canInscribeSlot(slot)) info.appendChild(this.renderInscribeControl(slot));
+    return info;
+  }
+
+  /** Inline Khắc Danh form: no modal dependency, dispatches workshop:inscribe through the normal command path. */
+  renderInscribeControl(slot) {
+    const wrap = el('div', 'inv-inscribe');
+    const open = el('button', 'btn btn-sm btn-secondary', tr('crafting.inscribeBtn', 'Khắc Danh'));
+    open.type = 'button';
+    const form = el('form', 'inv-inscribe-form hidden');
+    const input = el('input', 'search-input');
+    input.type = 'text';
+    input.maxLength = 28;
+    input.minLength = 2;
+    input.value = slot.provenance?.customName || '';
+    input.placeholder = tr('crafting.inscribePlaceholder', 'Tên khắc (2–28 ký tự)');
+    input.setAttribute('aria-label', tr('crafting.inscribePlaceholder', 'Tên khắc (2–28 ký tự)'));
+    const confirm = el('button', 'btn btn-sm btn-seal', tr('crafting.inscribeConfirm', 'Khắc'));
+    confirm.type = 'submit';
+    const cancel = el('button', 'btn btn-sm btn-ghost', tr('crafting.inscribeCancel', 'Hủy'));
+    cancel.type = 'button';
+    const toggle = (show) => {
+      form.classList.toggle('hidden', !show);
+      open.classList.toggle('hidden', show);
+      if (show) input.focus();
+    };
+    open.addEventListener('click', () => toggle(true));
+    cancel.addEventListener('click', () => toggle(false));
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const name = input.value.replace(/[:\s]+/g, ' ').trim().slice(0, 28);
+      if (name.length < 2) {
+        input.focus();
+        return;
+      }
+      this.triggerCommand({ id: `workshop:inscribe:${slot.key}:${name}`, label: tr('crafting.inscribeBtn', 'Khắc Danh'), kind: 'Primary', requiresQuantity: false });
+    });
+    form.append(input, confirm, cancel);
+    wrap.append(open, form);
+    return wrap;
+  }
+
   renderEquipmentDetail(slot) {
     const card = el('div', `inv-slot${slot.equipped ? ' is-worn' : ''}`);
     card.appendChild(el('span', 'inv-slot-label', slot.equipped ? slot.label : `${slot.label} · Trống`));
@@ -1156,7 +1252,7 @@ export class ScreenRenderer {
         if (gem.command) {
           const rem = el('button', 'inv-socket-remove', '×');
           rem.type = 'button';
-          rem.title = 'Tháo phù về túi';
+          rem.title = 'Xem cảnh báo cộng hưởng trước khi tháo phù';
           rem.addEventListener('click', () => this.triggerCommand(gem.command));
           pill.appendChild(rem);
         }
@@ -1164,10 +1260,19 @@ export class ScreenRenderer {
       }
       const free = Math.max(0, slot.sockets.maxSockets - (slot.sockets.gems?.length || 0));
       for (let i = 0; i < free; i += 1) {
-        pips.appendChild(el('span', 'inv-socket-empty', '○ Trống'));
+        const empty = el('span', 'inv-socket-empty', '○ Trống');
+        empty.title = 'Khảm phù tại Hành Trang bằng Phù khảm trong túi';
+        pips.appendChild(empty);
       }
       sockWrap.appendChild(pips);
       card.appendChild(sockWrap);
+    }
+    if (slot.equipped && slot.provenance) {
+      card.appendChild(this.renderProvenanceCard(slot));
+      const crafts = el('button', 'btn btn-secondary', 'Tế luyện / Khí Văn →');
+      crafts.type = 'button';
+      crafts.addEventListener('click', () => this.onNavigate?.('trade.crafts'));
+      card.appendChild(crafts);
     }
     if (slot.equipped) card.appendChild(this.slotButton(slot.command));
     this.appendSlotChoices(card, slot.choices);

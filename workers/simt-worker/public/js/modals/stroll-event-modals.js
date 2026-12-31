@@ -1,0 +1,283 @@
+/**
+ * Session, encounter, and stroll modals: interactive multi-step sessions,
+ * their closing summary, and the city stroll outcome with its choices.
+ */
+import { formatInt } from '@kzxl/zerojs/text';
+import { Api } from '../api.js';
+import { artFigure, el } from '../dom-utils.js';
+import { deltaParts, uncoveredDeltaParts } from '../delta-chips.js';
+
+export function createStrollEventModals(shared) {
+  const {
+    state,
+    dom,
+    toast,
+    setDrawerStatus,
+    updateHud,
+    showModal,
+    closeModal,
+    renderBeatFeed,
+    playClashScene,
+    getMapCanvas,
+    getScreenRenderer,
+  } = shared;
+
+  function showCompletedSessionModal(completed) {
+    if (!completed) return;
+    const nodes = [];
+    if (dom.modalCard) dom.modalCard.dataset.sessionKind = completed.kind || 'event';
+    const feed = renderBeatFeed(completed.beats, []);
+    if (feed) nodes.push(feed);
+    const verdictText = completed.verdictVi || 'Diễn biến đã khép lại.';
+    const lastBeat = Array.isArray(completed.beats) ? completed.beats[completed.beats.length - 1] : null;
+    const verdictAlreadyShown = Boolean(lastBeat && String(lastBeat.textVi || '') === verdictText);
+    if (!verdictAlreadyShown) {
+      const verdictCls = completed.tone === 'warn' ? ' is-warn' : completed.tone === 'danger' ? ' is-danger' : '';
+      nodes.push(el('div', `beat-verdict${verdictCls}`, verdictText));
+    }
+    const doneBtn = el('button', 'btn btn-seal', 'Khép lại diễn biến');
+    doneBtn.type = 'button';
+    doneBtn.addEventListener('click', closeModal);
+    nodes.push(doneBtn);
+    showModal(completed.titleVi || 'Tổng kết diễn biến', completed.subtitleVi || 'Đã khép lại', nodes);
+  }
+
+  function showInteractiveModal(session, fallbackScreenId = 'self.cultivation') {
+    if (!session) {
+      closeModal();
+      return;
+    }
+    const nodes = [];
+    if (dom.modalCard) dom.modalCard.dataset.sessionKind = session.kind || '';
+
+    const totalSteps = Math.max(1, Number(session.totalSteps || 1));
+    const curStep = Math.max(1, Math.min(totalSteps, Number(session.step || 1)));
+    if (totalSteps > 1) {
+      const stepper = el('div', 'session-stepper');
+      for (let i = 1; i <= totalSteps; i += 1) {
+        const chip = el('span', `session-step${i < curStep ? ' is-done' : i === curStep ? ' is-active' : ''}`, `${i}/${totalSteps}`);
+        stepper.appendChild(chip);
+      }
+      nodes.push(stepper);
+    }
+
+    if (Array.isArray(session.metrics) && session.metrics.length > 0) {
+      const bar = el('div', 'session-metrics');
+      for (const m of session.metrics) {
+        const cell = el('div', `session-metric tone-${String(m.tone || 'Neutral').toLowerCase()}`);
+        cell.append(
+          el('span', 'session-metric-label', m.label),
+          el('strong', 'session-metric-value tabular', m.value)
+        );
+        bar.appendChild(cell);
+      }
+      nodes.push(bar);
+    }
+
+    const narrative = String(session.narrativeVi || '').trim();
+    if (narrative) {
+      nodes.push(el('p', 'session-narrative', narrative));
+    }
+
+    const beats = (Array.isArray(session.beats) ? session.beats : [])
+      .filter((beat) => String(beat?.textVi || '').trim() !== narrative);
+    const feed = renderBeatFeed(beats, narrative || beats.length ? [] : session.log);
+    if (feed) nodes.push(feed);
+
+    if (session.foeSight?.lines?.length) {
+      const sight = el('section', 'foe-sight');
+      sight.appendChild(el('h3', 'foe-sight-title', session.foeSight.titleVi || 'Yêu vật'));
+      const list = el('ul', 'foe-sight-lines');
+      for (const line of session.foeSight.lines) list.appendChild(el('li', '', line));
+      sight.appendChild(list);
+      nodes.push(sight);
+    }
+
+    if (session.bagUses?.length) {
+      const bag = el('section', 'session-bag');
+      bag.appendChild(el('h3', 'foe-sight-title', 'Đan dược trong túi'));
+      const bagList = el('div', 'session-bag-list');
+      for (const item of session.bagUses) {
+        const btn = el('button', 'btn session-bag-btn');
+        btn.type = 'button';
+        btn.append(
+          el('span', 'session-choice-label', `${item.nameVi} ×${item.qty}`),
+          el('span', 'session-choice-desc', item.hintVi || '')
+        );
+        btn.addEventListener('click', () => runSessionAction(
+          session.kind === 'wild' ? 'world.chronicle' : 'world.realms',
+          `${session.kind === 'wild' ? 'wild' : 'gate'}:act:pill:${item.id}`,
+          fallbackScreenId
+        ));
+        bagList.appendChild(btn);
+      }
+      bag.appendChild(bagList);
+      nodes.push(bag);
+    }
+
+    const choiceWrap = el('div', 'session-choices');
+    for (const ch of (session.choices || [])) {
+      const cls = ch.tone === 'Primary' ? 'btn btn-seal' : ch.tone === 'Danger' ? 'btn btn-danger' : 'btn';
+      const btn = el('button', `${cls} session-choice-btn`);
+      btn.type = 'button';
+      btn.append(
+        el('span', 'session-choice-label', ch.label),
+        el('span', 'session-choice-desc', ch.desc || '')
+      );
+      btn.addEventListener('click', () => runSessionAction(ch.screenId || fallbackScreenId, ch.commandId, fallbackScreenId));
+      choiceWrap.appendChild(btn);
+    }
+    nodes.push(choiceWrap);
+
+    async function runSessionAction(screenId, commandId, resumeScreenId) {
+      if (state.busy) return;
+      state.busy = true;
+      try {
+        let nextScreen = screenId;
+        let nextCommand = commandId;
+        for (;;) {
+          const res = await Api.executeCommand(nextScreen, nextCommand, null);
+          if (res.state) updateHud(res.state);
+          if (res.map) getMapCanvas().render(res.map);
+          if (state.activeScreenId && res.screen && state.activeScreenId === nextScreen) {
+            dom.drawerTitle.textContent = res.screen.title;
+            setDrawerStatus(res.screen.statusLine, res.screen.statusTip);
+            getScreenRenderer().render(res.screen, { keepSelection: true });
+          }
+          let again = false;
+          if (res.clash) {
+            const clashEnd = await playClashScene(res.clash);
+            if (dom.modalBackdrop.classList.contains('hidden')) return;
+            again = Boolean(clashEnd?.again && res.clash.againCommand && res.session);
+            if (!again && res.session) {
+              const resumed = await Api.executeCommand(
+                res.session.kind === 'wild' ? 'world.chronicle' : 'world.realms',
+                'session:resume',
+                null
+              );
+              if (resumed.state) updateHud(resumed.state);
+              if (resumed.session) res.session = resumed.session;
+            }
+          }
+          if (!res.ok) {
+            toast(res.message || 'Không thể thực hiện.', 'error');
+            if (res.session) showInteractiveModal(res.session, resumeScreenId);
+            return;
+          }
+          if (again) {
+            nextCommand = res.clash.againCommand;
+            nextScreen = res.session?.kind === 'wild' ? 'world.chronicle' : 'world.realms';
+            if (nextCommand === 'wild:act:advance_deep') {
+              const advanced = await Api.executeCommand(nextScreen, nextCommand, null);
+              if (advanced.state) updateHud(advanced.state);
+              toast(advanced.message || 'Tiến tiếp.', advanced.ok ? 'ok' : 'error');
+              if (advanced.session) showInteractiveModal(advanced.session, resumeScreenId);
+              else if (advanced.completedSession) showCompletedSessionModal(advanced.completedSession);
+              return;
+            }
+            continue;
+          }
+          toast(res.message || 'Hoàn tất.', 'ok');
+          if (res.session) {
+            showInteractiveModal(res.session, resumeScreenId);
+          } else if (res.completedSession) {
+            showCompletedSessionModal(res.completedSession);
+          } else {
+            const doneBtn = el('button', 'btn btn-seal', 'Hoàn tất');
+            doneBtn.type = 'button';
+            doneBtn.addEventListener('click', closeModal);
+            showModal(session.titleVi || 'Kết quả', 'Đã khép lại', [
+              el('div', 'advice-bar', res.message || 'Sự kiện hoàn tất.'),
+              doneBtn
+            ]);
+          }
+          return;
+        }
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        state.busy = false;
+      }
+    }
+
+    showModal(session.titleVi || 'Sự kiện tu tiên', session.subtitleVi || '', nodes);
+  }
+
+  function showStrollModal(outcome) {
+    const nodes = [];
+    if (outcome.art) nodes.push(artFigure(outcome.art));
+    const feed = renderBeatFeed(outcome.beats, []);
+    if (feed) nodes.push(feed);
+    else nodes.push(el('p', '', outcome.narrative));
+    const leftover = feed
+      ? uncoveredDeltaParts(outcome.rewardSummary, outcome.beats)
+      : deltaParts(outcome.rewardSummary);
+    if (leftover.length > 0) {
+      const row = el('div', 'beat-deltas');
+      for (const part of leftover) row.appendChild(el('span', `beat-chip is-${part.tone}`, part.text));
+      nodes.push(row);
+    }
+
+    if (outcome.requiresChoice && outcome.merchantOffers?.length) {
+      for (const offer of outcome.merchantOffers) {
+        const btn = el('button', 'btn btn-seal', `Mua ${offer.itemName} (${formatInt(Math.round(Number(offer.unitPrice) || 0))} linh thạch)`);
+        btn.type = 'button';
+        btn.addEventListener('click', async () => {
+          try {
+            const next = await Api.resolveStrollChoice('offer', String(offer.itemId));
+            if (next.state) updateHud(next.state);
+            if (next.map) getMapCanvas().render(next.map);
+            showStrollModal(next);
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        });
+        nodes.push(btn);
+      }
+      const skip = el('button', 'btn btn-ghost', 'Cáo biệt không mua');
+      skip.type = 'button';
+      skip.addEventListener('click', async () => {
+        try {
+          const next = await Api.resolveStrollChoice('leave', null);
+          if (next.state) updateHud(next.state);
+          if (next.map) getMapCanvas().render(next.map);
+        } catch (err) {
+          toast(err.message, 'error');
+        } finally {
+          closeModal();
+        }
+      });
+      nodes.push(skip);
+    } else if (outcome.requiresChoice && outcome.choices?.length) {
+      for (const choice of outcome.choices) {
+        const btn = el('button', choice.isRecommended ? 'btn btn-seal' : 'btn', choice.costSummary ? `${choice.label} (${choice.costSummary})` : choice.label);
+        btn.type = 'button';
+        btn.title = choice.description;
+        btn.addEventListener('click', async () => {
+          try {
+            const next = await Api.resolveStrollChoice(choice.key, null);
+            if (next.state) updateHud(next.state);
+            if (next.map) getMapCanvas().render(next.map);
+            showStrollModal(next);
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        });
+        nodes.push(btn);
+      }
+    } else {
+      const okBtn = el('button', 'btn btn-seal', 'Tiếp tục');
+      okBtn.type = 'button';
+      okBtn.addEventListener('click', closeModal);
+      nodes.push(okBtn);
+    }
+
+    showModal(outcome.title || 'Du ngoạn phố thị', outcome.locationName || '', nodes);
+  }
+
+  return {
+    showCompletedSessionModal,
+    showInteractiveModal,
+    showStrollModal,
+  };
+}

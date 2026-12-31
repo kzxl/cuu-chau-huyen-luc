@@ -7231,3 +7231,113 @@ button:is(.city-governor, .urgent-row):focus-visible,
 .row-open:has(.creature-art) .creature-art {
   grid-row: 1 / span 2;
 }
+
+/* Crafting provenance, inscription, and patronage emblems (semantic tokens only) */
+.craft-emblem-icon {
+  display: inline-block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  vertical-align: -4px;
+  margin-right: 6px;
+}
+
+.inv-provenance-badge .craft-emblem-icon,
+.craft-escrow-badge .craft-emblem-icon,
+.row-title .craft-emblem-icon,
+.paper-card-title .craft-emblem-icon {
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+  margin-right: 4px;
+}
+
+.inv-provenance-card {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--gold);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+}
+
+.inv-provenance-name {
+  font-family: var(--font-display);
+  color: var(--ink);
+}
+
+.inv-provenance-lot {
+  font-size: 11px;
+  color: var(--ink-muted);
+  letter-spacing: 0.04em;
+}
+
+.inv-provenance-badge {
+  gap: 2px;
+  color: var(--gold);
+  border-color: var(--mystic-gold-soft);
+}
+
+.inv-provenance-history {
+  margin: 4px 0 0;
+  padding-left: 14px;
+  border-left: 1px solid var(--border-subtle);
+  list-style: none;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.inv-provenance-history li {
+  position: relative;
+  padding: 1px 0;
+}
+
+.inv-provenance-history li::before {
+  content: '';
+  position: absolute;
+  left: -18px;
+  top: 0.6em;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 0 2px var(--surface-sunk);
+}
+
+.inv-inscribe {
+  margin-top: 4px;
+}
+
+.inv-inscribe-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.inv-inscribe-form.hidden {
+  display: none;
+}
+
+.inv-inscribe-form .search-input {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.craft-escrow-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  vertical-align: middle;
+}
+
+.craft-escrow-badge .craft-emblem-icon {
+  margin-right: 0;
+}

@@ -15,6 +15,7 @@ export const TRAVELLER_GLYPHS = {
   caravan: '貨',
   npc: '仙',
   nemesis: '仇',
+  seeker: '求',
 };
 
 export function drawRegionLabelsScreen(ctx, p) {
@@ -89,15 +90,28 @@ export function drawTravellersScreen(ctx, p) {
     if (sx < -30 || sx > this.viewW + 30 || sy < -30 || sy > this.viewH + 30) continue;
 
     const isArmy = t.kind === 'army';
+    // Renowned patrons (Khách Cầu Nghệ) always read in palette gold, whatever color the sim sends.
+    const isSeeker = t.kind === 'seeker';
     const r = far ? 3.5 : isArmy ? 11 : 9.5;
-    const col = t.color || (isArmy ? p.seal : t.kind === 'rival' ? p.gold : p.jade);
+    const col = isSeeker ? p.gold : t.color || (isArmy ? p.seal : t.kind === 'rival' ? p.gold : p.jade);
     ctx.fillStyle = p.surfaceElevated;
     ctx.strokeStyle = col;
-    ctx.lineWidth = isArmy ? 2.2 : 1.6;
+    ctx.lineWidth = isArmy ? 2.2 : isSeeker ? 2 : 1.6;
     ctx.beginPath();
     ctx.arc(sx, sy, r, 0, Math.PI * 2);
     ctx.fill();
+    if (isSeeker) {
+      ctx.fillStyle = withAlpha(p.gold, 0.18);
+      ctx.fill();
+    }
     ctx.stroke();
+    if (isSeeker && !far) {
+      ctx.strokeStyle = withAlpha(p.gold, 0.45);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r + 3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     ctx.fillStyle = col;
     ctx.font = `400 ${isArmy ? 12 : 10.5}px ${p.fontBrush}`;

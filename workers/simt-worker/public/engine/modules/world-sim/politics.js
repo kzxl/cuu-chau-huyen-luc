@@ -69,6 +69,7 @@ import {
   statsOf,
 } from './shared.js';
 import { ensureNpcStates, roamHeroes, simulateNpcs, stepTowardCity } from './npcs.js';
+import { tickCraftGravity } from '../craft-renown.js';
 
 function sidePower(stats, rng, dayIndex, factionId) {
   const roll = rng.nextInt(0, 2000);
@@ -493,6 +494,7 @@ function stepDay(state, world, rng, dayIndex) {
   moveRivals(state, world, rng, dayIndex);
   roamHeroes(state, world, rng, dayIndex);
   simulateNpcs(state, world, rng, dayIndex);
+  tickCraftGravity(state);
   tickGrandCalamity(state, world, rng, dayIndex);
   if (world.rumors.length < MAX_RUMORS && rng.next() < 0.34) freshRumor(state, world, rng, dayIndex);
   resolveKarma(state, world, dayIndex);
@@ -648,6 +650,16 @@ export function buildMapTravellers(state) {
       color: '#6f5d78'
     });
     roaming += 1;
+  }
+  let seekers = 0;
+  for (const npc of HERO_NPCS) {
+    if (seekers >= 3) break;
+    const st = world.npcStates?.[npc.id] ?? world.npcStates?.[String(npc.id)];
+    if (st?.goal !== 'seek_craft') continue;
+    const home = isCityId(npc.cityId) ? npc.cityId : 1;
+    const fromId = isCityId(world.npcLocations[npc.id]) ? int(world.npcLocations[npc.id], home) : home;
+    pushTraveller(travellers, { id: `seeker:${npc.id}`, kind: 'seeker', labelVi: `${npc.nameVi} · Cầu Nghệ`, fromId, toId: st.goalTargetId, progress: 0.5, color: '#c18b45' });
+    seekers += 1;
   }
   return travellers;
 }

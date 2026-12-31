@@ -17,6 +17,7 @@ import { createAmbienceController } from './ambience-audio.js';
 import { buildClashTurns, clashBeatTiming, clashLogEntry, clashPace, normalizeClashEnemies, skillCastPercents } from './clash-turns.js';
 import { attachTip, helpButton } from './screen-sections.js';
 import { deltaParts } from './delta-chips.js';
+import { applyDomTranslations, getLocale, resolveLocale, setLocale, t, translateNavLabel, translateScreenHeading } from '../engine/core/i18n.js';
 
 const ambience = createAmbienceController();
 
@@ -55,6 +56,24 @@ const state = {
   settings: loadSettings(),
   settingsTab: 'display'
 };
+const bootLocale = resolveLocale({ queryLang: new URLSearchParams(globalThis.location?.search ?? '').get('lang'), saveLocale: null, storedLocale: globalThis.localStorage?.getItem?.('simt.web.locale') ?? state.settings.locale });
+state.settings.locale = bootLocale;
+setLocale(bootLocale);
+applyDomTranslations(globalThis.document, bootLocale);
+const langSelect = globalThis.document?.getElementById('langSelect');
+async function changeLocale(rawLocale) {
+  const locale = setLocale(rawLocale);
+  state.settings = saveSettings({ ...state.settings, locale });
+  globalThis.localStorage?.setItem?.('simt.web.locale', locale);
+  if (langSelect) langSelect.value = locale;
+  if (state.hud?.meta) state.hud.meta.locale = locale;
+  applyDomTranslations(globalThis.document, locale);
+  if (state.hud) updateHud(state.hud);
+  if (state.activeScreenId) await openScreen(state.activeScreenId);
+  return locale;
+}
+if (langSelect) { langSelect.value = bootLocale; langSelect.addEventListener('change', () => { void changeLocale(langSelect.value); }); }
+globalThis.addEventListener?.('simt:locale-changed', (event) => { void changeLocale(event.detail?.locale ?? event.detail ?? langSelect?.value ?? bootLocale); });
 applySettings(state.settings);
 
 const dom = {
@@ -297,8 +316,8 @@ function updateHud(hud) {
   state.hud = hud;
   if (dom.hudLifespan && hud?.lifespan) {
     const left = Math.max(0, Math.trunc(Number(hud.lifespan.remainingYears) || 0));
-    dom.hudLifespan.textContent = `còn ${left} năm`;
-    dom.hudLifespan.title = `Tuổi ${hud.lifespan.ageYears}/${hud.lifespan.maxYears} · Đời ${hud.lifespan.generation}`;
+    dom.hudLifespan.textContent = getLocale() === 'vi' ? `còn ${left} năm` : t('hud.lifespanLeft', { years: left });
+    dom.hudLifespan.title = t('hud.lifespanTip', { age: hud.lifespan.ageYears, max: hud.lifespan.maxYears, generation: hud.lifespan.generation });
     dom.hudLifespan.closest('.hud-stat')?.classList.toggle('is-warn', left <= 15);
   }
   if (!hud || !hud.hasActiveSave) {
@@ -308,18 +327,16 @@ function updateHud(hud) {
 
   setGameChromeVisible(true);
   dom.hudYear.textContent = String(hud.year);
-  dom.hudMonth.textContent = `Tháng ${hud.month} · Ngày ${hud.day}`;
+  dom.hudMonth.textContent = t('hud.monthDay', { month: hud.month, day: hud.day });
   dom.hudPlayerName.textContent = hud.playerName;
   const realmName = [hud.cultivation?.realmNameVi, hud.cultivation?.subStageNameVi].filter(Boolean).join(' ');
   dom.hudRepTitle.textContent = realmName ? `${realmName} · ${hud.reputationTitle}` : hud.reputationTitle;
-  dom.hudCityName.textContent = hud.wildSiteNameVi ? `Ngoài ${hud.currentCityName}` : hud.currentCityName;
+  dom.hudCityName.textContent = hud.wildSiteNameVi ? t('hud.outside', { city: hud.currentCityName }) : hud.currentCityName;
   dom.quickCityName.textContent = hud.wildSiteNameVi || hud.currentCityName;
-  dom.btnStroll.textContent = hud.wildSiteNameVi ? 'Thám hiểm' : 'Du ngoạn';
-  dom.btnStroll.title = hud.wildSiteNameVi
-    ? 'Vào sâu vùng hoang dã: yêu thú, linh liệu (phím T)'
-    : 'Dạo quanh thành tìm duyên (phím T)';
-  dom.hudSeason.textContent = `Mùa ${hud.seasonLabel}`;
-  dom.hudTurn.textContent = `Lượt ${hud.turn}`;
+  dom.btnStroll.textContent = hud.wildSiteNameVi ? t('toolbar.explore') : t('toolbar.stroll');
+  dom.btnStroll.title = hud.wildSiteNameVi ? t('toolbar.exploreTip') : t('toolbar.strollTip');
+  dom.hudSeason.textContent = t('hud.season', { season: hud.seasonLabel });
+  dom.hudTurn.textContent = t('hud.turn', { turn: hud.turn });
 
   const staminaRatio = Math.max(0, Math.min(1, hud.stamina / Math.max(1, hud.maxStamina)));
   dom.barStamina.style.transform = `scaleX(${staminaRatio})`;
@@ -344,7 +361,7 @@ function updateHud(hud) {
     dom.hudRealms.textContent = `${c.realmsVisited}/${c.totalRealms}`;
   }
   if (hud.cultivation && dom.btnQuickCult) {
-    dom.btnQuickCult.textContent = hud.cultivation.canBreakthrough ? 'Đột phá!' : 'Tu luyện';
+    dom.btnQuickCult.textContent = hud.cultivation.canBreakthrough ? t('toolbar.breakthrough') : t('toolbar.cultivate');
     dom.btnQuickCult.classList.toggle('btn-seal', Boolean(hud.cultivation.canBreakthrough));
     dom.btnQuickCult.classList.toggle('btn-ghost', !hud.cultivation.canBreakthrough);
   }
@@ -359,7 +376,7 @@ function updateHud(hud) {
     dom.starterHintText.textContent = hud.starterGuide.hintVi;
   }
   if (dom.hintExploreBadge && hud.exploration) {
-    dom.hintExploreBadge.textContent = `${hud.exploration.discoveredCount}/${hud.exploration.totalCities} vùng`;
+    dom.hintExploreBadge.textContent = t('hud.regions', { found: hud.exploration.discoveredCount, total: hud.exploration.totalCities });
   }
   ambience.setSeason(hud.seasonKey);
 
@@ -376,7 +393,7 @@ function updateHud(hud) {
     if (topFeed) {
       dom.worldFeedTicker.innerHTML = '';
       dom.worldFeedTicker.append(
-        el('span', 'world-feed-tag', topFeed.dateShort || 'Tin mới'),
+        el('span', 'world-feed-tag', topFeed.dateShort || t('hud.newsTag')),
         el('span', 'world-feed-text', `${topFeed.titleVi}: ${topFeed.bodyVi}`)
       );
       dom.worldFeedTicker.classList.remove('hidden');
@@ -393,7 +410,9 @@ function renderBottomDock(groups) {
   groups.forEach((group, idx) => {
     const btn = el('button', `dock-item${state.activeGroupId === group.id ? ' is-active' : ''}`);
     btn.type = 'button';
-    btn.title = `${group.title} — ${group.subtitle}`;
+    const locale = getLocale();
+    const groupTitle = locale === 'vi' ? group.title : translateNavLabel(group.id, group.title, locale);
+    btn.title = `${groupTitle} — ${group.subtitle}`;
     const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     icon.setAttribute('class', 'icon');
     icon.setAttribute('viewBox', '0 0 24 24');
@@ -402,7 +421,7 @@ function renderBottomDock(groups) {
     btn.append(
       el('span', 'dock-key', String(idx + 1)),
       icon,
-      el('span', '', group.title)
+      el('span', '', groupTitle)
     );
     if (group.badgeCount > 0) {
       btn.appendChild(el('span', 'dock-badge', group.badgeCount > 9 ? '9+' : String(group.badgeCount)));
@@ -416,12 +435,12 @@ function renderBottomDock(groups) {
   const settings = el('button', 'dock-item dock-settings');
   settings.type = 'button';
   settings.id = 'btn-settings';
-  settings.title = 'Cài đặt, lưu và xuất bản lưu';
+  settings.title = t('toolbar.settingsDock');
   const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   icon.setAttribute('class', 'icon');
   icon.setAttribute('viewBox', '0 0 24 24');
   icon.innerHTML = '<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M4.8 6.4l1.6 1.6M17.6 16l1.6 1.6M3.5 12h2.2M18.3 12h2.2M4.8 17.6l1.6-1.6M17.6 8l1.6-1.6"/>';
-  settings.append(icon, el('span', '', 'Cài đặt'));
+  settings.append(icon, el('span', '', translateNavLabel('settings', 'Cài đặt', getLocale())));
   settings.addEventListener('click', showSettingsModal);
   dom.bottomDock.appendChild(settings);
 }
@@ -467,7 +486,8 @@ async function openScreen(screenId, opts = {}) {
   dom.drawerSubtabs.innerHTML = '';
   if (owner) {
     for (const s of owner.screens) {
-      const tab = el('button', `subtab${s.id === screenId ? ' is-active' : ''}${s.isUnlocked ? '' : ' is-locked'}`, s.isUnlocked ? s.title : `[Khóa] ${s.title}`);
+      const tabTitle = translateNavLabel(s.id, s.title, getLocale());
+      const tab = el('button', `subtab${s.id === screenId ? ' is-active' : ''}${s.isUnlocked ? '' : ' is-locked'}`, s.isUnlocked ? tabTitle : `${t('drawer.locked')} ${tabTitle}`);
       tab.type = 'button';
       tab.title = s.subtitle;
       if (s.badgeCount > 0) {
@@ -478,7 +498,7 @@ async function openScreen(screenId, opts = {}) {
     }
   }
 
-  dom.drawerTitle.textContent = 'Đang tải...';
+  dom.drawerTitle.textContent = t('drawer.loading');
   setDrawerStatus('');
   dom.drawerSearch.value = '';
   const loadedSr = lazyScreenRenderer.peek();
@@ -494,7 +514,7 @@ async function openScreen(screenId, opts = {}) {
     const [screen, sr] = await Promise.all([Api.getScreen(screenId), lazyScreenRenderer.get()]);
     sr.query = '';
     sr.activeChip = filterChip || 'all';
-    dom.drawerTitle.textContent = screen.title;
+    dom.drawerTitle.textContent = translateScreenHeading(screen.title, getLocale());
     setDrawerStatus(screen.statusLine, screen.statusTip);
     const chipKeys = new Set((screen.filterChips || []).map((chip) => chip.key));
     if (!filterChip && screen.defaultChip && chipKeys.has(screen.defaultChip)) {
@@ -504,7 +524,7 @@ async function openScreen(screenId, opts = {}) {
     }
     sr.render(screen);
   } catch (err) {
-    dom.drawerTitle.textContent = 'Lỗi tải dữ liệu';
+    dom.drawerTitle.textContent = t('drawer.loadError');
     const sr = lazyScreenRenderer.peek();
     if (sr) sr.setError(err.message);
     else dom.drawerBody.textContent = err.message;

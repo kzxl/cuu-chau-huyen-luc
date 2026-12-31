@@ -1,5 +1,7 @@
 /** Package C: Cave Abode, Guild Commissions & 3-Round Alchemy/Martial Grand Tournament. */
-import { createRng } from '../core/rng.js';
+import { addBagItem as addBagItemCore, bagQty } from '../core/inventory-bag.js';
+import { addCultivationExp, realmTierOf } from '../core/player-stats.js';
+import { rollInt } from '../core/rng-roll.js';
 import { formatDateShort } from '../core/clock.js';
 import { chargeLiquid, payLiquid } from '../core/ledger.js';
 import {
@@ -66,37 +68,18 @@ const HIGH_TIER_COMMISSIONS = [
 const MANUAL_REFRESH_COST = 30;
 const MANUAL_REFRESH_COOLDOWN = 5;
 
-function roll(state, min, max) {
-  const rng = createRng((state.rngState ?? 1) >>> 0 || 1);
-  const val = rng.nextInt(min, max);
-  state.rngState = rng.getSeed();
-  return val;
-}
-
-function qtyAt(state, cityId, itemId) {
-  const bag = state.bag?.[cityId];
-  if (!bag) return 0;
-  return Math.max(0, bag[itemId] ?? bag[String(itemId)] ?? 0);
-}
+const roll = (state, min, max) => rollInt(state, min, max);
+const qtyAt = (state, cityId, itemId) => bagQty(state, cityId, itemId);
 
 function addBagItem(state, cityId, itemId, delta) {
-  if (!state.bag) state.bag = {};
-  if (!state.bag[cityId]) state.bag[cityId] = {};
-  const next = qtyAt(state, cityId, itemId) + delta;
-  if (next < 0) throw new SimError('bag.insufficient', 'Không đủ vật phẩm trong hành trang.');
-  if (next === 0) {
-    delete state.bag[cityId][itemId];
-    delete state.bag[cityId][String(itemId)];
-  } else {
-    state.bag[cityId][itemId] = next;
-  }
+  addBagItemCore(state, cityId, itemId, delta, 'Không đủ vật phẩm trong hành trang.');
 }
 
 
 
 function refreshCommissions(state, dayIndex) {
   ensureAbodeAndEventsState(state);
-  const realmTier = Math.max(0, Math.trunc(Number(state.cultivation?.realmTier) || 0));
+  const realmTier = realmTierOf(state);
   const pool = [
     ...COMMISSION_TEMPLATES,
     ...HIGH_TIER_COMMISSIONS.filter((tpl) => realmTier >= tpl.minRealmTier),
@@ -292,7 +275,7 @@ export function collectAbodeYield(state) {
     throw new SimError('abode.empty', 'Động Phủ chưa tích tụ thêm linh khí hay linh thảo để thu hoạch.');
   }
   const c = ensureCultivationState(state);
-  c.cultivationExp = Math.min(2500, (c.cultivationExp || 0) + exp);
+  addCultivationExp(state, exp);
   syncSubStage(state, CULTIVATION_TIERS);
   const tier = CULTIVATION_TIERS.find((t) => t.tier === c.realmTier) ?? CULTIVATION_TIERS[0];
   c.spiritQi = Math.min(tier.maxQi + Math.max(0, c.maxQiBonus || 0) + Math.max(0, c.methodQiBonus || 0) + Math.max(0, c.workshopQiBonus || 0), (c.spiritQi || 0) + qi);

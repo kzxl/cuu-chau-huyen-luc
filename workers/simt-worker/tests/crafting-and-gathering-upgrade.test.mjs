@@ -110,11 +110,19 @@ test('Workshop: forge/desk upgrades, steady/infuse craft, salvage anti-exploit, 
   assert.equal(ensureWorkshopState(e.state).deskTier, 1);
 
   // Craft talisman with infuse mode
+  // Infuse trades success for masterwork, so a craft may end as Phế Khí: retry until a talisman comes out.
   ensureWorkshopState(e.state).learnedRecipeIds.push(17);
-  addBag(e, 29, 2);
-  addBag(e, 14, 2);
-  const craftRes = e.executeCommand('trade.crafts', 'workshop:craft:17:infuse');
-  assert.equal(craftRes.ok, true, craftRes.message);
+  const isWaste = (res) => /Phế Khí/.test(res?.message ?? 'Phế Khí');
+  let craftRes = null;
+  for (let i = 0; i < 40 && isWaste(craftRes); i += 1) {
+    addBag(e, 29, 1);
+    addBag(e, 14, 1);
+    e.state.player.fatigue = 0;
+    e.state.cultivation.spiritQi = 200;
+    craftRes = e.executeCommand('trade.crafts', 'workshop:craft:17:infuse');
+    assert.equal(craftRes.ok, true, craftRes.message);
+  }
+  assert.equal(isWaste(craftRes), false, craftRes.message);
   assert.ok((e.state.bag[e.state.player.currentCityId][39] || 0) >= 1);
 
   // Salvage grants ZERO liquid linh thạch and does NOT mutate rngState

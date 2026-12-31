@@ -94,12 +94,15 @@ test('legal content contains zero standalone legacy currency word "quan"', () =>
 });
 
 test('app-modals.js, app.js, index.html, and sync-assets.mjs wire legal modal and OSS tab cleanly', () => {
-  const modalsSrc = fs.readFileSync(path.join(rootDir, 'public/js/app-modals.js'), 'utf8');
+  const modalsSrc = [
+    fs.readFileSync(path.join(rootDir, 'public/js/app-modals.js'), 'utf8'),
+    fs.readFileSync(path.join(rootDir, 'public/js/modals/utility-modals.js'), 'utf8'),
+  ].join('\n');
   const appSrc = fs.readFileSync(path.join(rootDir, 'public/js/app.js'), 'utf8');
   const htmlSrc = fs.readFileSync(path.join(rootDir, 'public/index.html'), 'utf8');
   const syncSrc = fs.readFileSync(path.join(rootDir, 'scripts/sync-assets.mjs'), 'utf8');
 
-  assert.match(modalsSrc, /from '\.\/legal-content\.js'/);
+  assert.match(modalsSrc, /from '\.\.?\/legal-content\.js'/);
   assert.match(modalsSrc, /function showLegalModal\(/);
   assert.match(modalsSrc, /btn-legal-terms/);
   assert.match(modalsSrc, /btn-legal-privacy/);
