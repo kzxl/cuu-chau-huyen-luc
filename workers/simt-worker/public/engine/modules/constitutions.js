@@ -366,6 +366,32 @@ function traitView(item, awakened) {
   };
 }
 
+/** Exact numbers behind a constitution, worded for the player. Neutral effects are left out. */
+export function constitutionStatLines(item) {
+  const { effects } = item;
+  const signed = (value, unit = '') => `${value > 0 ? '+' : '−'}${Math.abs(value)}${unit}`;
+  const percent = (ratio) => Math.round(ratio * 1000) / 10;
+  return [
+    ['Tốc độ tu luyện', percent(effects.exp), '%'],
+    ['Điểm đột phá', effects.breakthrough, ''],
+    ['Chiến lực', effects.combat, ''],
+    ['Thể lực tối đa', effects.stamina, ''],
+    ['Thọ nguyên', effects.lifespan, ' năm'],
+    ['Mệt mỏi tích lũy', percent(effects.fatigue - 1), '%'],
+    ['Tâm ma tích lũy', percent(effects.demon - 1), '%'],
+    ['Đan độc tích lũy', percent(effects.toxicity - 1), '%'],
+  ].filter(([, value]) => value !== 0).map(([label, value, unit]) => `${label} ${signed(value, unit)}`);
+}
+
+export function constitutionTraitLines(item) {
+  return [
+    `+ ${item.trait.plusVi}`,
+    `− ${item.trait.minusVi}`,
+    item.extraVi,
+    item.special ? `${item.special.labelVi} ${item.special.valueVi}` : '',
+  ].filter(Boolean);
+}
+
 export function playerConstitutionView(state) {
   const item = ensurePlayerConstitution(state);
   const awakened = isConstitutionAwake(item, realmOf(state));
@@ -376,6 +402,7 @@ export function playerConstitutionView(state) {
       tierVi: item.tierVi,
       awakened: false,
       desc: `Thân này chưa tỉnh. Cần cảnh giới bậc ${item.awakenRealm} mới lộ rõ.`,
+      stats: [],
       ...traitView(item, false),
     };
   }
@@ -385,6 +412,7 @@ export function playerConstitutionView(state) {
     tierVi: item.tierVi,
     awakened: true,
     desc: item.descVi,
+    stats: constitutionStatLines(item),
     ...traitView(item, true),
   };
 }

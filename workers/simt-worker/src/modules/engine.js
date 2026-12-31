@@ -57,6 +57,7 @@ import { executeNpcChatCommand, previewNpcChatCommand } from './npc-dialogue.js'
 import { executeSkillEquipCommand, previewSkillEquipCommand } from './combat-skills.js';
 import { executeWildCommand, previewWildCommand } from './wilderness.js';
 import { executeTacticsCommand, previewTacticsCommand, tickTacticsAvatarQueueDays } from './tactics-avatar-queue.js';
+import { executeAppraisalCommand, previewAppraisalCommand } from './appraisal.js';
 import { executeLeisureCommand, previewLeisureCommand } from './leisure.js';
 import { executeWildMarkCommand, previewWildMarkCommand, readWildBookmarks, tickWildBookmarksDays } from './wild-harvest-marks.js';
 import { executeIntelAuctionCommand, previewIntelAuctionCommand, tickNpcWealthDays } from './intel-auction.js';
@@ -630,6 +631,7 @@ export class SimEngine {
     const verb = String(commandId ?? '').split(':')[0];
     if (verb === 'tactics') return previewTacticsCommand(this.state, commandId);
     if (verb === 'leisure') return previewLeisureCommand(this.state, commandId);
+    if (verb === 'appraise') return previewAppraisalCommand(this.state, commandId, { isFree: hasTitle(this.state, 'dao_insight_sage') });
     if (verb === 'wild_mark') return previewWildMarkCommand(this.state, commandId)?.messageVi || 'Lệnh mật tọa.';
     if (verb === 'intel_auc') return previewIntelAuctionCommand(this.state, commandId)?.message || 'Lệnh đấu giá tin tức.';
     if (verb === 'reincarnate') return previewReincarnationCommand(this.state, splitReincarnationCommand(commandId).base)?.message ?? 'Lệnh luân hồi.';
@@ -806,6 +808,7 @@ export class SimEngine {
     const verb = String(commandId ?? '').split(':')[0];
     if (verb === 'tactics') return executeTacticsCommand(this.state, commandId);
     if (verb === 'leisure') return executeLeisureCommand(this.state, commandId);
+    if (verb === 'appraise') return executeAppraisalCommand(this.state, commandId, { isFree: hasTitle(this.state, 'dao_insight_sage') });
     if (verb === 'wild_mark') {
       const res = executeWildMarkCommand(this.state, commandId);
       if (!res?.ok) throw new SimError('wild_mark.invalid', res?.messageVi || res?.message || 'Lệnh mật tọa không thành.');

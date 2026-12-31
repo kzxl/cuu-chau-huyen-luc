@@ -1,5 +1,6 @@
 /** Self-pillar hub screens: Đạo Thân (cultivation), Hành Trang (inventory), and Nhật Trình (journal). */
 import { renderLeisureJournalSection } from '../leisure.js';
+import { appraisalLabel } from '../appraisal.js';
 import { formatInt } from '@kzxl/zerojs/text';
 import { payLiquid } from '../../core/ledger.js';
 import { SimError, ensureCultivationState, ensureGuildAndFavorState, ensureWorldSimState, getEffectiveLifespan } from '../../core/state.js';
@@ -469,6 +470,7 @@ export function renderCultivationHub(state) {
         { label: 'Linh căn', value: `${root.nameVi} · tốc tu ${root.expMult.toFixed(2)}×` },
         { label: 'Thể chất', value: playerConstitutionView(state).name },
         { label: 'Đặc tính', value: constitutionTraitLine(playerConstitutionView(state)) },
+        { label: 'Thẩm định', value: appraisalLabel(state) },
         { label: 'Thuộc tính', value: attrLine },
         { label: 'Chiến lực', value: String(combat.total) },
         { label: 'Danh vọng', value: `${fameTitle} · ${state.player?.fame ?? 0}` },

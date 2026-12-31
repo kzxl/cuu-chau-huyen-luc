@@ -150,6 +150,28 @@ export function familyTree(tree) {
   return wrap;
 }
 
+/** A "?" button and the panel it opens. openKeys remembers open panels across re-renders. */
+export function helpToggle(openKeys, key, label, content) {
+  const panel = el('div', 'help-panel');
+  panel.id = `help-${key.replace(/[^a-z0-9]+/gi, '-')}`;
+  panel.append(...content);
+  const btn = el('button', 'help-btn', '?');
+  btn.type = 'button';
+  btn.setAttribute('aria-label', label);
+  btn.setAttribute('aria-controls', panel.id);
+  const sync = () => {
+    const isOpen = openKeys.has(key);
+    btn.setAttribute('aria-expanded', String(isOpen));
+    panel.hidden = !isOpen;
+  };
+  btn.addEventListener('click', () => {
+    if (!openKeys.delete(key)) openKeys.add(key);
+    sync();
+  });
+  sync();
+  return { btn, panel };
+}
+
 export const LONG_DETAIL = 110;
 export const MAX_DETAILS = 7;
 

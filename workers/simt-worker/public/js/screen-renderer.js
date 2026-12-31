@@ -1,7 +1,7 @@
 import { stripDiacritics } from '@kzxl/zerojs/text';
 import { bustPortrait, el, isCompactLayout, leaderRow, portrait } from './dom-utils.js';
 import { previewEnabled } from './settings.js';
-import { cmdClass, planCommands, plannedCmdClass, progressBar, tagChip, rowFlag, pips, familyTree, splitDetails, renderBagGrid as renderBagGridImpl, renderRowsSection as renderRowsSectionImpl, renderRelationSection as renderRelationSectionImpl, personCard as personCardImpl, renderCardsSection as renderCardsSectionImpl, renderPlannedCardActions as renderPlannedCardActionsImpl } from './screen-sections.js';
+import { cmdClass, planCommands, plannedCmdClass, progressBar, tagChip, rowFlag, pips, familyTree, splitDetails, helpToggle, renderBagGrid as renderBagGridImpl, renderRowsSection as renderRowsSectionImpl, renderRelationSection as renderRelationSectionImpl, personCard as personCardImpl, renderCardsSection as renderCardsSectionImpl, renderPlannedCardActions as renderPlannedCardActionsImpl } from './screen-sections.js';
 
 /** Screen commands follow the open chip when they carry tags; untagged commands stay on every chip. */
 export function commandsForChip(commands, chip) {
@@ -57,6 +57,7 @@ export class ScreenRenderer {
     this.sheetAttrKey = null;
     this.sheetRootKey = null;
     this.sheetSkillsOpen = null;
+    this.openHelp = new Set();
   }
 
   setLoading() {
@@ -238,6 +239,7 @@ export class ScreenRenderer {
       this.sheetAttrKey = null;
       this.sheetRootKey = null;
       this.sheetSkillsOpen = null;
+      this.openHelp.clear();
     }
 
     if (!screen) {
@@ -581,7 +583,7 @@ export class ScreenRenderer {
     const detailsWrap = el('div', 'appraisal-details');
     const { shown: detailItems, more: moreDetails } = splitDetails(this.screen.sections?.[this.selectedSectionIdx], row);
     for (const d of detailItems) {
-      detailsWrap.appendChild(leaderRow(d.label, d.value));
+      detailsWrap.append(...this.detailRow(row, d));
     }
     left.appendChild(detailsWrap);
 
@@ -595,6 +597,24 @@ export class ScreenRenderer {
 
     bar.append(left, this.renderDetailActions(row));
     if (moreInfo) bar.appendChild(moreInfo);
+  }
+
+  /** One fact of the detail panel, with its "?" panel when the server sent help. */
+  detailRow(row, detail) {
+    const line = leaderRow(detail.label, detail.value);
+    if (!detail.help) return [line];
+    const content = detail.help.lines.map((text) => el('p', '', text));
+    const { command } = detail.help;
+    if (command) {
+      const btn = el('button', cmdClass(command.kind), `${command.label} (${command.cost})`);
+      btn.type = 'button';
+      btn.addEventListener('click', () => this.triggerCommand(command));
+      content.push(btn);
+    }
+    const { btn, panel } = helpToggle(this.openHelp, `${row.key}:${detail.label}`, `Xem chi tiết ${detail.label}`, content);
+    line.classList.add('has-help');
+    line.appendChild(btn);
+    return [line, panel];
   }
 
   renderDetailActions(row) {
@@ -982,6 +1002,17 @@ export class ScreenRenderer {
       identity.appendChild(cell);
     }
     root.appendChild(identity);
+    if (sheet.constitution) {
+      const body = sheet.constitution;
+      const { btn, panel } = helpToggle(this.openHelp, 'sheet:constitution', 'Xem chi tiết Thể chất', [
+        el('p', '', `${body.tierVi} · ${body.desc}`),
+        ...body.stats.map((text) => el('p', 'tabular', text)),
+        ...(body.specialLabel ? [el('p', '', `${body.specialLabel} ${body.specialValue}`)] : []),
+      ]);
+      identity.firstElementChild.classList.add('has-help');
+      identity.firstElementChild.appendChild(btn);
+      identity.firstElementChild.after(panel);
+    }
 
     const effects = el('div', 'dao-sheet-effects');
     for (const effect of sheet.effects || []) {

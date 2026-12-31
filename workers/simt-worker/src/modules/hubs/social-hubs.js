@@ -90,6 +90,8 @@ import {
   renderRunewordCodexSection,
 } from '../talisman-socketing.js';
 import { evaluateNpcBond } from '../social-dynamics.js';
+import { canSeeThrough, npcConstitutionHelp } from '../appraisal.js';
+import { hasTitle } from '../resistances-titles.js';
 import {
   executeNpcInteractionCommand,
   previewNpcInteractionCommand,
@@ -169,6 +171,16 @@ export function renderHeroesHub(state) {
   const retainers = new Set((state.social?.retainers ?? []).map((r) => Number(r.npcId)));
   const learned = new Set((state.social?.learnedSkills ?? []).map((s) => s.code));
   const lastChatDay = state.social?.lastChatDay ?? {};
+
+  const isFree = hasTitle(state, 'dao_insight_sage');
+  /** Constitution facts of one person, with the "?" panel on the main row. */
+  const constitutionDetails = (npcId, code, isKnown, isHere) => {
+    const isVisible = isKnown || canSeeThrough(state, code);
+    return [
+      { label: 'Thể chất', value: npcConstitutionLabel(code, isVisible), help: npcConstitutionHelp(state, { npcId, code, isKnown, isHere, isFree }) },
+      ...npcConstitutionDetails(code, isVisible).map((d) => ({ ...d, isMore: true })),
+    ];
+  };
 
   let hereCount = 0;
   let knownCount = 0;
@@ -271,8 +283,7 @@ export function renderHeroesHub(state) {
         { label: 'Đang ở', value: isHere ? `${locName} · cùng thành với bạn` : locName },
         { label: 'Thế lực', value: faction?.nameVi ?? '—' },
         { label: 'Tính cách', value: `${persona.labelVi} — ${persona.voiceVi}` },
-        { label: 'Thể chất', value: npcConstitutionLabel(constitutionForHero(hero).code, aff > 0 || favor > 0 || isRetainer) },
-        ...npcConstitutionDetails(constitutionForHero(hero).code, aff > 0 || favor > 0 || isRetainer).map((d) => ({ ...d, isMore: true })),
+        ...constitutionDetails(hero.id, constitutionForHero(hero).code, aff > 0 || favor > 0 || isRetainer, isHere),
         { label: 'Cảnh giới', value: `${liveRealm} (Hội bậc ${dyn?.guildRank || 1})`, isMore: true },
         { label: 'Đang làm', value: goalNote || '—', isMore: true },
         { label: 'Quan hệ', value: `${bond.labelVi} · Kính trọng ${respect}/100 · Đồng hữu: ${allyNames} · Đối thủ: ${rivalNames}`, isMore: true },
@@ -331,8 +342,7 @@ export function renderHeroesHub(state) {
       details: [
         { label: 'Đang ở', value: isHere ? `${locName} · cùng thành với bạn` : locName },
         { label: 'Thế lực', value: faction?.nameVi ?? '—' },
-        { label: 'Thể chất', value: npcConstitutionLabel(person.constitutionCode, aff > 0 || favor > 0) },
-        ...npcConstitutionDetails(person.constitutionCode, aff > 0 || favor > 0).map((d) => ({ ...d, isMore: true })),
+        ...constitutionDetails(person.id, person.constitutionCode, aff > 0 || favor > 0, isHere),
         { label: 'Tiểu sử', value: person.bioVi, isMore: true },
       ],
       iconHint: person.role,

@@ -4233,6 +4233,82 @@ html[data-motion="reduce"] *::after {
   white-space: nowrap;
 }
 
+/* Dense flow keeps the first row full while the open panel spans the row right below it. */
+.dao-sheet-identity {
+  grid-auto-flow: dense;
+}
+
+.dao-sheet-identity .help-panel {
+  grid-column: 1 / -1;
+}
+
+.dao-identity.has-help {
+  position: relative;
+  padding-right: 40px;
+}
+
+.dao-identity .help-btn {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+}
+
+.appraisal-bar .leader-row.has-help {
+  grid-template-columns: 92px minmax(0, auto) 1fr;
+  align-items: center;
+}
+
+/* "?" beside a fact, and the panel it opens. The hit area is larger than the drawn circle. */
+.help-btn {
+  position: relative;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface-elevated);
+  color: var(--ink-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.help-btn::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
+}
+
+.help-btn:hover,
+.help-btn[aria-expanded='true'] {
+  border-color: var(--seal);
+  color: var(--seal);
+}
+
+.help-panel {
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-sunk);
+  font-size: 12.5px;
+}
+
+.help-panel p {
+  margin: 0 0 4px;
+}
+
+.help-panel p:last-child {
+  margin-bottom: 0;
+}
+
+.help-panel .btn {
+  margin-top: 4px;
+}
+
 .dao-vital {
   display: flex;
   justify-content: space-between;

@@ -363,7 +363,7 @@ function resetLifeState(state, lifeNumber, newName) {
   const maxStamina = Math.max(1, int(p.maxStamina) || 120);
   Object.assign(p, {
     maxStamina, stamina: maxStamina, fatigue: 0, stress: 0, fame: 0, wounds: [],
-    equipment: {}, artifacts: null, puppets: null, tactics: null, flameTrib: null, craftEvo: null, workshop: null, alchemy: null,
+    equipment: {}, artifacts: null, puppets: null, tactics: null, flameTrib: null, craftEvo: null, workshop: null, alchemy: null, appraisal: null,
   });
   p.attributes = { war: 50, int: 50, wil: 50, con: 50, cha: 50, lck: 50, ldr: 50 };
   p.spiritRoot = getSpiritRootTier(1).nameVi;
