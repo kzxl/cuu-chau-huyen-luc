@@ -12,6 +12,7 @@ const publicDir = path.join(workerRoot, 'public');
 const REQUIRED_PUBLIC_FILES = [
   'index.html',
   'js/app.js',
+  'js/site-url.js',
   'js/api.js',
   'js/dom-utils.js',
   'js/local-store.js',
@@ -24,7 +25,8 @@ const REQUIRED_PUBLIC_FILES = [
   'js/legal-content.js',
   'styles/app.css',
   'styles/mobile.css',
-  'styles/tokens.css'
+  'styles/tokens.css',
+  '.nojekyll'
 ];
 
 const ZEROJS_VENDOR_MODS = ['math', 'text', 'rng', 'result', 'graph', 'geom', 'async', 'bytes', 'resilience', 'storage', 'collections', 'lazy', 'hash', 'codec'];

@@ -3,6 +3,7 @@
  * Split from screen-renderer.js.
  */
 import { el, leaderRow, portrait } from './dom-utils.js';
+import { siteUrl } from './site-url.js';
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -62,7 +63,7 @@ export function bagIcon(row) {
   if (!row.icon) return bagGlyph(row.glyph || row.iconHint);
   const img = document.createElement('img');
   img.className = 'inv-item-icon';
-  img.src = `/assets/icons/items/${row.icon}.webp`;
+  img.src = siteUrl(`assets/icons/items/${row.icon}.webp`);
   img.alt = '';
   img.loading = 'lazy';
   img.decoding = 'async';

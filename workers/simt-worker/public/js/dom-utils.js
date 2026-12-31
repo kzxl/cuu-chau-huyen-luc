@@ -1,4 +1,6 @@
-/** Must match the <link media> of /styles/mobile.css in index.html. */
+import { siteUrl } from './site-url.js';
+
+/** Must match the <link media> of styles/mobile.css in index.html. */
 export const COMPACT_LAYOUT_QUERY = '(max-width: 900px), (max-height: 480px)';
 
 export function isCompactLayout() {
@@ -40,7 +42,7 @@ export function portrait(code, name, className = '') {
   img.loading = 'lazy';
   img.decoding = 'async';
   img.addEventListener('error', () => { node.textContent = initial; });
-  img.src = `/assets/scenes/portraits/${encodeURIComponent(code)}.webp`;
+  img.src = siteUrl(`assets/scenes/portraits/${encodeURIComponent(code)}.webp`);
   node.appendChild(img);
   return node;
 }
@@ -66,9 +68,9 @@ export function bustPortrait(code, name) {
       return;
     }
     img.dataset.fallback = 'face';
-    img.src = `/assets/scenes/portraits/${encodeURIComponent(code)}.webp`;
+    img.src = siteUrl(`assets/scenes/portraits/${encodeURIComponent(code)}.webp`);
   });
-  img.src = `/assets/scenes/portraits/bust/${encodeURIComponent(code)}.webp`;
+  img.src = siteUrl(`assets/scenes/portraits/bust/${encodeURIComponent(code)}.webp`);
   node.appendChild(img);
   return node;
 }
@@ -84,7 +86,7 @@ export function artFigure(code, captionText = '') {
   img.decoding = 'async';
   img.fetchPriority = 'low';
   img.addEventListener('error', () => figure.remove());
-  img.src = `/assets/scenes/art/${encodeURIComponent(code)}.webp`;
+  img.src = siteUrl(`assets/scenes/art/${encodeURIComponent(code)}.webp`);
   figure.appendChild(img);
   if (captionText) figure.appendChild(el('figcaption', '', captionText));
   return figure;

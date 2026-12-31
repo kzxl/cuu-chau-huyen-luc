@@ -70,6 +70,8 @@ The local server listens at `http://127.0.0.1:5185/`. Use `http://127.0.0.1:5185
 
 ## Deployment
 
+The files in `public/` are a static local-first site. Relative asset URLs let the same folder run at the domain root and under a GitHub Pages project path. Open the Pages URL without `?mode=server`.
+
 ```bash
 npx wrangler login
 npm run deploy

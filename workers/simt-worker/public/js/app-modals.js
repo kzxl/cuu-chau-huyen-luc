@@ -402,7 +402,7 @@ export function createAppModals(ctx) {
 
   /** Two lists for one city: what it always gives, and what may turn up there. */
   async function showCityFindsModal(city) {
-    const [{ cityFinds }, { RARITY_VI }] = await Promise.all([import('/engine/modules/city-finds.js'), import('/engine/modules/economy-data.js')]);
+    const [{ cityFinds }, { RARITY_VI }] = await Promise.all([import('../engine/modules/city-finds.js'), import('../engine/modules/economy-data.js')]);
     const discoveredLairIds = (getMapCanvas()?.scene?.wildLairs || []).filter((lair) => lair.discovered).map((lair) => lair.id);
     const finds = cityFinds(city.id, { discoveredLairIds });
     const grade = (rarity) => el('span', `grade is-${rarity}`, RARITY_VI[rarity]);

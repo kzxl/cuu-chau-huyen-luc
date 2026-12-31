@@ -4,56 +4,64 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Cửu Châu Huyền Lục · SimT Huyền Huyễn</title>
+  <script>
+    (function () {
+      var path = location.pathname;
+      if (path.endsWith('/') || /\.[a-z0-9]+$/i.test(path)) return;
+      location.replace(path + '/' + location.search + location.hash);
+    })();
+  </script>
   <script type="importmap">
   {
     "imports": {
-      "/js/boot-loader.js": "/js/boot-loader.js?v=70",
-      "/js/city-inspector.js": "/js/city-inspector.js?v=70",
-      "/js/dom-utils.js": "/js/dom-utils.js?v=70",
-      "/js/delta-chips.js": "/js/delta-chips.js?v=70",
-      "/js/clash-turns.js": "/js/clash-turns.js?v=70",
-      "/js/api.js": "/js/api.js?v=70",
-      "/js/local-store.js": "/js/local-store.js?v=70",
-      "/js/idb-store.js": "/js/idb-store.js?v=70",
-      "/js/settings.js": "/js/settings.js?v=70",
-      "/js/map-canvas.js": "/js/map-canvas.js?v=70",
-      "/js/map-engine.js": "/js/map-engine.js?v=70",
-      "/js/map-geography.js": "/js/map-geography.js?v=70",
-      "/js/map-events.js": "/js/map-events.js?v=70",
-      "/js/map-world-layers.js": "/js/map-world-layers.js?v=70",
-      "/js/map-screen-layers.js": "/js/map-screen-layers.js?v=70",
-      "/js/map-inspectors.js": "/js/map-inspectors.js?v=70",
-      "/js/screen-renderer.js": "/js/screen-renderer.js?v=70",
-      "/js/screen-sections.js": "/js/screen-sections.js?v=70",
-      "/js/app-modals.js": "/js/app-modals.js?v=70",
-      "/js/legal-content.js": "/js/legal-content.js?v=70",
-      "@kzxl/zerojs/math": "/engine/vendor/zerojs/math.js",
-      "@kzxl/zerojs/text": "/engine/vendor/zerojs/text.js",
-      "@kzxl/zerojs/rng": "/engine/vendor/zerojs/rng.js",
-      "@kzxl/zerojs/result": "/engine/vendor/zerojs/result.js",
-      "@kzxl/zerojs/graph": "/engine/vendor/zerojs/graph.js",
-      "@kzxl/zerojs/geom": "/engine/vendor/zerojs/geom.js",
-      "@kzxl/zerojs/async": "/engine/vendor/zerojs/async.js",
-      "@kzxl/zerojs/bytes": "/engine/vendor/zerojs/bytes.js",
-      "@kzxl/zerojs/resilience": "/engine/vendor/zerojs/resilience.js",
-      "@kzxl/zerojs/storage": "/engine/vendor/zerojs/storage.js",
-      "@kzxl/zerojs/collections": "/engine/vendor/zerojs/collections.js",
-      "@kzxl/zerojs/lazy": "/engine/vendor/zerojs/lazy.js",
-      "@kzxl/zerojs/hash": "/engine/vendor/zerojs/hash.js",
-      "@kzxl/zerojs/codec": "/engine/vendor/zerojs/codec.js"
+      "./js/boot-loader.js": "./js/boot-loader.js?v=71",
+      "./js/city-inspector.js": "./js/city-inspector.js?v=71",
+      "./js/dom-utils.js": "./js/dom-utils.js?v=71",
+      "./js/delta-chips.js": "./js/delta-chips.js?v=71",
+      "./js/clash-turns.js": "./js/clash-turns.js?v=71",
+      "./js/api.js": "./js/api.js?v=71",
+      "./js/local-store.js": "./js/local-store.js?v=71",
+      "./js/idb-store.js": "./js/idb-store.js?v=71",
+      "./js/settings.js": "./js/settings.js?v=71",
+      "./js/map-canvas.js": "./js/map-canvas.js?v=71",
+      "./js/map-engine.js": "./js/map-engine.js?v=71",
+      "./js/map-geography.js": "./js/map-geography.js?v=71",
+      "./js/map-events.js": "./js/map-events.js?v=71",
+      "./js/map-world-layers.js": "./js/map-world-layers.js?v=71",
+      "./js/map-screen-layers.js": "./js/map-screen-layers.js?v=71",
+      "./js/map-inspectors.js": "./js/map-inspectors.js?v=71",
+      "./js/screen-renderer.js": "./js/screen-renderer.js?v=71",
+      "./js/screen-sections.js": "./js/screen-sections.js?v=71",
+      "./js/app-modals.js": "./js/app-modals.js?v=71",
+      "./js/legal-content.js": "./js/legal-content.js?v=71",
+      "./js/site-url.js": "./js/site-url.js?v=71",
+      "@kzxl/zerojs/math": "./engine/vendor/zerojs/math.js",
+      "@kzxl/zerojs/text": "./engine/vendor/zerojs/text.js",
+      "@kzxl/zerojs/rng": "./engine/vendor/zerojs/rng.js",
+      "@kzxl/zerojs/result": "./engine/vendor/zerojs/result.js",
+      "@kzxl/zerojs/graph": "./engine/vendor/zerojs/graph.js",
+      "@kzxl/zerojs/geom": "./engine/vendor/zerojs/geom.js",
+      "@kzxl/zerojs/async": "./engine/vendor/zerojs/async.js",
+      "@kzxl/zerojs/bytes": "./engine/vendor/zerojs/bytes.js",
+      "@kzxl/zerojs/resilience": "./engine/vendor/zerojs/resilience.js",
+      "@kzxl/zerojs/storage": "./engine/vendor/zerojs/storage.js",
+      "@kzxl/zerojs/collections": "./engine/vendor/zerojs/collections.js",
+      "@kzxl/zerojs/lazy": "./engine/vendor/zerojs/lazy.js",
+      "@kzxl/zerojs/hash": "./engine/vendor/zerojs/hash.js",
+      "@kzxl/zerojs/codec": "./engine/vendor/zerojs/codec.js"
     }
   }
   </script>
-  <link rel="modulepreload" href="/js/app.js?v=70" />
-  <link rel="modulepreload" href="/js/boot-loader.js?v=70" />
-  <link rel="modulepreload" href="/js/dom-utils.js?v=70" />
-  <link rel="modulepreload" href="/js/api.js?v=70" />
-  <link rel="modulepreload" href="/js/local-store.js?v=70" />
-  <link rel="modulepreload" href="/js/settings.js?v=70" />
-  <link rel="modulepreload" href="/engine/vendor/zerojs/lazy.js" />
-  <link rel="stylesheet" href="/styles/tokens.css?v=70" />
-  <link rel="stylesheet" href="/styles/app.css?v=70" />
-  <link rel="stylesheet" href="/styles/mobile.css?v=70" media="(max-width: 900px), (max-height: 480px)" />
+  <link rel="modulepreload" href="./js/app.js?v=71" />
+  <link rel="modulepreload" href="./js/boot-loader.js?v=71" />
+  <link rel="modulepreload" href="./js/dom-utils.js?v=71" />
+  <link rel="modulepreload" href="./js/api.js?v=71" />
+  <link rel="modulepreload" href="./js/local-store.js?v=71" />
+  <link rel="modulepreload" href="./js/settings.js?v=71" />
+  <link rel="modulepreload" href="./engine/vendor/zerojs/lazy.js" />
+  <link rel="stylesheet" href="./styles/tokens.css?v=71" />
+  <link rel="stylesheet" href="./styles/app.css?v=71" />
+  <link rel="stylesheet" href="./styles/mobile.css?v=71" media="(max-width: 900px), (max-height: 480px)" />
 </head>
 <body>
   <main id="app-shell" class="app-shell" aria-label="Cửu Châu Huyền Lục">
@@ -354,6 +362,6 @@
   <!-- Toast Notifications -->
   <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
-  <script type="module" src="/js/app.js?v=70"></script>
+  <script type="module" src="./js/app.js?v=71"></script>
 </body>
 </html>

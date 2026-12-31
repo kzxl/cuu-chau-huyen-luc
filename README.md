@@ -57,6 +57,8 @@ cuu-chau-huyen-luc/
 
 ## Deployment
 
+GitHub Pages serves the local-first game from `workers/simt-worker/public`. Asset URLs are relative to that folder, so the site works at a project URL such as `https://kzxl.github.io/cuu-chau-huyen-luc/`. Enable Pages with GitHub Actions as the source. The workflow in `.github/workflows/pages.yml` publishes `main` and leaves draft portrait folders out of the upload. Server mode (`?mode=server`) still needs the Cloudflare Worker.
+
 ```bash
 cd workers/simt-worker
 npx wrangler login
