@@ -131,9 +131,9 @@ test('E2E: Black market embargo smuggling, socketed stealth synergy, and intel v
   e.state.worldSim.wars = [{ id: 99, attackerId: 2, defenderId: 1, fromCityId: 7, targetCityId: 2, strength: 60, startDay: 0, resolveDay: 20 }];
   assert.equal(getCityTradePolicy(e.state, 2).code, 'embargo');
 
-  // Bazaar keeps exact 5 filterChips & Market first, plus Quỷ Thị section
+  // Bazaar keeps its 4 filterChips & Market first, plus Quỷ Thị section
   const bazaar = e.getScreen('trade.bazaar');
-  assert.equal(bazaar.filterChips.length, 5);
+  assert.equal(bazaar.filterChips.length, 4);
   assert.ok(bazaar.sections.some((s) => s.heading === 'Quỷ Thị & Ám Lộ'));
 
   // Smuggle run executes via engine

@@ -68,7 +68,7 @@ function skillTagRow(sk) {
 
 /** Optional command fields: isMain (the one recommended action), group (label it is filed under, behind "Việc khác"). */
 export class ScreenRenderer {
-  constructor({ bodyEl, appraisalEl, filterChipsEl, onCommand, onPreview, onRetry, onClearFilter, onFocusCity, onFocusRealm, onFocusGate, onFocusWildLair, onOpenScreen }) {
+  constructor({ bodyEl, appraisalEl, filterChipsEl, onCommand, onPreview, onRetry, onClearFilter, onFocusCity, onFocusRealm, onFocusGate, onFocusWildLair, onOpenScreen, onOpenPerson }) {
     this.bodyEl = bodyEl;
     this.appraisalEl = appraisalEl;
     this.filterChipsEl = filterChipsEl;
@@ -81,10 +81,12 @@ export class ScreenRenderer {
     this.onFocusGate = onFocusGate;
     this.onFocusWildLair = onFocusWildLair;
     this.onOpenScreen = onOpenScreen;
+    this.onOpenPerson = onOpenPerson;
 
     this.screen = null;
     this.query = '';
     this.activeChip = 'all';
+    this.counter = 'buy';
     this.selectedRow = null;
     this.selectedSectionIdx = 0;
     this.selectedRowIdx = 0;
@@ -327,7 +329,7 @@ export class ScreenRenderer {
 
     if (screen.familyTree) this.bodyEl.appendChild(familyTree(screen.familyTree));
 
-    const chipCommands = showSheet ? [] : commandsForChip(screen.commands, this.activeChip);
+    const chipCommands = showSheet ? [] : commandsForChip(screen.commands, this.activeChip).filter((cmd) => !cmd.counter || cmd.counter === this.counter);
     if (chipCommands.length > 0) {
       const bar = el('div', 'global-cmd-bar');
       for (const cmd of chipCommands) {
@@ -379,10 +381,13 @@ export class ScreenRenderer {
       tradeSide = el('div', 'trade-col-side');
       tradeGrid.append(tradeMain, tradeSide);
       this.bodyEl.appendChild(tradeGrid);
+      if (screen.vendor) tradeMain.appendChild(this.renderVendor(screen.vendor));
+      if (sections.some((sec) => sec.counter)) tradeMain.appendChild(this.renderCounterSwitch(sections));
     }
     if (showSheet) this.bodyEl.appendChild(this.renderCharacterSheet(screen.characterSheet));
 
     sections.forEach((sec, sIdx) => {
+      if (sec.counter && sec.counter !== this.counter) return;
       const allRows = sec.rows || [];
       totalRowsCount += allRows.length;
       if (showSheet && sec.heading === 'Đạo thân') return;
@@ -395,9 +400,9 @@ export class ScreenRenderer {
       const block = el('div', 'section-block');
       if (!sec.isHeadingHidden) block.appendChild(el('h3', 'section-heading', sec.heading));
 
-      const targetContainer = isTradeWorkspace ? (sIdx === 0 ? tradeMain : null) : this.bodyEl;
+      const targetContainer = isTradeWorkspace ? tradeMain : this.bodyEl;
       const placeSection = (node) => {
-        if (isTradeWorkspace && sIdx > 0) tradeSideBlocks.push({ sec, block: node, sIdx });
+        if (isTradeWorkspace && !sec.counter) tradeSideBlocks.push({ sec, block: node, sIdx });
         else targetContainer.appendChild(node);
       };
 
@@ -681,6 +686,39 @@ export class ScreenRenderer {
     return line;
   }
 
+  /** Buying and selling are two counters: one shows the keeper's goods, the other the player's own. */
+  renderCounterSwitch(sections) {
+    const bar = el('div', 'counter-switch');
+    for (const [key, label] of [['buy', 'Mua hàng'], ['sell', 'Bán đồ']]) {
+      const { rows } = sections.find((sec) => sec.counter === key);
+      const isActive = this.counter === key;
+      const btn = el('button', `counter-btn${isActive ? ' is-active' : ''}`, `${label} (${this.filterRows(rows).length})`);
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', String(isActive));
+      btn.addEventListener('click', () => {
+        this.counter = key;
+        this.render(this.screen);
+      });
+      bar.appendChild(btn);
+    }
+    return bar;
+  }
+
+  /** Who stands behind the counter. How they feel about the player decides how well bargaining goes. */
+  renderVendor(vendor) {
+    const btn = el('button', 'place-keeper market-vendor');
+    btn.type = 'button';
+    const text = el('span', 'place-keeper-text');
+    text.append(
+      el('strong', '', vendor.nameVi),
+      el('span', 'place-keeper-role', `${vendor.titleVi} · Hảo cảm ${vendor.affinity}/100`),
+      el('span', 'place-keeper-role', vendor.patience > 0 ? `Còn nghe trả giá ${vendor.patience} lượt hôm nay` : 'Hôm nay không nghe trả giá nữa')
+    );
+    btn.append(portrait(vendor.portrait, vendor.nameVi), text, el('span', 'place-keeper-view', 'Xem'));
+    btn.addEventListener('click', () => this.onOpenPerson?.(vendor.id));
+    return btn;
+  }
+
   renderDetailActions(row) {
     const right = el('div', 'appraisal-actions');
     const cmds = row.commands || [];
@@ -857,10 +895,18 @@ export class ScreenRenderer {
     if (natal) doll.appendChild(this.renderNatalSlot(natal));
     wrap.appendChild(doll);
     if (natal?.resonance) wrap.appendChild(el('p', 'inv-resonance', natal.resonance));
+    const treasures = equipment.treasures || [];
+    if (treasures.length > 0) {
+      const row = el('div', 'inv-treasures');
+      for (const slot of treasures) row.appendChild(this.renderTreasureSlot(slot));
+      wrap.appendChild(row);
+    }
     const open = slots.find((slot) => slot.key === this.openSlotKey);
+    const openTreasure = treasures.find((slot) => slot.key === this.openSlotKey);
     const openMethod = methodSlots.find((slot) => slot.key === this.openSlotKey);
     if (open) wrap.appendChild(this.renderEquipmentDetail(open));
     else if (openMethod) wrap.appendChild(this.renderMethodDetail(openMethod));
+    else if (openTreasure) wrap.appendChild(this.renderTreasureDetail(openTreasure));
     else if (natal && this.openSlotKey === 'natal') wrap.appendChild(this.renderNatalDetail(natal));
     return wrap;
   }
@@ -893,6 +939,35 @@ export class ScreenRenderer {
       effect: method?.effect,
       cell,
     });
+  }
+
+  /** Kỳ trân are carried, not worn, so they stand in a row below the figure. */
+  renderTreasureSlot(slot) {
+    const state = slot.equipped ? 'is-worn' : slot.lockedVi ? 'is-locked' : slot.choices.length > 0 ? 'is-ready' : 'is-bare';
+    const cell = el('span', 'inv-doll-cell');
+    cell.appendChild(slot.lockedVi && !slot.equipped
+      ? el('span', 'inv-treasure-lock', slot.lockedVi)
+      : bagIcon({ icon: slot.icon ?? slot.choices[0]?.icon, iconHint: 'treasure' }));
+    return this.figureSlotButton({
+      key: slot.key,
+      state,
+      label: slot.label,
+      status: slot.name || slot.lockedVi || (slot.choices.length > 0 ? `Trống, có ${slot.choices[0].name} trong túi` : 'Trống'),
+      effect: slot.effect,
+      cell,
+    });
+  }
+
+  renderTreasureDetail(slot) {
+    const card = el('div', `inv-slot${slot.equipped ? ' is-worn' : ''}`);
+    card.appendChild(el('span', 'inv-slot-label', slot.equipped ? slot.label : `${slot.label} · ${slot.lockedVi || 'Trống'}`));
+    if (slot.equipped) {
+      card.append(el('strong', '', slot.name), el('span', 'inv-slot-effect', slot.effect), this.slotButton(slot.command));
+    } else if (!slot.lockedVi && slot.choices.length === 0) {
+      card.appendChild(el('span', 'inv-slot-effect', 'Trong túi chưa có kỳ trân nào để mang.'));
+    }
+    this.appendSlotChoices(card, slot.choices);
+    return card;
   }
 
   /** The bonded treasure rests at the dantian, in the middle of the figure. */

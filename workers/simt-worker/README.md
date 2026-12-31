@@ -8,7 +8,7 @@ The world catalog contains **132 settlements across 11 continents**, including 6
 
 ## Cultivation, economy, and careers
 
-The game has **8 Dao paths**, **4 guilds**, **70 items**, **30 recipes**, and **6 seeds**. Its systems include:
+The game has **8 Dao paths**, **4 guilds**, **111 items**, **48 recipes**, and **6 seeds**. Its systems include:
 
 - Multi-slot cultivation methods (`src/modules/cultivation-methods.js`).
 - Scaling armor and elemental resistance mitigation (`src/modules/skills/mitigation.js`).
@@ -16,6 +16,14 @@ The game has **8 Dao paths**, **4 guilds**, **70 items**, **30 recipes**, and **
 - Heavenly Flames and mini-tribulations (`src/modules/flame-tribulation.js`).
 - Spirit Beasts, use-based Resistances, and Dao Titles (`src/modules/spirit-beasts.js`, `src/modules/resistances-titles.js`).
 - Appraisal skill, levels 1-5, that reveals hidden NPC constitutions (`src/modules/appraisal.js`).
+- Bounties and demon kings (`src/modules/hunts.js`, `src/modules/character/combat.js`): five notices posted by city governors, and six kings that each hold one city. The odds shown are computed through the same code as the fight.
+- Companions (`src/modules/party.js`): up to two people from the current city join for 15 days, add combat power in the field, take a share of the coins, and can be wounded.
+- Notices put up by the player (`src/modules/notices.js`): coins held on a city board for raw goods its counters lack, or for a bounty the player cannot win alone.
+- A job board in every city (`src/modules/town-jobs.js`): letters, escorts, lost relatives, and herbs asked for by townspeople; only accepted jobs are saved.
+- Friendly bouts with anyone in the city who can fight (`src/modules/sparring.js`), with odds from both sides' combat power.
+- A city board with urgent matters, places, and people, plus "Ở đây có gì?", which lists what a city always sells and what may turn up (`src/modules/city-board.js`, `src/modules/city-finds.js`).
+- Separate buy and sell counters in the market, with haggling and generous payment (`src/modules/haggling.js`).
+- An inn, a clinic, and a shop in every city and village, each with a keeper you can view and talk to (`src/modules/city-places.js`).
 - Tactics, avatar, and production queue (`src/modules/tactics-avatar-queue.js`).
 - Reincarnation and *Phù Sinh Lục* (`src/modules/reincarnation.js`).
 - Intel Auction (`src/modules/intel-auction.js`), Leisure activities (`src/modules/leisure.js`), and Wild Harvest Marks (`src/modules/wild-harvest-marks.js`).
@@ -57,7 +65,7 @@ The local server listens at `http://127.0.0.1:5185/`. Use `http://127.0.0.1:5185
 
 ## Verification
 
-- `npm test`: **586 automated tests** covering deterministic engine behavior, Worker runtime constraints, the world catalogs, gameplay systems, UI invariants, browser storage, and save compatibility.
+- `npm test`: **685 automated tests** covering deterministic engine behavior, Worker runtime constraints, the world catalogs, gameplay systems, UI invariants, browser storage, and save compatibility.
 - `npm run sync-assets`: verifies standalone assets and mirrors engine modules into `public/engine/` without deleting files.
 
 ## Deployment
@@ -79,7 +87,7 @@ src/
 ├── worker.js             # Cloudflare Worker fetch entry point
 └── dev-server.js         # Local Node HTTP adapter
 public/
-├── js/                   # Browser UI, ambience-audio.js, idb-store.js, legal-content.js,
+├── js/                   # Browser UI, ambience-audio.js, boot-loader.js, idb-store.js, legal-content.js,
 │                         # local-store.js, save-codec.js, and save-summary.js
 ├── engine/               # Browser mirrors of core and module code
 └── styles/               # Responsive UI styles and semantic theme tokens

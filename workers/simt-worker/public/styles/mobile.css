@@ -316,7 +316,7 @@ textarea,
   flex-shrink: 0;
 }
 
-.map-inspector-scroll > :is(.travel-list, .city-hub-actions) {
+.map-inspector-scroll > :is(.city-urgent, .city-looks, .travel-list, .city-hub-actions, .city-places) {
   order: -1;
   margin: 0 0 8px;
 }
@@ -329,8 +329,20 @@ textarea,
   background: var(--surface);
 }
 
-.travel-btn {
+.travel-btn,
+.urgent-row,
+.counter-btn,
+.finds-group > summary,
+.city-governor {
   min-height: var(--tap);
+}
+
+.urgent-row {
+  align-items: center;
+}
+
+:is(.city-scenery, .city-facts) > summary {
+  padding: 12px 0;
 }
 
 .hero-pill {

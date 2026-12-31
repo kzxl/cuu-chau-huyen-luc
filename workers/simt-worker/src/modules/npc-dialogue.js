@@ -3,7 +3,7 @@ import { formatDateShort, getSeason, getSolarTerm } from '../core/clock.js';
 import { SimError, ensureCultivationState, ensureWorldSimState } from '../core/state.js';
 import { CITIES, CULTIVATION_TIERS, FACTIONS, citiesNear, findCity, findFaction } from '../core/world-data.js';
 import { findDaoPath, findHero, getNpcPersona, getNpcRelations, getReputationTitle } from './character-data.js';
-import { findLocalNpc, playerPortrait, portraitForHero } from './local-npcs.js';
+import { findLocalNpc, localCityOf, playerPortrait, portraitForHero } from './local-npcs.js';
 import { getNpcDynamicState } from './world-sim.js';
 
 const MAX_CHAT_NPCS = 12;
@@ -95,7 +95,7 @@ function gatherContext(state, resolved, affinity) {
   const city = findCity(cityId) ?? CITIES[0];
   const npcCityId = resolved.kind === 'hero'
     ? int(sim.npcLocations?.[resolved.id] ?? sim.npcLocations?.[String(resolved.id)] ?? resolved.npc.cityId, city.id)
-    : resolved.npc.cityId;
+    : localCityOf(state, resolved.npc);
   const npcCity = findCity(npcCityId) ?? city;
   const sameCity = npcCity.id === city.id;
   const season = getSeason(state.clock?.month ?? 1);
@@ -148,6 +148,7 @@ function gatherContext(state, resolved, affinity) {
     dateShort: formatDateShort(state.clock),
     city,
     npcCity,
+    placeKind: resolved.npc.placeKind ?? null,
     sameCity,
     season,
     solarTerm,
@@ -258,7 +259,37 @@ const HERO_PERSONA_VOICE = {
   },
 };
 
+/** A keeper talks inside their own place, whatever their role's usual spot is. */
+const KEEPER_SCENES = {
+  clinic: (c) => `Trong y quán ở ${c.npcCity.nameVi}, mùi thuốc sắc phảng phất.`,
+  shop: (c) => `Trong tiệm hàng ở ${c.npcCity.nameVi}, hàng hóa xếp cao quanh quầy gỗ.`,
+};
+
 const LOCAL_ROLE_VOICE = {
+  governor: {
+    scene: (c) => `Trong phòng nghị sự ở ${c.npcCity.nameVi}, sổ sách chất đầy án gỗ.`,
+    greet: {
+      stranger: (h) => `Khách phương xa phải không? Ngồi đi ${h}, đất này trọng người có lễ.`,
+      known: (h) => `${h} đấy ư. Mấy hôm nay ta có nghe người ta nhắc tới tên ngươi.`,
+      warm: (h) => `Đang bận sổ sách, nhưng ${h} tới thì ta gác bút được.`,
+      close: (h) => `Cứ vào thẳng, không cần báo. Trong vùng này, ${h} không phải người ngoài.`,
+    },
+    gesture: ['gấp cuốn sổ trên án', 'phẩy tay cho người hầu lui ra', 'nhìn ra phía cổng thành'],
+    topicDao: (c) => `Giữ một vùng đất cũng như giữ đan điền: chỗ nào rò rỉ thì vá trước, đừng mải xây cao. ${c.honorific} nghĩ có phải không?`,
+    close: (h) => `Trong đất của ta, có ai làm khó ${h} thì cứ tới đây nói một tiếng.`,
+  },
+  innkeeper: {
+    scene: (c) => `Bên quầy khách điếm ở ${c.npcCity.nameVi}, bếp lửa nổ lách tách.`,
+    greet: {
+      stranger: (h) => `Mời ${h} vào sưởi. Phòng còn, trà nóng cũng còn.`,
+      known: (h) => `${h} lại ghé đấy à? Bàn cạnh bếp ta vẫn để trống.`,
+      warm: (h) => `Thấy bóng ${h} ngoài cửa là ta đã châm thêm nước. Ngồi đi, đường xa lắm không?`,
+      close: (h) => `Về tới nơi rồi, ${h}! Chỗ này coi như nhà, đừng khách sáo với ta.`,
+    },
+    gesture: ['lau vội mặt quầy', 'rót đầy chén trà', 'treo lại chùm chìa khóa phòng'],
+    topicDao: (c) => `Ta giữ quán chứ không giữ đạo. Chỉ thấy người ngủ đủ giấc thì sáng ra bước chân vững hơn, ${c.honorific} thử nghiệm xem.`,
+    close: (h) => `Đi đường cẩn thận. Mỏi chân thì quay lại, đèn cửa quán thắp suốt đêm chờ ${h}.`,
+  },
   scholar: {
     scene: (c) => `Quán trà gần thư viện ở ${c.npcCity.nameVi}, mùi mực tàu thoang thoảng.`,
     greet: {
@@ -458,6 +489,30 @@ const HERO_BANTER = {
 };
 
 const LOCAL_BANTER = {
+  governor: [
+    [
+      'Làm người đứng đầu một vùng chắc oai lắm?',
+      'Oai chứ. Hôm qua ta oai phong xử hai nhà tranh nhau một con gà, tới nửa đêm.',
+      'day day thái dương',
+    ],
+    [
+      'Sổ sách nhiều thế này, ngài đọc hết thật sao?',
+      'Ta đọc trang đầu và trang cuối. Trang giữa để dành cho kẻ định dối ta.',
+      'gõ nhẹ lên chồng sổ',
+    ],
+  ],
+  innkeeper: [
+    [
+      'Phòng rẻ nhất ở đây có gì đặc biệt không?',
+      'Có chứ, nghe rất rõ tiếng ngáy của phòng đắt nhất.',
+      'cười đến rung cả vai',
+    ],
+    [
+      'Khách tu tiên trọ ở đây có khó chiều không?',
+      'Chỉ khó lúc họ ngồi thiền ba ngày rồi cãi rằng mình mới thuê một đêm.',
+      'gõ ngón tay lên sổ phòng',
+    ],
+  ],
   scholar: [
     [
       'Nghe đồn thư sinh như ngươi hay nợ tiền trà?',
@@ -858,7 +913,7 @@ export function buildNpcChatDialogue(state, npcId, options = {}) {
   const personaVoice = isHero ? (HERO_PERSONA_VOICE[ctx.persona?.code] ?? HERO_PERSONA_VOICE.righteous) : null;
   const roleVoice = !isHero ? (LOCAL_ROLE_VOICE[npc.role] ?? LOCAL_ROLE_VOICE.scholar) : null;
 
-  const sceneVi = isHero ? personaVoice.scene(ctx) : roleVoice.scene(ctx);
+  const sceneVi = isHero ? personaVoice.scene(ctx) : (KEEPER_SCENES[ctx.placeKind] ?? roleVoice.scene)(ctx);
   const g1 = isHero ? pick(personaVoice.gesture, seed + 1) : pick(roleVoice.gesture, seed + 1);
 
   let greetText;
@@ -971,7 +1026,7 @@ export function askNpcChatTopic(state, npcId, topicKey, options = {}) {
   const isHero = resolved.kind === 'hero';
   const personaVoice = isHero ? (HERO_PERSONA_VOICE[ctx.persona?.code] ?? HERO_PERSONA_VOICE.righteous) : null;
   const roleVoice = !isHero ? (LOCAL_ROLE_VOICE[resolved.npc.role] ?? LOCAL_ROLE_VOICE.scholar) : null;
-  const sceneVi = isHero ? personaVoice.scene(ctx) : roleVoice.scene(ctx);
+  const sceneVi = isHero ? personaVoice.scene(ctx) : (KEEPER_SCENES[ctx.placeKind] ?? roleVoice.scene)(ctx);
   const newMessages = buildTopicMessages(state, resolved, cleanTopic, 1);
 
   const prevAsked = Array.isArray(options?.prevAskedTopics) ? options.prevAskedTopics.filter((t) => VALID_TOPICS.includes(t)) : [];

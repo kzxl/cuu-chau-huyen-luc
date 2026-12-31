@@ -32,6 +32,7 @@ import { HERO_NPCS, SUB_STAGE_NAMES, getSpiritRootTier } from '../character-data
 import { localNpcsForCity } from '../local-npcs.js';
 import { isEquipped, storageCarryBonus } from '../equipment.js';
 import { computeSocketBonuses } from '../talisman-socketing.js';
+import { treasureStat } from '../treasures.js';
 import { constitutionEffects, constitutionExpMult, scaleFatigueGain, scaleHeartDemonGain, scalePillToxicity } from '../constitutions.js';
 import { ITEMS, findItem } from '../economy-data.js';
 import { buildCityBestTradeHintsMap, getCityItemPrice, tickEconomyDays } from '../economy.js';
@@ -130,7 +131,7 @@ export function addFame(state, amount) {
 export function addFatigue(state, delta) {
   let scaled = scaleFatigueGain(state, delta);
   if (scaled > 0) {
-    const red = computeSocketBonuses(state).fatigueReductionPct;
+    const red = Math.min(60, computeSocketBonuses(state).fatigueReductionPct + treasureStat(state, 'fatigueCutPct'));
     if (red > 0) scaled = Math.max(1, Math.round(scaled * (1 - red / 100)));
   }
   state.player.fatigue = clamp((state.player.fatigue || 0) + scaled, 0, 100);

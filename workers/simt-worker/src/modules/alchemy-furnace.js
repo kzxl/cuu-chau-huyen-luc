@@ -1,4 +1,5 @@
 /** Xianxia Alchemy Furnace (Lò Luyện Đan): cauldrons, fire stances, pill quality, Dan Master rank, and recipe comprehension. Pure ES2022. */
+import { treasureStat } from './treasures.js';
 import { formatInt } from '@kzxl/zerojs/text';
 import { chargeLiquid } from '../core/ledger.js';
 import { createRng } from '../core/rng.js';
@@ -443,14 +444,14 @@ export function computeBrewOdds(state, recipe, fireCode = 'gentle', catalystId =
   const baseSuccess = 76 - (recipe.minRealmTier ?? 0) * 6;
   const successPct = clamp(
     baseSuccess + fire.successDelta + cauldron.successBonus + flame.successBonus + rank.successBonus + intBonus
-      + methodRes.successBonus + (cat?.successBonus || 0)
+      + methodRes.successBonus + (cat?.successBonus || 0) + treasureStat(state, 'brewPct')
       + (isAlchemyPath ? 12 : 0) + gRank * 4 + pillRoomLv * 4,
     25,
     99
   );
   const qualityPct = clamp(
     12 + fire.qualityDelta + cauldron.qualityBonus + flame.qualityBonus + rank.qualityBonus + Math.max(0, intBonus)
-      + methodRes.qualityBonus + (cat?.qualityBonus || 0) + wildFlameQualityBonus
+      + methodRes.qualityBonus + (cat?.qualityBonus || 0) + treasureStat(state, 'brewQualityPct') + wildFlameQualityBonus
       + (isAlchemyPath ? 18 : 0) + gRank * 8 + pillRoomLv * 8 + (board.craftMasterworkPct || 0),
     5,
     95
@@ -724,7 +725,7 @@ export function renderAlchemyFurnaceSection(state) {
       });
     }
   }
-  const totalSuccess = cauldron.successBonus + rank.successBonus + activeFlame.successBonus + methodRes.successBonus;
+  const totalSuccess = cauldron.successBonus + rank.successBonus + activeFlame.successBonus + methodRes.successBonus + treasureStat(state, 'brewPct');
   const totalQuality = cauldron.qualityBonus + rank.qualityBonus + activeFlame.qualityBonus + methodRes.qualityBonus;
   const perfStored = Object.values(al.perfectStock).reduce((s, n) => s + Math.max(0, Math.trunc(Number(n) || 0)), 0);
   const supStored = Object.values(al.superiorStock).reduce((s, n) => s + Math.max(0, Math.trunc(Number(n) || 0)), 0);

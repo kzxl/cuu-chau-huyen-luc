@@ -529,7 +529,7 @@
 /* ===== Map City Inspector Card ===== */
 .map-inspector {
   position: relative;
-  width: 296px;
+  width: 320px;
   max-height: 100%;
   overflow: hidden;
   display: flex;
@@ -2057,6 +2057,75 @@
   to { opacity: 1; }
 }
 
+/* ===== Loading Cover ===== */
+.boot-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 20px;
+  background: var(--bg-canvas);
+  text-align: center;
+}
+
+.boot-loader.is-hidden {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.24s var(--ease-out), visibility 0s 0.24s;
+}
+
+.boot-loader-stroke {
+  width: 160px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--ink-secondary);
+}
+
+.boot-loader:not(.is-hidden) .boot-loader-stroke {
+  animation: bootInkStroke 1.6s var(--ease-out) infinite;
+}
+
+@keyframes bootInkStroke {
+  0% { transform: scaleX(0); transform-origin: left; }
+  50% { transform: scaleX(1); transform-origin: left; }
+  51% { transform: scaleX(1); transform-origin: right; }
+  100% { transform: scaleX(0); transform-origin: right; }
+}
+
+.boot-loader-text {
+  font-family: var(--font-display);
+  font-size: 15px;
+  color: var(--ink-secondary);
+}
+
+.boot-loader-retry {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  visibility: hidden;
+  color: var(--ink-muted);
+}
+
+.boot-loader-retry .btn {
+  text-decoration: none;
+}
+
+/* The delay restarts each time the cover shows. It must survive the reduced-motion reset. */
+.boot-loader:not(.is-hidden) .boot-loader-retry,
+html[data-motion="reduce"] .boot-loader:not(.is-hidden) .boot-loader-retry {
+  animation: bootRetryReveal 1ms 15s forwards !important;
+}
+
+@keyframes bootRetryReveal {
+  to { visibility: visible; }
+}
+
 /* ===== Welcome / Campaign Selection Scroll ===== */
 .title-screen {
   position: fixed;
@@ -2414,12 +2483,6 @@
   cursor: pointer;
 }
 
-.city-present-heroes {
-  margin-top: 10px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border-subtle);
-}
-
 .hero-pill-list {
   display: flex;
   flex-wrap: wrap;
@@ -2447,11 +2510,52 @@
 
 .city-hub-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  grid-template-columns: repeat(5, 1fr);
   margin-top: 10px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border-subtle);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+}
+
+.city-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 2px 7px;
+  border: 0;
+  border-left: 1px solid var(--border-subtle);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  --icon-size: 20px;
+}
+
+.city-action:first-child {
+  border-left: 0;
+}
+
+/* The side panel is narrow: every two-word label takes two lines, so the cells stay alike. */
+.city-action span {
+  width: min-content;
+}
+
+.city-action .icon {
+  color: var(--seal);
+}
+
+.city-action:hover {
+  background: var(--surface-hover);
+}
+
+.city-action:focus-visible {
+  outline: 2px solid var(--selected);
+  outline-offset: -2px;
 }
 
 .toolbar-left {
@@ -4565,6 +4669,32 @@ html[data-motion="reduce"] *::after {
   text-align: center;
 }
 
+/* On the figure the painting fills its cell, so there is no frame inside a frame. */
+.inv-doll-cell .inv-item-icon {
+  width: 100%;
+  height: 100%;
+}
+
+/* Kỳ trân row below the figure. */
+.inv-treasures {
+  display: grid;
+  grid-template-columns: repeat(3, 84px);
+  justify-content: center;
+  gap: 14px;
+}
+
+.inv-treasure-lock {
+  padding: 2px;
+  color: var(--ink-muted);
+  font-size: 11.5px;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.inv-treasures .is-locked .inv-doll-cell {
+  background: var(--surface-sunk);
+}
+
 .inv-slot-actions {
   display: flex;
   flex-wrap: wrap;
@@ -6424,4 +6554,427 @@ button.hint-text {
   background: none;
   font-family: inherit;
   text-align: left;
+}
+
+/* ===== Everyday places: inn, clinic, shop ===== */
+/* City board */
+.board-section {
+  margin: 10px 0;
+}
+
+.board-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--border);
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.board-heading h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.urgent-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.urgent-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  padding: 7px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+
+button.urgent-row {
+  cursor: pointer;
+}
+
+button.urgent-row .urgent-text {
+  color: var(--seal);
+  font-weight: 600;
+}
+
+.urgent-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.urgent-number,
+.urgent-days {
+  flex: none;
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+
+.urgent-days.is-soon {
+  color: var(--seal);
+  font-weight: 600;
+}
+
+.city-governor {
+  --face: 36px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+
+button.city-governor {
+  cursor: pointer;
+}
+
+button:is(.city-governor, .urgent-row):hover {
+  background: var(--surface-hover);
+}
+
+button:is(.city-governor, .urgent-row):focus-visible,
+:is(.city-scenery, .city-facts) > summary:focus-visible {
+  outline: 2px solid var(--selected);
+  outline-offset: -2px;
+}
+
+.governor-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.governor-view {
+  flex: none;
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+
+:is(.city-scenery, .city-facts) > summary {
+  padding: 4px 0;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.map-inspector-scroll > p {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.city-intro strong {
+  color: var(--seal);
+}
+
+.city-danger.is-safe {
+  color: var(--jade);
+}
+
+.city-danger:is(.is-risky, .is-deadly) {
+  color: var(--seal);
+}
+
+.city-danger.is-deadly {
+  font-weight: 700;
+}
+
+.map-inspector-scroll > .advice-bar {
+  margin-bottom: 8px;
+}
+
+.city-facts {
+  margin-top: 10px;
+}
+
+.hero-pill:has(.portrait) {
+  --face: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 3px;
+}
+
+.place-list {
+  display: grid;
+  gap: 5px;
+  margin-top: 5px;
+}
+
+:is(.place-door, .place-keeper) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  color: var(--ink);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.place-door {
+  --face: 32px;
+}
+
+.place-keeper {
+  --face: 52px;
+}
+
+.place-keeper-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.place-keeper strong {
+  color: var(--seal);
+  font-size: 16px;
+}
+
+.place-keeper-role,
+.place-keeper-view,
+.place-choice-note {
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+
+.place-choices {
+  display: grid;
+  gap: 8px;
+}
+
+.place-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 44px;
+  padding: 10px 12px;
+  justify-content: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  color: var(--ink);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.place-choice-label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.place-choice:disabled {
+  border-style: dashed;
+  background: none;
+  color: var(--ink-secondary);
+  cursor: not-allowed;
+}
+
+:is(.place-door, .place-keeper, .place-choice):hover:not(:disabled) {
+  border-color: var(--selected);
+  background: var(--surface-hover);
+}
+
+:is(.place-door, .place-keeper, .place-choice):focus-visible {
+  outline: 2px solid var(--selected);
+  outline-offset: 2px;
+}
+
+.person-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.haggle-qty {
+  min-width: 24px;
+  text-align: center;
+}
+
+/* Buy over bargain: side by side they would squeeze the name of the goods. */
+.trade-col-main .row-actions:has(.btn + .btn) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.city-looks {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.city-looks > .btn {
+  flex: 1;
+}
+
+.job-card {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+}
+
+.job-card > .person-actions {
+  margin-top: 6px;
+}
+
+.job-giver {
+  --face: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-secondary);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.job-giver:hover {
+  color: var(--selected);
+}
+
+.job-giver:focus-visible {
+  outline: 2px solid var(--selected);
+  outline-offset: 2px;
+}
+
+.finds-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  gap: 5px;
+  padding-block: 4px 8px;
+  background: var(--surface);
+}
+
+.finds-part {
+  margin-top: 14px;
+}
+
+.finds-note {
+  margin: 2px 0 6px;
+  color: var(--ink-secondary);
+  font-size: 13px;
+}
+
+.finds-group {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.finds-group > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 34px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.finds-group > summary::before {
+  content: '›';
+  width: 10px;
+  color: var(--ink-secondary);
+  transition: transform 120ms var(--ease-out);
+}
+
+.finds-group[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.finds-group > summary:focus-visible {
+  outline: 2px solid var(--selected);
+  outline-offset: -2px;
+}
+
+.finds-label {
+  flex: 1 1 auto;
+  font-weight: 600;
+}
+
+.finds-items {
+  margin: 0 0 8px;
+  padding-left: 32px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.grade {
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.grade.is-uncommon { color: var(--tier-uncommon); }
+.grade.is-rare { color: var(--tier-rare); }
+.grade.is-epic { color: var(--tier-epic); }
+.grade.is-legendary { color: var(--tier-legendary); }
+
+.counter-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.counter-btn {
+  min-height: 38px;
+  border: 0;
+  background: var(--surface-elevated);
+  color: var(--ink-secondary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.counter-btn:hover {
+  background: var(--surface-hover);
+}
+
+.counter-btn.is-active {
+  background: var(--selected);
+  color: var(--selected-ink);
+}
+
+.counter-btn:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: -2px;
 }

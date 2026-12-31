@@ -49,7 +49,7 @@ test('trade.bazaar puts Market first, exposes arbitrage export hints, and includ
   const bazaar = e.getScreen('trade.bazaar');
   assert.equal(bazaar.layout, 'trade-workspace');
   assert.equal(bazaar.sections[0].viewMode, 'ItemGrid');
-  assert.ok(Array.isArray(bazaar.filterChips) && bazaar.filterChips.length === 5);
+  assert.ok(Array.isArray(bazaar.filterChips) && bazaar.filterChips.length === 4);
 
   const hint = getBestExportHint(e.state, e.state.player.currentCityId, ITEMS[2]);
   assert.ok(hint === null || (hint.marginPct > 0 && hint.destCityNameVi));
@@ -111,14 +111,15 @@ test('Batch QoL: harvest_all, claim_all_letters, claim_starter_reward, arena odd
 
   // Arena shows win odds
   const arena = e.getScreen('military.arena');
-  assert.ok(arena.sections[0].rows[0].details.some((d) => d.label === 'Tỷ lệ ước tính'));
+  const kings = arena.sections.find((s) => s.heading === 'Yêu Vương các phương');
+  assert.ok(kings.rows.every((row) => row.details.some((d) => d.label === 'Tỷ lệ thắng')));
 
   // Filter chips present across upgraded hubs
   assert.deepEqual(e.getScreen('self.cultivation').filterChips.map((c) => c.key), ['tu', 'path', 'destiny']);
   assert.ok(e.getScreen('self.inventory').filterChips.length >= 4);
   assert.ok(e.getScreen('trade.estate').filterChips.length >= 5);
   assert.ok(e.getScreen('social.heroes').filterChips.length === 6);
-  assert.ok(e.getScreen('world.realms').filterChips.length === 5);
+  assert.ok(e.getScreen('world.realms').filterChips.length === 6);
   assert.deepEqual(
     e.getScreen('world.chronicle').filterChips.map((c) => c.key),
     ['all', 'bestiary', 'lore', 'wonder', 'tournament', 'ranking', 'chronicle']

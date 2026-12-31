@@ -3,6 +3,7 @@
  * Artifact Affixes (Khí Văn + Tẩy Luyện pity), and Natal Artifact Spirit (Bản Mệnh Khí Linh).
  * Pure ES2022 (Web runtime). Deterministic hash32 for all 0-day rolls (never mutates rngState).
  */
+import { treasureStat } from './treasures.js';
 import { formatInt } from '@kzxl/zerojs/text';
 import { chargeLiquid } from '../core/ledger.js';
 import { createRng } from '../core/rng.js';
@@ -21,7 +22,7 @@ import { hash32 } from './skills/catalog.js';
 
 const REALM_NAMES = ['Phàm Nhân', 'Luyện Khí', 'Trúc Cơ', 'Kim Đan', 'Nguyên Anh', 'Hóa Thần'];
 const TALISMAN_OUTPUT_IDS = new Set([17, 28, 39, 40, 41, 42, 43, 44]);
-const SALVAGE_CATEGORIES = new Set(['weapon', 'armor', 'talisman', 'ring', 'belt']);
+const SALVAGE_CATEGORIES = new Set(['weapon', 'armor', 'talisman', 'ring', 'belt', 'treasure']);
 
 export const FORGE_TIERS = Object.freeze([
   { tier: 0, code: 'iron_furnace', nameVi: 'Thiết Lô', upgradeCost: 0, minRealmTier: 0, masterworkBonus: 0, feeDiscountPct: 0, descVi: 'Lò rèn sắt thường, đủ nung phôi khí và giáp sơ cấp.' },
@@ -409,7 +410,8 @@ export function computeWorkshopCraftOdds(state, recipe, mode = 'steady') {
   const fatigueDelta = isInfuse ? 4 : 1;
   const masterworkPct = clamp(
     12 + station.masterworkBonus + rank.masterworkBonus + intBonus + methodResBonus
-      + (isInfuse ? 22 : 0) + (isPath ? 12 : 0) + gRank * 6 + pillRoomLv * 6 + (board.craftMasterworkPct || 0),
+      + (isInfuse ? 22 : 0) + (isPath ? 12 : 0) + gRank * 6 + pillRoomLv * 6 + (board.craftMasterworkPct || 0)
+      + treasureStat(state, 'masterworkPct'),
     5,
     92
   );

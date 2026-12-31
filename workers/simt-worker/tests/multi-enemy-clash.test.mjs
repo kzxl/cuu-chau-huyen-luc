@@ -104,6 +104,7 @@ test('Gate clash returns 1-vs-N pack with tactical cut while Arena stays solo', 
   e.state.social.learnedSkills.push({ code: aoeHero.skillCode, nameVi: aoeHero.skillNameVi, teacherId: aoeHero.id });
   ensureEquippedSkills(e.state).push(aoeHero.skillCode);
 
+  e.state.player.currentCityId = 5; // the king's city
   const arena = e.executeCommand('military.arena', 'fight:1:steady');
   assert.equal(arena.ok, true);
   assert.equal(arena.clash.formation, 'solo');

@@ -2,6 +2,7 @@
 import { CULTIVATION_TIERS, MYSTIC_REALMS, findCity, getCelestialPhenomenon } from '../core/world-data.js';
 import { bloodMetric } from '../core/state-utils.js';
 import { renderGatesSection } from './gates.js';
+import { renderPartySection } from './party.js';
 import { cooldownDays, realmTierName } from './world-mystic.js';
 
 /** Late in the game most places are open; the best ones stay in view and the rest fold away. */
@@ -96,6 +97,7 @@ export function renderRealmsHub(state) {
   const celestial = getCelestialPhenomenon(state.clock?.dayIndex ?? 0);
   const gatesSec = renderGatesSection(state);
   const gateCount = gatesSec.rows.length;
+  const partySec = renderPartySection(state);
   const underway = EXPEDITION_KINDS.has(state.activeSession?.kind) ? state.activeSession : null;
   if (underway?.kind === 'gate') gatesSec.rows = gatesSec.rows.filter((row) => row.key !== `gate:${underway.gateId}`);
 
@@ -144,6 +146,7 @@ export function renderRealmsHub(state) {
       { key: 'open', label: `Vào được (${open.length})`, count: open.length },
       { key: 'cooldown', label: `Đang hồi (${cooling.length})`, count: cooling.length },
       { key: 'locked', label: `Chưa tới (${locked.length})`, count: locked.length },
+      { key: 'party', label: 'Người đi cùng', count: partySec.rows.length },
     ],
     metrics: [],
     alerts: [],
@@ -152,6 +155,7 @@ export function renderRealmsHub(state) {
       : [],
     sections: [
       ...(underway ? [underwaySection(underway, state)] : []),
+      partySec,
       gatesSec,
       {
         heading: 'Vào được bây giờ',

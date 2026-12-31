@@ -380,7 +380,7 @@ function resetLifeState(state, lifeNumber, newName) {
   const maxStamina = Math.max(1, int(p.maxStamina) || 120);
   Object.assign(p, {
     wildSiteCityId: null, maxStamina, stamina: maxStamina, fatigue: 0, stress: 0, fame: 0, wounds: [],
-    equipment: {}, gearMemory: null, sockets: null, artifacts: null, puppets: null, tactics: null, flameTrib: null, craftEvo: null, workshop: null, alchemy: null, appraisal: null, cooking: null, meal: null,
+    equipment: {}, treasures: null, gearMemory: null, sockets: null, artifacts: null, puppets: null, tactics: null, flameTrib: null, craftEvo: null, workshop: null, alchemy: null, appraisal: null, cooking: null, meal: null,
   });
   p.attributes = { war: 50, int: 50, wil: 50, con: 50, cha: 50, lck: 50, ldr: 50 };
   p.spiritRoot = getSpiritRootTier(1).nameVi;
@@ -399,6 +399,9 @@ function resetLifeState(state, lifeNumber, newName) {
   state.social.affinity = {};
   state.social.favors = {};
   state.social.swornIds = [];
+  state.party = null;
+  state.notices = null;
+  state.jobs = null;
 
   if (!isPlainObject(state.ledger)) state.ledger = { liquid: 0, safe: 0, nextId: 1, entries: [] };
   state.ledger.liquid = REBIRTH_LIQUID;

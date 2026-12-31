@@ -4,7 +4,8 @@
  */
 import { formatInt } from '@kzxl/zerojs/text';
 import { Api } from './api.js';
-import { artFigure, el, portrait } from './dom-utils.js';
+import { artFigure, bustPortrait, el, leaderRow, portrait } from './dom-utils.js';
+import { progressBar, tagChip } from './screen-sections.js';
 import { saveSettings, countAlerts, groupAlerts, visibleAlerts } from './settings.js';
 import { LEGAL_META, LEGAL_TABS } from './legal-content.js';
 
@@ -50,6 +51,7 @@ export function createAppModals(ctx) {
     openSaveList,
     commitSettings,
     executeCommand,
+    replaceChatAbort,
   } = ctx;
 
   // Bind lazy getters via local helpers or direct ctx property access where needed
@@ -229,6 +231,263 @@ export function createAppModals(ctx) {
     showModal(outcome.title || 'Du ngoạn phố thị', outcome.locationName || '', nodes);
   }
 
+  function plainCard() {
+    if (!dom.modalCard) return;
+    delete dom.modalCard.dataset.sessionKind;
+    dom.modalCard.classList.remove('is-chat', 'is-settings', 'is-legal');
+  }
+
+  function modalButton(label, className, onClick) {
+    const btn = el('button', className, label);
+    btn.type = 'button';
+    btn.addEventListener('click', onClick);
+    return btn;
+  }
+
+  /** Inside an inn, clinic, or shop: its keeper on top, then what can be done there. */
+  function showPlaceModal(place) {
+    if (!place) return;
+    const keeper = el('button', 'place-keeper');
+    keeper.type = 'button';
+    const names = el('span', 'place-keeper-text');
+    names.append(el('strong', '', place.keeper.nameVi), el('span', 'place-keeper-role', place.keeper.titleVi));
+    keeper.append(portrait(place.keeper.portrait, place.keeper.nameVi), names, el('span', 'place-keeper-view', 'Xem'));
+    keeper.addEventListener('click', () => showPersonModal(place.keeper.id, { onBack: () => showPlaceModal(place) }));
+
+    const list = el('div', 'place-choices');
+    place.choices.forEach((choice, index) => {
+      const facts = [
+        choice.cost ? `${formatInt(choice.cost)} linh thạch` : '',
+        choice.days ? `${choice.days} ngày` : '',
+      ].filter(Boolean).join(' · ');
+      const btn = modalButton('', 'place-choice', () => {
+        if (choice.openScreen) {
+          closeModal();
+          openScreen(choice.openScreen);
+        } else {
+          executeCommand('world.map', choice.commandId, null);
+        }
+      });
+      btn.disabled = Boolean(choice.blockedVi);
+      btn.append(
+        el('span', 'place-choice-label', `${index + 1}. ${choice.label}${facts ? ` (${facts})` : ''}`),
+        el('span', 'place-choice-note', choice.blockedVi ? `${choice.effectVi}. ${choice.blockedVi}.` : choice.effectVi)
+      );
+      list.appendChild(btn);
+    });
+    list.appendChild(modalButton(`${place.choices.length + 1}. Đi ra`, 'place-choice', closeModal));
+    plainCard();
+    showModal(`${place.nameVi} · ${place.cityVi}`, '', [keeper, el('p', 'session-narrative', place.sceneVi), list]);
+  }
+
+  /** The job board: what the player has promised, then what townspeople are asking for. */
+  function showJobsModal(board) {
+    const run = (commandId) => executeCommand('world.map', commandId, null);
+    const heading = (text) => el('h3', 'section-heading', text);
+    const card = (head, notes, ...buttons) => {
+      const node = el('div', 'job-card');
+      node.appendChild(el('div', 'place-choice-label', head));
+      for (const note of notes) if (note) node.appendChild(el('div', 'place-choice-note', note));
+      const bar = el('div', 'person-actions');
+      bar.append(...buttons);
+      if (buttons.length > 0) node.appendChild(bar);
+      return node;
+    };
+
+    const active = board.active.map((job) => card(
+      job.headVi,
+      [job.noteVi, job.riskVi],
+      ...(job.doLabel ? [modalButton(job.doLabel, 'btn btn-seal btn-sm', () => run(job.doCommand))] : []),
+      modalButton('Trả lại việc', 'btn btn-ghost btn-sm', () => run(job.dropCommand))
+    ));
+    const offers = board.offers.map((offer) => {
+      const take = modalButton('Nhận việc', 'btn btn-sm', () => run(offer.command));
+      take.disabled = Boolean(offer.blockedVi);
+      const node = card(offer.headVi, [offer.lineVi, offer.noteVi, offer.riskVi, offer.blockedVi], take);
+      const giver = modalButton('', 'job-giver', () => showPersonModal(offer.giver.id, { onBack: () => showJobsModal(board) }));
+      giver.append(portrait(offer.giver.portrait, offer.giver.nameVi), `${offer.giver.nameVi}, ${offer.giver.titleVi}`);
+      node.prepend(giver);
+      return node;
+    });
+    const list = el('div', 'place-choices');
+    if (active.length > 0) list.append(heading(`Đang làm (${active.length}/${board.maxActive})`), ...active);
+    list.append(
+      heading(`Người trong thành đang nhờ (${offers.length})`),
+      ...(offers.length > 0 ? offers : [el('p', 'section-note', `Bảng đang trống. Khoảng ${board.renewDays} ngày nữa có việc mới.`)])
+    );
+    plainCard();
+    showModal(`Bảng việc · ${board.cityVi}`, `Đổi việc mới sau ${board.renewDays} ngày`, [list, modalButton('Đóng', 'btn btn-ghost', closeModal)]);
+  }
+
+  /** Two lists for one city: what it always gives, and what may turn up there. */
+  async function showCityFindsModal(city) {
+    const [{ cityFinds }, { RARITY_VI }] = await Promise.all([import('/engine/modules/city-finds.js'), import('/engine/modules/economy-data.js')]);
+    const discoveredLairIds = (getMapCanvas()?.scene?.wildLairs || []).filter((lair) => lair.discovered).map((lair) => lair.id);
+    const finds = cityFinds(city.id, { discoveredLairIds });
+    const grade = (rarity) => el('span', `grade is-${rarity}`, RARITY_VI[rarity]);
+
+    const groupRow = (group) => {
+      const row = el('details', 'finds-group');
+      const range = el('span', 'finds-range');
+      range.append(grade(group.low));
+      if (group.high !== group.low) range.append(' – ', grade(group.high));
+      const summary = el('summary');
+      summary.append(el('span', 'finds-label', `${group.labelVi} (${group.items.length})`), range);
+      const list = el('ul', 'finds-items');
+      for (const item of group.items) {
+        const line = el('li', '', item.nameVi);
+        line.append(' ', grade(item.rarity));
+        list.appendChild(line);
+      }
+      row.append(summary, list);
+      return row;
+    };
+    const panel = (parts) => {
+      const node = el('div', 'finds-panel');
+      for (const part of parts) {
+        const block = el('section', 'finds-part');
+        block.append(el('h3', 'section-heading', part.titleVi), el('p', 'finds-note', part.noteVi), ...part.groups.map(groupRow));
+        node.appendChild(block);
+      }
+      return node;
+    };
+
+    const body = el('div');
+    const tabs = el('div', 'finds-tabs');
+    const views = [['Kiếm được', finds.steady], ['Có thể gặp', finds.chances]].map(([label, parts]) => {
+      const tab = modalButton(`${label} (${parts.length})`, 'filter-chip', () => select(label));
+      tabs.appendChild(tab);
+      return { label, tab, node: panel(parts) };
+    });
+    const select = (label) => {
+      for (const view of views) {
+        const isActive = view.label === label;
+        view.tab.classList.toggle('is-active', isActive);
+        view.tab.setAttribute('aria-pressed', String(isActive));
+        if (isActive) body.replaceChildren(view.node);
+      }
+    };
+    select(views[0].label);
+    plainCard();
+    showModal(finds.nameVi, 'Ở đây có gì', [tabs, body]);
+  }
+
+  /** Asks the server again for one more or one fewer, so prices are always its own. */
+  function qtyStepper({ qty, maxQty }, openCommand, screenId) {
+    const stepper = el('div', 'qty-controls');
+    const step = (label, ariaLabel, next) => {
+      const btn = modalButton(label, 'btn btn-sm btn-ghost', () => executeCommand(screenId, `${openCommand}:${next}`, null));
+      btn.setAttribute('aria-label', ariaLabel);
+      btn.disabled = next < 1 || next > maxQty;
+      return btn;
+    };
+    stepper.append(
+      el('span', 'vital-label', 'Số lượng:'),
+      step('−', 'Bớt 1', qty - 1),
+      el('strong', 'haggle-qty', String(qty)),
+      step('+', 'Thêm 1', qty + 1),
+      el('span', 'vital-label', `tối đa ${maxQty}`)
+    );
+    return stepper;
+  }
+
+  function pricedChoices(choices, leaveVi, screenId) {
+    const list = el('div', 'place-choices');
+    choices.forEach((choice, index) => {
+      const btn = modalButton('', 'place-choice', () => executeCommand(screenId, choice.commandId, null));
+      btn.disabled = Boolean(choice.blockedVi);
+      btn.append(
+        el('span', 'place-choice-label', `${index + 1}. ${choice.label} (${formatInt(choice.total)} linh thạch)`),
+        el('span', 'place-choice-note', choice.blockedVi || choice.noteVi)
+      );
+      list.appendChild(btn);
+    });
+    list.appendChild(modalButton(`${choices.length + 1}. ${leaveVi}`, 'place-choice', closeModal));
+    return list;
+  }
+
+  /** Putting up a notice: what comes back, how many, and how much to offer. */
+  function showNoticeModal(notice) {
+    plainCard();
+    showModal(notice.titleVi, notice.subVi, [
+      el('p', 'session-narrative', notice.lineVi),
+      ...(notice.qtyCommand ? [qtyStepper(notice, notice.qtyCommand, notice.screenId)] : []),
+      pricedChoices(notice.choices, 'Thôi, để sau', notice.screenId),
+    ]);
+  }
+
+  /** Bargaining over one thing: who sells it, what they say, and every price that can be offered. */
+  function showHaggleModal(deal) {
+    const { vendor, item } = deal;
+    const keeper = el('button', 'place-keeper');
+    keeper.type = 'button';
+    const names = el('span', 'place-keeper-text');
+    names.append(
+      el('strong', '', vendor.nameVi),
+      el('span', 'place-keeper-role', `${vendor.titleVi} · Hảo cảm ${vendor.affinity}/100`),
+      el('span', 'place-keeper-role', `Kiên nhẫn ${vendor.patience}/${vendor.maxPatience}`)
+    );
+    keeper.append(portrait(vendor.portrait, vendor.nameVi), names, el('span', 'place-keeper-view', 'Xem'));
+    keeper.addEventListener('click', () => showPersonModal(vendor.id, { onBack: () => showHaggleModal(deal) }));
+
+    const stepper = qtyStepper(deal, `haggle:open:${item.id}`, 'trade.bazaar');
+    const list = pricedChoices(deal.choices, 'Thôi, không mua', 'trade.bazaar');
+    plainCard();
+    showModal(`Trả giá · ${item.nameVi}`, `Giá niêm yết ${formatInt(deal.listUnit)} linh thạch mỗi món · mua xong tốn 2 ngày`, [keeper, el('p', 'session-narrative', deal.lineVi), stepper, list]);
+  }
+
+  /** Who someone is, with the talks open right now. The facts are those of their row in "Anh Hùng & Giao Tình". */
+  async function showPersonModal(npcId, { onBack = null } = {}) {
+    let row;
+    try {
+      const screen = await Api.getScreen(`social.person:${npcId}`);
+      [row] = screen.sections[0].rows;
+    } catch (err) {
+      toast(err.message, 'error');
+      return;
+    }
+    const head = el('div', 'appraisal-head');
+    const names = el('div', 'rel-text');
+    names.append(el('div', 'appraisal-title', row.title), el('div', 'appraisal-sub', row.subtitle || ''));
+    if (row.chip && row.chip.text !== row.progress?.label) names.appendChild(tagChip(row.chip));
+    if (row.progress) names.appendChild(progressBar(row.progress));
+    head.append(bustPortrait(row.portrait, row.title), names);
+
+    const facts = el('div', 'person-facts');
+    for (const d of row.details) if (!d.isMore) facts.appendChild(leaderRow(d.label, d.value));
+    const bio = row.details.find((d) => d.label === 'Tiểu sử')?.value;
+
+    const actions = el('div', 'person-actions');
+    const talk = row.commands.find((c) => /^(local_chat|chat):/.test(c.id));
+    if (talk) {
+      const isSpent = talk.cost === 'mai gặp lại';
+      actions.appendChild(modalButton(
+        isSpent ? 'Trò chuyện' : 'Đàm đạo (1 lần/ngày)',
+        'btn btn-seal',
+        async () => {
+          const res = await executeCommand('social.heroes', isSpent ? `npc_chat:open:${npcId}` : talk.id, null);
+          if (res?.ok && !isSpent && state.settings.chatDialog === false) showPersonModal(npcId, { onBack });
+        }
+      ));
+    }
+    for (const cmd of row.commands.filter((c) => /^(job:take|party:invite|npc_spar:challenge):/.test(c.id))) {
+      actions.appendChild(modalButton(`${cmd.label} (${cmd.cost})`, 'btn', async () => {
+        const res = await executeCommand('social.heroes', cmd.id, null);
+        // The other two open a dialog of their own.
+        if (res?.ok && cmd.id.startsWith('party:')) showPersonModal(npcId, { onBack });
+      }));
+    }
+    if (row.key.startsWith('hero:')) {
+      actions.appendChild(modalButton('Xem đầy đủ', 'btn', () => {
+        closeModal();
+        openScreen('social.heroes', { filterChip: row.isHere ? 'here' : 'all' });
+      }));
+    }
+    actions.appendChild(modalButton(onBack ? 'Quay lại' : 'Đóng', 'btn btn-ghost', onBack ?? closeModal));
+    plainCard();
+    showModal(row.title, row.place, [head, facts, ...(bio && bio !== '—' ? [el('p', 'session-narrative', bio)] : []), actions]);
+  }
+
   function buildNpcChatBubble(msg, dialogue) {
     const isPlayer = msg.side === 'player';
     const row = el('div', `npc-chat-msg${isPlayer ? ' is-player' : ' is-npc'}`);
@@ -256,13 +515,12 @@ export function createAppModals(ctx) {
 
   function showNpcChatModal(dialogue, screenId = 'social.heroes') {
     if (!dialogue) return;
-    chatAbort?.();
     let aborted = false;
     let topicBusy = false;
 
-    chatAbort = () => {
+    replaceChatAbort(() => {
       aborted = true;
-    };
+    });
 
     if (dom.modalCard) {
       dom.modalCard.dataset.sessionKind = 'npc_chat';
@@ -870,6 +1128,12 @@ export function createAppModals(ctx) {
     showInteractiveModal,
     showStrollModal,
     showNpcChatModal,
+    showPlaceModal,
+    showHaggleModal,
+    showNoticeModal,
+    showJobsModal,
+    showCityFindsModal,
+    showPersonModal,
     showSettingsModal,
     showLegalModal,
     showAlertsModal,

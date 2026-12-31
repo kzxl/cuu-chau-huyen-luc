@@ -27,6 +27,7 @@ import { applySupportSkillEffect, autoEquipIfSlotFree, buildCombatClash, recordS
 import { constitutionEffects, constitutionExpMult, ensurePlayerConstitution, scaleFatigueGain } from '../constitutions.js';
 import { ensureEquipment, isEquipped } from '../equipment.js';
 import { computeSocketBonuses } from '../talisman-socketing.js';
+import { treasureStat } from '../treasures.js';
 import { ensureSocialDynamicsState, propagateFavorRipple, redeemExtendedFavor, swornBondWithNpc } from '../social-dynamics.js';
 
 
@@ -172,7 +173,7 @@ export function addProgress(state, exp, qi) {
 export function addFatigue(state, amount) {
   let scaled = scaleFatigueGain(state, amount);
   if (scaled > 0) {
-    const red = computeSocketBonuses(state).fatigueReductionPct;
+    const red = Math.min(60, computeSocketBonuses(state).fatigueReductionPct + treasureStat(state, 'fatigueCutPct'));
     if (red > 0) scaled = Math.max(1, Math.round(scaled * (1 - red / 100)));
   }
   state.player.fatigue = Math.max(0, Math.min(100, Math.trunc((state.player.fatigue ?? 0) + scaled)));

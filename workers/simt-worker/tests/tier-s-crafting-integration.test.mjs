@@ -110,6 +110,7 @@ test('S1 wild flame: tame success, tame failure wound, fusion, fire clash bonus 
   ok(e.executeCommand('self.inventory', 'equip:16'));
   e.state.player.fatigue = 0;
   e.state.player.stamina = e.state.player.maxStamina ?? 120;
+  e.state.player.currentCityId = 5; // the king's city
   ok(e.executeCommand('military.arena', 'fight:1:steady'));
   assert.equal(ensureWorkshopEvoState(e.state).slotUses.sword, 1);
 });
@@ -261,6 +262,7 @@ test('A5 + A3 relic appraisal unknown -> examined -> understood -> named bluepri
   assert.equal(early.errorCode, 'evo.fork_not_ready');
   e.state.player.fatigue = 0;
   e.state.player.stamina = e.state.player.maxStamina ?? 120;
+  e.state.player.currentCityId = 5; // the king's city
   ok(e.executeCommand('military.arena', 'fight:1:steady'));
   recordGearCombatUse(e.state, 9);
   assert.equal(evo.slotUses.sword, 10);

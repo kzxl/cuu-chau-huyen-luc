@@ -65,6 +65,7 @@ import {
 
 import {
   addFatigue,
+  addQi,
   addQty,
   addStamina,
   addStress,
@@ -147,8 +148,7 @@ export function buildQuoteFromPath(modeKey, path, danger, blockedReasonVi, hasWa
   const profile = modeProfile(modeKey, blockedReasonVi ? 0 : path.baseDays);
   if (!blockedReasonVi && hasWarhorse) {
     profile.actualDays = Math.max(1, Math.floor(profile.actualDays * 0.8));
-    profile.carryCapacity += 15;
-    profile.noteVi = `${profile.noteVi} · Chiến Mã (+15 đv, nhanh 20%)`;
+    profile.noteVi = `${profile.noteVi} · Cước lực (nhanh 20%)`;
   }
   if (!blockedReasonVi && beastTravelCutPct > 0) {
     profile.actualDays = Math.max(1, Math.floor(profile.actualDays * (1 - beastTravelCutPct / 100)));
@@ -156,7 +156,7 @@ export function buildQuoteFromPath(modeKey, path, danger, blockedReasonVi, hasWa
   }
   if (!blockedReasonVi && storageBonus > 0) {
     profile.carryCapacity += storageBonus;
-    profile.noteVi = `${profile.noteVi} · Trữ vật (+${storageBonus} đv)`;
+    profile.noteVi = `${profile.noteVi} · Trang bị (+${storageBonus} đv)`;
   }
   if (blockedReasonVi) {
     profile.actualDays = 0;
@@ -184,7 +184,7 @@ export function travelQuote(state, fromId, toId, modeKey, hazardMap = null) {
   const path = findShortestPath(fromId, toId);
   const { danger, blockedReasonVi } = evaluatePathHazards(state, path, hazardMap);
   const hasWarhorse = hasSwiftMount(state);
-  const storageBonus = storageCarryBonus(state) - (hasWarhorse ? 15 : 0);
+  const storageBonus = storageCarryBonus(state);
   // Read-only: skip saves that never kept beasts so quoting never lazily creates beast state.
   const beastTravelCutPct = state?.player?.beasts ? (computeBeastCombatBonus(state).travelCutPct || 0) : 0;
   return buildQuoteFromPath(modeKey, path, danger, blockedReasonVi, hasWarhorse, storageBonus, beastTravelCutPct);

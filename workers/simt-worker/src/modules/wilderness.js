@@ -15,6 +15,7 @@ import { HERO_NPCS } from './character-data.js';
 import { findItem } from './economy-data.js';
 import { awardGuildXp, getGuildRank } from './guilds.js';
 import { bookmarkWildNode, evaluateHarvestReadiness, forceHarvestNode } from './wild-harvest-marks.js';
+import { riskCompanion, sharePartyLoot } from './party.js';
 import { applyDaoCombatTechnique, computeCombatBreakdown, daoCombatTechnique, formatDaoCombatNote, scaleDaoCombatFatigue } from './character-power.js';
 import {
   ELEMENT_LABELS_VI,
@@ -282,8 +283,9 @@ function settleWildRewards(state, session, noteVi = '') {
 
   c.cultivationExp = clamp((c.cultivationExp || 0) + Math.round(loot.exp || 0), 0, 2500);
   syncSubStage(state, CULTIVATION_TIERS);
-  if ((loot.cash || 0) > 0) {
-    payLiquid(state, Math.round(loot.cash), 'WILD.LOOT', `Thu hoạch dã ngoại ${session.titleVi}`, 'world');
+  const share = sharePartyLoot(state, loot.cash || 0, { isWin: session.kills?.length > 0 });
+  if (share.cash > 0) {
+    payLiquid(state, share.cash, 'WILD.LOOT', `Thu hoạch dã ngoại ${session.titleVi}`, 'world');
   }
   for (const it of loot.items || []) {
     addBagItem(state, cityId, it.id, it.qty);
@@ -300,11 +302,11 @@ function settleWildRewards(state, session, noteVi = '') {
   logChronicle(
     state,
     `Dã ngoại ${session.titleVi}`,
-    `Thu +${Math.round(loot.cash || 0)} linh thạch, +${Math.round(loot.exp || 0)} Tu Vi${itemText ? `, ${itemText}` : ''}.${noteVi ? ` ${noteVi}` : ''}`,
+    `Thu +${share.cash} linh thạch, +${Math.round(loot.exp || 0)} Tu Vi${itemText ? `, ${itemText}` : ''}.${noteVi ? ` ${noteVi}` : ''}`,
     cityId
   );
   return {
-    message: `Kết thúc ${session.titleVi}: +${Math.round(loot.cash || 0)} linh thạch, +${Math.round(loot.exp || 0)} Tu Vi${itemText ? `, ${itemText}` : ''}.${noteVi ? ` ${noteVi}` : ''}`,
+    message: `Kết thúc ${session.titleVi}: +${share.cash} linh thạch, +${Math.round(loot.exp || 0)} Tu Vi${itemText ? `, ${itemText}` : ''}.${share.noteVi}${noteVi ? ` ${noteVi}` : ''}`,
     daysAdvanced: 1,
   };
 }
@@ -313,7 +315,7 @@ function refreshWildView(state, session) {
   const enc = session.encounter || { kind: 'pack', resolved: false };
   const elLabel = ELEMENT_LABELS_VI[session.biomeElement] || session.biomeElement;
   session.subtitleVi = `Nhịp ${session.step}/${session.totalSteps} · Hệ ${elLabel}${session.lairNameVi ? ` · ${session.lairNameVi}` : ''}`;
-  const power = computeCombatBreakdown(state).total;
+  const power = computeCombatBreakdown(state, { withParty: true }).total;
   const threat = Math.max(1, session.threat + (session.step - 1) * 10);
 
   session.metrics = [
@@ -384,6 +386,11 @@ function encounterNarrative(session) {
 }
 
 /** The wild site the player is standing at, or null inside the city walls. Old saves have no such field. */
+/** Power needed at the first step of a trip into wilds of this danger level. */
+export function wildThreat(danger) {
+  return 24 + danger * 21;
+}
+
 export function currentWildSite(state) {
   const cityId = Number(state.player?.currentCityId);
   return cityId && Number(state.player?.wildSiteCityId) === cityId ? wildSiteOfCity(cityId) : null;
@@ -444,7 +451,7 @@ export function enterWild(state, targetRaw = '') {
   }
 
   const danger = lair ? lair.danger : Math.max(1, city.dangerLevel ?? 1);
-  const baseThreat = 24 + danger * 21;
+  const baseThreat = wildThreat(danger);
   const session = {
     kind: 'wild',
     targetKey,
@@ -551,7 +558,7 @@ function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutR
   const formationCut = baseThreshold - formationThreshold;
   const finalThreshold = Math.max(1, formationThreshold - tacticalCut.cut - elCut.cut - beastCut - resElementCut - appraisalCut);
   const flameBonus = state.player?.flameTrib ? (computeFlameCombatBonus(state, autoSkill?.element ?? null).combatBonus || 0) : 0;
-  const preFightBase = computeCombatBreakdown(state).total;
+  const preFightBase = computeCombatBreakdown(state, { withParty: true }).total;
   const myPower = preFightBase + bonusPower + (fieldFormation.active ? fieldFormation.combatBonus : 0) + (daoEffect?.powerDelta ?? 0) + autoSkillBonus + (beastSupport.synergyPower || 0) + flameBonus + roll(state, 1, 20);
   const mitigation = resolveCombatMitigation({
     rawPlayerPower: myPower,
@@ -629,6 +636,7 @@ function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutR
     if (session.danger >= 3 && !fieldFormation.woundDowngrade) {
       resolveDefeatWound(state, 'minor', `bại trận tại ${session.titleVi}`);
     }
+    const partyNote = riskCompanion(state, session.titleVi);
     recordResistanceXp(state, 'pain', 10);
     awardBeastBattleXp(state, { won: false });
     if (!fieldFormation.losslessRetreat) session.loot.cash = Math.round(session.loot.cash * 0.6);
@@ -640,7 +648,7 @@ function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutR
       textVi: fieldFormation.losslessRetreat ? `Bầy yêu phản công, ${fieldFormation.nameVi} che thân giúp ngươi rút lui vô tổn (${myPower} vs ${finalThreshold}).` : `Bầy yêu phản công ác liệt, buộc ngươi rút lui khẩn cấp (${myPower} vs ${finalThreshold}).`,
       deltaVi: notes || `+${failFatigue} mệt`,
     });
-    const settled = settleWildRewards(state, session, `Bị đẩy lui (${myPower} vs ${finalThreshold}).${notes ? ` ${notes}` : ''}`);
+    const settled = settleWildRewards(state, session, `Bị đẩy lui (${myPower} vs ${finalThreshold}).${partyNote}${notes ? ` ${notes}` : ''}`);
     return { ...settled, clash };
   }
 

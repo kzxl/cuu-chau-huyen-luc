@@ -5,7 +5,7 @@ import { awardGuildXp, getGuildRank } from './guilds.js';
 import { computeArtifactBonuses } from './artifact-abode-wards.js';
 
 const SLOT_KEYS = ['sword', 'armor', 'mount', 'incense', 'pearl', 'ring', 'belt'];
-const SLOT_LABELS = { sword: 'Kiếm', armor: 'Giáp', mount: 'Thú cưỡi', incense: 'Hương', pearl: 'Châu', ring: 'Nhẫn', belt: 'Đai' };
+const SLOT_LABELS = { sword: 'Binh khí', armor: 'Giáp', mount: 'Cước lực', incense: 'Hương', pearl: 'Châu kính', ring: 'Nhẫn', belt: 'Đai' };
 
 export const SOCKET_GEMS = [
   { id: 39, code: 'rune_flame', nameVi: 'Ly Hỏa Phù Ấn', rarity: 'uncommon', allowedSlots: ['sword', 'armor', 'pearl'], bonuses: { combat: 5, delvePct: 5 } },

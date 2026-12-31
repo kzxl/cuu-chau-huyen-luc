@@ -10,6 +10,7 @@ import { adjustNpcGrudge, ensureNpcStates, getNpcDynamicState } from '../world-s
 import { pushSessionBeat } from '../event-beats.js';
 import { evaluateNpcBond, getNpcTradePreference, npcAskMultiplier, npcBidMultiplier, sellDirectToNpc } from '../social-dynamics.js';
 import { STALL_STOCK_BY_PATH, int, roll, addBagItem, adjustAffinity, adjustFavor, recordNpcMemory, pushWorldFeed, applyNpcRipple, npcCityOf, reconcileNpcOutreach } from './shared.js';
+import { previewSpar, startSpar } from '../sparring.js';
 import { actCoopSession, actRescueSession, actSparSession, executeProposalAction } from './sessions.js';
 
 export function startCityEncounter(state, npcId, forcedMode = 'auto') {
@@ -296,6 +297,7 @@ export function previewNpcInteractionCommand(state, commandId, quantity = 1) {
   }
   if (verb === 'npc_coop') return 'Ra chiêu cùng danh sĩ trong Liệt Phùng.';
   if (verb === 'npc_rescue') return 'Hành động phá vây giải cứu danh sĩ (+40 Ân Tình khi thành công).';
+  if (verb === 'npc_spar' && action === 'challenge') return previewSpar(state, arg1);
   if (verb === 'npc_spar') return 'Chọn thế chiêu trong trận luận đạo 3 hiệp.';
   if (verb === 'npc_enc') {
     if (action === 'meet') return `Chủ động gặp gỡ ${findHero(int(arg1, 0))?.nameVi ?? 'danh sĩ'} ngay tại thành.`;
@@ -316,6 +318,7 @@ export function executeNpcInteractionCommand(state, commandId, quantity = 1) {
   if (verb === 'npc_prop') return executeProposalAction(state, arg1, action);
   if (verb === 'npc_coop' && action === 'act') return actCoopSession(state, arg1);
   if (verb === 'npc_rescue' && action === 'act') return actRescueSession(state, arg1);
+  if (verb === 'npc_spar' && action === 'challenge') return startSpar(state, arg1);
   if (verb === 'npc_spar' && action === 'act') return actSparSession(state, arg1);
   if (verb === 'npc_enc') {
     if (action === 'meet') return startCityEncounter(state, int(arg1, 0), 'auto');

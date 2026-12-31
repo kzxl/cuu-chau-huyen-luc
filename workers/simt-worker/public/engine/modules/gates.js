@@ -14,6 +14,7 @@ import { bloodMetric, clampFinite as clamp, logChronicle } from '../core/state-u
 import { HERO_NPCS } from './character-data.js';
 import { findItem } from './economy-data.js';
 import { awardGuildXp } from './guilds.js';
+import { riskCompanion, sharePartyLoot } from './party.js';
 import { applyDaoCombatTechnique, computeCombatBreakdown, daoCombatTechnique, formatDaoCombatNote, scaleDaoCombatFatigue } from './character-power.js';
 import {
   applyLoseFatigueCut,
@@ -403,7 +404,7 @@ function gateFoeName(session) {
 function refreshGateView(state, session) {
   const cityId = state.player?.currentCityId ?? 1;
   const hasWard = qtyAt(state, cityId, WARD_TALISMAN_ID) > 0;
-  const power = computeCombatBreakdown(state).total;
+  const power = computeCombatBreakdown(state, { withParty: true }).total;
   session.rankVi = gateGrade(session.rank).rankVi;
 
   if (session.step === 4) {
@@ -459,7 +460,9 @@ function settleGateRewards(state, sim, session, clearedBoss, extraNote = '') {
   const rewardPct = clearedBoss
     ? (computeHeavenlyBoardBonuses(state).gateRewardPct || 0) + (computeSocketBonuses(state).delveBonusPct || 0) + (computeWorkshopArtifactBonuses(state).delveBonusPct || 0)
     : 0;
-  const finalCash = Math.round(loot.cash * (1 + rewardPct / 100));
+  const grossCash = Math.round(loot.cash * (1 + rewardPct / 100));
+  const share = sharePartyLoot(state, grossCash, { isWin: clearedBoss });
+  const finalCash = share.cash;
   const finalExp = Math.round(loot.exp * (1 + rewardPct / 100));
   c.cultivationExp = clamp((c.cultivationExp || 0) + finalExp, 0, 2500);
   syncSubStage(state, CULTIVATION_TIERS);
@@ -511,7 +514,7 @@ function settleGateRewards(state, sim, session, clearedBoss, extraNote = '') {
   advanceClockLocal(state, 1);
   state.activeSession = null;
   const itemText = loot.items.map((it) => `${it.qty} ${findItem(it.id)?.nameVi || `#${it.id}`}`).join(', ');
-  const combinedExtra = `${extraNote ? ` ${extraNote}` : ''}${dropNote}`;
+  const combinedExtra = `${share.noteVi}${extraNote ? ` ${extraNote}` : ''}${dropNote}`;
   logChronicle(
     state,
     clearedBoss ? `Phong ấn ${session.titleVi}` : `Rời ${session.titleVi}`,
@@ -700,7 +703,7 @@ export function actGate(state, choiceKeyRaw) {
   const flameBonus = (isCombatAction && state.player?.flameTrib)
     ? (computeFlameCombatBonus(state, autoSkill?.element ?? null).combatBonus || 0)
     : 0;
-  const myPower = computeCombatBreakdown(state).total + powerBonus + (fieldFormation?.active ? fieldFormation.combatBonus : 0) + (daoEffect?.powerDelta ?? 0) + autoSkillBonus + elementalDelta + (beastSupport?.synergyPower || 0) + flameBonus + roll(state, 1, 20);
+  const myPower = computeCombatBreakdown(state, { withParty: true }).total + powerBonus + (fieldFormation?.active ? fieldFormation.combatBonus : 0) + (daoEffect?.powerDelta ?? 0) + autoSkillBonus + elementalDelta + (beastSupport?.synergyPower || 0) + flameBonus + roll(state, 1, 20);
   const mitigation = isCombatAction
     ? resolveCombatMitigation({
       rawPlayerPower: myPower,
@@ -783,28 +786,29 @@ export function actGate(state, choiceKeyRaw) {
     if (fieldFormation?.active) failFatigue = Math.max(0, failFatigue - fieldFormation.defeatFatigueCut);
     state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + scaleFatigueGain(state, failFatigue));
     state.player.stamina = Math.max(0, (state.player.stamina || 0) - 16);
+    const partyNote = riskCompanion(state, session.titleVi);
     if (session.step === 3 && !session.isRedGate) {
       if (!fieldFormation?.woundDowngrade) resolveDefeatWound(state, 'minor', `bại trận tại ${session.titleVi}`);
       session.loot.cash = Math.round(session.loot.cash * 0.45);
       session.loot.exp = Math.round(session.loot.exp * 0.45);
-      return withClash(settleGateRewards(state, sim, session, false, `Bị Yêu Vương đẩy lui (${myPower} vs ${effectiveThreshold}).${daoNote}`));
+      return withClash(settleGateRewards(state, sim, session, false, `Bị Yêu Vương đẩy lui (${myPower} vs ${effectiveThreshold}).${partyNote}${daoNote}`));
     }
     pushSessionBeat(session, {
       step: session.step,
       phaseVi: `Tầng ${session.step} · Phản Kích`,
       actorVi: session.step === 3 ? 'Yêu Vương' : 'Yêu Vật',
       tone: 'danger',
-      textVi: `Bị sát khí tầng ${session.step} đánh trúng, khí huyết chấn động mạnh.`,
+      textVi: `Bị sát khí tầng ${session.step} đánh trúng, khí huyết chấn động mạnh.${partyNote}`,
       deltaVi: `${myPower} vs ${effectiveThreshold} · +${failFatigue} mệt${daoNote}`
     });
     if (session.step < 3) {
       session.step += 1;
       session.narrativeVi = `Vết thương rát buốt nhưng ngươi đã đột phá sang tầng ${session.step}!`;
       refreshGateView(state, session);
-      return withClash({ message: `Chịu phản kích ở tầng ${session.step - 1}, gắng tiến sang tầng ${session.step}!${daoNote}`, daysAdvanced: 0 });
+      return withClash({ message: `Chịu phản kích ở tầng ${session.step - 1}, gắng tiến sang tầng ${session.step}!${partyNote}${daoNote}`, daysAdvanced: 0 });
     }
     resolveDefeatWound(state, fieldFormation?.woundDowngrade ? 'minor' : 'major', `thất thủ trong Huyết Môn ${session.titleVi}`);
-    return withClash(settleGateRewards(state, sim, session, false, `Thất bại trước Yêu Vương Huyết Môn, bị hất văng ra ngoài!${daoNote}`));
+    return withClash(settleGateRewards(state, sim, session, false, `Thất bại trước Yêu Vương Huyết Môn, bị hất văng ra ngoài!${partyNote}${daoNote}`));
   }
 
   // Floor victory!

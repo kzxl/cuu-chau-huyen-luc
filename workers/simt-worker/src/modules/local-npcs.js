@@ -1,7 +1,10 @@
 import { SimError } from '../core/state.js';
 import { CITIES, findCity } from '../core/world-data.js';
+import { HERO_NPCS } from './character-data.js';
 import { constitutionForLocal } from './constitutions.js';
 import { buildNpcChatDialogue, saveNpcChatLog } from './npc-dialogue.js';
+import { isCompanion } from './party.js';
+import { isEscorted } from './town-jobs.js';
 
 /** Shared ink portraits. Color variants reuse the same drawing: code, code_b, code_c. */
 export const PORTRAIT_ARCHETYPES = [
@@ -57,6 +60,31 @@ const ROLES = [
   { key: 'monk', titleVi: 'Hành giả', male: 'monk', female: 'matron' },
 ];
 
+/** One keeper for each everyday place (see city-places.js). Slots 5-9 are theirs, so older people keep their ids. */
+const KEEPERS = [
+  { slot: 5, placeKind: 'inn', placeVi: 'khách điếm', role: { key: 'innkeeper', titleVi: 'Chủ khách điếm', male: 'merchant', female: 'matron' } },
+  { slot: 6, placeKind: 'clinic', placeVi: 'y quán', role: { key: 'healer', titleVi: 'Chủ y quán', male: 'alchemist', female: 'matron' } },
+  { slot: 7, placeKind: 'shop', placeVi: 'tiệm hàng', role: { key: 'merchant', titleVi: 'Chủ tiệm hàng', male: 'merchant', female: 'matron' } },
+];
+/** The one who runs the city, unless a hero does. Their name is the city's own `governorNameVi`. */
+const GOVERNOR_SLOT = 9;
+const GOVERNOR_TITLES = { capital: 'Thành chủ', citadel: 'Trấn thủ', village: 'Thôn trưởng' };
+/** Drawing that suits the governor's name; the first match wins. */
+const GOVERNOR_LOOKS = [
+  [/Bà Bà|Mẫu/, 'female', 'matron'],
+  [/Nữ|Công Chúa|Tiên Tử|Ngư Cô|Ca Cơ/, 'female', 'lady'],
+  [/Kiếm/, 'male', 'swordsman'],
+  [/Tăng|Thiền|Phương Trượng|Pháp Vương|Đại Sư|Thượng Sư|Triết/, 'male', 'monk'],
+  [/Y Lão|Vu Y|Đan|Dược/, 'male', 'alchemist'],
+  [/Thương|Tổng Quản|Đảo Chủ|Thuyền Vương/, 'male', 'merchant'],
+  [/Thú|Tát Mãn|Tù Trưởng|Tộc Trưởng|Liệp|Thợ Săn|Trưởng Lão|Tế Tư|Ưng/, 'male', 'beast_lord'],
+  [/Lão|Ông|Ẩn|Chân|Tôn Giả|Tử$/, 'male', 'elder_male'],
+  [/Tinh Quan|Bá Tước|Tổng Đốc|Thiên Cơ/, 'male', 'scholar'],
+];
+
+/** Tried in order when the person's own drawings are all taken in this city. */
+const SPARE_PORTRAITS = { male: ['elder_male', 'scholar'], female: ['lady', 'youth_female'] };
+
 const LOCAL_ID_BASE = 100000;
 const rosterCache = new Map();
 
@@ -95,10 +123,11 @@ function pick(list, seed) {
   return list[seed % list.length];
 }
 
-function buildLocal(city, slot) {
-  const seed = hash32(`${city.id}:${slot}:${city.code}`);
+function buildLocal(city, slot, keeper = null) {
+  // Nearby slots hash to nearby seeds, so keepers get theirs from the place name first and rarely share a surname.
+  const seed = keeper ? hash32(hash32(`${keeper.placeKind}:${city.code}`).toString(36)) : hash32(`${city.id}:${slot}:${city.code}`);
   const female = (seed & 1) === 1;
-  let role = ROLES[(city.id + slot) % ROLES.length];
+  let role = keeper?.role ?? ROLES[(city.id + slot) % ROLES.length];
   if (slot === 0 && (city.factionId === 8 || String(city.regionVi || '').includes('Nam'))) {
     role = { key: 'beast', titleVi: 'Ngự thú', male: 'beast_lord', female: 'matron' };
   }
@@ -117,8 +146,43 @@ function buildLocal(city, slot) {
     factionId: city.factionId,
     portrait: portraitVariant(archetype, seed >>> 11),
     constitutionCode: constitution.code,
-    bioVi: `${role.titleVi} ở ${city.nameVi}, quen mặt người trong thành.`,
+    placeKind: keeper?.placeKind ?? null,
+    bioVi: keeper
+      ? `Trông coi ${keeper.placeVi} ở ${city.nameVi}, khách lạ khách quen đều nhớ mặt.`
+      : `${role.titleVi} ở ${city.nameVi}, quen mặt người trong thành.`,
   };
+}
+
+function heroGovernor(city) {
+  return HERO_NPCS.find((hero) => hero.nameVi === city.governorNameVi) ?? null;
+}
+
+function buildGovernor(city) {
+  const [, gender, archetype] = GOVERNOR_LOOKS.find(([pattern]) => pattern.test(city.governorNameVi)) ?? [null, 'male', 'warrior'];
+  const titleVi = GOVERNOR_TITLES[city.tier] ?? GOVERNOR_TITLES.citadel;
+  return {
+    id: LOCAL_ID_BASE + city.id * 10 + GOVERNOR_SLOT,
+    slot: GOVERNOR_SLOT,
+    cityId: city.id,
+    nameVi: city.governorNameVi,
+    titleVi,
+    role: 'governor',
+    gender,
+    factionId: city.factionId,
+    portrait: portraitVariant(archetype, hash32(city.code) >>> 11),
+    constitutionCode: constitutionForLocal(city, GOVERNOR_SLOT, 'governor').code,
+    placeKind: null,
+    isGovernor: true,
+    bioVi: `${titleVi} của ${city.nameVi}, chuyện lớn nhỏ trong vùng đều qua tay.`,
+  };
+}
+
+/** Who runs the city: a local person, or one of the named heroes. */
+export function governorOf(cityId) {
+  const city = findCity(cityId);
+  const hero = heroGovernor(city);
+  if (!hero) return localNpcsForCity(cityId).find((person) => person.isGovernor);
+  return { id: hero.id, nameVi: hero.nameVi, titleVi: GOVERNOR_TITLES[city.tier] ?? GOVERNOR_TITLES.citadel, portrait: portraitForHero(hero) };
 }
 
 export function localNpcsForCity(cityId) {
@@ -129,13 +193,23 @@ export function localNpcsForCity(cityId) {
   const usedPortraits = new Set();
   const usedNames = new Set();
   const people = [];
-  for (let slot = 0; slot < localCount(city); slot += 1) {
-    const person = buildLocal(city, slot);
+  const seats = [
+    ...Array.from({ length: localCount(city) }, (_, slot) => buildLocal(city, slot)),
+    ...KEEPERS.map((keeper) => buildLocal(city, keeper.slot, keeper)),
+    ...(heroGovernor(city) ? [] : [buildGovernor(city)]),
+  ];
+  for (const person of seats) {
+    const { slot } = person;
     let portrait = person.portrait;
     let bump = 0;
     while (usedPortraits.has(portrait) && bump < 3) {
       bump += 1;
       portrait = portraitVariant(portrait.replace(/_[bc]$/, ''), (city.id + slot + bump) % 3);
+    }
+    if (slot >= KEEPERS[0].slot && usedPortraits.has(portrait)) {
+      portrait = SPARE_PORTRAITS[person.gender]
+        .flatMap((code) => [0, 1, 2].map((variant) => portraitVariant(code, variant)))
+        .find((code) => !usedPortraits.has(code)) ?? portrait;
     }
     let nameVi = person.nameVi;
     let nameBump = 0;
@@ -160,8 +234,22 @@ export function findLocalNpc(npcId) {
   return localNpcsForCity(cityId).find((person) => person.slot === slot) ?? null;
 }
 
+export function keeperOfPlace(cityId, placeKind) {
+  return localNpcsForCity(cityId).find((person) => person.placeKind === placeKind) ?? null;
+}
+
 export function allLocalNpcs() {
   return CITIES.flatMap((city) => localNpcsForCity(city.id));
+}
+
+/** Companions, and people the player is seeing safely to another city. */
+export function walksWithPlayer(state, npcId) {
+  return isCompanion(state, npcId) || isEscorted(state, npcId);
+}
+
+/** Townspeople live in one city, except while they walk with the player. */
+export function localCityOf(state, person) {
+  return walksWithPlayer(state, person.id) ? Number(state.player?.currentCityId ?? 1) : person.cityId;
 }
 
 function affinityOf(state, npcId) {
@@ -173,7 +261,7 @@ export function chatWithLocal(state, npcId) {
   const npc = findLocalNpc(npcId);
   if (!npc) throw new SimError('local.not_found', 'Không tìm thấy người này trong thành.');
   const here = Number(state.player?.currentCityId ?? 1);
-  if (npc.cityId !== here) {
+  if (localCityOf(state, npc) !== here) {
     const city = findCity(npc.cityId);
     throw new SimError('local.away', `${npc.nameVi} đang ở ${city?.nameVi ?? 'thành khác'}.`);
   }

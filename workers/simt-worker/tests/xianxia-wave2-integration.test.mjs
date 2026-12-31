@@ -115,6 +115,7 @@ test('Wave 2 E2E: Arena victory yields Boss Soul -> Soul Puppet extraction, depl
   engine.state.player.fatigue = 0;
 
   // Defeat Arena Beast King #1
+  engine.state.player.currentCityId = 5; // the king's city
   const fight = engine.executeCommand('military.arena', 'fight:1:steady');
   assert.equal(fight.ok, true, fight.message);
   assert.ok(engine.state.player.puppets?.pendingSoul, 'expected pendingSoul after arena win');

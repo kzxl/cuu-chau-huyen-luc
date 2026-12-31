@@ -121,9 +121,10 @@ test('Combat reflects retainer stats, learned skills, gear, qi stance, and arena
   assert.equal(computeCombatBreakdown(geared.state).total, base + 28);
   Object.assign(sLow, geared.state);
 
-  // Qi stance spends 20 qi and sets 3-day cooldown on that boss
+  // Qi stance spends 20 qi and puts that boss on cooldown
   const engine = SimEngine.fromSnapshot(sLow);
   engine.state.cultivation.spiritQi = 25;
+  engine.state.player.currentCityId = 5; // the king's city
   const fight = engine.executeCommand('military.arena', 'fight:1:qi');
   assert.equal(fight.ok, true, fight.message);
   // 25 starting Qi - 20 Ngự Khí cost + 6 first-clear reward = 11
@@ -133,6 +134,7 @@ test('Combat reflects retainer stats, learned skills, gear, qi stance, and arena
   assert.equal(retry.ok, false);
   assert.equal(retry.errorCode, 'arena.cooldown');
 
+  engine.state.player.currentCityId = cityId;
   // crimson_spirit_horse reduces travel days and increases carry capacity
   const travelBase = engine.getMapScene().cities.find((c) => c.id === 1).quotes.find((q) => q.modeKey === 'walk');
   engine.state.bag[cityId][7] = 1;

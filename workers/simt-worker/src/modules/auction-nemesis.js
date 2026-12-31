@@ -17,8 +17,8 @@ import { computeCombatBreakdown } from './character-power.js';
 import { adjustNpcGrudge, ensureNpcStates, getNpcDynamicState } from './world-sim.js';
 import { scaleFatigueGain } from './constitutions.js';
 import { pushSessionBeat } from './event-beats.js';
+import { AUCTION_CITIES } from './economy-data.js';
 
-const AUCTION_CITIES = [1, 13, 15, 12, 9, 20];
 const PROXY_FEE = 40;
 const WARD_TALISMAN_ID = 28;
 

@@ -2,6 +2,7 @@ import { debounce } from '@kzxl/zerojs/async';
 import { createIdlePrefetcher, createLazy } from '@kzxl/zerojs/lazy';
 import { formatInt } from '@kzxl/zerojs/text';
 import { Api } from './api.js';
+import { createBootLoader, nextPaint } from './boot-loader.js';
 import { artFigure, COMPACT_LAYOUT_QUERY, el, isCompactLayout, portrait } from './dom-utils.js';
 import {
   applySettings,
@@ -127,6 +128,11 @@ const dom = {
 };
 dom.modalCard = document.getElementById('modal-card');
 
+const bootLoader = createBootLoader({
+  root: document.getElementById('boot-loader'),
+  textEl: document.getElementById('boot-loader-text')
+});
+
 const lazyMapCanvas = createLazy(async () => {
   const { MapCanvas } = await import('/js/map-canvas.js');
   const mc = new MapCanvas({
@@ -137,6 +143,8 @@ const lazyMapCanvas = createLazy(async () => {
     onTravel: (cityId, modeKey) => executeCommand('world.map', `travel:${cityId}:${modeKey}`, null),
     onMysticAction: (cmd) => executeCommand('world.map', cmd, null),
     onOpenScreen: (screenId, opts) => openScreen(screenId, opts),
+    onOpenPerson: (npcId) => showPersonModal(npcId),
+    onOpenCityFinds: (city) => showCityFindsModal(city),
     onQuickAction: (action) => {
       if (action === 'explore') exploreHere();
       else if (action === 'rest') restDay();
@@ -181,6 +189,7 @@ const lazyScreenRenderer = createLazy(async () => {
     appraisalEl: dom.appraisalBar,
     filterChipsEl: dom.drawerFilterChips,
     onCommand: (screenId, commandId, qty) => executeCommand(screenId, commandId, qty),
+    onOpenPerson: (npcId) => showPersonModal(npcId),
     onPreview: (screenId, commandId, qty) => Api.previewCommand(screenId, commandId, qty),
     onRetry: () => {
       if (state.activeScreenId) openScreen(state.activeScreenId);
@@ -537,6 +546,16 @@ async function executeCommand(screenId, commandId, qty) {
       showCompletedSessionModal(res.completedSession);
     } else if (hasUpdatedSession && !isChatCmd) {
       showInteractiveModal(res.session, screenId);
+    } else if (res.place) {
+      showPlaceModal(res.place);
+    } else if (res.haggle) {
+      showHaggleModal(res.haggle);
+    } else if (res.notice) {
+      showNoticeModal(res.notice);
+    } else if (res.jobs) {
+      showJobsModal(res.jobs);
+    } else if (res.ok && /^(haggle|post:put):/.test(String(commandId || ''))) {
+      closeModal(); // the deal is done
     }
 
     if (res.lifeSummary) showLifeSummaryModal(res.lifeSummary, res.reincarnationView);
@@ -549,7 +568,8 @@ async function executeCommand(screenId, commandId, qty) {
       else if (cmdStr.startsWith('leisure:stamp:') || cmdStr.startsWith('leisure:festival:') || cmdStr === 'leisure:fortune') ambience.playChime('seal');
       else if (cmdStr.startsWith('mystic:breakthrough') || cmdStr.startsWith('tribulation:act:')) ambience.playChime('breakthrough');
     }
-    toast(res.message || (res.ok ? 'Hoàn tất.' : 'Không thể thực hiện.'), res.ok ? 'ok' : 'error');
+    const isShownInDialog = res.ok && (/^(place:open:|job:open$)/.test(String(commandId || '')) || Boolean(res.haggle || res.notice));
+    if (!isShownInDialog) toast(res.message || (res.ok ? 'Hoàn tất.' : 'Không thể thực hiện.'), res.ok ? 'ok' : 'error');
     if (res.report && res.daysAdvanced > 0) {
       const sign = res.report.net >= 0 ? '+' : '';
       toast(`Thu chi ${res.report.days} ngày: ${sign}${formatInt(Math.round(Number(res.report.net) || 0))} linh thạch`, res.report.net < 0 ? 'warn' : 'ok');
@@ -1095,6 +1115,11 @@ const lazyModals = createLazy(async () => {
       openSaveList,
       commitSettings,
       executeCommand,
+      /** Stops the talk on screen, if any, and lets closeModal stop the new one. */
+      replaceChatAbort(next) {
+        chatAbort?.();
+        chatAbort = next;
+      },
     }),
     downloadJsonFile,
   };
@@ -1103,6 +1128,12 @@ const lazyModals = createLazy(async () => {
 async function showCompletedSessionModal(...args) { return (await lazyModals.get()).showCompletedSessionModal(...args); }
 async function showInteractiveModal(...args) { return (await lazyModals.get()).showInteractiveModal(...args); }
 async function showStrollModal(...args) { return (await lazyModals.get()).showStrollModal(...args); }
+async function showPlaceModal(...args) { return (await lazyModals.get()).showPlaceModal(...args); }
+async function showCityFindsModal(...args) { return (await lazyModals.get()).showCityFindsModal(...args); }
+async function showJobsModal(...args) { return (await lazyModals.get()).showJobsModal(...args); }
+async function showNoticeModal(...args) { return (await lazyModals.get()).showNoticeModal(...args); }
+async function showHaggleModal(...args) { return (await lazyModals.get()).showHaggleModal(...args); }
+async function showPersonModal(...args) { return (await lazyModals.get()).showPersonModal(...args); }
 async function showNpcChatModal(...args) { return (await lazyModals.get()).showNpcChatModal(...args); }
 async function showSettingsModal(...args) { return (await lazyModals.get()).showSettingsModal(...args); }
 async function showAlertsModal(...args) { return (await lazyModals.get()).showAlertsModal(...args); }
@@ -1226,22 +1257,32 @@ function renderSaves(saves) {
   }
 }
 
+async function showCampaign(hud) {
+  bootLoader.step('Dựng sa bàn Cửu Châu…');
+  // The map comes first: updateHud drops the title screen, and showHome measures the HUD.
+  await mapCanvas.render(await Api.getMap());
+  updateHud(hud);
+  mapCanvas.showHome();
+  bootLoader.step('Nhập thế…');
+  await nextPaint();
+  warmActiveGameChunks();
+}
+
 async function enterCampaign(loader) {
+  if (dom.startNewBtn.disabled) return;
   dom.titleError.classList.add('hidden');
   dom.startNewBtn.disabled = true;
+  bootLoader.show('Khai mở thiên địa…', { delay: 150 });
   try {
     const hud = await loader();
-    updateHud(hud);
-    const mapScene = await Api.getMap();
-    await mapCanvas.render(mapScene);
-    mapCanvas.showHome();
-    warmActiveGameChunks();
+    await showCampaign(hud);
     toast(`Chào mừng ${hud.playerName} đến ${hud.currentCityName}.`);
   } catch (err) {
     dom.titleError.textContent = err.message;
     dom.titleError.classList.remove('hidden');
     toast(err.message, 'error');
   } finally {
+    bootLoader.hide();
     dom.startNewBtn.disabled = false;
   }
 }
@@ -1484,16 +1525,11 @@ function bindUi() {
 }
 
 async function boot() {
-  bindUi();
-
   try {
+    bindUi();
     const hud = await Api.getState();
     if (hud?.hasActiveSave) {
-      updateHud(hud);
-      const mapScene = await Api.getMap();
-      await mapCanvas.render(mapScene);
-      mapCanvas.showHome();
-      warmActiveGameChunks();
+      await showCampaign(hud);
     } else {
       await loadTitleScreen();
       setGameChromeVisible(false);
@@ -1501,8 +1537,11 @@ async function boot() {
     }
   } catch (err) {
     await loadTitleScreen();
+    setGameChromeVisible(false);
     dom.titleError.textContent = err.message;
     dom.titleError.classList.remove('hidden');
+  } finally {
+    bootLoader.hide();
   }
 }
 
