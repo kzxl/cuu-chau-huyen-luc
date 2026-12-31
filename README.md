@@ -1,32 +1,26 @@
-# Cửu Châu Huyền Lục · SimT Huyền Huyễn
+# Cửu Châu Huyền Lục · SimT
 
-[![Tests](https://img.shields.io/badge/Tests-61%2F61%20Passed-emerald.svg)](workers/simt-worker/tests/)
+[![Tests](https://img.shields.io/badge/Tests-514%2F514%20Passed-emerald.svg)](workers/simt-worker/tests/)
 [![Runtime](https://img.shields.io/badge/Runtime-Local--First%20ES2022-blueviolet.svg)](workers/simt-worker/)
 [![Deploy](https://img.shields.io/badge/Deploy-Cloudflare%20Workers-orange.svg)](workers/simt-worker/wrangler.toml)
 [![License](https://img.shields.io/badge/License-MIT-gray.svg)](LICENSE)
 
-**Cửu Châu Huyền Lục** is a **Local-First Xuanhuan cultivation, commerce, and living-world sandbox RPG** built with zero-dependency **pure ES2022 JavaScript**. It runs directly in the browser with `localStorage` auto-save and portable `.simt.json` backup files, and deploys cleanly to **Cloudflare Workers** (`*.workers.dev`) without any `.NET` runtime or backend database.
+**Cửu Châu Huyền Lục** is a local-first cultivation, commerce, and living-world sandbox built with pure ES2022 JavaScript. The browser is the default runtime. An optional Cloudflare Worker backend is available with `?mode=server`. The active implementation is under [`workers/simt-worker/`](workers/simt-worker/); the C# desktop implementation is a frozen archive.
 
-> **Active Branch Notice:** Active development lives exclusively under [`workers/simt-worker/`](workers/simt-worker/). The original C#/.NET 8 WPF implementation (`src/SimT.*`, `tests/SimT.*`, `SimT.sln`) is kept as a frozen legacy archive.
+## Features
 
----
-
-## Key Features
-
-| Pillar | Highlights |
+| Area | Capabilities |
 | --- | --- |
-| **World & Procedural Map** | **60 settlements** (54 citadels + 6 starter villages with Name + Gender deterministic random spawn), 8 factions, 24 mystic realms, 8 ley lines, 6 celestial phenomena, and **24 scenic landmarks** rendered on a HiDPI Canvas 2D ink-wash map with **on-demand route highlighting**, **Fog of War** exploration, **organic fractal coastlines**, **borderless ink typography**, and a **VKTT-inspired 4-corner map-first HUD** ([`map-engine.js`](workers/simt-worker/public/js/map-engine.js)). |
-| **Cultivation, Economy & Careers** | **8 Xianxia Dao paths**, **4 guilds**, **36 items** (regional specialties & Gate Cores), **16 crafting/alchemy recipes**, **`Lịch Luyện` (`experiencePoints`) & multi-day Seclusion (`7/15/30` days)**, spirit farming, caravans, player stalls/banks, Cave Abode, **3-wave Heavenly Tribulation**, **3-floor Mystic Delves**, lifespan & generational inheritance, Grand Auction, Sect Tournaments, and Grand Calamity events. |
-| **Dynamic Rift Gates (`E`–`S`)** | Solo Leveling-style Rift Gates spawn across the world with countdown timers, **Red Gate** retreat locks, **Double Dungeon** ancient altars, **Dungeon Break** regional market shocks, and autonomous NPC clearing ([`gates.js`](workers/simt-worker/src/modules/gates.js)). |
-| **Living NPC 2.0** | 20 heroes with **5 personas** (`righteous`, `proud`, `pragmatic`, `martial`, `scheming`), deterministic ally/rival networks with ripple effects, per-NPC memory tags, **2-way interactive proposals** (Gate co-op, trade/haggle, SOS rescue, spar duel), proactive city encounters, roaming specialty stalls, and a live world feed ticker ([`npc-interactions.js`](workers/simt-worker/src/modules/npc-interactions.js)). |
-| **VKTT Event Chronicle** | Structured multi-beat `beats[]` timelines and epilogue verdicts across Gates, Tribulations, Mystic Delves, Auctions/Ambushes, Tournaments, Stroll encounters, and NPC story arcs ([`event-beats.js`](workers/simt-worker/src/modules/event-beats.js)). |
-| **Local-First Browser Engine** | Native ES `importmap` loading mirrored `src/core/`, `src/modules/`, and **`@kzxl/zerojs` v0.5** vendor modules (`math`, `text`, `rng`, `result`, `graph`, `geom`, `async`, `bytes`, `resilience`, `storage`) from `public/engine/`, with write coalescing, quota-safe `localStorage` persistence, KV budget optimizations, and `.simt.json` export/import ([`local-store.js`](workers/simt-worker/public/js/local-store.js)). Append `?mode=server` to run against the Worker `/api/*` backend instead. |
+| **World and procedural map** | 132 settlements across 11 continents, including 6 starter villages; 12 factions; 51 mystic realms; 13 ley lines; 28 wonders; and 6 celestial phenomena. The HiDPI Canvas 2D ink-wash map includes a 4-corner map-first HUD, Fog of War, organic fractal coastlines, borderless ink typography, tile-cached terrain, and a local Web Audio meditative soundscape (`public/js/ambience-audio.js`). |
+| **Cultivation, economy, and careers** | 8 Dao paths, 4 guilds, 55 items, 30 recipes, and 6 seeds. Features include multi-slot cultivation methods (`cultivation-methods.js`), scaling armor and elemental resistance mitigation (`skills/mitigation.js`), alchemy furnace and workshop evolution (`alchemy-furnace.js`, `crafting-workshop.js`, `workshop-evolution.js`), Heavenly Flames and mini-tribulations (`flame-tribulation.js`), Spirit Beasts, use-based Resistances and Dao Titles (`spirit-beasts.js`, `resistances-titles.js`), tactics/avatar/queue (`tactics-avatar-queue.js`), Reincarnation / *Phù Sinh Lục* (`reincarnation.js`), Intel Auction (`intel-auction.js`), Leisure activities (`leisure.js`), and Wild Harvest Marks (`wild-harvest-marks.js`). |
+| **Dynamic Rift Gates (`E`–`S`)** | World-spawning gates with countdown timers, Red Gate retreat locks, Double Dungeon ancient altars, Dungeon Break market shocks, and autonomous NPC clearing (`gates.js`). |
+| **Living NPC 2.0 and multi-beat event chronicle** | 20 heroes with 5 personas, ally/rival ripple effects, memory tags, two-way proposals, proactive encounters, and roaming stalls (`npc-interactions.js`); deterministic quick Đàm đạo dialogue (`npc-dialogue.js`); and structured multi-beat `beats[]` timelines (`event-beats.js`). |
+| **Local-first storage** | IndexedDB saves and metadata by default, bounded browser-storage fallbacks, portable save files, and an optional Cloudflare Worker backend. See the [worker documentation](workers/simt-worker/README.md) for schemas, migration, file format, and KV operation details. |
+| **In-app legal and open-source notice** | Terms of Use, Privacy Policy, and Open-Source License credits modal (`public/js/legal-content.js`). |
 
----
+## Quick start
 
-## Quick Start
-
-Requires **Node.js 20+**.
+Requires Node.js 20 or later.
 
 ```bash
 git clone https://github.com/kzxl/cuu-chau-huyen-luc.git
@@ -36,16 +30,32 @@ npm test
 npm run dev
 ```
 
-Open `http://127.0.0.1:5185/` (default **Local-First** mode) or `http://127.0.0.1:5185/?mode=server` (Worker `/api/*` mode).
+Open `http://127.0.0.1:5185/` for local browser storage or `http://127.0.0.1:5185/?mode=server` for Worker API mode.
 
-### Verification
+## Verification
 
-- `npm test`: runs **61 automated tests** covering deterministic RNG/state hashing, Worker runtime purity (zero `node:*`, `process`, or `Buffer` leaks), 60 settlements / 36 items / 16 recipes, MapScene/KV budget optimizations, static world atlas (`/api/world-atlas`) & compact map delta (`quotesKey`), `formatInt` currency formatting, zero-alloc Canvas 2D / search caches, Fog of War & Seclusion, 8 Dao paths & 4 guilds, Dynamic Gates, Living NPC 2.0, VKTT event beats, Local-First `localStorage` / `.simt.json` round-trips, and ZeroJs v0.5 integration.
-- `npm run sync-assets`: non-destructively verifies standalone UI assets, self-hosted `.woff2` fonts, and mirrors the pure-JS engine + ZeroJs vendor modules into `public/engine/`.
+- `npm test`: 514 automated tests covering the worker, world catalogs, gameplay systems, browser storage, and save compatibility.
+- `npm run sync-assets`: verifies standalone assets and mirrors engine modules into `public/engine/` without deleting files.
 
----
+## Repository structure
 
-## Deploy to Cloudflare Workers (`*.workers.dev`)
+```text
+cuu-chau-huyen-luc/
+├── workers/simt-worker/          # Active ES2022 game and Cloudflare Worker package
+│   ├── src/core/                 # Deterministic state, world catalogs, save codec, and summaries
+│   ├── src/modules/              # Cultivation, economy, gates, NPCs, and event systems
+│   ├── src/storage.js            # Optional Cloudflare KV save backend
+│   ├── src/worker.js             # Worker fetch entry point
+│   ├── public/js/                # Browser application, IndexedDB, audio, legal content, and save tools
+│   ├── public/engine/            # Browser mirrors, including idb-store.js, save-codec.js, and save-summary.js
+│   ├── scripts/sync-assets.mjs   # Asset verifier and browser-engine mirror
+│   └── tests/                    # Node test suite
+├── src/                          # Frozen legacy C# desktop archive
+├── tests/                        # Frozen legacy C# tests
+└── SimT.sln                      # Frozen legacy .NET solution
+```
+
+## Deployment
 
 ```bash
 cd workers/simt-worker
@@ -53,32 +63,8 @@ npx wrangler login
 npm run deploy
 ```
 
-To persist saves across edge isolates in server mode (`?mode=server`), create a KV namespace (`npx wrangler kv namespace create SIMT_SAVES`) and uncomment the `[[kv_namespaces]]` block in [`workers/simt-worker/wrangler.toml`](workers/simt-worker/wrangler.toml).
-
----
-
-## Repository Structure
-
-```text
-cuu-chau-huyen-luc/
-├── workers/simt-worker/          # Active codebase (Pure ES2022 Xuanhuan engine + Web UI)
-│   ├── src/core/                 # PRNG, 30-day calendar, ledger, world data, state factory
-│   ├── src/modules/              # Economy, cultivation, guilds, gates, Living NPC 2.0, VKTT beats, SimEngine
-│   ├── src/storage.js            # Cloudflare KV + in-memory save store (server mode)
-│   ├── src/worker.js             # Cloudflare Workers fetch() entrypoint
-│   ├── src/dev-server.js         # Local HTTP dev wrapper (port 5185)
-│   ├── public/                   # Standalone Web UI, HiDPI map canvas, Local-First store & mirrored engine/
-│   ├── scripts/sync-assets.mjs   # Non-destructive asset verifier & browser engine mirror
-│   └── tests/                    # 61-test Node test suite
-├── src/                          # Frozen legacy C#/.NET 8 WPF archive
-├── tests/                        # Frozen legacy C# tests
-└── SimT.sln                      # Frozen legacy .NET solution
-```
-
-For detailed module documentation inside the active worker package, see [`workers/simt-worker/README.md`](workers/simt-worker/README.md).
-
----
+For persistent server-mode saves, create a KV namespace and configure the `[[kv_namespaces]]` block in `workers/simt-worker/wrangler.toml`.
 
 ## License
 
-MIT License — see [`LICENSE`](LICENSE).
+MIT License. See [`LICENSE`](LICENSE).
