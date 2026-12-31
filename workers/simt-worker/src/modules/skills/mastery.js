@@ -461,6 +461,7 @@ export function getComprehendableBasicSkills(state) {
         roleLabelVi: meta.roleLabelVi,
         element: s.element,
         elementLabelVi: meta.elementLabelVi,
+        glyph: meta.glyph,
         price: s.price,
         minRealmTier: s.minRealmTier,
         unlocked: realmTier >= s.minRealmTier,
