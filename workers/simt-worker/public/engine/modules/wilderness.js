@@ -10,7 +10,7 @@ import {
   syncSubStage,
 } from '../core/state.js';
 import { CULTIVATION_TIERS, findCity } from '../core/world-data.js';
-import { clampFinite as clamp, logChronicle } from '../core/state-utils.js';
+import { bloodMetric, clampFinite as clamp, logChronicle } from '../core/state-utils.js';
 import { HERO_NPCS } from './character-data.js';
 import { findItem } from './economy-data.js';
 import { awardGuildXp, getGuildRank } from './guilds.js';
@@ -316,6 +316,7 @@ function refreshWildView(state, session) {
   const threat = Math.max(1, session.threat + (session.step - 1) * 10);
 
   session.metrics = [
+    bloodMetric(state),
     { label: 'Chiến lực bạn', value: String(power), tone: power >= threat ? 'Positive' : 'Warning' },
     { label: 'Uy áp vùng', value: String(threat), tone: 'Warning' },
     { label: 'Chiến lợi phẩm', value: `${session.loot.cash} linh thạch`, tone: 'Positive' },

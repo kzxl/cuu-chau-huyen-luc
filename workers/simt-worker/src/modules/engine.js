@@ -1,3 +1,4 @@
+import { bloodOf } from '../core/state-utils.js';
 import { addDays, formatDateLong, formatDateShort, getEraTitle, getSeason, getSolarTerm, toDayIndex } from '../core/clock.js';
 import { migrateSaveCodes } from '../core/code-migrate.js';
 import { buildFinancialReport } from '../core/ledger.js';
@@ -697,7 +698,9 @@ export class SimEngine {
       if (this.state.reincarnation?.pendingDeath && verb !== 'reincarnate') {
         throw new SimError('life.ended', 'Thọ nguyên hoặc tính mệnh đã tận, hãy hoàn tất Luân Hồi.');
       }
+      const bloodBefore = bloodOf(this.state).value;
       const result = this.#dispatch(screenId, commandId, quantity);
+      const bloodAfter = bloodOf(this.state);
       const settled = this.#applyElapsed(before, result?.daysAdvanced ?? 0, false);
       if (String(screenId ?? '').trim() === 'world.map' && (verb === 'travel' || verb === 'teleport')) {
         checkProactiveCityEncounter(this.state, { trigger: 'travel' });
@@ -716,7 +719,9 @@ export class SimEngine {
         ...this.#ok(result?.message ?? '', settled, screenId, includeMap, mapOpts),
         completedSession,
         sessionUpdated,
-        clash: result?.clash ?? null,
+        clash: result?.clash
+          ? { ...result.clash, playerBlood: { before: bloodBefore, after: Math.min(bloodBefore, bloodAfter.value), max: bloodAfter.max } }
+          : null,
         dialogue: result?.dialogue ?? null,
         newMessages: result?.newMessages ?? null,
         lifeSummary: result?.lifeSummary ?? (verb === 'reincarnate' && result?.ok ? this.state.reincarnation?.pendingDeath : null) ?? settled.lifeSummary ?? null,

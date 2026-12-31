@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS = {
   routes: false,
   chatDialog: true,
   autoSkill: true,
+  fastClash: false,
   ambienceAudio: false
 };
 
@@ -47,6 +48,7 @@ export function normalizeSettings(raw, legacyHintDismissed = false) {
     routes: source.routes === true,
     chatDialog: source.chatDialog !== false,
     autoSkill: source.autoSkill !== false,
+    fastClash: source.fastClash === true,
     ambienceAudio: source.ambienceAudio === true
   };
 }

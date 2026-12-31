@@ -79,8 +79,8 @@ test('fresh mortal keeps beast/resistance/title sections hidden and Dao Than inv
 
   const sheet = cult.characterSheet;
   assert.equal(sheet.attributes.length, 8);
-  assert.equal(sheet.bars.length, 3);
-  assert.equal(sheet.vitals.length, 8);
+  assert.equal(sheet.bars.length, 5);
+  assert.equal(sheet.vitals.length, 6);
   assert.equal(sheet.gear.length, 7);
   assert.ok(sheet.root);
   assert.equal(sheet.beasts.hasAny, false);

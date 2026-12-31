@@ -71,9 +71,9 @@ test('Dao Than opens on the character sheet and keeps the long lists behind chip
   assert.ok(sheet);
   assert.equal(sheet.attributes.length, 8);
   assert.deepEqual(sheet.attributes.map((a) => a.label), ['Chiến', 'Thống lĩnh', 'Trí tuệ', 'Chính sự', 'Mị lực', 'Ý chí', 'Căn cốt', 'Khí vận']);
-  assert.equal(sheet.bars.length, 3);
-  assert.equal(sheet.bars[2].text.startsWith('còn '), true);
-  assert.deepEqual(sheet.vitals.map((item) => item.label), ['Chiến lực', 'Căn cơ', 'Tâm ma', 'Đan độc', 'Lịch luyện', 'Linh thạch', 'Khí huyết', 'Tâm mệt']);
+  assert.deepEqual(sheet.bars.map((bar) => bar.label), ['Khí huyết', 'Tâm mệt', 'Tu vi', 'Linh khí', 'Thọ nguyên']);
+  assert.equal(sheet.bars[4].text.startsWith('còn '), true);
+  assert.deepEqual(sheet.vitals.map((item) => item.label), ['Chiến lực', 'Căn cơ', 'Tâm ma', 'Đan độc', 'Lịch luyện', 'Linh thạch']);
   assert.ok(sheet.cityName);
   assert.deepEqual(sheet.root.elements.map((el) => el.label), ['Kim', 'Mộc', 'Thủy', 'Hỏa', 'Thổ']);
   assert.equal(sheet.root.elements.every((el) => el.lit === false), true);

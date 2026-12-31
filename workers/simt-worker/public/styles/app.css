@@ -3169,6 +3169,22 @@
   to { opacity: 0; transform: translate(-50%, -18px); }
 }
 
+.clash-turn-tag {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border: 1px solid var(--seal);
+  border-radius: var(--radius-sm);
+  color: var(--seal);
+}
+
+/* Whose move it is. A steady mark, so it also reads with motion turned off. */
+.clash-fighter.is-acting .clash-name { color: var(--seal); }
+.clash-fighter.is-acting .clash-medallion,
+.clash-enemy-unit.is-acting {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
 /* Local-First tools & live World Feed ticker */
 .title-tools-row {
   display: flex;
@@ -4163,6 +4179,8 @@ html[data-motion="reduce"] *::after {
 
 .dao-bar-fill.is-qi { background: var(--gold); }
 .dao-bar-fill.is-life { background: var(--border-strong); }
+.dao-bar-fill.is-fatigue { background: var(--amber); }
+.dao-bar-fill.is-blood-low { background: var(--seal); }
 
 .dao-bar-text {
   font-size: 12px;

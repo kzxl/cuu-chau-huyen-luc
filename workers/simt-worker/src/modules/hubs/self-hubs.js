@@ -1,4 +1,5 @@
 /** Self-pillar hub screens: Đạo Thân (cultivation), Hành Trang (inventory), and Nhật Trình (journal). */
+import { bloodOf } from '../../core/state-utils.js';
 import { renderLeisureJournalSection } from '../leisure.js';
 import { appraisalLabel } from '../appraisal.js';
 import { formatInt } from '@kzxl/zerojs/text';
@@ -189,7 +190,10 @@ function buildCharacterSheet(state, ctx) {
   const { c, tier, tierIdx, subStageName, root, daoPath, forecast, exp, qi, maxQi, canBreakthrough, cityId, gear, combat, attrs, life, sectName, fameTitle, pathLine } = ctx;
   const owned = new Set(state.player?.destinyPerks || []);
   const notices = [];
-  if ((state.player?.fatigue ?? 0) >= 70) notices.push({ text: 'Mệt mỏi đang đè kinh mạch. Nghỉ một ngày trước khi đi xa.', tone: 'warn' });
+  const blood = bloodOf(state);
+  const fatigue = Math.max(0, Math.min(100, Math.round(Number(state.player?.fatigue) || 0)));
+  if (blood.isLow) notices.push({ text: 'Khí huyết xuống thấp. Tĩnh tọa hồi sức trước khi giao chiến tiếp.', tone: 'warn' });
+  if (fatigue >= 70) notices.push({ text: 'Mệt mỏi đang đè kinh mạch. Nghỉ một ngày trước khi đi xa.', tone: 'warn' });
   if ((c.heartDemon ?? 0) >= 35) notices.push({ text: `Tâm ma ${c.heartDemon}. Tẩy tủy hoặc tĩnh tâm trước khi độ kiếp.`, tone: 'warn' });
   if ((c.pillToxicity ?? 0) >= 40) notices.push({ text: `Đan độc ${c.pillToxicity}. Cơ thể đang đầy tạp chất.`, tone: 'warn' });
   if (life.remainingYears <= 5) notices.push({ text: `Thọ nguyên còn ${life.remainingYears} năm.`, tone: 'warn' });
@@ -207,6 +211,8 @@ function buildCharacterSheet(state, ctx) {
     fame: state.player?.fame ?? 0,
     cityName: findCity(cityId)?.nameVi ?? '',
     bars: [
+      { key: blood.isLow ? 'blood-low' : 'blood', label: 'Khí huyết', value: blood.value, max: blood.max, text: `${blood.value}/${blood.max}` },
+      { key: 'fatigue', label: 'Tâm mệt', value: fatigue, max: 100, text: `${fatigue}/100` },
       { key: 'exp', label: 'Tu vi', value: exp, max: Math.max(1, tier.expMax ?? 1), text: `${exp}/${tier.expMax ?? '—'}` },
       { key: 'qi', label: 'Linh khí', value: qi, max: Math.max(1, maxQi), text: `${qi}/${maxQi}` },
       { key: 'life', label: 'Thọ nguyên', value: life.remainingYears, max: Math.max(1, life.maxYears), text: `còn ${life.remainingYears} năm` },
@@ -222,8 +228,6 @@ function buildCharacterSheet(state, ctx) {
       { label: 'Đan độc', value: String(c.pillToxicity ?? 0) },
       { label: 'Lịch luyện', value: `${Math.max(0, Math.trunc(c.experiencePoints ?? 100))}/100` },
       { label: 'Linh thạch', value: formatInt(Math.round(Number(state.ledger?.liquid) || 0)) },
-      { label: 'Khí huyết', value: `${state.player?.stamina ?? 0}/${state.player?.maxStamina ?? 0}` },
-      { label: 'Tâm mệt', value: String(state.player?.fatigue ?? 0) },
     ],
     constitution: playerConstitutionView(state),
     root: {

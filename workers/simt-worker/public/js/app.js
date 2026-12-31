@@ -12,6 +12,7 @@ import {
   visibleFeed
 } from './settings.js';
 import { createAmbienceController } from './ambience-audio.js';
+import { buildClashTurns, clashBeatTiming, normalizeClashEnemies } from './clash-turns.js';
 
 const ambience = createAmbienceController();
 
@@ -698,200 +699,10 @@ function prefersReducedMotion() {
   return motionReduced(state.settings);
 }
 
-function normalizeClashEnemies(clash) {
-  if (Array.isArray(clash?.enemies) && clash.enemies.length > 0) {
-    return clash.enemies.slice(0, 4).map((e, idx) => ({
-      id: String(e?.id || `e${idx}`),
-      nameVi: String(e?.nameVi || clash.enemyName || 'Yêu vật'),
-      glyph: String(e?.glyph || (e?.isBoss ? '王' : (clash.enemyGlyph || '妖'))),
-      role: String(e?.role || (e?.isBoss ? 'boss' : 'minion')),
-      power: Math.max(1, Math.trunc(Number(e?.power) || 1)),
-      maxHp: Math.max(1, Math.trunc(Number(e?.maxHp) || Number(e?.power) || 100)),
-      isBoss: Boolean(e?.isBoss),
-    }));
-  }
-  const p = Math.max(1, Math.trunc(Number(clash?.enemyPower) || 100));
-  return [{
-    id: 'e0',
-    nameVi: String(clash?.enemyName || 'Yêu vật'),
-    glyph: String(clash?.enemyGlyph || '妖'),
-    role: 'solo',
-    power: p,
-    maxHp: p,
-    isBoss: false,
-  }];
-}
-
-function clashRounds(clash, autoSkillOn = true) {
-  const enemies = normalizeClashEnemies(clash);
-  const isMulti = enemies.length >= 2;
-  const total = Math.max(1, Number(clash.playerPower) + Number(clash.enemyPower));
-  const playerRatio = Math.max(0.28, Math.min(0.75, Number(clash.playerPower) / total));
-  const enemyHitTotal = Math.max(10, Math.round((1 - playerRatio) * 52));
-  const activeSkill = autoSkillOn ? clash.autoSkill : null;
-  const firstVfx = activeSkill?.vfx || (clash.weaponTagVi ? 'slash' : 'palm');
-  const firstGlyph = activeSkill?.glyph || (clash.weaponTagVi ? '劍' : '掌');
-  const isAutoEquipped = activeSkill && (activeSkill.source === 'equipped_skill' || activeSkill.source === 'learned_skill');
-  const mode = activeSkill?.targeting || clash.targeting?.mode || (clash.skill ? 'aoe' : 'single');
-  const primaryId = clash.primaryEnemyId
-    || enemies.find((e) => e.isBoss)?.id
-    || enemies.reduce((best, cur) => (cur.power > best.power ? cur : best), enemies[0]).id;
-
-  const targetIds = (() => {
-    if (!isMulti) return [enemies[0].id];
-    if (Array.isArray(clash.targeting?.hitIds) && clash.targeting.hitIds.length > 0 && activeSkill) {
-      return clash.targeting.hitIds.filter((id) => enemies.some((e) => e.id === id));
-    }
-    if (mode === 'aoe') return enemies.map((e) => e.id);
-    if (mode === 'cleave') {
-      const rest = enemies.filter((e) => e.id !== primaryId).slice(0, 2).map((e) => e.id);
-      return [primaryId, ...rest];
-    }
-    return [primaryId];
-  })();
-
-  const hpPct = new Map(enemies.map((e) => [e.id, 100]));
-  const computeHits = (ids, dmgPct) => ids.map((id) => {
-    const prev = hpPct.get(id) ?? 100;
-    const next = Math.max(0, prev - dmgPct);
-    hpPct.set(id, next);
-    return { enemyId: id, damage: Math.max(6, Math.round(dmgPct)), hpAfter: next, downed: next <= 0 };
-  });
-
-  const openDmgPct = activeSkill
-    ? (mode === 'aoe' ? 52 : mode === 'cleave' ? 58 : 66)
-    : (clash.skill ? 48 : 42);
-  const openHits = computeHits(targetIds, Math.min(72, Math.max(28, Math.round(openDmgPct * (0.8 + playerRatio * 0.45)))));
-  const openLabel = activeSkill
-    ? `${clash.playerName} ${isAutoEquipped ? 'tự động thi triển' : 'phát động'} ${activeSkill.nameVi}${isMulti && mode === 'aoe' ? ' càn quét cả bầy' : ''}!`
-    : isMulti
-      ? `${clash.playerName} tung chiêu vào ${targetIds.length} mục tiêu!`
-      : `${clash.playerName} ${clash.skill ? 'ngự khí tuyệt sát' : 'tiến công trực diện'}!`;
-
-  const rounds = [{
-    side: 'player',
-    kind: activeSkill ? 'skill' : 'strike',
-    mode: isMulti ? (mode === 'aoe' || mode === 'cleave' ? mode : 'single') : 'single',
-    vfx: firstVfx,
-    glyph: firstGlyph,
-    skillCode: activeSkill?.code || null,
-    skillName: activeSkill?.nameVi || '',
-    isAuto: Boolean(isAutoEquipped),
-    isCrit: Boolean(activeSkill),
-    text: openLabel,
-    playerHp: 100,
-    playerDamage: 0,
-    hits: openHits,
-  }];
-
-  // Grouped enemy volley (single beat for all surviving enemies to keep pacing ~2.5-3.4s)
-  const living = enemies.filter((e) => (hpPct.get(e.id) ?? 0) > 0);
-  const pAfterVolley = clash.win
-    ? Math.max(34, 100 - Math.round(enemyHitTotal * 0.6))
-    : Math.max(16, 100 - enemyHitTotal - 8);
-  const pDmgVolley = 100 - pAfterVolley;
-  rounds.push({
-    side: 'enemy',
-    kind: 'counter',
-    mode: living.length >= 2 ? 'volley' : 'single',
-    vfx: 'enemy',
-    glyph: living[0]?.glyph || clash.enemyGlyph || '妖',
-    skillCode: null,
-    skillName: '',
-    isAuto: false,
-    isCrit: false,
-    text: living.length >= 2
-      ? `${living.length} yêu vật đồng loạt hợp kích!`
-      : `${living[0]?.nameVi || clash.enemyName} gầm lên phản kích!`,
-    playerHp: pAfterVolley,
-    playerDamage: pDmgVolley,
-    hits: [],
-    attackerIds: living.map((e) => e.id),
-  });
-
-  // Optional distinct Dao combo beat
-  const hasSeparateDao = Boolean(
-    clash.daoTech
-    && activeSkill
-    && activeSkill.code !== `dao:${clash.daoTech.path}`
-    && living.length > 0
-  );
-  if (hasSeparateDao) {
-    const daoMode = clash.daoTech.targeting || 'aoe';
-    const daoTargets = daoMode === 'aoe' || daoMode === 'cleave'
-      ? living.slice(0, daoMode === 'aoe' ? 4 : 3).map((e) => e.id)
-      : [living[0].id];
-    const daoHits = computeHits(daoTargets, 26);
-    rounds.push({
-      side: 'player',
-      kind: 'skill',
-      mode: isMulti ? daoMode : 'single',
-      vfx: clash.daoTech.vfx || 'array',
-      glyph: clash.daoTech.glyph || '陣',
-      skillCode: `dao:${clash.daoTech.path}`,
-      skillName: clash.daoTech.nameVi,
-      isAuto: false,
-      isCrit: true,
-      text: `${clash.playerName} tiếp nối đạo kỹ ${clash.daoTech.nameVi}!`,
-      playerHp: pAfterVolley,
-      playerDamage: 0,
-      hits: daoHits,
-    });
-  }
-
-  // Finisher beat
-  const stillAlive = enemies.filter((e) => (hpPct.get(e.id) ?? 0) > 0);
-  if (clash.win) {
-    const finalHits = (stillAlive.length > 0 ? stillAlive : [enemies[0]]).map((e) => {
-      const rem = Math.max(8, hpPct.get(e.id) ?? 12);
-      hpPct.set(e.id, 0);
-      return { enemyId: e.id, damage: Math.round(rem), hpAfter: 0, downed: true };
-    });
-    rounds.push({
-      side: 'player',
-      kind: 'finisher',
-      mode: isMulti && finalHits.length >= 2 ? 'aoe' : 'single',
-      vfx: firstVfx,
-      glyph: firstGlyph,
-      skillCode: activeSkill?.code || null,
-      skillName: activeSkill?.nameVi || '',
-      isAuto: false,
-      isCrit: true,
-      text: isMulti
-        ? `${clash.playerName} dứt điểm toàn bộ ${enemies.length} yêu vật!`
-        : `${clash.playerName} chém dứt điểm, ${enemies[0].nameVi} tan tác!`,
-      playerHp: Math.max(22, 100 - enemyHitTotal),
-      playerDamage: 0,
-      hits: finalHits,
-    });
-  } else {
-    const finishDmg = Math.max(12, pAfterVolley - 8);
-    rounds.push({
-      side: 'enemy',
-      kind: 'finisher',
-      mode: stillAlive.length >= 2 ? 'volley' : 'single',
-      vfx: 'enemy',
-      glyph: stillAlive[0]?.glyph || clash.enemyGlyph || '妖',
-      skillCode: null,
-      skillName: '',
-      isAuto: false,
-      isCrit: true,
-      text: isMulti
-        ? `Bầy yêu áp đảo, đẩy lui ${clash.playerName}!`
-        : `${enemies[0].nameVi} đánh bật ${clash.playerName} khỏi thế công!`,
-      playerHp: 8,
-      playerDamage: finishDmg,
-      hits: [],
-      attackerIds: stillAlive.map((e) => e.id),
-    });
-  }
-
-  return rounds;
-}
-
 function playClashScene(clash) {
   return new Promise((resolve) => {
     const enemies = normalizeClashEnemies(clash);
+    const script = buildClashTurns(clash, state.settings.autoSkill !== false);
     const isMulti = enemies.length >= 2;
     const stage = el('div', 'clash-stage');
     stage.setAttribute('role', 'status');
@@ -1030,18 +841,32 @@ function playClashScene(clash) {
     autoLabel.append(autoCb, el('span', '', 'Tự chọn kỹ năng'));
 
     const btnGroup = el('div', 'clash-action-btns');
+    const speedBtn = el('button', 'btn btn-ghost');
+    speedBtn.type = 'button';
+    const showSpeed = () => {
+      speedBtn.textContent = state.settings.fastClash ? 'Tốc độ ×2' : 'Tốc độ ×1';
+      speedBtn.setAttribute('aria-pressed', String(state.settings.fastClash));
+    };
+    speedBtn.addEventListener('click', () => {
+      state.settings = saveSettings({ ...state.settings, fastClash: !state.settings.fastClash });
+      showSpeed();
+    });
+    showSpeed();
     const skipBtn = el('button', 'btn btn-ghost', 'Bỏ qua');
     skipBtn.type = 'button';
     const nextBtn = el('button', 'btn btn-seal hidden', 'Tiếp tục');
     nextBtn.type = 'button';
-    btnGroup.append(skipBtn, nextBtn);
+    btnGroup.append(speedBtn, skipBtn, nextBtn);
     actions.append(autoLabel, btnGroup);
 
     const packTag = isMulti ? ` · 1 đấu ${enemies.length}` : '';
     const kickerLabel = clash.kind === 'arena'
       ? `Trừ Yêu · ${clash.stanceLabelVi || 'Luận Đạo'}`
       : `Tầng ${clash.floor || 1}${packTag} · ${clash.stanceLabelVi || (clash.skill ? 'Ngự Khí Tuyệt Sát' : 'Tiến Công Trực Diện')}`;
-    stage.append(el('p', 'clash-kicker', kickerLabel), arena);
+    const turnTag = el('span', 'clash-turn-tag tabular', `Lượt 1/${script.turns}`);
+    const kicker = el('p', 'clash-kicker', kickerLabel);
+    kicker.appendChild(turnTag);
+    stage.append(kicker, arena);
     if (skillTray) stage.appendChild(skillTray);
     stage.append(log, verdict, actions);
 
@@ -1054,9 +879,11 @@ function playClashScene(clash) {
     let finished = false;
     let skipped = false;
     const setHp = (unit, value, instant = false) => {
-      const hp = Math.max(0, Math.min(100, Math.round(value)));
+      const max = unit === player ? script.playerMax : 100;
+      const points = Math.max(0, Math.min(max, Math.round(value)));
+      const hp = (points / max) * 100;
       unit.fill.style.setProperty('--hp', String(hp / 100));
-      unit.label.textContent = String(hp);
+      unit.label.textContent = max === 100 ? String(points) : `${points}/${max}`;
       if (instant) {
         unit.ghost.style.setProperty('--hp', String(hp / 100));
       } else {
@@ -1065,7 +892,7 @@ function playClashScene(clash) {
         }, 280);
       }
     };
-    setHp(player, 100, true);
+    setHp(player, script.playerStart, true);
     for (const unit of enemyUnits.values()) setHp(unit, 100, true);
 
     const spawnFloater = (unit, side, amount, isCrit = false) => {
@@ -1115,13 +942,16 @@ function playClashScene(clash) {
 
     const revealVerdict = () => {
       clearTimers();
-      setHp(player, clash.win ? Math.max(22, 100 - Math.round(Number(clash.enemyPower) * 0.4)) : 8, true);
+      stage.classList.remove('is-hit-player', 'is-hit-enemy', 'is-lunge-player', 'is-lunge-enemy', 'is-casting');
+      setHp(player, script.playerHp, true);
+      player.card.classList.remove('is-acting');
+      turnTag.textContent = `${script.turns} lượt`;
       player.card.classList.toggle('is-down', !clash.win);
       for (const e of enemies) {
         const unit = enemyUnits.get(e.id);
         if (!unit) continue;
-        setHp(unit, clash.win ? 0 : Math.max(28, 42), true);
-        unit.card.classList.remove('is-hit', 'is-lunge');
+        setHp(unit, script.enemyHp[e.id], true);
+        unit.card.classList.remove('is-hit', 'is-lunge', 'is-acting');
         unit.card.classList.toggle('is-down', Boolean(clash.win));
         unit.downTag?.classList.toggle('hidden', !clash.win);
       }
@@ -1152,6 +982,7 @@ function playClashScene(clash) {
                 : (isMulti ? `Toàn bộ ${enemies.length} yêu vật ở tầng ${clash.floor} đã bị hạ.` : `${clash.enemyName} đã bị hạ ở tầng ${clash.floor}.`))
         : `${clash.playerName} chịu phản kích của ${isMulti ? 'bầy yêu' : clash.enemyName}.`) + supNote + mastNote;
       skipBtn.classList.add('hidden');
+      speedBtn.classList.add('hidden');
       nextBtn.classList.remove('hidden');
       nextBtn.focus();
     };
@@ -1167,28 +998,27 @@ function playClashScene(clash) {
     });
 
     (async () => {
-      if (prefersReducedMotion()) {
-        revealVerdict();
-        return;
-      }
-      const rounds = clashRounds(clash, state.settings.autoSkill !== false);
-      for (const round of rounds) {
+      // Reduced motion drops the shaking and sliding in CSS; the fight itself still plays turn by turn.
+      for (const round of script.beats) {
         if (finished || skipped || dom.modalBackdrop.classList.contains('hidden')) {
           if (dom.modalBackdrop.classList.contains('hidden')) finish();
           return;
         }
         stage.classList.remove('is-hit-player', 'is-hit-enemy', 'is-lunge-player', 'is-lunge-enemy', 'is-casting');
         arena.classList.remove('is-shake');
-        for (const u of enemyUnits.values()) u.card.classList.remove('is-hit', 'is-lunge');
+        for (const u of enemyUnits.values()) u.card.classList.remove('is-hit', 'is-lunge', 'is-acting');
+        turnTag.textContent = `Lượt ${round.turn}/${script.turns}`;
+        player.card.classList.toggle('is-acting', round.side === 'player');
         if (round.kind === 'skill') stage.classList.add('is-casting');
         stage.classList.add(round.side === 'player' ? 'is-lunge-player' : 'is-lunge-enemy');
         if (round.side === 'enemy' && Array.isArray(round.attackerIds)) {
-          for (const id of round.attackerIds) enemyUnits.get(id)?.card.classList.add('is-lunge');
+          for (const id of round.attackerIds) enemyUnits.get(id)?.card.classList.add('is-lunge', 'is-acting');
         }
         triggerVfx(round);
         log.textContent = round.text;
-        await waitRound(round.kind === 'skill' ? 260 : 200);
+        await waitRound(clashBeatTiming(round, enemies.length, state.settings.fastClash).windUp);
         if (skipped || finished) return;
+        if (round.outcome) log.textContent = `${round.text} ${round.outcome}`;
 
         if (round.side === 'player') {
           stage.classList.add('is-hit-enemy');
@@ -1210,7 +1040,7 @@ function playClashScene(clash) {
           spawnFloater(player, 'player', round.playerDamage, round.isCrit);
           setHp(player, round.playerHp);
         }
-        await waitRound(round.kind === 'finisher' ? 580 : 480);
+        await waitRound(clashBeatTiming(round, enemies.length, state.settings.fastClash).hold);
         if (skipped || finished) return;
       }
       if (!finished && !skipped && verdict.classList.contains('hidden') && !dom.modalBackdrop.classList.contains('hidden')) {

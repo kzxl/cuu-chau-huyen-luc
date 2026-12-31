@@ -10,7 +10,7 @@ import {
   syncSubStage
 } from '../core/state.js';
 import { CULTIVATION_TIERS, GATE_RANKS, citiesNear, findCity, gateWorldPosition } from '../core/world-data.js';
-import { clampFinite as clamp, logChronicle } from '../core/state-utils.js';
+import { bloodMetric, clampFinite as clamp, logChronicle } from '../core/state-utils.js';
 import { HERO_NPCS } from './character-data.js';
 import { findItem } from './economy-data.js';
 import { awardGuildXp } from './guilds.js';
@@ -409,6 +409,7 @@ function refreshGateView(state, session) {
   if (session.step === 4) {
     session.subtitleVi = 'Cảnh Trung Cảnh · Tế Đàn Cổ Thần';
     session.metrics = [
+      bloodMetric(state),
       { label: 'Chiến lợi phẩm', value: `${session.loot.cash} linh thạch`, tone: 'Positive' },
       { label: 'Tu Vi gom', value: `+${session.loot.exp}`, tone: 'Positive' },
       { label: 'Bí Ẩn', value: 'Tế Đàn Cổ', tone: 'Warning' }
@@ -423,6 +424,7 @@ function refreshGateView(state, session) {
   const floorLabels = ['', 'Tầng 1: Cửa Động Yêu Huyệt', 'Tầng 2: Hành Lang Liệt Phùng', 'Tầng 3: Yêu Vương Đàn Chủ'];
   session.subtitleVi = `${floorLabels[session.step] || ''} · ${session.rankVi}${session.isRedGate ? ' (Huyết Môn)' : ''}`;
   session.metrics = [
+    bloodMetric(state),
     { label: 'Chiến lực bạn', value: String(power), tone: power >= session.threat ? 'Positive' : 'Warning' },
     { label: 'Uy áp yêu khí', value: String(session.threat), tone: 'Warning' },
     { label: 'Thưởng tạm giữ', value: `${session.loot.cash} linh thạch`, tone: 'Positive' }
