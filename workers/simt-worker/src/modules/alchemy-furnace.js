@@ -215,6 +215,7 @@ export function ensureAlchemyState(state) {
       masteryXp: 0,
       learnedRecipeIds: [],
       totalBrewed: 0,
+      mustLearn: true,
       perfectCount: 0,
       unlockedFlames: ['ordinary'],
       activeFlame: 'ordinary',
@@ -223,11 +224,18 @@ export function ensureAlchemyState(state) {
     };
   }
   const al = state.player.alchemy;
+  const needsLearningUpgrade = !Object.hasOwn(al, 'mustLearn');
   al.cauldronTier = Math.max(0, Math.min(CAULDRON_TIERS.length - 1, Math.trunc(Number(al.cauldronTier) || 0)));
   al.masteryXp = Math.max(0, Math.trunc(Number(al.masteryXp) || 0));
   if (!Array.isArray(al.learnedRecipeIds)) al.learnedRecipeIds = [];
   al.learnedRecipeIds = [...new Set(al.learnedRecipeIds.map((id) => Math.trunc(Number(id))).filter((id) => id > 0))];
   al.totalBrewed = Math.max(0, Math.trunc(Number(al.totalBrewed) || 0));
+  if (needsLearningUpgrade && al.totalBrewed > 0) {
+    for (const recipe of getPillRecipes()) {
+      if ((recipe.minRealmTier ?? 0) === 0 && !al.learnedRecipeIds.includes(recipe.id)) al.learnedRecipeIds.push(recipe.id);
+    }
+  }
+  al.mustLearn = true;
   al.perfectCount = Math.max(0, Math.trunc(Number(al.perfectCount) || 0));
   if (!Array.isArray(al.unlockedFlames)) al.unlockedFlames = ['ordinary'];
   al.unlockedFlames = [...new Set(['ordinary', ...al.unlockedFlames.filter((c) => FLAME_BY_CODE.has(c))])];
@@ -337,10 +345,16 @@ export function getAlchemyRank(state) {
 }
 
 export function isPillRecipeKnown(state, recipe) {
+  return isPillRecipe(recipe) && isRecipeKnown(state, recipe);
+}
+
+/** Pills and workshop recipes alike; run the matching ensure...State first so old saves are upgraded. */
+export function isRecipeKnown(state, recipe) {
   if (!recipe) return false;
-  if ((recipe.minRealmTier ?? 0) === 0) return true;
-  const al = ensureAlchemyState(state);
-  return al.learnedRecipeIds.includes(recipe.id);
+  const learned = isPillRecipe(recipe)
+    ? state.player?.alchemy?.learnedRecipeIds
+    : state.player?.workshop?.learnedRecipeIds;
+  return Array.isArray(learned) && learned.includes(recipe.id);
 }
 
 export function studyPillRecipe(state, recipeId) {
@@ -463,14 +477,15 @@ export function brewPill(state, recipeId, fireCode = 'gentle', catalystId = null
   const id = Math.trunc(Number(recipeId));
   const recipe = getPillRecipes().find((r) => r.id === id);
   if (!recipe) throw new SimError('alchemy.recipe', 'Không tìm thấy đan phương này.');
+  ensureAlchemyState(state);
+  if (!isRecipeKnown(state, recipe)) {
+    throw new SimError('recipe.unknown', `${recipe.nameVi} chưa được học; hãy lĩnh ngộ tại Bách Nghệ.`);
+  }
   const fire = FIRE_MODES[fireCode];
   if (!fire) throw new SimError('alchemy.fire', 'Hỏa hầu không hợp lệ (chọn Văn Hỏa, Vũ Hỏa hoặc Linh Hỏa).');
   const tier = Math.max(0, Math.trunc(Number(state.cultivation?.realmTier) || 0));
   if (tier < recipe.minRealmTier) {
     throw new SimError('alchemy.realm_locked', `Cần cảnh giới ${REALM_NAMES[recipe.minRealmTier] ?? `Bậc ${recipe.minRealmTier}`} mới luyện được ${recipe.nameVi}.`);
-  }
-  if (!isPillRecipeKnown(state, recipe)) {
-    throw new SimError('alchemy.not_learned', `Chưa lĩnh ngộ ${recipe.nameVi}. Hãy lĩnh ngộ đan phương trước khi khai lò.`);
   }
   if ((state.player?.fatigue ?? 0) >= 92) {
     throw new SimError('alchemy.fatigue', 'Tâm lực quá mệt (≥92%), dễ nổ lò. Hãy nghỉ ngơi trước.');
@@ -632,6 +647,8 @@ export function previewAlchemyCommand(state, commandId) {
   if (parts[1] === 'brew') {
     const recipe = getPillRecipes().find((r) => r.id === Number(parts[2]));
     if (!recipe) return 'Không tìm thấy đan phương.';
+    ensureAlchemyState(state);
+    if (!isRecipeKnown(state, recipe)) return `${recipe.nameVi} chưa được học; hãy lĩnh ngộ tại Bách Nghệ.`;
     const catId = parts[4] != null && parts[4] !== '' ? Number(parts[4]) : null;
     const odds = computeBrewOdds(state, recipe, parts[3] || 'gentle', catId);
     const catNote = odds.catalyst ? ` · Phụ dược ${odds.catalyst.nameVi}` : '';
@@ -738,7 +755,7 @@ export function renderAlchemyFurnaceSection(state) {
   const eligible = getPillRecipes().filter((recipe) => tier >= recipe.minRealmTier);
   const recipeRows = eligible.map((recipe) => {
     const out = findItem(recipe.outputItemId);
-    const known = isPillRecipeKnown(state, recipe);
+    const known = isRecipeKnown(state, recipe);
     const stock = recipe.ingredients.map((part) => ({
       nameVi: findItem(part.itemId)?.nameVi || `#${part.itemId}`,
       need: part.qty,
@@ -790,7 +807,7 @@ export function renderAlchemyFurnaceSection(state) {
         recipe.nameVi,
         stock.map((p) => `${p.nameVi} ${p.have}/${p.need}`).join(', '),
         `${out?.nameVi || '?'} ×${recipe.outputQty}${perfHere ? ` (${perfHere} cực)` : supHere ? ` (${supHere} thượng)` : ''}`,
-        !known ? 'Chưa lĩnh ngộ' : hasIngredients ? `Thành ${gentleOdds.successPct}% · Phí ${gentleOdds.fee}` : 'Thiếu dược liệu',
+        !known ? 'Chưa học' : hasIngredients ? `Thành ${gentleOdds.successPct}% · Phí ${gentleOdds.fee}` : 'Thiếu dược liệu',
       ],
       commands,
       title: recipe.nameVi,

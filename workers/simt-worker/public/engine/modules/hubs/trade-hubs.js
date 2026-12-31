@@ -428,7 +428,7 @@ export function renderCraftsHub(state) {
   const alchemySection = renderAlchemyFurnaceSection(state);
   const workshopSection = renderWorkshopRecipesSection(state);
   const readyAlchemy = alchemySection.rows.filter((r) => r.key?.startsWith('alchemy_recipe:') && r.commands.some((c) => c.id.startsWith('alchemy:brew:'))).length;
-  const readyOther = workshopSection.rows.filter((r) => r.key?.startsWith('recipe:') && r.commands.length > 0).length;
+  const readyOther = workshopSection.rows.filter((r) => r.key?.startsWith('recipe:') && r.commands.some((c) => c.id.startsWith('workshop:craft:'))).length;
 
   return {
     screenId: 'trade.crafts',

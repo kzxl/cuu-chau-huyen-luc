@@ -36,16 +36,17 @@ test('Alchemy Furnace: cauldron upgrade, recipe study, 3 fire modes, and Dan Mas
   e.state.cultivation.pillToxicity = 20;
   e.state.player.attributes.int = 85;
 
-  // Tier-0 recipe (#1 Luyện Khí Đan) is known at start; tier-1 recipe (#3 Trúc Cơ Đan) requires comprehension
-  assert.equal(isPillRecipeKnown(e.state, RECIPES.find((r) => r.id === 1)), true);
+  // Both tier-0 and tier-1 recipes require comprehension.
+  assert.equal(isPillRecipeKnown(e.state, RECIPES.find((r) => r.id === 1)), false);
   assert.equal(isPillRecipeKnown(e.state, RECIPES.find((r) => r.id === 3)), false);
+  assert.equal(e.executeCommand('trade.crafts', 'alchemy:study:1').ok, true);
 
   // Brewing #3 before studying is blocked
   addBag(e, 10, 2);
   addBag(e, 14, 2);
   const blocked = e.executeCommand('trade.crafts', 'alchemy:brew:3:gentle');
   assert.equal(blocked.ok, false);
-  assert.equal(blocked.errorCode, 'alchemy.not_learned');
+  assert.equal(blocked.errorCode, 'recipe.unknown');
 
   // Study #3 then brew with Linh Hỏa
   const studyPreview = e.previewCommand('trade.crafts', 'alchemy:study:3');

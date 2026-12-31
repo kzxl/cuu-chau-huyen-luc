@@ -10,6 +10,8 @@ import { findHero } from '../character-data.js';
 import { CATEGORY_VI, ITEMS, RARITY_VI, RECIPES, SEEDS, findItem, isSoldAt, itemGroup } from '../economy-data.js';
 import { awardGuildXp, getGuildRank } from '../guilds.js';
 import { scaleFatigueGain, scalePillToxicity } from '../constitutions.js';
+import { ensureAlchemyState, isRecipeKnown } from '../alchemy-furnace.js';
+import { ensureWorkshopState } from '../crafting-workshop.js';
 
 import {
   CHORE_PAY,
@@ -273,6 +275,8 @@ export function renderFarmScreen(state) {
 
 
 export function renderProfessionsScreen(state) {
+  ensureAlchemyState(state);
+  ensureWorkshopState(state);
   const city = cityOf(state);
   const tier = state.cultivation?.realmTier ?? 0;
   const rows = RECIPES.filter((recipe) => tier >= recipe.minRealmTier).map((recipe) => {
@@ -283,6 +287,7 @@ export function renderProfessionsScreen(state) {
       have: cityItemQty(state, city.id, part.itemId)
     }));
     const isReady = stock.every((part) => part.have >= part.need);
+    const known = isRecipeKnown(state, recipe);
     return {
       ...row({
         cells: [
@@ -291,7 +296,7 @@ export function renderProfessionsScreen(state) {
           `${output?.nameVi || '?'} ×${recipe.outputQty}`,
           `Phí lò ${recipe.fee}`
         ],
-        commands: isReady ? [cmd(`craft:${recipe.id}`, recipe.category === 'alchemy' ? 'Luyện' : recipe.category === 'talisman' ? 'Chế phù' : 'Rèn', 'Primary', { cost: `${recipe.fee} linh thạch · 1 ngày` })] : [],
+        commands: known && isReady ? [cmd(`craft:${recipe.id}`, recipe.category === 'alchemy' ? 'Luyện' : recipe.category === 'talisman' ? 'Chế phù' : 'Rèn', 'Primary', { cost: `${recipe.fee} linh thạch · 1 ngày` })] : [],
         title: recipe.nameVi,
         details: [
           { label: 'Cách luyện', value: recipe.descVi },
@@ -303,9 +308,9 @@ export function renderProfessionsScreen(state) {
         tags: [recipe.category]
       }),
       key: `recipe:${recipe.id}`,
-      flag: isReady ? { text: 'Đủ nguyên liệu', tone: 'good' } : null,
+      flag: !known ? { text: 'Chưa học', tone: 'warning' } : isReady ? { text: 'Đủ nguyên liệu', tone: 'good' } : null,
       isMore: false,
-      order: isReady ? 0 : 1
+      order: known && isReady ? 0 : 1
     };
   }).sort((a, b) => a.order - b.order);
   return screen({

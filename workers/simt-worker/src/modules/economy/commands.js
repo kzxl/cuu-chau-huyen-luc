@@ -12,7 +12,8 @@ import { awardGuildXp, getGuildRank } from '../guilds.js';
 import { computeHeavenlyBoardBonuses } from '../heavenly-board.js';
 import { scaleFatigueGain, scaleHeartDemonGain, scalePillToxicity } from '../constitutions.js';
 import { findDish } from '../cooking-data.js';
-import { NON_PILL_ALCHEMY_IDS, consumePillQualityBonus } from '../alchemy-furnace.js';
+import { NON_PILL_ALCHEMY_IDS, consumePillQualityBonus, ensureAlchemyState, isPillRecipe, isRecipeKnown } from '../alchemy-furnace.js';
+import { ensureWorkshopState } from '../crafting-workshop.js';
 
 import {
   CHORE_PAY,
@@ -558,6 +559,9 @@ function commandPlan(state, screenId, commandId, quantity) {
     if (verb === 'craft') {
       const recipe = findRecipe(parts[1]);
       if (!recipe) throw new SimError('recipe.missing', 'Không có phương này.');
+      if (isPillRecipe(recipe)) ensureAlchemyState(state);
+      else ensureWorkshopState(state);
+      if (!isRecipeKnown(state, recipe)) throw new SimError('recipe.unknown', `${recipe.nameVi} chưa được học; hãy lĩnh ngộ tại Bách Nghệ.`);
       if ((state.cultivation?.realmTier ?? 0) < recipe.minRealmTier) {
         throw new SimError('recipe.tier', `Cần cảnh giới bậc ${recipe.minRealmTier} mới luyện được.`);
       }

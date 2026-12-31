@@ -162,6 +162,7 @@ test('Crafting channels qi for fee discount, frontier origins discount, spies & 
   state.bag[cityId][13] = 1;
   state.cultivation.spiritQi = 20;
   const expBefore = state.cultivation.cultivationExp;
+  state.player.alchemy = { ...(state.player.alchemy ?? {}), learnedRecipeIds: [1], mustLearn: true };
   const craftRes = engine.executeCommand('professions.trades', 'craft:1');
   assert.equal(craftRes.ok, true, craftRes.message);
   assert.ok(state.cultivation.cultivationExp > expBefore);

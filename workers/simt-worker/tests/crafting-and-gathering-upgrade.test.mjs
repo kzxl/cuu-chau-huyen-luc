@@ -110,6 +110,7 @@ test('Workshop: forge/desk upgrades, steady/infuse craft, salvage anti-exploit, 
   assert.equal(ensureWorkshopState(e.state).deskTier, 1);
 
   // Craft talisman with infuse mode
+  ensureWorkshopState(e.state).learnedRecipeIds.push(17);
   addBag(e, 29, 2);
   addBag(e, 14, 2);
   const craftRes = e.executeCommand('trade.crafts', 'workshop:craft:17:infuse');

@@ -9,7 +9,7 @@ import { createRng } from '../core/rng.js';
 import { SimError, ensureCultivationState, syncSubStage } from '../core/state.js';
 import { clampFinite as clamp, logChronicle } from '../core/state-utils.js';
 import { CULTIVATION_TIERS } from '../core/world-data.js';
-import { isPillRecipe } from './alchemy-furnace.js';
+import { isPillRecipe, isRecipeKnown } from './alchemy-furnace.js';
 import { ensureArtifactState } from './artifact-abode-wards.js';
 import { buildCultivationMethodsView } from './cultivation-methods.js';
 import { ITEMS, RECIPES, findItem } from './economy-data.js';
@@ -129,6 +129,34 @@ export function isWorkshopRecipe(recipe) {
   return Boolean(recipe && !isPillRecipe(recipe));
 }
 
+export function studyWorkshopRecipe(state, recipeId) {
+  const id = Math.trunc(Number(recipeId));
+  const recipe = RECIPES.find((r) => r.id === id && isWorkshopRecipe(r));
+  if (!recipe) throw new SimError('workshop.recipe', 'Không tìm thấy đồ phổ/phù phương này.');
+  const tier = Math.max(0, Math.trunc(Number(state.cultivation?.realmTier) || 0));
+  if (tier < (recipe.minRealmTier ?? 0)) {
+    throw new SimError('workshop.realm_locked', `Cần cảnh giới ${REALM_NAMES[recipe.minRealmTier] ?? `Bậc ${recipe.minRealmTier}`} để lĩnh ngộ ${recipe.nameVi}.`);
+  }
+  const ws = ensureWorkshopState(state);
+  if (isRecipeKnown(state, recipe)) throw new SimError('workshop.already_known', `Đã lĩnh ngộ ${recipe.nameVi} rồi.`);
+  const c = ensureCultivationState(state);
+  const qiCost = 8 + (recipe.minRealmTier ?? 0) * 4;
+  const fee = Math.max(20, Math.round(recipe.fee * 1.4));
+  if ((c.spiritQi ?? 0) >= qiCost) c.spiritQi -= qiCost;
+  else chargeLiquid(state, fee, 'WORKSHOP.STUDY', `Tham ngộ ${recipe.nameVi}`, 'economy');
+  ws.learnedRecipeIds.push(recipe.id);
+  const isTal = isTalismanRecipe(recipe);
+  if (isTal) {
+    ws.deskXp += 10 + (recipe.minRealmTier ?? 0) * 5;
+    awardGuildXp(state, 'formation_guild', 14);
+  } else {
+    ws.forgeXp += 10 + (recipe.minRealmTier ?? 0) * 5;
+    awardGuildXp(state, 'forger_guild', 14);
+  }
+  logChronicle(state, `Lĩnh ngộ ${recipe.nameVi}`, `Đã hiểu ${recipe.nameVi}, từ nay có thể ${isTal ? 'chế phù tại Phù Đài' : 'luyện khí tại Lò Rèn'}.`);
+  return { ok: true, recipeId: recipe.id, message: `Lĩnh ngộ ${recipe.nameVi} thành công.`, daysAdvanced: 1 };
+}
+
 export function maxAffixesForGrade(grade) {
   if (grade >= 4) return 3;
   if (grade >= 2) return 2;
@@ -168,6 +196,7 @@ export function ensureWorkshopState(state) {
       artifactEssence: 0,
       totalForged: 0,
       totalTalismans: 0,
+      learnedRecipeIds: [],
       masterworkCount: 0,
       slotAffixes: {},
       reforgeCounts: {},
@@ -177,6 +206,7 @@ export function ensureWorkshopState(state) {
     };
   }
   const ws = state.player.workshop;
+  const needsLearningUpgrade = !Array.isArray(ws.learnedRecipeIds);
   ws.forgeTier = clamp(Math.trunc(Number(ws.forgeTier) || 0), 0, FORGE_TIERS.length - 1);
   ws.forgeXp = Math.max(0, Math.trunc(Number(ws.forgeXp) || 0));
   ws.deskTier = clamp(Math.trunc(Number(ws.deskTier) || 0), 0, TALISMAN_DESK_TIERS.length - 1);
@@ -184,6 +214,13 @@ export function ensureWorkshopState(state) {
   ws.artifactEssence = Math.max(0, Math.trunc(Number(ws.artifactEssence) || 0));
   ws.totalForged = Math.max(0, Math.trunc(Number(ws.totalForged) || 0));
   ws.totalTalismans = Math.max(0, Math.trunc(Number(ws.totalTalismans) || 0));
+  if (needsLearningUpgrade) {
+    ws.learnedRecipeIds = (ws.totalForged + ws.totalTalismans > 0)
+      ? RECIPES.filter((recipe) => isWorkshopRecipe(recipe) && (recipe.minRealmTier ?? 0) <= Math.max(0, Math.trunc(Number(state.cultivation?.realmTier) || 0))).map((recipe) => recipe.id)
+      : [];
+  } else {
+    ws.learnedRecipeIds = [...new Set(ws.learnedRecipeIds.map((id) => Math.trunc(Number(id))).filter((id) => id > 0))];
+  }
   ws.masterworkCount = Math.max(0, Math.trunc(Number(ws.masterworkCount) || 0));
   if (!ws.slotAffixes || typeof ws.slotAffixes !== 'object') ws.slotAffixes = {};
   for (const key of Object.keys(ws.slotAffixes)) {
@@ -391,6 +428,8 @@ export function craftWorkshopRecipe(state, recipeId, mode = 'steady') {
   const id = Math.trunc(Number(recipeId));
   const recipe = RECIPES.find((r) => r.id === id && isWorkshopRecipe(r));
   if (!recipe) throw new SimError('workshop.recipe', 'Không tìm thấy đồ phổ/phù phương này.');
+  ensureWorkshopState(state);
+  if (!isRecipeKnown(state, recipe)) throw new SimError('recipe.unknown', `${recipe.nameVi} chưa được học; hãy lĩnh ngộ tại Bách Nghệ.`);
   const cleanMode = mode === 'infuse' ? 'infuse' : 'steady';
   const tier = Math.max(0, Math.trunc(Number(state.cultivation?.realmTier) || 0));
   if (tier < (recipe.minRealmTier ?? 0)) {
@@ -661,9 +700,18 @@ export function previewWorkshopCommand(state, commandId) {
     const next = TALISMAN_DESK_TIERS[ws.deskTier + 1];
     return next ? `Nâng cấp ${next.nameVi}: ${formatInt(next.upgradeCost)} linh thạch, 1 ngày (+${next.masterworkBonus}% tuyệt phẩm, -${next.feeDiscountPct}% phí).` : 'Phù Đài đã đạt bậc tối đa.';
   }
+  if (action === 'study') {
+    const recipe = RECIPES.find((r) => r.id === Number(arg1) && isWorkshopRecipe(r));
+    if (!recipe) return 'Không tìm thấy đồ phổ/phù phương này.';
+    if (isRecipeKnown(state, recipe)) return `${recipe.nameVi} đã được lĩnh ngộ.`;
+    const qiCost = 8 + (recipe.minRealmTier ?? 0) * 4;
+    const fee = Math.max(20, Math.round(recipe.fee * 1.4));
+    return `Lĩnh ngộ ${recipe.nameVi}: tốn ${qiCost} linh khí (hoặc ${fee} linh thạch), 1 ngày.`;
+  }
   if (action === 'craft') {
     const recipe = RECIPES.find((r) => r.id === Number(arg1) && isWorkshopRecipe(r));
     if (!recipe) return 'Không tìm thấy đồ phổ này.';
+    if (!isRecipeKnown(state, recipe)) return `${recipe.nameVi} chưa được học; hãy lĩnh ngộ tại Bách Nghệ.`;
     const odds = computeWorkshopCraftOdds(state, recipe, arg2 || 'steady');
     const modeLabel = odds.isInfuse ? (odds.isTal ? 'Huyết Mặc' : 'Dung Tinh') : (odds.isTal ? 'Tĩnh Tâm' : 'Bách Luyện');
     return `${modeLabel} ${recipe.nameVi}: tuyệt phẩm ${odds.masterworkPct}%, phí ${odds.fee} linh thạch${odds.qiCost ? ` · ${odds.qiCost} linh khí` : ''}, 1 ngày.`;
@@ -696,6 +744,7 @@ export function executeWorkshopCommand(state, commandId) {
   const [, action, arg1, arg2] = parts;
   if (action === 'upgrade_forge') return upgradeForge(state);
   if (action === 'upgrade_desk') return upgradeDesk(state);
+  if (action === 'study') return studyWorkshopRecipe(state, arg1);
   if (action === 'craft') return craftWorkshopRecipe(state, arg1, arg2 || 'steady');
   if (action === 'salvage') return salvageItemToEssence(state, arg1);
   if (action === 'imprint') return imprintArtifactAffix(state, arg1);
@@ -768,9 +817,13 @@ export function renderWorkshopRecipesSection(state) {
       have: bagQty(state, cityId, part.itemId),
     }));
     const isReady = stock.every((p) => p.have >= p.need);
+    const known = isRecipeKnown(state, recipe);
     const steady = computeWorkshopCraftOdds(state, recipe, 'steady');
     const infuse = computeWorkshopCraftOdds(state, recipe, 'infuse');
-    const commands = isReady
+    const studyQiCost = 8 + (recipe.minRealmTier ?? 0) * 4;
+    const commands = !known
+      ? [{ id: `workshop:study:${recipe.id}`, label: 'Lĩnh ngộ đồ phổ', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: `${qi >= studyQiCost ? `${studyQiCost} khí` : `${Math.max(20, Math.round(recipe.fee * 1.4))} LT`} · 1 ngày` }]
+      : isReady
       ? [
         { id: `workshop:craft:${recipe.id}:steady`, label: steady.isTal ? 'Tĩnh Tâm' : 'Bách Luyện', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: `${steady.fee} LT · 1 ngày` },
         ...(qi >= infuse.qiCost ? [{ id: `workshop:craft:${recipe.id}:infuse`, label: infuse.isTal ? 'Huyết Mặc' : 'Dung Tinh', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: `${infuse.qiCost} khí · +tuyệt phẩm` }] : []),
@@ -782,7 +835,7 @@ export function renderWorkshopRecipesSection(state) {
         recipe.nameVi,
         stock.map((p) => `${p.nameVi} ${p.have}/${p.need}`).join(', '),
         `${out?.nameVi || '?'} ×${recipe.outputQty}`,
-        isReady ? `Tuyệt ${steady.masterworkPct}% · Phí ${steady.fee}` : `Phí lò ${steady.fee}`,
+        !known ? 'Chưa học' : isReady ? `Tuyệt ${steady.masterworkPct}% · Phí ${steady.fee}` : `Phí lò ${steady.fee}`,
       ],
       commands,
       title: recipe.nameVi,
@@ -792,11 +845,11 @@ export function renderWorkshopRecipesSection(state) {
       ],
       iconHint: recipe.category,
       rarityHint: out?.rarity ?? 'common',
-      flag: isReady ? { text: 'Đủ nguyên liệu', tone: 'good' } : null,
+      flag: !known ? { text: 'Chưa học', tone: 'warning' } : isReady ? { text: 'Đủ nguyên liệu', tone: 'good' } : null,
       tags: ['craft'],
-      isMuted: !isReady,
+      isMuted: !known || !isReady,
       isMore: false,
-      order: isReady ? 0 : 1,
+      order: known && isReady ? 0 : 1,
     };
   }).sort((a, b) => a.order - b.order);
 

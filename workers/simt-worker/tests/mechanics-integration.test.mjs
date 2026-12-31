@@ -24,6 +24,7 @@ test('E2E: Talisman crafting, socketing, Runeword activation, and Talisman Dao 3
   // Give materials to craft Ly Hỏa Phù Ấn (recipe 17: 1x#29 + 1x#14)
   e.state.bag[cityId][29] = 3;
   e.state.bag[cityId][14] = 3;
+  e.state.player.workshop = { ...(e.state.player.workshop ?? {}), learnedRecipeIds: [17] };
   const craftRes = e.executeCommand('trade.crafts', 'craft:17');
   assert.equal(craftRes.ok, true, craftRes.message);
   // Talisman path yields +1 bonus talisman (base 1 + 1 = 2)
