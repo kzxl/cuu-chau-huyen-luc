@@ -12,6 +12,7 @@ const PHENOMENA = [
 ];
 
 const engineSrc = await readFile(new URL('../public/js/map-engine.js', import.meta.url), 'utf8');
+const simSrc = await readFile(new URL('../src/modules/engine.js', import.meta.url), 'utf8');
 const canvasSrc = await readFile(new URL('../public/js/map-canvas.js', import.meta.url), 'utf8');
 
 function extractBlock(source, signature) {
@@ -68,7 +69,7 @@ test('celestial wash is not baked into the geography tile cache', () => {
   }
 });
 
-test('existing map sky line still shows the phenomenon name', () => {
-  assert.match(canvasSrc, /mystic-cel-badge/);
-  assert.match(canvasSrc, /cel\.nameVi/);
+test('the phenomenon is named in the bell instead of a strip over the map', () => {
+  assert.doesNotMatch(canvasSrc, /mystic-banner|mystic-cel/);
+  assert.match(simSrc, /group: 'sky', message: `\$\{sky\.nameVi\}/);
 });

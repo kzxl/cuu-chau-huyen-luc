@@ -8,7 +8,7 @@ import {
   loadSettings,
   motionReduced,
   saveSettings,
-  visibleAlerts,
+  countAlerts, visibleAlerts,
   visibleFeed
 } from './settings.js';
 import { createAmbienceController } from './ambience-audio.js';
@@ -88,6 +88,13 @@ const dom = {
   valStamina: document.getElementById('val-stamina'),
   barFatigue: document.getElementById('bar-fatigue'),
   valFatigue: document.getElementById('val-fatigue'),
+  barExp: document.getElementById('bar-exp'),
+  valExp: document.getElementById('val-exp'),
+  btnBreakthrough: document.getElementById('btn-breakthrough'),
+  barQi: document.getElementById('bar-qi'),
+  valQi: document.getElementById('val-qi'),
+  hudFoundation: document.getElementById('hud-foundation'),
+  hudRealms: document.getElementById('hud-realms'),
   btnToggleHeroCard: document.getElementById('btn-toggle-hero-card'),
   btnSeclude: document.getElementById('btn-seclude'),
   btnQuickCult: document.getElementById('btn-quick-cult'),
@@ -127,7 +134,6 @@ const lazyMapCanvas = createLazy(async () => {
     canvas: document.getElementById('map-surface'),
     tooltip: document.getElementById('map-tooltip'),
     inspector: document.getElementById('map-inspector'),
-    banner: document.getElementById('mystic-banner'),
     onTravel: (cityId, modeKey) => executeCommand('world.map', `travel:${cityId}:${modeKey}`, null),
     onMysticAction: (cmd) => executeCommand('world.map', cmd, null),
     onOpenScreen: (screenId, opts) => openScreen(screenId, opts),
@@ -283,7 +289,7 @@ function updateHud(hud) {
   dom.hudYear.textContent = String(hud.year);
   dom.hudMonth.textContent = `Tháng ${hud.month} · Ngày ${hud.day}`;
   dom.hudPlayerName.textContent = hud.playerName;
-  const realmName = hud.cultivation?.realmNameVi;
+  const realmName = [hud.cultivation?.realmNameVi, hud.cultivation?.subStageNameVi].filter(Boolean).join(' ');
   dom.hudRepTitle.textContent = realmName ? `${realmName} · ${hud.reputationTitle}` : hud.reputationTitle;
   dom.hudCityName.textContent = hud.wildSiteNameVi ? `Ngoài ${hud.currentCityName}` : hud.currentCityName;
   dom.quickCityName.textContent = hud.wildSiteNameVi || hud.currentCityName;
@@ -304,6 +310,19 @@ function updateHud(hud) {
   dom.barFatigue.className = `vital-fill${hud.fatigue >= 70 ? ' is-danger' : ' is-calm'}`;
   dom.valFatigue.textContent = String(Math.max(0, Math.trunc(Number(hud.fatigue) || 0)));
 
+  if (hud.cultivation) {
+    const c = hud.cultivation;
+    const ratio = (value, max) => Math.max(0, Math.min(1, value / Math.max(1, max)));
+    dom.barExp.style.transform = `scaleX(${ratio(c.cultivationExp, c.nextTierExp)})`;
+    dom.barExp.className = `vital-fill${c.canBreakthrough ? ' is-ready' : ' is-jade'}`;
+    dom.valExp.textContent = `${c.cultivationExp}/${c.nextTierExp}`;
+    dom.valExp.classList.toggle('hidden', c.canBreakthrough);
+    dom.btnBreakthrough.classList.toggle('hidden', !c.canBreakthrough);
+    dom.barQi.style.transform = `scaleX(${ratio(c.spiritQi, c.maxSpiritQi)})`;
+    dom.valQi.textContent = `${c.spiritQi}/${c.maxSpiritQi}`;
+    dom.hudFoundation.textContent = `${c.foundation}%`;
+    dom.hudRealms.textContent = `${c.realmsVisited}/${c.totalRealms}`;
+  }
   if (hud.cultivation && dom.btnQuickCult) {
     dom.btnQuickCult.textContent = hud.cultivation.canBreakthrough ? 'Đột phá!' : 'Tu luyện';
     dom.btnQuickCult.classList.toggle('btn-seal', Boolean(hud.cultivation.canBreakthrough));
@@ -327,7 +346,7 @@ function updateHud(hud) {
   dom.hudCash.textContent = `${formatInt(Math.round(Number(hud.liquidCash) || 0))}`;
   dom.hudSafe.textContent = formatInt(Math.round(Number(hud.safeCash) || 0));
   dom.hudFame.textContent = formatInt(Math.round(Number(hud.fame) || 0));
-  const alertTotal = visibleAlerts(hud.alerts || [], state.settings).length;
+  const alertTotal = countAlerts(visibleAlerts(hud.alerts || [], state.settings));
   dom.alertCount.textContent = String(alertTotal);
   document.getElementById('btn-alerts')?.classList.toggle('has-alerts', alertTotal > 0);
 
@@ -1356,6 +1375,7 @@ function bindUi() {
 
   dom.btnStroll.addEventListener('click', exploreHere);
   document.getElementById('btn-quick-cult')?.addEventListener('click', () => openScreen('self.cultivation'));
+  dom.btnBreakthrough.addEventListener('click', () => openScreen('self.cultivation'));
   document.getElementById('btn-rest').addEventListener('click', restDay);
   document.getElementById('btn-advance-1').addEventListener('click', () => advanceTime(1));
   const daySplit = document.getElementById('day-split');

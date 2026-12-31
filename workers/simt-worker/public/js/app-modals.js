@@ -5,7 +5,7 @@
 import { formatInt } from '@kzxl/zerojs/text';
 import { Api } from './api.js';
 import { artFigure, el, portrait } from './dom-utils.js';
-import { saveSettings, visibleAlerts } from './settings.js';
+import { saveSettings, countAlerts, groupAlerts, visibleAlerts } from './settings.js';
 import { LEGAL_META, LEGAL_TABS } from './legal-content.js';
 
 export function downloadJsonFile(filename, jsonText) {
@@ -673,7 +673,7 @@ export function createAppModals(ctx) {
   function showAlertsModal() {
     const alerts = visibleAlerts(state.hud?.alerts || [], state.settings);
     if (alerts.length === 0) {
-      showModal('Cảnh báo & Nhắc nhở', 'Tình hình ổn định', [
+      showModal('Thông báo', 'Tình hình ổn định', [
         el('p', '', 'Hiện chưa có cảnh báo khẩn cấp nào.'),
         (() => {
           const b = el('button', 'btn btn-seal', 'Đóng');
@@ -685,29 +685,40 @@ export function createAppModals(ctx) {
       return;
     }
 
-    const nodes = alerts.map((a) => {
-      const row = el('div', `advice-bar${a.level === 'Info' ? '' : ' is-warn'}`);
-      row.style.justifyContent = 'space-between';
-      row.append(el('span', '', a.message));
+    const button = (label, cls, onClick) => {
+      const node = el('button', `btn btn-sm${cls}`, label);
+      node.type = 'button';
+      node.addEventListener('click', onClick);
+      return node;
+    };
+    const alertRow = (a) => {
+      const row = el('div', `advice-bar alert-row${a.level === 'Info' ? '' : ' is-warn'}`);
+      const actions = el('div', 'alert-actions');
+      if (a.gateId != null || a.cityId != null) {
+        actions.append(button('Vị trí', ' btn-ghost', () => {
+          closeModal();
+          if (a.gateId != null) getMapCanvas().focusGate(a.gateId);
+          else getMapCanvas().focusCity(a.cityId);
+        }));
+      }
       if (state.hud?.session && a.message.includes('dở dang')) {
-        const resume = el('button', 'btn btn-sm btn-seal', 'Tiếp tục');
-        resume.type = 'button';
-        resume.addEventListener('click', () => {
-          showInteractiveModal(state.hud.session, a.screenId || 'self.cultivation');
-        });
-        row.appendChild(resume);
+        actions.append(button('Tiếp tục', ' btn-seal', () => showInteractiveModal(state.hud.session, a.screenId || 'self.cultivation')));
       } else if (a.screenId) {
-        const go = el('button', 'btn btn-sm', 'Mở');
-        go.type = 'button';
-        go.addEventListener('click', () => {
+        actions.append(button('Mở', '', () => {
           closeModal();
           openScreen(a.screenId);
-        });
-        row.appendChild(go);
+        }));
       }
+      row.append(el('span', '', a.message), actions);
       return row;
+    };
+    const nodes = groupAlerts(alerts).map((group) => {
+      const section = el('section', 'alert-group');
+      section.append(el('h3', 'section-heading', group.heading), ...group.items.map(alertRow));
+      return section;
     });
-    showModal('Cảnh báo & Nhắc nhở', `${alerts.length} mục cần chú ý`, nodes);
+    const waiting = countAlerts(alerts);
+    showModal('Thông báo', waiting > 0 ? `${waiting} mục cần chú ý` : 'Tình hình ổn định', nodes);
   }
 
   function showPastLivesModal(view) {

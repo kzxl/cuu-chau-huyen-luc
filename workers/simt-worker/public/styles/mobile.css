@@ -57,10 +57,9 @@ textarea,
 .hud-overlay.hud-four-corner {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   grid-template-areas:
     "hero hero"
-    "banner banner"
     "hint feed"
     "space space"
     "quick quick";
@@ -147,68 +146,15 @@ textarea,
 
 .hero-card .hero-meta-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px 8px;
 }
 
-@media (max-width: 420px) {
+/* Landscape phones are wide too, but their card stays a narrow column. */
+@media (min-width: 560px) and (min-height: 481px) {
   .hero-card .hero-meta-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
-}
-
-/* Banner is the one cultivation strip: realm, tu vi, linh khí, plus sky and signals. */
-.hud-corner-right .mystic-banner {
-  grid-area: banner;
-  width: 100%;
-  min-width: 0;
-  padding: 3px;
-}
-
-.mystic-banner-inner {
-  flex-wrap: nowrap;
-  justify-content: flex-start;
-  gap: 6px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-
-.mystic-banner-inner::-webkit-scrollbar {
-  display: none;
-}
-
-.mystic-cel-bonus,
-.mystic-micro-bars {
-  display: none;
-}
-
-.mystic-cult-block {
-  display: flex;
-  flex: 0 0 auto;
-  min-width: 0;
-}
-
-.mystic-cult-title,
-.mystic-mini-meters {
-  white-space: nowrap;
-}
-
-.mystic-cel-block,
-.mystic-signal-strip {
-  flex: 0 0 auto;
-  flex-wrap: nowrap;
-}
-
-.mystic-cel-block,
-.signal-pill {
-  min-height: 36px;
-  white-space: nowrap;
-}
-
-.mystic-cel-badge,
-.signal-pill {
-  font-size: 12px;
 }
 
 .hint-cluster {
@@ -344,7 +290,7 @@ textarea,
   font-size: 12.5px;
 }
 
-.hud-overlay:has(.map-inspector:not(.hidden)) :is(.mystic-banner, .map-controls, .hint-cluster, .world-feed-ticker) {
+.hud-overlay:has(.map-inspector:not(.hidden)) :is(.map-controls, .hint-cluster, .world-feed-ticker) {
   display: none;
 }
 
@@ -822,19 +768,13 @@ textarea,
     grid-template-columns: 280px minmax(0, 1fr) auto;
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      "hero banner banner"
+      "hero space space"
       "hero space space"
       "quick quick quick";
   }
 
   .hud-four-corner .world-feed-ticker {
     display: none;
-  }
-
-  .hud-corner-right .mystic-banner {
-    display: block;
-    grid-area: banner;
-    align-self: start;
   }
 
   .hint-cluster {

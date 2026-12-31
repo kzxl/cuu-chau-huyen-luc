@@ -319,32 +319,6 @@
   background: var(--selected-soft);
 }
 
-/* Mystic Banner */
-.mystic-banner {
-  position: relative;
-  width: min(1040px, 100%);
-  padding: 5px 12px;
-  box-shadow: var(--shadow-card);
-  pointer-events: auto;
-}
-
-.mystic-banner-inner {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.mystic-cult-block,
-.mystic-cel-block {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-
 .mystic-realm-seal {
   display: inline-flex;
   align-items: center;
@@ -359,34 +333,6 @@
   font-family: var(--font-brush);
   font-size: 16px;
   line-height: 1;
-}
-
-.mystic-cult-title {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ink);
-}
-
-.mystic-mini-meters {
-  font-size: 12px;
-  color: var(--ink-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-.mystic-cel-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  font-size: 12px;
-  font-weight: 700;
-  border: 1px solid var(--mystic-violet);
-  border-radius: var(--radius-sm);
-  white-space: nowrap;
-}
-
-.mystic-cel-bonus {
-  font-size: 12px;
-  color: var(--ink-secondary);
 }
 
 .mystic-lore {
@@ -992,6 +938,22 @@
   font-size: 12.5px;
   color: var(--ink-secondary);
   border-radius: var(--radius-sm);
+}
+
+.alert-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.alert-row {
+  justify-content: space-between;
+}
+
+.alert-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
 }
 
 .advice-bar.is-warn {
@@ -2288,24 +2250,10 @@
     padding: 2px 7px;
     font-size: 12px;
   }
-  .mystic-banner {
-    padding: 5px 10px;
-  }
-  .mystic-banner-inner {
-    gap: 6px;
-  }
   .mystic-realm-seal {
     width: 24px;
     height: 24px;
     font-size: 14px;
-  }
-  .mystic-cult-title,
-  .mystic-cel-badge {
-    font-size: 12px;
-  }
-  .mystic-mini-meters,
-  .mystic-cel-bonus {
-    font-size: 11.5px;
   }
   .map-controls {
     width: 94px;
@@ -2385,8 +2333,7 @@
 .dock-home-btn:focus-visible,
 .map-region-select:focus-visible,
 .filter-chip:focus-visible,
-.hero-pill:focus-visible,
-.mystic-banner-link:focus-visible {
+.hero-pill:focus-visible {
   outline: 2px solid var(--seal);
   outline-offset: 2px;
 }
@@ -2455,22 +2402,6 @@
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-}
-
-.mystic-banner-link {
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  padding: 2px 6px;
-  cursor: pointer;
-  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out);
-}
-
-.mystic-banner-link:hover {
-  background: var(--surface-hover);
-  border-color: var(--border-strong);
 }
 
 .city-present-heroes {
@@ -2582,7 +2513,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .dock-home-btn,
-  .mystic-banner-link,
   .hero-pill,
   .filter-chip {
     transition: none;
@@ -2622,8 +2552,7 @@
   background: var(--selected-soft);
 }
 
-.origin-card:focus-visible,
-.signal-pill:focus-visible {
+.origin-card:focus-visible {
   outline: 2px solid var(--seal);
   outline-offset: 2px;
 }
@@ -2677,68 +2606,6 @@
 .legend-glyph.is-jade { border-color: var(--jade); }
 .legend-glyph.is-danger { border-color: var(--seal); }
 .legend-glyph.is-violet { border-color: var(--mystic-violet); }
-
-.mystic-micro-bars {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.mystic-bar-row {
-  display: grid;
-  grid-template-columns: auto minmax(40px, 1fr) auto;
-  align-items: center;
-  gap: 6px;
-  color: var(--ink-secondary);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.mystic-bar-track {
-  height: 6px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-sunk);
-}
-
-.mystic-bar-fill {
-  width: 100%;
-  height: 100%;
-  transform: scaleX(var(--bar-fill, 0));
-  transform-origin: left center;
-  background: var(--mystic-azure);
-  transition: transform 180ms var(--ease-out), opacity 180ms var(--ease-out);
-}
-
-.mystic-bar-fill.is-qi { background: var(--mystic-jade); }
-.mystic-bar-fill.is-ready { background: var(--gold); }
-
-.mystic-signal-strip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-}
-
-.signal-pill {
-  display: inline-flex;
-  align-items: center;
-  min-height: 22px;
-  padding: 2px 7px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-elevated);
-  color: var(--ink-secondary);
-  font-size: 11.5px;
-  font-weight: 600;
-  transition: transform 120ms var(--ease-out), opacity 120ms var(--ease-out), background-color 120ms var(--ease-out), border-color 120ms var(--ease-out);
-}
-
-.signal-pill.is-gold { color: var(--amber); }
-.signal-pill.is-jade { color: var(--jade); }
-.signal-pill.is-danger { color: var(--seal); }
-.signal-pill.is-violet { color: var(--mystic-violet); }
 
 .paper-card.is-muted { opacity: 0.62; }
 
@@ -2852,9 +2719,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mystic-bar-fill,
-  .origin-card,
-  .signal-pill {
+  .origin-card {
     transition: none;
   }
 }
@@ -3379,7 +3244,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 7px;
-  max-width: 256px;
+  max-width: 296px;
   pointer-events: none;
 }
 
@@ -3414,7 +3279,7 @@
 }
 
 .hero-card {
-  width: 248px;
+  width: 288px;
   padding: 9px 11px;
   pointer-events: auto;
   display: flex;
@@ -3845,7 +3710,7 @@ html[data-motion="reduce"] *::after {
 }
 
 .hero-vitals .vital-row {
-  grid-template-columns: 62px minmax(0, 1fr) 58px;
+  grid-template-columns: 62px minmax(0, 1fr) 66px;
   gap: 6px;
 }
 
@@ -3867,6 +3732,17 @@ html[data-motion="reduce"] *::after {
   background: var(--mystic-jade);
 }
 
+.vital-fill.is-gold,
+.vital-fill.is-ready {
+  background: var(--gold);
+}
+
+.vital-ready {
+  min-height: 26px;
+  padding: 0 4px;
+  font-size: 11.5px;
+}
+
 .vital-fill.is-calm {
   background: var(--ink-muted);
 }
@@ -3877,7 +3753,7 @@ html[data-motion="reduce"] *::after {
 
 .hero-meta-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   padding-top: 5px;
   border-top: 1px solid var(--border-subtle);
@@ -3918,7 +3794,7 @@ html[data-motion="reduce"] *::after {
 }
 
 .starter-hint-card {
-  width: 248px;
+  width: 288px;
   padding: 8px 10px;
   pointer-events: auto;
   display: flex;
@@ -3997,13 +3873,6 @@ html[data-motion="reduce"] *::after {
 .bottom-dock.top-dock .dock-item {
   border-color: transparent;
   box-shadow: none;
-}
-
-.hud-corner-right .mystic-banner {
-  pointer-events: auto;
-  max-width: 100%;
-  font-size: 12px;
-  padding: 4px 10px;
 }
 
 .city-quickbar #btn-rest.btn-seal {
@@ -4140,7 +4009,6 @@ html[data-motion="reduce"] *::after {
   color: var(--ink-secondary);
   font-size: 12.5px;
 }
-
 
 .dao-sheet-bars {
   display: flex;

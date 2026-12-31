@@ -96,6 +96,31 @@ export function visibleAlerts(alerts, settings) {
   return list.filter((alert) => alert?.screenId !== 'social.letters' && !String(alert?.message || '').includes('hộ pháp'));
 }
 
+/** Bell order: what is waiting on the player first, the ambient sky last. */
+const ALERT_GROUPS = [
+  ['pending', 'Đang dở dang'],
+  ['self', 'Thân thể & Tu vi'],
+  ['event', 'Sự kiện Cửu Châu'],
+  ['people', 'Thư & Lời mời'],
+  ['estate', 'Cơ nghiệp'],
+  ['sky', 'Thiên tượng'],
+];
+
+/** Alerts under their headings, warnings first; empty headings are left out. */
+export function groupAlerts(alerts) {
+  const known = new Set(ALERT_GROUPS.map(([key]) => key));
+  const groupOf = (alert) => (known.has(alert.group) ? alert.group : 'event');
+  const weight = (alert) => (alert.level === 'Info' ? 1 : 0);
+  return ALERT_GROUPS
+    .map(([key, heading]) => ({ key, heading, items: alerts.filter((a) => groupOf(a) === key).sort((a, b) => weight(a) - weight(b)) }))
+    .filter((group) => group.items.length > 0);
+}
+
+/** The bell counts what needs the player; some phenomenon is always in the sky. */
+export function countAlerts(alerts) {
+  return alerts.filter((alert) => alert.group !== 'sky').length;
+}
+
 export function visibleFeed(feed, news) {
   const list = Array.isArray(feed) ? feed : [];
   if (news === 'off') return [];
