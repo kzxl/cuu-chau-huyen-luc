@@ -107,6 +107,7 @@ import {
   helpNpcBreakthrough,
   previewEspionageCommand,
   supportGrandCalamity,
+  renderRivalGuildSection,
 } from '../world-sim.js';
 import {
   executeExpansionCommand,
@@ -233,6 +234,7 @@ export function renderBazaarHub(state) {
         : 'Chưa có chỗ. Xin một chỗ bày sạp để đồ trong túi tự bán dần với giá cao hơn 12%.',
     },
     ...ships.sections,
+    renderRivalGuildSection(state),
     loan,
   ].filter(Boolean).map((sec, index) => (index === 0 ? sec : tagRows(foldLongSideRows(sec), 'trade')));
 

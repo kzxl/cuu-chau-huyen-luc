@@ -61,7 +61,7 @@ for (const route of ROUTES) {
 for (const list of NEIGHBORS.values()) list.sort((a, b) => a - b);
 
 export const RUMOR_KIND_LABEL = {
-  war: 'Chiến sự',
+  war: 'Tranh linh mạch',
   price: 'Giá chợ',
   mystic: 'Dị tượng'
 };
@@ -221,7 +221,7 @@ export function pushRumor(world, rumor) {
     dayIndex: int(rumor.dayIndex, 0),
     cityId: int(rumor.cityId, 1),
     kind: rumor.kind || 'price',
-    titleVi: String(rumor.titleVi || 'Tin đồn'),
+    titleVi: String(rumor.titleVi || 'Thiên cơ'),
     bodyVi: String(rumor.bodyVi || ''),
     impactHint: String(rumor.impactHint || ''),
     expiresDay: int(rumor.expiresDay, int(rumor.dayIndex, 0) + 8)

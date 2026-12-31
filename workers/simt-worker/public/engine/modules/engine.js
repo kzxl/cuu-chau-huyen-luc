@@ -196,10 +196,10 @@ const NAV_GROUPS = [
   {
     id: 'group.world',
     title: 'Thiên Hạ',
-    subtitle: 'Chiến sự, tông môn & phong vân',
+    subtitle: 'Thiên cơ, tông môn & phong vân',
     defaultScreenId: 'society.espionage',
     screens: [
-      navScreen('society.espionage', 'Chiến Sự', 'Mặt trận, tin đồn & mật thám'),
+      navScreen('society.espionage', 'Thiên Cơ', 'Đại kiếp, dị tượng & tranh đoạt linh mạch'),
       navScreen('politics.court', 'Tông Môn', 'Phẩm trật & bổng lộc tông phái'),
       navScreen('world.chronicle', 'Phong Vân', 'Bảng xếp hạng & biên niên thiên hạ'),
     ],
@@ -366,7 +366,7 @@ function hudAlerts(state) {
   if (sim.wars?.length > 0) {
     const w = sim.wars[0];
     const cityName = findCity(w.targetCityId)?.nameVi ?? `#${w.targetCityId}`;
-    alerts.push({ message: `Chiến sự đang nổ ra quanh ${cityName} (${sim.wars.length} mặt trận).`, level: 'Warning', screenId: 'society.espionage' });
+    alerts.push({ message: `Tông môn đang tranh linh mạch ở ${cityName}${sim.wars.length > 1 ? ` và ${sim.wars.length - 1} nơi khác` : ''}.`, level: 'Warning', screenId: 'society.espionage' });
   }
   const unreadLetters = (sim.letters || []).filter((l) => !l.claimed).length;
   if (unreadLetters > 0) {

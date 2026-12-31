@@ -711,7 +711,7 @@ export function resolveStrollChoice(state, choiceKey, param = null) {
         kind: 'price',
         titleVi: `Tin trà quán: ${targetCity.primarySpecialtyVi}`,
         bodyVi: `Khách trà nhắc tới biến động giá ${targetCity.primarySpecialtyVi} quanh ${targetCity.nameVi}.`,
-        impactHint: 'Kiểm chứng tại Phường Thị hoặc Sổ tình báo.',
+        impactHint: 'Kiểm chứng tại Phường Thị hoặc mục Thiên Cơ.',
         expiresDay: state.clock.dayIndex + 9
       });
     }

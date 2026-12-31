@@ -182,7 +182,7 @@ export function buildMapScene(state, recommendation = null, options = {}) {
     trade: 'Đang đi buôn bán',
     hunt: 'Đang lịch luyện trừ yêu',
     breakthrough_prep: 'Sắp độ kiếp (mời hộ pháp)',
-    war: 'Đang hành quân trợ chiến',
+    war: 'Đang lên đường trợ trận',
     auction: 'Đang dự Đấu Giá Hội'
   };
   for (const npc of HERO_NPCS) {

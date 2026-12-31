@@ -63,7 +63,7 @@ export function renderTooltip(entity, clientX, clientY) {
     if (sigs.abode && Number(sigs.abode.cityId) === c.id) sigLabels.push('Động Phủ');
     if ((sigs.escortCityIds || []).some((e) => Number(e.cityId) === c.id)) sigLabels.push('Hộ Pháp');
     tip.append(
-      el('div', 'map-tooltip-title', `${c.nameVi}${c.underSiege ? ' (Chiến sự)' : ''}`),
+      el('div', 'map-tooltip-title', `${c.nameVi}${c.underSiege ? ' (Tranh linh mạch)' : ''}`),
       el('div', 'map-tooltip-sub', `${c.regionVi}${c.factionNameVi ? ` · ${c.factionNameVi}` : ''} · Giá ${(c.priceFactorPermille / 1000).toFixed(2)}×${heroes}`)
     );
     if (c.wonderVi) tip.append(el('div', 'map-tooltip-sub', `Kỳ quan: ${c.wonderVi}`));
@@ -97,7 +97,7 @@ export function renderTooltip(entity, clientX, clientY) {
     const t = entity.data;
     const roleMap = {
       nemesis: 'Tử Địch',
-      army: 'Quân đội',
+      army: 'Đệ tử trợ trận',
       rival: 'Thương thủ',
       caravan: 'Linh chu',
       npc: 'Danh sĩ',
@@ -341,7 +341,7 @@ export function renderCityInspector(box, city) {
   if (city.art) scroller.appendChild(artFigure(city.art, city.wonderVi ? `Kỳ quan: ${city.wonderVi}` : ''));
 
   if (city.underSiege) {
-    const warNote = el('div', 'advice-bar is-warn', 'Thành đang có chiến sự giao tranh! Đường buôn biến động giá mạnh.');
+    const warNote = el('div', 'advice-bar is-warn', 'Các tông môn đang tranh linh mạch tại đây! Giá phường thị biến động mạnh.');
     warNote.style.marginBottom = '8px';
     scroller.appendChild(warNote);
   }
@@ -365,7 +365,7 @@ export function renderCityInspector(box, city) {
     scroller.appendChild(leaderRow('Trấn thủ', city.governorNameVi));
   }
   if (city.spyLevel > 0) {
-    scroller.appendChild(leaderRow('Lưới mật thám', `Cấp ${city.spyLevel}`));
+    scroller.appendChild(leaderRow('Truyền âm phù', `Cấp ${city.spyLevel}`));
   }
   if (city.storedItemsSummaryVi) {
     scroller.appendChild(leaderRow('Hàng ký gửi', city.storedItemsSummaryVi));
@@ -531,7 +531,7 @@ export function renderCityInspector(box, city) {
     travelList.appendChild(tpBtn);
   }
 
-  const spyBtn = el('button', 'btn btn-ghost btn-sm', 'Chiến sự & Mật thám');
+  const spyBtn = el('button', 'btn btn-ghost btn-sm', 'Thiên Cơ & Truyền âm phù');
   spyBtn.type = 'button';
   spyBtn.addEventListener('click', () => this.onOpenScreen?.('society.espionage'));
   travelList.appendChild(spyBtn);

@@ -99,7 +99,7 @@ export const GOAL_LABELS = {
   trade: 'Đang đi buôn bán',
   hunt: 'Đang lịch luyện trừ yêu',
   breakthrough_prep: 'Sắp độ kiếp (mời hộ pháp)',
-  war: 'Đang hành quân trợ chiến',
+  war: 'Đang lên đường trợ trận',
   auction: 'Đang dự Đấu Giá Hội'
 };
 export const PATH_GUILD_MAP = {

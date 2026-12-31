@@ -102,18 +102,18 @@ function resolveWars(state, world, rng, dayIndex) {
       targetId,
       shockDelta,
       attackerWon
-        ? `${winner} chiếm ${cityName(targetId)}, lương thảo và thiết giáp đội giá.`
-        : `Hãm thành ${cityName(targetId)} thất bại, chợ vẫn chao vì quân nhu.`,
+        ? `${winner} chiếm linh mạch ${cityName(targetId)}, đan dược và pháp khí đội giá.`
+        : `${winner} giữ được linh mạch ${cityName(targetId)}, phường thị vẫn chao vì khan đan dược.`,
       dayIndex + rng.nextInt(8, 16)
     );
     if (attackerWon && isCityId(targetId)) world.cityOwners[targetId] = int(war.attackerId, 0);
     pushChronicle(state, {
       dayIndex,
       dateShort: dateShort(dayIndex),
-      title: attackerWon ? 'Thành trì đổi chủ' : 'Hãm thành bất thành',
+      title: attackerWon ? 'Linh mạch đổi chủ' : 'Linh mạch vẫn vững',
       narrative: attackerWon
-        ? `${factionName(war.attackerId)} phá vòng vây tại ${cityName(targetId)}. Long kỳ cắm xuống phố, khói lương thảo bốc cao hơn mái điện.`
-        : `${factionName(war.defenderId)} giữ được ${cityName(targetId)}. Máu và tàn phù đọng ở cửa bắc, nhưng ấn tín thành chưa đổi chủ.`,
+        ? `${factionName(war.attackerId)} phá hộ sơn đại trận tại ${cityName(targetId)}. Linh mạch đổi chủ, kiếm quang còn vương trên mái điện.`
+        : `${factionName(war.defenderId)} giữ được ${cityName(targetId)}. Tàn phù rơi đầy cửa bắc, nhưng linh mạch chưa đổi chủ.`,
       cityId: targetId,
       nameVi: cityName(targetId)
     });
@@ -166,9 +166,9 @@ function startWar(state, world, rng, dayIndex) {
       dayIndex,
       cityId: targetCityId,
       kind: 'war',
-      titleVi: `Khói lửa áp sát ${cityName(targetCityId)}`,
-      bodyVi: `${attacker.nameVi} kéo quân từ ${cityName(fromCityId)} đánh ${cityName(targetCityId)}. Lương, thuốc và thiết giáp bắt đầu khan.`,
-      impactHint: 'Giá quân nhu có thể tăng cho đến khi trận tan.',
+      titleVi: `Linh mạch ${cityName(targetCityId)} bị tranh đoạt`,
+      bodyVi: `${attacker.nameVi} đưa đệ tử từ ${cityName(fromCityId)} tới tranh linh mạch ${cityName(targetCityId)}. Đan dược, phù lục và pháp khí bắt đầu khan.`,
+      impactHint: 'Giá phường thị có thể tăng cho đến khi phân định thắng bại.',
       expiresDay: resolveDay
     });
     return;
@@ -239,9 +239,9 @@ export function freshRumor(state, world, rng, dayIndex) {
       dayIndex,
       cityId: war.targetCityId,
       kind,
-      titleVi: `Quân kỳ hướng ${cityName(war.targetCityId)}`,
-      bodyVi: `${factionName(war.attackerId)} còn đóng quân trên đường tới ${cityName(war.targetCityId)}. Ai chở lương qua đó nên tính thêm máu.`,
-      impactHint: 'Đường gần mặt trận tăng nguy, giá quân nhu cứng.',
+      titleVi: `Kiếm quang hướng về ${cityName(war.targetCityId)}`,
+      bodyVi: `${factionName(war.attackerId)} còn bày trận trên đường tới ${cityName(war.targetCityId)}. Ai chở hàng qua đó nên mang thêm hộ thân phù.`,
+      impactHint: 'Đường gần nơi giao tranh thêm nguy hiểm, giá phường thị khó giảm.',
       expiresDay
     });
     if (entry) enrichRumorIntel(state, entry, rng);
@@ -360,7 +360,7 @@ function tickGrandCalamity(state, world, rng, dayIndex) {
       dayIndex,
       dateShort: dateShort(dayIndex),
       title: `Đại Kiếp: ${world.grandCalamity.titleVi}`,
-      narrative: `Toàn cõi chấn động! Hãy ra tay trừ yêu, tiếp tế hoặc lập trận hộ thành tại mục Chiến Sự.`,
+      narrative: `Toàn cõi chấn động! Hãy ra tay trừ yêu, góp linh thạch hoặc gia cố hộ thành đại trận tại mục Thiên Cơ.`,
       cityId: targetCity.id,
       nameVi: targetCity.nameVi
     });
@@ -378,7 +378,7 @@ export function supportGrandCalamity(state, modeRaw, options = {}) {
   let clash = null;
   let dropNote = '';
   if (mode === 'fight') {
-    if ((state.player?.stamina ?? 0) < 18) throw new SimError('calamity.stamina', 'Cần 18 thể lực để xung trận trừ kiếp.');
+    if ((state.player?.stamina ?? 0) < 18) throw new SimError('calamity.stamina', 'Cần 18 thể lực để ra tay trừ kiếp.');
     state.player.stamina = Math.max(0, (state.player.stamina || 0) - 18);
     state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + scaleFatigueGain(state, 12));
     contrib = 35;
@@ -442,9 +442,9 @@ export function supportGrandCalamity(state, modeRaw, options = {}) {
       }
     }
   } else if (mode === 'supply') {
-    chargeLiquid(state, 180, 'CALAMITY.SUPPLY', `Tiếp tế chống ${cal.titleVi}`, 'world');
+    chargeLiquid(state, 180, 'CALAMITY.SUPPLY', `Góp linh thạch chống ${cal.titleVi}`, 'world');
     contrib = 30;
-    note = 'Tiếp tế 180 linh thạch quân nhu';
+    note = 'Góp 180 linh thạch';
   } else if (mode === 'ward') {
     const c = state.cultivation || {};
     if ((c.spiritQi || 0) < 20) throw new SimError('calamity.qi', 'Cần 20 linh khí để gia cố đại trận hộ thành.');
@@ -525,12 +525,12 @@ export function getActiveRouteHazard(state, fromId, toId) {
   if (strength >= BLOCK_STRENGTH) {
     return {
       dangerDelta: 2,
-      blockedReasonVi: `Phong tỏa: đại quân khóa lối quanh ${place}. Đoàn xe không vượt được cho đến khi thế trận hạ xuống.`
+      blockedReasonVi: `Phong tỏa: hộ sơn đại trận khóa lối quanh ${place}. Đoàn xe không vượt được cho đến khi giao tranh lắng xuống.`
     };
   }
   return {
     dangerDelta,
-    blockedReasonVi: `Cảnh báo: chiến sự đang ép về ${place}, sát khí trên đường tăng thêm.`
+    blockedReasonVi: `Cảnh báo: tông môn đang tranh linh mạch ở ${place}, sát khí trên đường tăng thêm.`
   };
 }
 
@@ -573,7 +573,7 @@ export function buildMapTravellers(state) {
     pushTraveller(travellers, {
       id: `army:${warId}`,
       kind: 'army',
-      labelVi: `${factionName(war.attackerId)} tiến đánh ${cityName(war.targetCityId)}`,
+      labelVi: `${factionName(war.attackerId)} tranh linh mạch ${cityName(war.targetCityId)}`,
       fromId: war.fromCityId,
       toId: war.targetCityId,
       progress: gone / span,

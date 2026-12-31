@@ -92,8 +92,8 @@ export function marketPressureLineVi(state, city) {
   const sky = getCelestialPhenomenon(state?.clock?.dayIndex ?? 0).code;
   const moon = sky === 'blood_moon';
   const tide = sky === 'qi_tide';
-  if (war && (moon || tide)) return 'Chiến sự và thiên tượng đang làm giá phường thị đổi.';
-  if (war) return 'Chiến sự đang khiến hàng tại đây đắt hơn.';
+  if (war && (moon || tide)) return 'Tông môn giao tranh và thiên tượng đang làm giá phường thị đổi.';
+  if (war) return 'Tông môn đang giao tranh, hàng tại đây đắt hơn.';
   if (moon) return 'Huyết nguyệt đang đẩy giá trân bảo quý.';
   if (tide) return 'Linh triều đang dâng, hàng thường và đồ đi đường rẻ hơn một chút.';
   return '';

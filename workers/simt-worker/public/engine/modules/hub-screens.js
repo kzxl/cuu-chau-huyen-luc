@@ -208,7 +208,7 @@ function routeHubTarget(screenId, commandId) {
   if (v === 'tribulation' || v === 'delve' || v === 'succession') return 'adventures';
   if (v === 'auction' || v === 'ambush' || v === 'duel_nemesis' || v === 'appease_nemesis') return 'auction';
   if (v === 'abode' || v === 'commission' || v === 'tournament') return 'abode';
-  if (v === 'help_npc_bt' || v === 'calamity' || v === 'verify_intel') return 'society.espionage';
+  if (v === 'help_npc_bt' || v === 'calamity' || v === 'verify_intel' || v === 'sabotage_rival') return 'society.espionage';
   if (v === 'smuggle' || v === 'smuggle_bribe') return 'black_market';
   if (v === 'socket' || v === 'unsocket') return 'talisman_socket';
   if (v === 'artifact') return 'artifact';
