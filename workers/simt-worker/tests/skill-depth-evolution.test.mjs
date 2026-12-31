@@ -64,8 +64,9 @@ test('Skill Evolution branches unlock free at Rank 3, cost 1 daoInsight to switc
   assert.equal(blocked.ok, false);
   assert.equal(blocked.errorCode, 'skill.rank_required');
 
-  // Advance to Rank 3 (Đại Thành: 30 + 60 = 90 xp)
-  recordSkillUse(e.state, 'basic_pierce_sword', 95);
+  // Rank 3 is a precondition for evolution; ranking itself is covered by the bottleneck tests.
+  e.state.social.skillMastery.basic_pierce_sword.rank = 3;
+  e.state.social.skillMastery.basic_pierce_sword.xp = 0;
   assert.ok(getSkillMastery(e.state, 'basic_pierce_sword').rank >= 3);
 
   // Preview must be valid
@@ -144,10 +145,11 @@ test('Self-Created Fusion creates Địa-grade dual-element hybrid skill and cap
   assert.equal(blockRank.ok, false);
   assert.equal(blockRank.errorCode, 'skill.fuse_rank');
 
-  // Train all 3 to Rank 2 (Tiểu Thành)
-  recordSkillUse(e.state, 'basic_pierce_sword', 35);
-  recordSkillUse(e.state, 'basic_breath_guard', 35);
-  recordSkillUse(e.state, 'basic_flame_palm', 35);
+  // Rank 2 is a precondition for fusion; ranking itself is covered by the bottleneck tests.
+  for (const code of ['basic_pierce_sword', 'basic_breath_guard', 'basic_flame_palm']) {
+    e.state.social.skillMastery[code].rank = 2;
+    e.state.social.skillMastery[code].xp = 0;
+  }
   assert.ok(getFusionCandidates(e.state).length >= 3);
 
   // Fuse #1: kim/single + thủy/support -> Địa-grade dual-element + hybrid support

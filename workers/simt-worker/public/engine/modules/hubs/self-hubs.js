@@ -545,8 +545,11 @@ export function renderCultivationHub(state) {
     title: 'Tu Luyện & Mệnh Cách',
     statusLine: `${tier.nameVi} · ${subStageName} · Tu Vi ${exp}/${tier.expMax ?? '—'}`,
     recommendation: canBreakthrough
-      ? `${forecast.breakdownVi}. Chọn phương thức độ kiếp phù hợp để ngưng phẩm chất cao!`
+      ? `Đạo tâm ${forecast.totalScore}/${forecast.target}`
       : '',
+    adviceNotes: canBreakthrough
+      ? [forecast.breakdownVi.replace(/^Đạo tâm \d+\/\d+\s*/, ''), 'Chọn phương thức độ kiếp phù hợp để ngưng phẩm chất cao.']
+      : [],
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',

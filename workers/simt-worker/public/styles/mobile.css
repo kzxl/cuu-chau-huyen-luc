@@ -208,6 +208,10 @@ textarea,
   display: none;
 }
 
+.hero-card.is-collapsed .hero-ready-btn {
+  min-height: 36px;
+}
+
 /* The hint is one line; a tap on it opens the full text. */
 .starter-hint-card:not(.is-open) {
   flex-direction: row;
@@ -733,6 +737,18 @@ textarea,
   padding: 10px 4px;
 }
 
+.clash-log {
+  height: 10.5em;
+  min-height: 10.5em;
+  max-height: 10.5em;
+  padding: 5px 6px;
+}
+
+.clash-log-line {
+  grid-template-columns: 1.1em 1fr;
+  column-gap: 4px;
+}
+
 .clash-seal {
   width: 52px;
   height: 52px;
@@ -1004,6 +1020,10 @@ textarea,
 
 .npc-chat-footer {
   flex-wrap: wrap;
+}
+
+.npc-chat-topic {
+  min-height: var(--tap);
 }
 
 .clash-medallion,

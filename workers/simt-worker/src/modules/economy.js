@@ -9,4 +9,4 @@ export {
   renderItemHubScreen,
   renderCaravanScreen,
 } from './economy/renderers.js';
-export { buyGoods, previewEconomyCommand, executeEconomyCommand, tickEconomyDays } from './economy/commands.js';
+export { buyGoods, previewEconomyCommand, executeEconomyCommand, tickEconomyDays, listSessionConsumables, useBagConsumable } from './economy/commands.js';

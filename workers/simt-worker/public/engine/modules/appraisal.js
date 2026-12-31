@@ -138,7 +138,7 @@ export function renderAppraisalSection(state) {
     rows: [{
       key: 'skill:appraisal',
       title: 'Thẩm Định',
-      cells: ['Thẩm Định', appraisalLabel(state), `Cấp ${SEE_THROUGH_LEVEL.rare} nhìn ra thể chất Hiếm, cấp ${SEE_THROUGH_LEVEL.sacred} nhìn ra Thánh phẩm`],
+      cells: ['Thẩm Định', appraisalLabel(state), `Cấp ${SEE_THROUGH_LEVEL.rare} nhìn ra thể chất Hiếm, cấp ${SEE_THROUGH_LEVEL.sacred} nhìn ra Thánh phẩm. Trước trận, cấp cao nhìn thêm giáp, điểm yếu và huyết mạch yêu vật.`],
       commands: canLearnAlone
         ? [{ id: 'appraise:learn:alone', label: 'Tự lĩnh ngộ', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: `${LEARN_ALONE.insights} ngộ đạo, ${LEARN_ALONE.days} ngày` }]
         : [],

@@ -110,7 +110,8 @@ test('arena and gate clashes include enriched metadata and auto-skill bonus only
   assert.equal(arenaEq.clash.autoSkill?.powerBonus, EQUIPPED_SKILL_CLASH_BONUS);
   // Learned skill (+6 passive in computeCombatBreakdown) + equipped clash bonus (+4) = +10 over plain
   assert.equal(arenaEq.clash.playerPower, arenaPlain.clash.playerPower + 6 + EQUIPPED_SKILL_CLASH_BONUS);
-  assert.match(arenaEq.message, /Tự tung/);
+  assert.equal(arenaEq.clash.autoSkill?.nameVi != null, true);
+  assert.doesNotMatch(arenaEq.message, /Giáp địch|Tự tung/);
 
   // Gate clash
   const gate = equipped.state.worldSim.gates.find((g) => g.anchorCityId === 45 && g.rank === 'E') || equipped.state.worldSim.gates[0];

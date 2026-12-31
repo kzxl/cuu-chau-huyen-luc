@@ -1,6 +1,40 @@
 /** Pure ES2022 structured multi-beat event chronicle logger for interactive sessions and stroll outcomes. */
 import { pushBounded } from '../core/state-utils.js';
 
+/** Compact reward chips for a session ending. A repeated "Thu N name" pickup line is dropped. */
+export function endingRewardVi({ cash = 0, exp = 0, itemLabels = [], shareNote = '', extras = '' } = {}) {
+  const parts = [];
+  parts.push(`+${Math.trunc(Number(cash) || 0)} linh thạch`);
+  parts.push(`+${Math.trunc(Number(exp) || 0)} Tu Vi`);
+  const names = new Set();
+  for (const label of itemLabels) {
+    const text = String(label || '').trim();
+    if (!text) continue;
+    parts.push(text);
+    const name = text.replace(/^\d+\s+/, '');
+    if (name) names.add(name);
+  }
+  const share = String(shareNote || '').trim().replace(/\.$/, '').replace(/,\s+/g, ' · ');
+  if (share) parts.push(share);
+
+  const blob = String(extras || '')
+    .replace(/\[([^\]]+)\]/g, '$1')
+    .replace(/!+/g, ' · ')
+    .replace(/\.\s+/g, ' · ');
+  for (const raw of blob.split(/\s*·\s*/)) {
+    let note = raw.replace(/\s+/g, ' ').trim().replace(/[.;]$/, '');
+    if (!note) continue;
+    const picked = note.match(/^Thu\s+\d+\s+(.+)$/);
+    if (picked && names.has(picked[1].trim())) continue;
+    note = note.replace(/,\s+/g, ' · ');
+    for (const piece of note.split(/\s*·\s*/)) {
+      const bit = piece.trim();
+      if (bit) parts.push(bit);
+    }
+  }
+  return parts.join(' · ');
+}
+
 const VALID_TONES = new Set(['info', 'positive', 'warn', 'danger', 'epic']);
 
 function normalizeTone(tone) {

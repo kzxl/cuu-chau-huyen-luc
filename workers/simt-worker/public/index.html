@@ -7,24 +7,26 @@
   <script type="importmap">
   {
     "imports": {
-      "/js/boot-loader.js": "/js/boot-loader.js?v=53",
-      "/js/city-inspector.js": "/js/city-inspector.js?v=53",
-      "/js/dom-utils.js": "/js/dom-utils.js?v=53",
-      "/js/api.js": "/js/api.js?v=53",
-      "/js/local-store.js": "/js/local-store.js?v=53",
-      "/js/idb-store.js": "/js/idb-store.js?v=53",
-      "/js/settings.js": "/js/settings.js?v=53",
-      "/js/map-canvas.js": "/js/map-canvas.js?v=53",
-      "/js/map-engine.js": "/js/map-engine.js?v=53",
-      "/js/map-geography.js": "/js/map-geography.js?v=53",
-      "/js/map-events.js": "/js/map-events.js?v=53",
-      "/js/map-world-layers.js": "/js/map-world-layers.js?v=53",
-      "/js/map-screen-layers.js": "/js/map-screen-layers.js?v=53",
-      "/js/map-inspectors.js": "/js/map-inspectors.js?v=53",
-      "/js/screen-renderer.js": "/js/screen-renderer.js?v=53",
-      "/js/screen-sections.js": "/js/screen-sections.js?v=53",
-      "/js/app-modals.js": "/js/app-modals.js?v=53",
-      "/js/legal-content.js": "/js/legal-content.js?v=53",
+      "/js/boot-loader.js": "/js/boot-loader.js?v=70",
+      "/js/city-inspector.js": "/js/city-inspector.js?v=70",
+      "/js/dom-utils.js": "/js/dom-utils.js?v=70",
+      "/js/delta-chips.js": "/js/delta-chips.js?v=70",
+      "/js/clash-turns.js": "/js/clash-turns.js?v=70",
+      "/js/api.js": "/js/api.js?v=70",
+      "/js/local-store.js": "/js/local-store.js?v=70",
+      "/js/idb-store.js": "/js/idb-store.js?v=70",
+      "/js/settings.js": "/js/settings.js?v=70",
+      "/js/map-canvas.js": "/js/map-canvas.js?v=70",
+      "/js/map-engine.js": "/js/map-engine.js?v=70",
+      "/js/map-geography.js": "/js/map-geography.js?v=70",
+      "/js/map-events.js": "/js/map-events.js?v=70",
+      "/js/map-world-layers.js": "/js/map-world-layers.js?v=70",
+      "/js/map-screen-layers.js": "/js/map-screen-layers.js?v=70",
+      "/js/map-inspectors.js": "/js/map-inspectors.js?v=70",
+      "/js/screen-renderer.js": "/js/screen-renderer.js?v=70",
+      "/js/screen-sections.js": "/js/screen-sections.js?v=70",
+      "/js/app-modals.js": "/js/app-modals.js?v=70",
+      "/js/legal-content.js": "/js/legal-content.js?v=70",
       "@kzxl/zerojs/math": "/engine/vendor/zerojs/math.js",
       "@kzxl/zerojs/text": "/engine/vendor/zerojs/text.js",
       "@kzxl/zerojs/rng": "/engine/vendor/zerojs/rng.js",
@@ -42,16 +44,16 @@
     }
   }
   </script>
-  <link rel="modulepreload" href="/js/app.js?v=53" />
-  <link rel="modulepreload" href="/js/boot-loader.js?v=53" />
-  <link rel="modulepreload" href="/js/dom-utils.js?v=53" />
-  <link rel="modulepreload" href="/js/api.js?v=53" />
-  <link rel="modulepreload" href="/js/local-store.js?v=53" />
-  <link rel="modulepreload" href="/js/settings.js?v=53" />
+  <link rel="modulepreload" href="/js/app.js?v=70" />
+  <link rel="modulepreload" href="/js/boot-loader.js?v=70" />
+  <link rel="modulepreload" href="/js/dom-utils.js?v=70" />
+  <link rel="modulepreload" href="/js/api.js?v=70" />
+  <link rel="modulepreload" href="/js/local-store.js?v=70" />
+  <link rel="modulepreload" href="/js/settings.js?v=70" />
   <link rel="modulepreload" href="/engine/vendor/zerojs/lazy.js" />
-  <link rel="stylesheet" href="/styles/tokens.css?v=53" />
-  <link rel="stylesheet" href="/styles/app.css?v=53" />
-  <link rel="stylesheet" href="/styles/mobile.css?v=53" media="(max-width: 900px), (max-height: 480px)" />
+  <link rel="stylesheet" href="/styles/tokens.css?v=70" />
+  <link rel="stylesheet" href="/styles/app.css?v=70" />
+  <link rel="stylesheet" href="/styles/mobile.css?v=70" media="(max-width: 900px), (max-height: 480px)" />
 </head>
 <body>
   <main id="app-shell" class="app-shell" aria-label="Cửu Châu Huyền Lục">
@@ -104,7 +106,6 @@
                   <span class="vital-label">Tu vi</span>
                   <div class="vital-track"><div id="bar-exp" class="vital-fill is-jade"></div></div>
                   <span id="val-exp" class="vital-val tabular">0/100</span>
-                  <button type="button" id="btn-breakthrough" class="btn btn-sm btn-seal vital-ready hidden" title="Tu vi viên mãn, mở Tu Luyện để độ kiếp">Độ kiếp</button>
                 </div>
                 <div class="vital-row">
                   <span class="vital-label">Linh khí</span>
@@ -117,6 +118,7 @@
                   <span id="val-exp-pool" class="vital-val tabular">100/100</span>
                 </div>
               </div>
+              <button type="button" id="btn-breakthrough" class="btn btn-sm btn-seal hero-ready-btn hidden" title="Tu vi viên mãn, mở Tu Luyện để độ kiếp">Độ kiếp</button>
               <div class="hero-meta-grid">
                 <span class="hud-stat is-jade"><span class="hud-stat-label">Linh thạch</span><strong id="hud-cash" class="tabular">0</strong></span>
                 <span class="hud-stat"><span class="hud-stat-label">Két</span><strong id="hud-safe" class="tabular">0</strong></span>
@@ -352,6 +354,6 @@
   <!-- Toast Notifications -->
   <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
-  <script type="module" src="/js/app.js?v=53"></script>
+  <script type="module" src="/js/app.js?v=70"></script>
 </body>
 </html>

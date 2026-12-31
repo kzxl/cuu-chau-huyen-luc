@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { buildClashTurns, clashBeatTiming } from '../public/js/clash-turns.js';
+import { buildClashTurns, clashBeatTiming, clashLogEntry, clashPace, normalizeClashEnemies, skillCastPercents } from '../public/js/clash-turns.js';
 import { hashCanonical } from '@kzxl/zerojs/hash';
 import { SimEngine } from '../src/modules/engine.js';
 import { HERO_NPCS } from '../src/modules/character-data.js';
@@ -181,7 +181,41 @@ test('UI uses scaleX HP bars, 1-vs-N fallback, and managed timer cleanup', async
   assert.match(appJs, /const timers = new Set\(\)/);
   assert.match(appJs, /clearTimers\(\)/);
   assert.match(appJs, /clash-enemy-grid/);
+  assert.match(appJs, /clashLogEntry\(beat, clash, enemies\)/);
+  assert.match(appJs, /Thi triển \$\{pct\}%/);
+  assert.match(appJs, /fillLog\(\)/);
+  assert.match(appJs, /log\.setAttribute\('aria-live', 'polite'\)/);
+  assert.doesNotMatch(appJs, /stage\.setAttribute\('aria-live'/);
+  assert.match(appCss, /\.clash-log-line\.is-deal/);
+  assert.match(appCss, /\.clash-log\s*\{[^}]*height:\s*11\.5em/);
+  assert.match(mobileCss, /\.clash-log\s*\{[^}]*height:\s*10\.5em/);
   assert.match(mobileCss, /\.clash-arena\.is-multi/);
+});
+
+test('each blow logs damage dealt or damage taken, and cast share follows the turns a skill is used', () => {
+  const autoSkill = { code: 's1', nameVi: 'Hỏa Vũ', glyph: '火', vfx: 'flame', targeting: 'aoe', source: 'equipped_skill' };
+  const daoTech = { path: 'sword', nameVi: 'Kiếm Ý', glyph: '劍', vfx: 'slash' };
+  const clash = clashOf(3, { autoSkill, daoTech, playerBlood: { before: 100, after: 88, max: 100 } });
+  const script = buildClashTurns(clash);
+  const enemies = normalizeClashEnemies(clash);
+  const player = script.beats.find((beat) => beat.side === 'player');
+  const dealt = clashLogEntry(player, clash, enemies);
+  const dealtSum = player.hits.reduce((sum, hit) => sum + hit.damage, 0);
+  assert.equal(dealt.tone, 'deal');
+  assert.match(dealt.text, new RegExp(`gây ${dealtSum}$`));
+  assert.ok(player.hits.every((hit) => dealt.detail.includes(`−${hit.damage}`)));
+
+  const counter = script.beats.find((beat) => beat.side === 'enemy');
+  const taken = clashLogEntry(counter, clash, enemies);
+  assert.equal(taken.tone, 'take');
+  assert.match(taken.text, new RegExp(`nhận ${counter.playerDamage}$`));
+
+  const cast = skillCastPercents(script);
+  assert.equal(cast.total, script.turns);
+  assert.equal(cast.counts.s1, 2);
+  assert.equal(cast.pct.s1, Math.round((2 / script.turns) * 100));
+  assert.equal(cast.counts['dao:sword'], 1);
+  assert.equal(skillCastPercents(buildClashTurns(clash, false)).pct.s1, undefined);
 });
 
 const pack = (n) => Array.from({ length: n }, (_, i) => ({ id: `e${i}`, nameVi: `Yêu ${i}`, power: 10 + i * 5, isBoss: i === n - 1 }));
@@ -227,13 +261,19 @@ test('a battle plays as turns: the player strikes, then every enemy still standi
 });
 
 test('battle pacing leaves time to read each blow without dragging on, and the fast setting halves it', () => {
-  const lengthOf = (clash, fast) => buildClashTurns(clash).beats
-    .map((b) => clashBeatTiming(b, clash.enemies.length, fast))
-    .reduce((sum, t) => sum + t.windUp + t.hold, 0);
+  const lengthOf = (clash, fast) => {
+    const script = buildClashTurns(clash);
+    const pace = clashPace(script.beats, clash.enemies.length);
+    return script.beats
+      .map((b) => clashBeatTiming(b, clash.enemies.length, fast, pace))
+      .reduce((sum, t) => sum + t.windUp + t.hold, 0);
+  };
   for (const n of [1, 2, 3, 4]) {
     const normal = lengthOf(clashOf(n), false);
     assert.ok(normal >= 5000 && normal <= 12000, `${n} enemies last ${normal}ms`);
     assert.ok(lengthOf(clashOf(n), true) <= normal / 2);
+    const lost = lengthOf(clashOf(n, { win: false }), false);
+    assert.ok(lost <= 12000, `${n} enemies losing last ${lost}ms`);
   }
 });
 

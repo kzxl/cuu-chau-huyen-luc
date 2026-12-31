@@ -26,6 +26,10 @@ test('the hero card carries realm progress itself, with no second strip', () => 
     assert.match(html, new RegExp(`id="${id}"`));
   }
   assert.doesNotMatch(html + app, /mystic-banner/);
+  assert.match(html, /id="btn-breakthrough"[^>]*hero-ready-btn/);
+  const tuViRow = html.match(/<div class="vital-row">\s*<span class="vital-label">Tu vi<\/span>[\s\S]*?<\/div>/)?.[0] ?? '';
+  assert.doesNotMatch(tuViRow, /btn-breakthrough/);
+  assert.doesNotMatch(app, /valExp\.classList\.toggle\('hidden'/);
 
   const e = SimEngine.createNew({ campaignId: 'hero_card', name: 'Lâm Trần', scenarioCode: '184', seed: 5, startCityId: 45 });
   const { cultivation } = e.getHudState();

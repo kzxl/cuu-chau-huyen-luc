@@ -67,6 +67,12 @@ test('Dao Than opens on the character sheet and keeps the long lists behind chip
   assert.ok(visible.length <= 6);
   assert.ok(cult.sections.some((s) => (s.rows || []).some((r) => (r.tags || []).includes('destiny'))));
 
+  e.state.cultivation.cultivationExp = 9999;
+  const ready = e.getScreen('self.cultivation');
+  assert.match(ready.recommendation, /^Đạo tâm \d+\/\d+$/);
+  assert.ok(ready.adviceNotes?.some((line) => /Nền \d+/.test(line)));
+  assert.doesNotMatch(ready.recommendation, /Nền |Hộ pháp|Chọn phương thức/);
+
   assert.equal(cult.layout, 'dao-than');
   const sheet = cult.characterSheet;
   assert.ok(sheet);

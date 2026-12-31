@@ -1,4 +1,23 @@
 import { bloodOf } from '../core/state-utils.js';
+
+/** Next fight the clash verdict may start without leaving the expedition. */
+function clashAgainCommand(session, commandId) {
+  if (!session) return null;
+  const key = String(commandId ?? '').split(':').pop();
+  if (session.kind === 'gate' && session.step >= 1 && session.step <= 3) {
+    return key === 'skill' ? 'gate:act:skill' : 'gate:act:advance';
+  }
+  if (session.kind !== 'wild') return null;
+  const enc = session.encounter;
+  const fighting = enc && !enc.resolved && (enc.kind === 'pack' || enc.kind === 'npc_distress' || enc.guardianPending);
+  if (fighting) {
+    if (key === 'skill_strike') return 'wild:act:skill_strike';
+    if (key === 'rescue_fight') return 'wild:act:rescue_fight';
+    return 'wild:act:fight';
+  }
+  if (enc?.resolved && session.step < session.totalSteps) return 'wild:act:advance_deep';
+  return null;
+}
 import { addDays, formatDateLong, formatDateShort, getEraTitle, getSeason, getSolarTerm, toDayIndex } from '../core/clock.js';
 import { migrateSaveCodes } from '../core/code-migrate.js';
 import { buildFinancialReport } from '../core/ledger.js';
@@ -50,7 +69,7 @@ import { awaitingCare, executePartyCommand, previewPartyCommand, renderPartySect
 import { executeJobCommand, jobBoardView, lateJobAlerts, previewJobCommand, tickJobs } from './town-jobs.js';
 import { executeNoticeCommand, noticeNews, previewNoticeCommand, tickNotices } from './notices.js';
 import { executeHuntCommand, previewHuntCommand, renderHuntsSection, tickHunts } from './hunts.js';
-import { ensureInitialGates, executeGateCommand, gateGrade, tickGateDays } from './gates.js';
+import { ensureInitialGates, executeGateCommand, gateGrade, refreshGateView, tickGateDays } from './gates.js';
 import {
   checkProactiveCityEncounter,
   ensureInitialProposal,
@@ -62,7 +81,7 @@ import {
 import { finalizeSessionSnapshot } from './event-beats.js';
 import { executeNpcChatCommand, previewNpcChatCommand } from './npc-dialogue.js';
 import { executeSkillEquipCommand, previewSkillEquipCommand } from './combat-skills.js';
-import { currentWildSite, executeWildCommand, leaveWildSite, previewWildCommand } from './wilderness.js';
+import { currentWildSite, executeWildCommand, leaveWildSite, previewWildCommand, refreshWildView } from './wilderness.js';
 import { executeTacticsCommand, previewTacticsCommand, tickTacticsAvatarQueueDays } from './tactics-avatar-queue.js';
 import { executeAppraisalCommand, previewAppraisalCommand } from './appraisal.js';
 import { executeCookingCommand, previewCookingCommand } from './cooking.js';
@@ -684,7 +703,7 @@ export class SimEngine {
       const res = previewBeastCommand(this.state, commandId, { unlockedTitles: tb.unlockedCodes, tameBonusPct: tb.tameBonusPct });
       return res?.messageVi || (res?.ok ? 'Thực hiện lệnh linh thú.' : 'Lệnh linh thú chưa khả dụng.');
     }
-    if (['equip_skill', 'unequip_skill', 'buy_skill', 'practice_skill', 'evolve_skill', 'pin_skill', 'fuse_skill'].includes(verb)) return previewSkillEquipCommand(this.state, commandId);
+    if (['equip_skill', 'unequip_skill', 'buy_skill', 'practice_skill', 'breakthrough_skill', 'evolve_skill', 'pin_skill', 'fuse_skill'].includes(verb)) return previewSkillEquipCommand(this.state, commandId);
     if (verb === 'socket' || verb === 'unsocket') return previewSocketCommand(this.state, commandId);
     if (verb === 'artifact') return previewArtifactCommand(this.state, commandId);
     if (verb === 'abode_ward') return previewAbodeWardCommand(this.state, commandId);
@@ -761,7 +780,14 @@ export class SimEngine {
         completedSession,
         sessionUpdated,
         clash: result?.clash
-          ? { ...result.clash, playerBlood: { before: bloodBefore, after: Math.min(bloodBefore, bloodAfter.value), max: bloodAfter.max } }
+          ? {
+            ...result.clash,
+            playerBlood: { before: bloodBefore, after: Math.min(bloodBefore, bloodAfter.value), max: bloodAfter.max },
+            againCommand: clashAgainCommand(this.state.activeSession, commandId),
+            bagUses: this.state.activeSession?.bagUses ?? [],
+            pillScreenId: this.state.activeSession?.kind === 'wild' ? 'world.chronicle' : 'world.realms',
+            pillPrefix: this.state.activeSession?.kind === 'wild' ? 'wild:act:pill:' : 'gate:act:pill:',
+          }
           : null,
         dialogue: result?.dialogue ?? null,
         newMessages: result?.newMessages ?? null,
@@ -853,6 +879,8 @@ export class SimEngine {
     if (commandId === 'session:resume') {
       const session = this.state.activeSession;
       if (!session) throw new SimError('session.none', 'Không có chuyến đi nào đang dở.');
+      if (session.kind === 'gate') refreshGateView(this.state, session);
+      if (session.kind === 'wild') refreshWildView(this.state, session);
       return { message: `Tiếp tục ${session.titleVi}.`, daysAdvanced: 0, resumed: true };
     }
     if (verb === 'tactics') return executeTacticsCommand(this.state, commandId);
@@ -890,7 +918,7 @@ export class SimEngine {
     if (verb === 'gate') return executeGateCommand(this.state, commandId);
     if (verb === 'wild') return executeWildCommand(this.state, commandId);
     if (verb === 'beast') return this.#executeBeast(commandId);
-    if (['equip_skill', 'unequip_skill', 'buy_skill', 'practice_skill', 'evolve_skill', 'pin_skill', 'fuse_skill'].includes(verb)) return executeSkillEquipCommand(this.state, commandId);
+    if (['equip_skill', 'unequip_skill', 'buy_skill', 'practice_skill', 'breakthrough_skill', 'evolve_skill', 'pin_skill', 'fuse_skill'].includes(verb)) return executeSkillEquipCommand(this.state, commandId);
     if (verb === 'socket' || verb === 'unsocket') return executeSocketCommand(this.state, commandId);
     if (verb === 'artifact') return executeArtifactCommand(this.state, commandId);
     if (verb === 'abode_ward') return executeAbodeWardCommand(this.state, commandId);

@@ -6,6 +6,7 @@ import { formatInt } from '@kzxl/zerojs/text';
 import { Api } from './api.js';
 import { artFigure, bustPortrait, el, leaderRow, portrait } from './dom-utils.js';
 import { progressBar, tagChip } from './screen-sections.js';
+import { deltaParts, uncoveredDeltaParts } from './delta-chips.js';
 import { saveSettings, countAlerts, groupAlerts, visibleAlerts } from './settings.js';
 import { LEGAL_META, LEGAL_TABS } from './legal-content.js';
 
@@ -64,8 +65,13 @@ export function createAppModals(ctx) {
     if (dom.modalCard) dom.modalCard.dataset.sessionKind = completed.kind || 'event';
     const feed = renderBeatFeed(completed.beats, []);
     if (feed) nodes.push(feed);
-    const verdictCls = completed.tone === 'warn' ? ' is-warn' : completed.tone === 'danger' ? ' is-danger' : '';
-    nodes.push(el('div', `beat-verdict${verdictCls}`, completed.verdictVi || 'Diễn biến đã khép lại.'));
+    const verdictText = completed.verdictVi || 'Diễn biến đã khép lại.';
+    const lastBeat = Array.isArray(completed.beats) ? completed.beats[completed.beats.length - 1] : null;
+    const verdictAlreadyShown = Boolean(lastBeat && String(lastBeat.textVi || '') === verdictText);
+    if (!verdictAlreadyShown) {
+      const verdictCls = completed.tone === 'warn' ? ' is-warn' : completed.tone === 'danger' ? ' is-danger' : '';
+      nodes.push(el('div', `beat-verdict${verdictCls}`, verdictText));
+    }
     const doneBtn = el('button', 'btn btn-seal', 'Khép lại diễn biến');
     doneBtn.type = 'button';
     doneBtn.addEventListener('click', closeModal);
@@ -105,12 +111,46 @@ export function createAppModals(ctx) {
       nodes.push(bar);
     }
 
-    if (session.narrativeVi) {
-      nodes.push(el('p', 'session-narrative', session.narrativeVi));
+    const narrative = String(session.narrativeVi || '').trim();
+    if (narrative) {
+      nodes.push(el('p', 'session-narrative', narrative));
     }
 
-    const feed = renderBeatFeed(session.beats, session.log);
+    const beats = (Array.isArray(session.beats) ? session.beats : [])
+      .filter((beat) => String(beat?.textVi || '').trim() !== narrative);
+    const feed = renderBeatFeed(beats, narrative || beats.length ? [] : session.log);
     if (feed) nodes.push(feed);
+
+    if (session.foeSight?.lines?.length) {
+      const sight = el('section', 'foe-sight');
+      sight.appendChild(el('h3', 'foe-sight-title', session.foeSight.titleVi || 'Yêu vật'));
+      const list = el('ul', 'foe-sight-lines');
+      for (const line of session.foeSight.lines) list.appendChild(el('li', '', line));
+      sight.appendChild(list);
+      nodes.push(sight);
+    }
+
+    if (session.bagUses?.length) {
+      const bag = el('section', 'session-bag');
+      bag.appendChild(el('h3', 'foe-sight-title', 'Đan dược trong túi'));
+      const bagList = el('div', 'session-bag-list');
+      for (const item of session.bagUses) {
+        const btn = el('button', 'btn session-bag-btn');
+        btn.type = 'button';
+        btn.append(
+          el('span', 'session-choice-label', `${item.nameVi} ×${item.qty}`),
+          el('span', 'session-choice-desc', item.hintVi || '')
+        );
+        btn.addEventListener('click', () => runSessionAction(
+          session.kind === 'wild' ? 'world.chronicle' : 'world.realms',
+          `${session.kind === 'wild' ? 'wild' : 'gate'}:act:pill:${item.id}`,
+          fallbackScreenId
+        ));
+        bagList.appendChild(btn);
+      }
+      bag.appendChild(bagList);
+      nodes.push(bag);
+    }
 
     const choiceWrap = el('div', 'session-choices');
     for (const ch of (session.choices || [])) {
@@ -121,25 +161,62 @@ export function createAppModals(ctx) {
         el('span', 'session-choice-label', ch.label),
         el('span', 'session-choice-desc', ch.desc || '')
       );
-      btn.addEventListener('click', async () => {
-        if (state.busy) return;
-        state.busy = true;
-        try {
-          const res = await Api.executeCommand(ch.screenId || fallbackScreenId, ch.commandId, null);
+      btn.addEventListener('click', () => runSessionAction(ch.screenId || fallbackScreenId, ch.commandId, fallbackScreenId));
+      choiceWrap.appendChild(btn);
+    }
+    nodes.push(choiceWrap);
+
+    async function runSessionAction(screenId, commandId, resumeScreenId) {
+      if (state.busy) return;
+      state.busy = true;
+      try {
+        let nextScreen = screenId;
+        let nextCommand = commandId;
+        for (;;) {
+          const res = await Api.executeCommand(nextScreen, nextCommand, null);
           if (res.state) updateHud(res.state);
           if (res.map) getMapCanvas().render(res.map);
-          if (state.activeScreenId && res.screen && state.activeScreenId === (ch.screenId || fallbackScreenId)) {
+          if (state.activeScreenId && res.screen && state.activeScreenId === nextScreen) {
             dom.drawerTitle.textContent = res.screen.title;
-            setDrawerStatus(res.screen.statusLine);
+            setDrawerStatus(res.screen.statusLine, res.screen.statusTip);
             getScreenRenderer().render(res.screen, { keepSelection: true });
           }
+          let again = false;
           if (res.clash) {
-            await playClashScene(res.clash);
+            const clashEnd = await playClashScene(res.clash);
             if (dom.modalBackdrop.classList.contains('hidden')) return;
+            again = Boolean(clashEnd?.again && res.clash.againCommand && res.session);
+            if (!again && res.session) {
+              const resumed = await Api.executeCommand(
+                res.session.kind === 'wild' ? 'world.chronicle' : 'world.realms',
+                'session:resume',
+                null
+              );
+              if (resumed.state) updateHud(resumed.state);
+              if (resumed.session) res.session = resumed.session;
+            }
           }
-          toast(res.message || (res.ok ? 'Hoàn tất.' : 'Không thể thực hiện.'), res.ok ? 'ok' : 'error');
+          if (!res.ok) {
+            toast(res.message || 'Không thể thực hiện.', 'error');
+            if (res.session) showInteractiveModal(res.session, resumeScreenId);
+            return;
+          }
+          if (again) {
+            nextCommand = res.clash.againCommand;
+            nextScreen = res.session?.kind === 'wild' ? 'world.chronicle' : 'world.realms';
+            if (nextCommand === 'wild:act:advance_deep') {
+              const advanced = await Api.executeCommand(nextScreen, nextCommand, null);
+              if (advanced.state) updateHud(advanced.state);
+              toast(advanced.message || 'Tiến tiếp.', advanced.ok ? 'ok' : 'error');
+              if (advanced.session) showInteractiveModal(advanced.session, resumeScreenId);
+              else if (advanced.completedSession) showCompletedSessionModal(advanced.completedSession);
+              return;
+            }
+            continue;
+          }
+          toast(res.message || 'Hoàn tất.', 'ok');
           if (res.session) {
-            showInteractiveModal(res.session, ch.screenId || fallbackScreenId);
+            showInteractiveModal(res.session, resumeScreenId);
           } else if (res.completedSession) {
             showCompletedSessionModal(res.completedSession);
           } else {
@@ -151,15 +228,14 @@ export function createAppModals(ctx) {
               doneBtn
             ]);
           }
-        } catch (err) {
-          toast(err.message, 'error');
-        } finally {
-          state.busy = false;
+          return;
         }
-      });
-      choiceWrap.appendChild(btn);
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        state.busy = false;
+      }
     }
-    nodes.push(choiceWrap);
 
     showModal(session.titleVi || 'Sự kiện tu tiên', session.subtitleVi || '', nodes);
   }
@@ -170,8 +246,13 @@ export function createAppModals(ctx) {
     const feed = renderBeatFeed(outcome.beats, []);
     if (feed) nodes.push(feed);
     else nodes.push(el('p', '', outcome.narrative));
-    if (outcome.rewardSummary) {
-      nodes.push(el('div', 'advice-bar', outcome.rewardSummary));
+    const leftover = feed
+      ? uncoveredDeltaParts(outcome.rewardSummary, outcome.beats)
+      : deltaParts(outcome.rewardSummary);
+    if (leftover.length > 0) {
+      const row = el('div', 'beat-deltas');
+      for (const part of leftover) row.appendChild(el('span', `beat-chip is-${part.tone}`, part.text));
+      nodes.push(row);
     }
 
     if (outcome.requiresChoice && outcome.merchantOffers?.length) {
@@ -593,12 +674,14 @@ export function createAppModals(ctx) {
     };
 
     const topicsWrap = el('div', 'npc-chat-topics');
-    topicsWrap.setAttribute('role', 'group');
-    topicsWrap.setAttribute('aria-label', 'Chủ đề trò chuyện');
+    topicsWrap.appendChild(el('div', 'npc-chat-topics-label', 'Chọn chuyện để nói'));
+    const topicGrid = el('div', 'npc-chat-topic-grid');
+    topicGrid.setAttribute('role', 'group');
+    topicGrid.setAttribute('aria-label', 'Chủ đề trò chuyện');
     const topicButtons = [];
 
     for (const topic of (dialogue.topics || [])) {
-      const chip = el('button', `btn btn-sm npc-chat-topic${topic.asked ? ' is-asked' : ''}`, topic.label);
+      const chip = el('button', `btn npc-chat-topic${topic.asked ? ' is-asked' : ''}`, topic.label);
       chip.type = 'button';
       chip.disabled = Boolean(topic.asked);
       chip.addEventListener('click', async () => {
@@ -611,7 +694,7 @@ export function createAppModals(ctx) {
           if (res.state) updateHud(res.state);
           if (res.screen && state.activeScreenId === screenId) {
             dom.drawerTitle.textContent = res.screen.title;
-            setDrawerStatus(res.screen.statusLine);
+            setDrawerStatus(res.screen.statusLine, res.screen.statusTip);
             getScreenRenderer().render(res.screen, { keepSelection: true });
           }
           const nextMsgs = Array.isArray(res.newMessages) && res.newMessages.length > 0
@@ -632,8 +715,9 @@ export function createAppModals(ctx) {
         }
       });
       topicButtons.push(chip);
-      topicsWrap.appendChild(chip);
+      topicGrid.appendChild(chip);
     }
+    topicsWrap.appendChild(topicGrid);
 
     const footer = el('div', 'npc-chat-footer');
     const autoLabel = el('label', 'npc-chat-auto');
@@ -974,7 +1058,18 @@ export function createAppModals(ctx) {
         }));
       }
       if (state.hud?.session && a.message.includes('dở dang')) {
-        actions.append(button('Tiếp tục', ' btn-seal', () => showInteractiveModal(state.hud.session, a.screenId || 'self.cultivation')));
+        actions.append(button('Tiếp tục', ' btn-seal', async () => {
+          if (state.busy) return;
+          const screenId = state.hud.session?.kind === 'wild' ? 'world.chronicle' : 'world.realms';
+          try {
+            const res = await Api.executeCommand(screenId, 'session:resume', null);
+            if (res.state) updateHud(res.state);
+            if (res.session) showInteractiveModal(res.session, screenId);
+            else toast(res.message || 'Không mở lại được chuyến đi.', 'error');
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        }));
       } else if (a.screenId) {
         actions.append(button('Mở', '', () => {
           closeModal();

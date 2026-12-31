@@ -307,6 +307,12 @@ export class ScreenRenderer {
         const box = el('div', `metric-box is-${m.tone || 'Neutral'}`);
         box.append(el('div', 'metric-label', m.label), el('div', 'metric-value', m.value));
         if (m.hint) box.appendChild(el('div', 'metric-hint', m.hint));
+        const tipLines = Array.isArray(m.tip) ? m.tip.filter(Boolean) : [];
+        if (tipLines.length > 0) {
+          box.tabIndex = 0;
+          box.classList.add('has-tip');
+          attachTip(box, tipLines, m.label);
+        }
         strip.appendChild(box);
       }
       this.bodyEl.appendChild(strip);
@@ -314,7 +320,7 @@ export class ScreenRenderer {
 
     if (screen.recommendation) {
       const advice = el('div', 'advice-bar', screen.recommendation);
-      if (screen.adviceNotes?.length > 0) advice.appendChild(helpButton('lời khuyên khác', screen.adviceNotes));
+      if (screen.adviceNotes?.length > 0) advice.appendChild(helpButton('chi tiết', screen.adviceNotes));
       this.bodyEl.appendChild(advice);
     }
 
@@ -1607,6 +1613,62 @@ export class ScreenRenderer {
     return wrap;
   }
 
+  skillTrackRow(label, value, ratio, train = false) {
+    const wrap = el('div', 'dao-skill-mastery');
+    const meta = el('div', 'dao-skill-mastery-meta');
+    meta.append(el('span', '', label), el('span', 'tabular', value));
+    const track = el('div', 'dao-skill-mastery-track');
+    const fill = el('div', train ? 'dao-skill-mastery-fill is-train' : 'dao-skill-mastery-fill');
+    fill.style.transform = `scaleX(${Math.max(0, Math.min(1, ratio))})`;
+    track.appendChild(fill);
+    wrap.append(meta, track);
+    return wrap;
+  }
+
+  appendSkillProgress(card, mastery) {
+    const m = mastery || {};
+    const masteryRatio = m.isMax ? 1 : Math.max(0, Math.min(1, Number(m.xp) / Math.max(1, Number(m.maxXp) || 30)));
+    const trainRatio = m.trainIsMax ? 1 : Math.max(0, Math.min(1, Number(m.trainXp) / Math.max(1, Number(m.trainMaxXp) || 30)));
+    const masteryValue = m.isMax ? 'Hóa Cảnh' : m.atBottleneck ? `Bình cảnh · ${m.breakthroughPct}%` : `${m.xp ?? 0}/${m.maxXp ?? 30}`;
+    const trainValue = m.trainIsMax ? 'Luyện Hóa' : m.trainAtBottleneck ? `Bình cảnh · ${m.trainBreakthroughPct}%` : `${m.trainXp ?? 0}/${m.trainMaxXp ?? 30}`;
+    const speed = Number(m.trainSpeedPct) > 0 ? ` · +${m.trainSpeedPct}%` : '';
+    card.append(
+      this.skillTrackRow(`Thông thạo · ${m.nameVi || 'Sơ Nhập'}`, masteryValue, masteryRatio),
+      this.skillTrackRow(`Luyện · ${m.trainNameVi || 'Sơ Luyện'}${speed}`, trainValue, trainRatio, true),
+    );
+  }
+
+  skillPracticeButton(sk, mastery) {
+    const m = mastery || {};
+    if (m.trainIsMax) return null;
+    const breaking = Boolean(m.trainAtBottleneck);
+    const btn = el('button', 'btn btn-sm btn-ghost', breaking ? 'Đột phá luyện' : 'Luyện');
+    btn.type = 'button';
+    btn.addEventListener('click', () => this.triggerCommand({
+      id: `practice_skill:${sk.code}`,
+      label: breaking ? `Đột phá luyện ${sk.nameVi}` : `Luyện ${sk.nameVi}`,
+      requiresQuantity: false,
+      hasPreview: true,
+      cost: breaking ? `${m.trainBreakthroughPct}% · -10 thể lực` : '-10 thể lực',
+    }));
+    return btn;
+  }
+
+  skillBreakthroughButton(sk, mastery) {
+    const m = mastery || {};
+    if (!m.atBottleneck) return null;
+    const btn = el('button', 'btn btn-sm btn-seal', 'Đột phá');
+    btn.type = 'button';
+    btn.addEventListener('click', () => this.triggerCommand({
+      id: `breakthrough_skill:${sk.code}`,
+      label: `Đột phá ${sk.nameVi}`,
+      requiresQuantity: false,
+      hasPreview: true,
+      cost: `${m.breakthroughPct}% · -10 thể lực`,
+    }));
+    return btn;
+  }
+
   renderDaoSkills(skills) {
     const equipped = Array.isArray(skills?.equipped) ? skills.equipped : [];
     const unequipped = Array.isArray(skills?.unequipped) ? skills.unequipped : [];
@@ -1633,7 +1695,7 @@ export class ScreenRenderer {
 
     const slots = el('div', 'dao-skill-slots');
     for (const sk of equipped) {
-      const m = sk.mastery || { rank: 1, nameVi: 'Sơ Nhập', xp: 0, maxXp: 30, isMax: false };
+      const m = sk.mastery || { rank: 1, nameVi: 'Sơ Nhập', xp: 0, maxXp: 30, isMax: false, trainRank: 1, trainNameVi: 'Sơ Luyện', trainXp: 0, trainMaxXp: 30 };
       const card = el('div', `dao-skill-slot is-filled${sk.isPinned ? ' is-primary-method' : ''}`);
       const top = el('div', 'dao-skill-top');
       const title = el('div', 'dao-skill-title');
@@ -1641,20 +1703,7 @@ export class ScreenRenderer {
       top.append(skillEmblem(sk), title);
       card.appendChild(top);
       if (sk.effectSummaryVi) card.appendChild(el('p', 'dao-skill-effect', `${sk.effectSummaryVi} · +${sk.powerBonus ?? 4} lực`));
-
-      const mWrap = el('div', 'dao-skill-mastery');
-      const mMeta = el('div', 'dao-skill-mastery-meta');
-      mMeta.append(
-        el('span', '', `Bậc ${m.rank} · ${m.nameVi}`),
-        el('span', 'tabular', m.isMax ? 'Hóa Cảnh' : `${m.xp}/${m.maxXp}`)
-      );
-      const mTrack = el('div', 'dao-skill-mastery-track');
-      const mFill = el('div', 'dao-skill-mastery-fill');
-      const ratio = m.isMax ? 1 : Math.max(0, Math.min(1, Number(m.xp) / Math.max(1, Number(m.maxXp))));
-      mFill.style.transform = `scaleX(${ratio})`;
-      mTrack.appendChild(mFill);
-      mWrap.append(mMeta, mTrack);
-      card.appendChild(mWrap);
+      this.appendSkillProgress(card, m);
 
       const btns = el('div', 'dao-skill-btns');
       const pinBtn = el('button', `btn btn-sm${sk.isPinned ? ' btn-seal' : ' btn-ghost'}`, sk.isPinned ? 'Bỏ ghim' : 'Ghim');
@@ -1665,15 +1714,8 @@ export class ScreenRenderer {
         requiresQuantity: false,
         hasPreview: true,
       }));
-      const trainBtn = el('button', 'btn btn-sm btn-ghost', 'Luyện');
-      trainBtn.type = 'button';
-      trainBtn.addEventListener('click', () => this.triggerCommand({
-        id: `practice_skill:${sk.code}`,
-        label: `Luyện ${sk.nameVi}`,
-        requiresQuantity: false,
-        hasPreview: true,
-        cost: '-10 thể lực',
-      }));
+      const trainBtn = this.skillPracticeButton(sk, m);
+      const breakBtn = this.skillBreakthroughButton(sk, m);
       const unequipBtn = el('button', 'btn btn-sm', 'Tháo');
       unequipBtn.type = 'button';
       unequipBtn.addEventListener('click', () => this.triggerCommand({
@@ -1682,7 +1724,10 @@ export class ScreenRenderer {
         requiresQuantity: false,
         hasPreview: true,
       }));
-      btns.append(pinBtn, trainBtn, unequipBtn);
+      btns.append(pinBtn);
+      if (trainBtn) btns.appendChild(trainBtn);
+      if (breakBtn) btns.appendChild(breakBtn);
+      btns.appendChild(unequipBtn);
       card.appendChild(btns);
       if (sk.canEvolve && !sk.evolution) {
         const evoRow = el('div', 'dao-method-affixes');
@@ -1743,13 +1788,15 @@ export class ScreenRenderer {
         const group = el('div', 'dao-skill-lib-group');
         group.appendChild(el('h4', 'dao-skill-lib-title', 'Chiêu đã học'));
         for (const sk of unequipped) {
-          const m = sk.mastery || { rank: 1, nameVi: 'Sơ Nhập' };
+          const m = sk.mastery || { rank: 1, nameVi: 'Sơ Nhập', trainNameVi: 'Sơ Luyện' };
           const row = el('div', 'dao-skill-lib-row');
           const info = el('div', 'dao-skill-lib-info');
+          const masteryNote = m.atBottleneck ? `Thông thạo bình cảnh · ${m.breakthroughPct}%` : `Thông thạo ${m.nameVi} ${m.xp ?? 0}/${m.maxXp ?? 30}`;
+          const trainNote = m.trainIsMax ? 'Luyện Hóa' : m.trainAtBottleneck ? `Luyện bình cảnh · ${m.trainBreakthroughPct}%` : `Luyện ${m.trainNameVi || 'Sơ Luyện'} ${m.trainXp ?? 0}/${m.trainMaxXp ?? 30}`;
           info.append(
             el('strong', '', sk.nameVi),
             skillTagRow(sk),
-            el('span', 'dao-sheet-note', `Bậc ${m.rank} · ${m.nameVi}`)
+            el('span', 'dao-sheet-note', `${masteryNote} · ${trainNote}`)
           );
           const acts = el('div', 'dao-skill-lib-acts');
           const eqBtn = el('button', 'btn btn-sm btn-seal', 'Trang bị');
@@ -1760,16 +1807,11 @@ export class ScreenRenderer {
             requiresQuantity: false,
             hasPreview: true,
           }));
-          const prBtn = el('button', 'btn btn-sm btn-ghost', 'Luyện');
-          prBtn.type = 'button';
-          prBtn.addEventListener('click', () => this.triggerCommand({
-            id: `practice_skill:${sk.code}`,
-            label: `Luyện ${sk.nameVi}`,
-            requiresQuantity: false,
-            hasPreview: true,
-            cost: '-10 thể lực',
-          }));
-          acts.append(eqBtn, prBtn);
+          const prBtn = this.skillPracticeButton(sk, m);
+          const breakBtn = this.skillBreakthroughButton(sk, m);
+          acts.append(eqBtn);
+          if (prBtn) acts.appendChild(prBtn);
+          if (breakBtn) acts.appendChild(breakBtn);
           row.append(skillEmblem(sk), info, acts);
           group.appendChild(row);
         }
@@ -1784,19 +1826,20 @@ export class ScreenRenderer {
           const info = el('div', 'dao-skill-lib-info');
           const name = el('strong', '', sk.nameVi);
           name.appendChild(helpButton(sk.nameVi, [
-            `Mỗi lần thử tốn 10 thể lực, thành ${sk.chancePct}%.`,
+            `Mỗi lần thử tốn 10 thể lực. Tỉ lệ hiện tại ${sk.chancePct}%.`,
+            'Dùng chiêu đã học cùng hệ để tăng cảm ngộ. Thử lại không tự tăng tỉ lệ.',
             `Có thể mua với giá ${sk.price} linh thạch ở Phường Thị.`,
           ]));
-          info.append(name, skillTagRow(sk), el('span', 'dao-sheet-note', sk.effectSummaryVi));
+          info.append(name, skillTagRow(sk), el('span', 'dao-sheet-note', `${sk.effectSummaryVi} · Lĩnh ngộ ${sk.chancePct}%`));
           const acts = el('div', 'dao-skill-lib-acts');
-          const btn = el('button', 'btn btn-sm btn-seal', `Lĩnh ngộ (${sk.chancePct}%)`);
+          const btn = el('button', 'btn btn-sm btn-seal', 'Lĩnh ngộ');
           btn.type = 'button';
           btn.addEventListener('click', () => this.triggerCommand({
             id: `practice_skill:${sk.code}`,
             label: `Lĩnh ngộ ${sk.nameVi}`,
             requiresQuantity: false,
             hasPreview: true,
-            cost: `${sk.chancePct}% · -10 thể lực`,
+            cost: '-10 thể lực',
           }));
           acts.appendChild(btn);
           row.append(skillEmblem(sk), info, acts);
