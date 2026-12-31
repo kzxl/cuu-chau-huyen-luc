@@ -1,7 +1,7 @@
 /** Self-pillar hub screens: Đạo Thân (cultivation), Hành Trang (inventory), and Nhật Trình (journal). */
 import { bloodOf } from '../../core/state-utils.js';
 import { renderLeisureJournalSection } from '../leisure.js';
-import { appraisalLabel } from '../appraisal.js';
+import { appraisalLabel, renderAppraisalSection } from '../appraisal.js';
 import { formatInt } from '@kzxl/zerojs/text';
 import { payLiquid } from '../../core/ledger.js';
 import { SimError, ensureCultivationState, ensureGuildAndFavorState, ensureWorldSimState, getEffectiveLifespan } from '../../core/state.js';
@@ -540,6 +540,7 @@ export function renderCultivationHub(state) {
       moreLabel: daoPath ? undefined : 'Đạo tu mở ở Luyện Khí',
       viewMode: 'DefaultTable',
     },
+    renderAppraisalSection(state),
     tagRows(renderHeavenlyBoardSection(state), 'destiny'),
     tagRows(renderResistancesTitlesSection(state), 'destiny'),
     tagRows(renderTacticsAvatarSection(state), 'destiny'),

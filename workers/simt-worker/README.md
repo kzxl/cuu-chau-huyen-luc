@@ -57,7 +57,7 @@ The local server listens at `http://127.0.0.1:5185/`. Use `http://127.0.0.1:5185
 
 ## Verification
 
-- `npm test`: **544 automated tests** covering deterministic engine behavior, Worker runtime constraints, the world catalogs, gameplay systems, UI invariants, browser storage, and save compatibility.
+- `npm test`: **548 automated tests** covering deterministic engine behavior, Worker runtime constraints, the world catalogs, gameplay systems, UI invariants, browser storage, and save compatibility.
 - `npm run sync-assets`: verifies standalone assets and mirrors engine modules into `public/engine/` without deleting files.
 
 ## Deployment
