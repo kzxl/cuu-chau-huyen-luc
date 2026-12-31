@@ -110,7 +110,7 @@ test('app-modals.js, app.js, index.html, and sync-assets.mjs wire legal modal an
   assert.match(modalsSrc, /showLegalModal\('oss'/);
   assert.match(modalsSrc, /rel = 'noopener noreferrer'/);
   assert.match(appSrc, /classList\.remove\([^)]*'is-legal'/);
-  assert.match(htmlSrc, /"\/js\/legal-content\.js": "\/js\/legal-content\.js\?v=\d+"/);
+  assert.match(htmlSrc, /"\.\/js\/legal-content\.js": "\.\/js\/legal-content\.js\?v=\d+"/);
   assert.match(syncSrc, /'js\/legal-content\.js'/);
 });
 

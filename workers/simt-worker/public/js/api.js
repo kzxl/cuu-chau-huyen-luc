@@ -261,7 +261,7 @@ function isServerMode() {
   }
 }
 
-const engineModuleLazy = createLazy(() => import('/engine/modules/engine.js'));
+const engineModuleLazy = createLazy(() => import('../engine/modules/engine.js'));
 
 let localApiInstance = null;
 function getLocalApi() {

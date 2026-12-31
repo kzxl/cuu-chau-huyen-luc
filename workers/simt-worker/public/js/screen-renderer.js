@@ -1,5 +1,6 @@
 import { stripDiacritics } from '@kzxl/zerojs/text';
 import { bustPortrait, el, isCompactLayout, leaderRow, portrait } from './dom-utils.js';
+import { siteUrl } from './site-url.js';
 import { previewEnabled } from './settings.js';
 import { cmdClass, planCommands, plannedCmdClass, progressBar, tagChip, rowFlag, pips, familyTree, splitDetails, attachTip, helpButton, hideTip, renderStatusIcons, skillTagIcon, renderLadder, renderActionChips, renderDestinyWheel, bagIcon, renderBagGrid as renderBagGridImpl, renderRowsSection as renderRowsSectionImpl, renderRelationSection as renderRelationSectionImpl, personCard as personCardImpl, renderCardsSection as renderCardsSectionImpl, renderPlannedCardActions as renderPlannedCardActionsImpl } from './screen-sections.js';
 
@@ -892,7 +893,7 @@ export class ScreenRenderer {
     }
     const doll = el('div', 'inv-doll');
     const figure = el('img', 'inv-doll-figure');
-    figure.src = `/assets/scenes/figures/${equipment.figure}.webp`;
+    figure.src = siteUrl(`assets/scenes/figures/${equipment.figure}.webp`);
     figure.alt = '';
     figure.addEventListener('error', () => figure.remove(), { once: true });
     doll.appendChild(figure);

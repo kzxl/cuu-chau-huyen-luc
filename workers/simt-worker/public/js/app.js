@@ -136,7 +136,7 @@ const bootLoader = createBootLoader({
 });
 
 const lazyMapCanvas = createLazy(async () => {
-  const { MapCanvas } = await import('/js/map-canvas.js');
+  const { MapCanvas } = await import('./map-canvas.js');
   const mc = new MapCanvas({
     viewport: document.getElementById('map-viewport'),
     canvas: document.getElementById('map-surface'),
@@ -185,7 +185,7 @@ const mapCanvas = {
 };
 
 const lazyScreenRenderer = createLazy(async () => {
-  const { ScreenRenderer } = await import('/js/screen-renderer.js');
+  const { ScreenRenderer } = await import('./screen-renderer.js');
   const sr = new ScreenRenderer({
     bodyEl: dom.drawerBody,
     appraisalEl: dom.appraisalBar,
@@ -1229,7 +1229,7 @@ function playClashScene(clash) {
 }
 
 const lazyModals = createLazy(async () => {
-  const { createAppModals, downloadJsonFile } = await import('/js/app-modals.js');
+  const { createAppModals, downloadJsonFile } = await import('./app-modals.js');
   return {
     ...createAppModals({
       state,

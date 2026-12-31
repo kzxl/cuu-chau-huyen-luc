@@ -68,7 +68,7 @@ test('SimT frontend enforces true lazy loading across index.html, app.js, api.js
   ]);
 
   // 1. index.html maps @kzxl/zerojs/lazy and does NOT eagerly modulepreload heavy game chunks
-  assert.match(html, /"@kzxl\/zerojs\/lazy":\s*"\/engine\/vendor\/zerojs\/lazy\.js"/);
+  assert.match(html, /"@kzxl\/zerojs\/lazy":\s*"\.\/engine\/vendor\/zerojs\/lazy\.js"/);
   assert.doesNotMatch(html, /<link\s+rel="modulepreload"[^>]*screen-renderer\.js/);
   assert.doesNotMatch(html, /<link\s+rel="modulepreload"[^>]*map-canvas\.js/);
   assert.doesNotMatch(html, /<link\s+rel="modulepreload"[^>]*map-engine\.js/);
@@ -79,9 +79,9 @@ test('SimT frontend enforces true lazy loading across index.html, app.js, api.js
   assert.doesNotMatch(app, /^import\s+.*from\s+['"]\.\/map-canvas\.js['"]/m);
   assert.doesNotMatch(app, /^import\s+.*from\s+['"]\.\/screen-renderer\.js['"]/m);
   assert.doesNotMatch(app, /^import\s+.*from\s+['"]\.\/app-modals\.js['"]/m);
-  assert.match(app, /import\(['"]\/js\/map-canvas\.js['"]\)/);
-  assert.match(app, /import\(['"]\/js\/screen-renderer\.js['"]\)/);
-  assert.match(app, /import\(['"]\/js\/app-modals\.js['"]\)/);
+  assert.match(app, /import\(['"]\.\/map-canvas\.js['"]\)/);
+  assert.match(app, /import\(['"]\.\/screen-renderer\.js['"]\)/);
+  assert.match(app, /import\(['"]\.\/app-modals\.js['"]\)/);
   assert.match(app, /createIdlePrefetcher/);
 
   // 3. api.js uses createLazy and SingleFlight.do (not flight.run)
