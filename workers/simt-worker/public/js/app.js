@@ -60,20 +60,17 @@ const bootLocale = resolveLocale({ queryLang: new URLSearchParams(globalThis.loc
 state.settings.locale = bootLocale;
 setLocale(bootLocale);
 applyDomTranslations(globalThis.document, bootLocale);
-const langSelect = globalThis.document?.getElementById('langSelect');
 async function changeLocale(rawLocale) {
   const locale = setLocale(rawLocale);
   state.settings = saveSettings({ ...state.settings, locale });
   globalThis.localStorage?.setItem?.('simt.web.locale', locale);
-  if (langSelect) langSelect.value = locale;
   if (state.hud?.meta) state.hud.meta.locale = locale;
   applyDomTranslations(globalThis.document, locale);
   if (state.hud) updateHud(state.hud);
   if (state.activeScreenId) await openScreen(state.activeScreenId);
   return locale;
 }
-if (langSelect) { langSelect.value = bootLocale; langSelect.addEventListener('change', () => { void changeLocale(langSelect.value); }); }
-globalThis.addEventListener?.('simt:locale-changed', (event) => { void changeLocale(event.detail?.locale ?? event.detail ?? langSelect?.value ?? bootLocale); });
+globalThis.addEventListener?.('simt:locale-changed', (event) => { void changeLocale(event.detail?.locale ?? event.detail ?? bootLocale); });
 applySettings(state.settings);
 
 const dom = {

@@ -5,7 +5,7 @@ import { Api } from '../api.js';
 import { el } from '../dom-utils.js';
 import { countAlerts, groupAlerts, visibleAlerts } from '../settings.js';
 import { LEGAL_META, LEGAL_TABS } from '../legal-content.js';
-import { t, getLocale, setLocale, SUPPORTED_LOCALES, LOCALE_LABELS, applyDomTranslations } from '../../engine/core/i18n.js';
+import { t, getLocale, SUPPORTED_LOCALES, LOCALE_LABELS } from '../../engine/core/i18n.js';
 
 /** Localized label with a Vietnamese fallback while the key is absent from the catalogs. */
 function tr(key, fallback) {
@@ -77,7 +77,7 @@ export function createUtilityModals(shared) {
     return settingsChoice(label, key, [[true, 'Bật'], [false, 'Tắt']]);
   }
 
-  /** Language row kept in sync with settings.locale and the header #langSelect. */
+  /** Language row for the supported locales. */
   function settingsLanguage() {
     const label = tr('settings.language', 'Ngôn ngữ');
     const current = state.settings.locale || getLocale();
@@ -92,12 +92,7 @@ export function createUtilityModals(shared) {
       btn.lang = code;
       btn.setAttribute('aria-pressed', String(current === code));
       btn.addEventListener('click', () => {
-        const locale = setLocale(code);
-        const select = document.getElementById('langSelect');
-        if (select) select.value = locale;
-        if (state.hud?.meta) state.hud.meta.locale = locale;
-        commitSettings({ locale });
-        applyDomTranslations(document, locale);
+        globalThis.dispatchEvent(new CustomEvent('simt:locale-changed', { detail: { locale: code } }));
         showSettingsModal();
       });
       group.appendChild(btn);
