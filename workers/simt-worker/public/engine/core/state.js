@@ -407,6 +407,7 @@ export function createCampaignState({ campaignId, name = 'Lữ Khách', scenario
       lastPlayedUtc: new Date().toISOString(),
       version: 2,
       saveSchema: CURRENT_SAVE_SCHEMA,
+      locale: 'vi',
       gender: normGender,
       startCityId: cityId,
       startCityNameVi: startCity.nameVi

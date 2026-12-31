@@ -3,6 +3,7 @@
 export const SETTINGS_KEY = 'simt.web.settings';
 
 export const DEFAULT_SETTINGS = {
+  locale: 'vi',
   font: 'md',
   icons: 'md',
   hints: true,
@@ -38,6 +39,7 @@ export function normalizeSettings(raw, legacyHintDismissed = false) {
   const hints = typeof source.hints === 'boolean' ? source.hints : !legacyHintDismissed;
   return {
     font: FONT.has(source.font) ? source.font : DEFAULT_SETTINGS.font,
+    locale: ['vi', 'en', 'zh'].includes(source.locale) ? source.locale : DEFAULT_SETTINGS.locale,
     icons: ICONS.has(source.icons) ? source.icons : DEFAULT_SETTINGS.icons,
     hints,
     preview: source.preview !== false,
@@ -67,6 +69,7 @@ export function loadSettings(store = globalThis.localStorage) {
 export function saveSettings(settings, store = globalThis.localStorage) {
   const next = normalizeSettings(settings);
   try { store?.setItem?.(SETTINGS_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+  try { store?.setItem?.('simt.web.locale', next.locale); } catch { /* ignore */ }
   return next;
 }
 

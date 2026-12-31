@@ -22,6 +22,12 @@ const REQUIRED_PUBLIC_FILES = [
   'js/map-geography.js',
   'js/map-events.js',
   'js/screen-renderer.js',
+  'assets/icons/crafting/master_seal.webp',
+  'assets/icons/crafting/weapon_legends_emblem.webp',
+  'assets/icons/crafting/craft_patron_badge.webp',
+  'assets/icons/crafting/scrap_artifact.webp',
+  'assets/icons/crafting/legend_tier_divine.webp',
+  'assets/icons/crafting/escrow_chest.webp',
   'js/legal-content.js',
   'styles/app.css',
   'styles/mobile.css',
@@ -124,8 +130,9 @@ if (vendorMirrorPath) {
 
 // 2. Mirror pure-JS core and modules into public/engine/ and prune stale .js files
 let syncedEngine = 0;
+let syncedLocales = 0;
 let prunedEngine = 0;
-for (const sub of ['core', 'modules']) {
+for (const sub of ['core', 'modules', 'locales']) {
   const srcDir = path.join(workerRoot, 'src', sub);
   const dstDir = path.join(publicDir, 'engine', sub);
   await fs.mkdir(dstDir, { recursive: true });
@@ -134,7 +141,7 @@ for (const sub of ['core', 'modules']) {
     if (!name.endsWith('.js')) continue;
     expected.add(name);
     const changed = await copyIfChanged(path.join(srcDir, name), path.join(dstDir, name));
-    if (changed) syncedEngine += 1;
+    if (changed) { syncedEngine += 1; if (sub === 'locales') syncedLocales += 1; }
   }
   for (const name of await fs.readdir(dstDir, { recursive: true })) {
     if (!name.endsWith('.js') || expected.has(name)) continue;
@@ -160,4 +167,4 @@ if (await exists(fontsSrc)) {
   }
 }
 
-console.log(`Verified standalone worker assets in ${publicDir} (${copiedFonts} missing font(s) restored, ${syncedVendor} vendor file(s) updated, ${syncedEngine} engine file(s) updated).`);
+console.log(`Verified standalone worker assets in ${publicDir} (${copiedFonts} missing font(s) restored, ${syncedVendor} vendor file(s) updated, ${syncedEngine} engine file(s) updated, ${syncedLocales} locale file(s) updated).`);

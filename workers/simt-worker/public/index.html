@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Cửu Châu Huyền Lục · SimT Huyền Huyễn</title>
+  <title data-i18n="app.chromeTitle">Cửu Châu Huyền Lục · SimT Huyền Huyễn</title>
   <script>
     (function () {
       var path = location.pathname;
@@ -64,7 +64,9 @@
   <link rel="stylesheet" href="./styles/mobile.css?v=72" media="(max-width: 900px), (max-height: 480px)" />
 </head>
 <body>
-  <main id="app-shell" class="app-shell" aria-label="Cửu Châu Huyền Lục">
+  <label class="language-switcher" for="langSelect" data-i18n="settings.language">Ngôn ngữ</label>
+  <select id="langSelect" aria-label="Language"><option value="vi">Tiếng Việt</option><option value="en">English</option><option value="zh">中文</option></select>
+  <main id="app-shell" class="app-shell" aria-label="Cửu Châu Huyền Lục" data-i18n-aria="chrome.titleName">
     <!-- Full-Viewport Procedural HiDPI Map Engine -->
     <section id="map-viewport" class="map-layer" aria-label="Sa Bàn Cửu Châu và Bát Hoang">
       <canvas id="map-surface" class="map-surface" aria-label="Bản đồ thủy mặc Cửu Châu và Bát Hoang"></canvas>
@@ -86,7 +88,7 @@
               <div class="hero-id-col">
                 <div class="hud-name-row">
                   <span id="hud-player-name" class="hero-name">Lữ Khách</span>
-                  <button type="button" id="btn-alerts" class="btn btn-ghost btn-sm hero-alert-btn" title="Xem cảnh báo & nhắc nhở" aria-label="Cảnh báo và nhắc nhở">
+                  <button type="button" id="btn-alerts" class="btn btn-ghost btn-sm hero-alert-btn" title="Xem cảnh báo & nhắc nhở" data-i18n-title="toolbar.alerts" aria-label="Cảnh báo và nhắc nhở" data-i18n-aria="chrome.alertsAria">
                     <svg class="icon" viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
                     <span id="alert-count" class="tabular">0</span>
                   </button>
@@ -126,18 +128,18 @@
                   <span id="val-exp-pool" class="vital-val tabular">100/100</span>
                 </div>
               </div>
-              <button type="button" id="btn-breakthrough" class="btn btn-sm btn-seal hero-ready-btn hidden" title="Tu vi viên mãn, mở Tu Luyện để độ kiếp">Độ kiếp</button>
+              <button type="button" id="btn-breakthrough" class="btn btn-sm btn-seal hero-ready-btn hidden" title="Tu vi viên mãn, mở Tu Luyện để độ kiếp" data-i18n="chrome.tribulation" data-i18n-title="chrome.tribulationTip">Độ kiếp</button>
               <div class="hero-meta-grid">
-                <span class="hud-stat is-jade"><span class="hud-stat-label">Linh thạch</span><strong id="hud-cash" class="tabular">0</strong></span>
-                <span class="hud-stat"><span class="hud-stat-label">Két</span><strong id="hud-safe" class="tabular">0</strong></span>
-                <span class="hud-stat"><span class="hud-stat-label">Danh</span><strong id="hud-fame" class="tabular">0</strong></span>
-                <span class="hud-stat"><span class="hud-stat-label">Thọ</span><strong id="hud-lifespan" class="tabular">còn 58 năm</strong></span>
-                <span class="hud-stat"><span class="hud-stat-label">Căn cơ</span><strong id="hud-foundation" class="tabular">80%</strong></span>
-                <span class="hud-stat"><span class="hud-stat-label">Huyền cảnh</span><strong id="hud-realms" class="tabular">0/51</strong></span>
+                <span class="hud-stat is-jade"><span data-i18n="hud.spiritStones" class="hud-stat-label">Linh thạch</span><strong id="hud-cash" class="tabular">0</strong></span>
+                <span class="hud-stat"><span data-i18n="chrome.safe" class="hud-stat-label">Két</span><strong id="hud-safe" class="tabular">0</strong></span>
+                <span class="hud-stat"><span data-i18n="chrome.fame" class="hud-stat-label">Danh</span><strong id="hud-fame" class="tabular">0</strong></span>
+                <span class="hud-stat"><span data-i18n="chrome.lifespan" class="hud-stat-label">Thọ</span><strong id="hud-lifespan" class="tabular">còn 58 năm</strong></span>
+                <span class="hud-stat"><span data-i18n="chrome.foundation" class="hud-stat-label">Căn cơ</span><strong id="hud-foundation" class="tabular">80%</strong></span>
+                <span class="hud-stat"><span data-i18n="chrome.realms" class="hud-stat-label">Huyền cảnh</span><strong id="hud-realms" class="tabular">0/51</strong></span>
               </div>
               <div class="hero-card-actions">
                 <button type="button" id="btn-seclude" class="btn btn-sm" title="Bế quan chọn số ngày (cần Lịch luyện)">Bế quan</button>
-                <button type="button" id="btn-quick-cult" class="btn btn-sm btn-ghost" title="Mở Tu Luyện & Đột Phá">Đột phá</button>
+                <button type="button" id="btn-quick-cult" class="btn btn-sm btn-ghost" title="Mở Tu Luyện & Đột Phá" data-i18n-title="chrome.quickCultTip">Đột phá</button>
               </div>
             </div>
           </header>
@@ -146,16 +148,16 @@
           <div class="hint-cluster">
             <aside id="starter-hint-card" class="starter-hint-card seal-frame" aria-label="Gợi ý tu hành">
               <div class="hint-card-head">
-                <span class="hint-tag">Gợi ý</span>
+                <span class="hint-tag" data-i18n="chrome.hint">Gợi ý</span>
                 <span id="hint-explore-badge" class="hint-explore tabular">1/132 vùng</span>
               </div>
               <button type="button" id="starter-hint-text" class="hint-text" aria-expanded="false">Chọn thành trên bản đồ để mở tuyến đường và bắt đầu hành trình.</button>
               <div class="hint-actions">
-                <button type="button" id="btn-hint-ok" class="btn btn-sm">Đã hiểu</button>
-                <button type="button" id="btn-hint-dismiss" class="btn btn-sm btn-ghost">Tắt gợi ý</button>
+                <button type="button" id="btn-hint-ok" class="btn btn-sm" data-i18n="chrome.hintOk">Đã hiểu</button>
+                <button type="button" id="btn-hint-dismiss" class="btn btn-sm btn-ghost" data-i18n="chrome.hintDismiss">Tắt gợi ý</button>
               </div>
             </aside>
-            <button type="button" id="btn-hint-reopen" class="btn btn-sm btn-ghost hint-reopen-btn hidden" title="Hiện lại thẻ gợi ý">Gợi ý</button>
+            <button type="button" id="btn-hint-reopen" class="btn btn-sm btn-ghost hint-reopen-btn hidden" title="Hiện lại thẻ gợi ý" data-i18n="chrome.hint" data-i18n-title="chrome.hintReopenTip">Gợi ý</button>
           </div>
 
           <!-- Compact Live World Feed Ticker -->
@@ -177,16 +179,16 @@
         <div class="hud-corner-bottom-left">
           <div id="map-controls" class="map-controls is-compact">
             <div class="map-layers-wrap">
-              <button type="button" id="btn-map-layers" class="map-chip-toggle" aria-expanded="false" aria-controls="map-layers-popover" title="Bật/tắt lớp bản đồ và xem chú giải">Lớp ▾</button>
+              <button type="button" id="btn-map-layers" class="map-chip-toggle" aria-expanded="false" aria-controls="map-layers-popover" title="Bật/tắt lớp bản đồ và xem chú giải" data-i18n-title="toolbar.mapLayers">Lớp ▾</button>
               <div id="map-layers-popover" class="map-layers-popover is-dropup seal-frame hidden" role="group" aria-label="Các lớp bản đồ">
-                <button type="button" id="btn-toggle-fog" class="map-chip-toggle is-active" title="Bật/tắt Sương Mù Khám Phá">Sương mù</button>
-                <button type="button" id="btn-toggle-events" class="map-chip-toggle is-active" title="Bật/tắt dấu chỉ hướng tới sự kiện">Sự kiện</button>
-                <button type="button" id="btn-toggle-factions" class="map-chip-toggle is-active" title="Bật/tắt màu thế lực">Thế lực</button>
-                <button type="button" id="btn-toggle-leylines" class="map-chip-toggle is-active" title="Bật/tắt long mạch linh khí">Linh mạch</button>
-                <button type="button" id="btn-toggle-mystic" class="map-chip-toggle is-active" title="Bật/tắt huyền cảnh">Huyền cảnh</button>
-                <button type="button" id="btn-toggle-travellers" class="map-chip-toggle is-active" title="Bật/tắt hành giả, linh chu & quân binh">Hành giả</button>
-                <button type="button" id="btn-toggle-routes" class="map-chip-toggle" title="Hiện toàn bộ mạng lưới đường đi (mặc định chỉ hiện khi chọn thành)">Đường đi</button>
-                <strong class="map-legend-title">Chú giải</strong>
+                <button type="button" id="btn-toggle-fog" class="map-chip-toggle is-active" title="Bật/tắt Sương Mù Khám Phá" data-i18n="chrome.layerFog">Sương mù</button>
+                <button type="button" id="btn-toggle-events" class="map-chip-toggle is-active" title="Bật/tắt dấu chỉ hướng tới sự kiện" data-i18n="chrome.layerEvents">Sự kiện</button>
+                <button type="button" id="btn-toggle-factions" class="map-chip-toggle is-active" title="Bật/tắt màu thế lực" data-i18n="chrome.layerFactions">Thế lực</button>
+                <button type="button" id="btn-toggle-leylines" class="map-chip-toggle is-active" title="Bật/tắt long mạch linh khí" data-i18n="chrome.layerLeylines">Linh mạch</button>
+                <button type="button" id="btn-toggle-mystic" class="map-chip-toggle is-active" title="Bật/tắt huyền cảnh" data-i18n="chrome.realms">Huyền cảnh</button>
+                <button type="button" id="btn-toggle-travellers" class="map-chip-toggle is-active" title="Bật/tắt hành giả, linh chu & quân binh" data-i18n="chrome.layerTravellers">Hành giả</button>
+                <button type="button" id="btn-toggle-routes" class="map-chip-toggle" title="Hiện toàn bộ mạng lưới đường đi (mặc định chỉ hiện khi chọn thành)" data-i18n="chrome.layerRoutes">Đường đi</button>
+                <strong class="map-legend-title" data-i18n="chrome.legend">Chú giải</strong>
                 <div class="map-legend-grid">
                   <div class="map-legend-item"><span class="legend-glyph is-gold">★</span><span>Kỳ quan</span></div>
                   <div class="map-legend-item"><span class="legend-glyph is-danger">!</span><span>Sự kiện</span></div>
@@ -203,12 +205,12 @@
               </div>
             </div>
             <div class="map-zoom-row">
-              <button type="button" id="btn-zoom-in" class="btn btn-icon" title="Phóng to bản đồ" aria-label="Phóng to bản đồ">+</button>
-              <button type="button" id="btn-zoom-out" class="btn btn-icon" title="Thu nhỏ bản đồ" aria-label="Thu nhỏ bản đồ">−</button>
-              <button type="button" id="btn-map-home" class="btn btn-icon" title="Về vị trí nhân vật (H)" aria-label="Về vị trí nhân vật">
+              <button type="button" id="btn-zoom-in" class="btn btn-icon" title="Phóng to bản đồ" aria-label="Phóng to bản đồ" data-i18n-title="chrome.zoomIn" data-i18n-aria="chrome.zoomIn">+</button>
+              <button type="button" id="btn-zoom-out" class="btn btn-icon" title="Thu nhỏ bản đồ" aria-label="Thu nhỏ bản đồ" data-i18n-title="chrome.zoomOut" data-i18n-aria="chrome.zoomOut">−</button>
+              <button type="button" id="btn-map-home" class="btn btn-icon" title="Về vị trí nhân vật (H)" aria-label="Về vị trí nhân vật" data-i18n-title="toolbar.mapHome" data-i18n-aria="chrome.mapHomeAria">
                 <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/></svg>
               </button>
-              <button type="button" id="btn-zoom-reset" class="btn btn-icon" title="Xem toàn thế giới (M)" aria-label="Xem toàn thế giới">
+              <button type="button" id="btn-zoom-reset" class="btn btn-icon" title="Xem toàn thế giới (M)" aria-label="Xem toàn thế giới" data-i18n-title="toolbar.mapReset" data-i18n-aria="chrome.mapResetAria">
                 <svg class="icon" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
               </button>
             </div>
@@ -249,13 +251,13 @@
         <div class="hud-corner-bottom-center">
           <div id="city-quickbar" class="city-quickbar seal-frame">
             <span id="quick-city-name" class="city-quick-name">Thanh Ngưu Thôn</span>
-            <button type="button" id="btn-stroll" class="btn btn-sm">Du ngoạn</button>
-            <button type="button" id="btn-rest" class="btn btn-sm btn-seal">Tĩnh tọa</button>
+            <button type="button" id="btn-stroll" class="btn btn-sm" data-i18n="toolbar.stroll">Du ngoạn</button>
+            <button type="button" id="btn-rest" class="btn btn-sm btn-seal" data-i18n="toolbar.rest">Tĩnh tọa</button>
             <div id="day-split" class="day-split">
-              <button type="button" id="btn-advance-1" class="btn btn-sm" title="Qua 1 ngày (phím cách)">Qua ngày</button>
+              <button type="button" id="btn-advance-1" class="btn btn-sm" title="Qua 1 ngày (phím cách)" data-i18n="app.advanceDay" data-i18n-title="toolbar.advanceDay">Qua ngày</button>
               <button type="button" id="btn-advance-more" class="btn btn-sm day-split-toggle" aria-label="Chọn số ngày" aria-expanded="false" aria-controls="day-split-menu">▴</button>
               <div id="day-split-menu" class="day-split-menu seal-frame hidden">
-                <button type="button" id="btn-advance-7" class="btn btn-sm" title="Qua 7 ngày (phím W)">Qua 7 ngày</button>
+                <button type="button" id="btn-advance-7" class="btn btn-sm" title="Qua 7 ngày (phím W)" data-i18n="app.advanceWeek" data-i18n-title="toolbar.advanceWeek">Qua 7 ngày</button>
               </div>
             </div>
           </div>
@@ -273,12 +275,12 @@
           <h2 id="drawer-title" class="drawer-title">Đang tải...</h2>
           <p id="drawer-status" class="drawer-status"></p>
         </div>
-        <button type="button" id="btn-drawer-close" class="btn btn-ghost btn-icon" aria-label="Đóng bảng">✕</button>
+        <button type="button" id="btn-drawer-close" class="btn btn-ghost btn-icon" aria-label="Đóng bảng" data-i18n-aria="chrome.closePanel">✕</button>
       </div>
       <div id="drawer-subtabs" class="drawer-subtabs"></div>
       <div class="drawer-toolbar">
         <div class="toolbar-left">
-          <input id="drawer-search" class="search-input" type="search" placeholder="Tìm theo tên, mã, mô tả..." aria-label="Lọc danh sách" />
+          <input id="drawer-search" class="search-input" type="search" placeholder="Tìm theo tên, mã, mô tả..." aria-label="Lọc danh sách" data-i18n-placeholder="search.placeholder" data-i18n-aria="chrome.filterAria" />
           <div id="drawer-filter-chips" class="filter-chips hidden" role="group" aria-label="Lọc nhanh"></div>
         </div>
       </div>
@@ -295,7 +297,7 @@
           <h2 id="modal-title" class="drawer-title">Thông báo</h2>
           <p id="modal-sub" class="drawer-status"></p>
         </div>
-        <button type="button" id="btn-modal-close" class="btn btn-ghost btn-icon" aria-label="Đóng hộp thoại">✕</button>
+        <button type="button" id="btn-modal-close" class="btn btn-ghost btn-icon" aria-label="Đóng hộp thoại" data-i18n-aria="chrome.closeDialog">✕</button>
       </div>
       <div id="modal-body" class="modal-body"></div>
     </section>
@@ -307,7 +309,7 @@
       <div class="title-scroll-body">
         <div class="title-head">
           <div class="seal-stamp seal-stamp-lg" aria-hidden="true">道</div>
-          <h1 class="title-name">Cửu Châu Huyền Lục</h1>
+          <h1 class="title-name" data-i18n="chrome.titleName">Cửu Châu Huyền Lục</h1>
           <p class="title-verse">
             Linh khí hồi sinh khắp Cửu Châu &amp; Bát Hoang. Khởi bước từ một trong sáu thôn tân thủ, tu đạo, luyện đan, thông thương 132 thành trấn, rồi vượt biển du ngoạn mười một đại lục và 28 kỳ quan thiên hạ.
           </p>
@@ -316,29 +318,29 @@
         <div class="title-tools-row">
           <span id="local-mode-badge" class="local-mode-badge">Local-First · Lưu trên máy</span>
           <div class="action-btn-group">
-            <button type="button" id="btn-import-save" class="btn btn-sm">Nhập file lưu</button>
+            <button type="button" id="btn-import-save" class="btn btn-sm" data-i18n="toolbar.import">Nhập file lưu</button>
             <input id="input-import-save" type="file" accept=".json,.simt.json,.simz" class="hidden" aria-label="Chọn file lưu .simt.json hoặc .simz" />
           </div>
         </div>
 
         <div id="saves-section" class="section-block hidden">
           <div class="section-heading-row">
-            <h2 class="section-heading">Bản lưu hiện có</h2>
+            <h2 class="section-heading" data-i18n="chrome.savesHeading">Bản lưu hiện có</h2>
           </div>
           <div id="saves-list" class="saves-list"></div>
         </div>
 
         <div class="section-block">
           <div class="section-heading-row">
-            <h2 class="section-heading">Khởi nghiệp mới</h2>
+            <h2 class="section-heading" data-i18n="chrome.newHeading">Khởi nghiệp mới</h2>
           </div>
           <div class="title-form-row">
-            <input id="input-player-name" class="search-input" type="text" maxlength="32" value="Lữ Khách" placeholder="Danh hiệu nhân vật..." aria-label="Tên nhân vật" />
+            <input id="input-player-name" class="search-input" type="text" maxlength="32" value="Lữ Khách" placeholder="Danh hiệu nhân vật..." aria-label="Tên nhân vật" data-i18n-placeholder="chrome.namePlaceholder" data-i18n-aria="chrome.nameLabel" />
             <div id="gender-toggle" class="gender-toggle" role="group" aria-label="Chọn giới tính">
-              <button type="button" class="gender-btn is-active" data-gender="male" aria-pressed="true">Nam · Đạo Hữu</button>
-              <button type="button" class="gender-btn" data-gender="female" aria-pressed="false">Nữ · Tiên Tử</button>
+              <button type="button" class="gender-btn is-active" data-gender="male" aria-pressed="true" data-i18n="chrome.genderMale">Nam · Đạo Hữu</button>
+              <button type="button" class="gender-btn" data-gender="female" aria-pressed="false" data-i18n="chrome.genderFemale">Nữ · Tiên Tử</button>
             </div>
-            <button type="button" id="btn-start-new" class="btn btn-seal">Bước vào Tiên Lộ</button>
+            <button type="button" id="btn-start-new" class="btn btn-seal" data-i18n="toolbar.startNew">Bước vào Tiên Lộ</button>
           </div>
           <p class="tile-sub" style="text-align:center;">Khi khởi nghiệp mới, bạn sẽ xuất hiện ngẫu nhiên tại 1 trong 6 thôn tân thủ khắp Cửu Châu &amp; Bát Hoang.</p>
         </div>
