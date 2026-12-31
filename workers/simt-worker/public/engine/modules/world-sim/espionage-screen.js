@@ -171,8 +171,7 @@ export function renderEspionageScreen(state) {
     }
   ));
 
-  const warRows = world.wars.length
-    ? world.wars.map((war) => row(
+  const warRows = world.wars.map((war) => row(
       [
         `${cityName(war.fromCityId)} → ${cityName(war.targetCityId)}`,
         factionName(war.attackerId),
@@ -185,8 +184,7 @@ export function renderEspionageScreen(state) {
         details: [detail('Mức giao tranh', `${int(war.strength, 0)}/100`), detail('Khởi tranh', dateShort(war.startDay))],
         focusCityId: isCityId(war.targetCityId) ? int(war.targetCityId, 0) : null
       }
-    ))
-    : [row(['Các tông môn đang giữ hòa khí', '—', '—', '—'], [], { title: 'Chưa có tranh đoạt', isMuted: true })];
+    ));
 
   const watchIds = [];
   const pushWatch = (id) => {
@@ -248,11 +246,7 @@ export function renderEspionageScreen(state) {
         progress: { value: world.grandCalamity.playerContribution || 0, max: 100, label: 'Đẩy lùi đại kiếp' }
       }
     )]
-    : [row(
-      ['Thiên hạ tạm an', '—', `Kiếp khí sẽ tụ quanh ${dateShort(int(world.nextCalamityDay, dayIndex + 60))}`, '—'],
-      [],
-      { title: 'Kiếp vân chưa tụ', isMuted: true }
-    )];
+    : [];
   const pendingKarma = world.karma.seeds.length;
   const karmaRow = row(
     ['Nhân quả', '—', `Thiện ${virtue} · Ác ${sin}`, pendingKarma ? `${pendingKarma} nhân chưa kết quả` : '—'],
@@ -276,6 +270,9 @@ export function renderEspionageScreen(state) {
     lockCondition: '',
     lockAdvice: '',
     metrics: [
+      calamityRows.length > 0
+        ? metric('Đại kiếp', `${world.grandCalamity.playerContribution || 0}/100`, 'Đang hoành hành', 'Warning')
+        : metric('Đại kiếp', 'Chưa tụ', `Kiếp khí tụ quanh ${dateShort(int(world.nextCalamityDay, dayIndex + 60))}`, 'Neutral'),
       metric('Thiên cơ', world.rumors.length, `Tối đa ${MAX_RUMORS} quẻ`, 'Neutral'),
       metric('Tranh linh mạch', world.wars.length, 'Tông môn đang giao tranh', world.wars.length ? 'Warning' : 'Neutral'),
       metric('Truyền âm phù', spyCityCount(world), 'Thành đã đặt phù', spyCityCount(world) ? 'Positive' : 'Neutral')
@@ -283,12 +280,12 @@ export function renderEspionageScreen(state) {
     alerts,
     commands: [command('buy_rumor', 'Thỉnh thiên cơ', 'Primary', `${RUMOR_COST} linh thạch`)],
     sections: [
-      section('Đại Kiếp & Nhân Quả', ['Thiên tượng', 'Tại', 'Tình hình', 'Kỳ hạn'], [...calamityRows, karmaRow]),
+      { ...section('Đại Kiếp & Nhân Quả', ['Thiên tượng', 'Tại', 'Tình hình', 'Kỳ hạn'], [...calamityRows, ...(virtue || sin || pendingKarma ? [karmaRow] : [])]), isHiddenWhenEmpty: true },
       {
         ...section('Thiên Cơ & Dị Tượng', ['Loại', 'Nơi', 'Nội dung', 'Hạn'], [...rumorRows, ...letterRows]),
         emptyText: 'Chưa có thiên cơ nào. Thỉnh một quẻ để biết dị tượng và giá chợ quanh đây.'
       },
-      section('Tông Môn Tranh Linh Mạch', ['Linh mạch', 'Bên tranh', 'Bên giữ', 'Hạn'], warRows),
+      { ...section('Tông Môn Tranh Linh Mạch', ['Linh mạch', 'Bên tranh', 'Bên giữ', 'Hạn'], warRows), isHiddenWhenEmpty: true },
       { ...section('Truyền Âm Phù', ['Thành', 'Cấp', 'Ngày đặt', 'Nơi'], spyRows), moreLabel: 'Thành khác' }
     ]
   };

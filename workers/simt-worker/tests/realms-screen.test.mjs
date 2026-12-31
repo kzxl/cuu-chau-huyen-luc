@@ -53,7 +53,7 @@ test('Six gate grades take their realm from the game data', () => {
   assert.deepEqual([gateFit('C', 4).code, gateFit('C', 2).code, gateFit('C', 1).code, gateFit('C', 0).code], ['fit', 'fit', 'stretch', 'beyond']);
 });
 
-test('Gates: red ones first, then by days left; only fitting ones get the primary button', () => {
+test('Gates: fitting ones first, then by days left; those beyond the player fold away', () => {
   const e = laterGame(1);
   const day = e.state.clock.dayIndex;
   const [a, b, c, d] = e.state.worldSim.gates;
@@ -64,14 +64,15 @@ test('Gates: red ones first, then by days left; only fitting ones get the primar
   e.state.worldSim.gates = [a, b, c, d];
 
   const rows = section(e.getScreen('world.realms'), 'Liệt phùng đang mở').rows;
-  assert.deepEqual(rows.map((r) => r.focusGateId), [c.id, b.id, d.id, a.id]);
-  assert.deepEqual(rows.map((r) => r.flag.text), ['Quá sức', 'Hơi quá sức', 'Vừa sức', 'Vừa sức']);
-  assert.deepEqual(rows.map((r) => r.commands[0].kind), ['Secondary', 'Secondary', 'Primary', 'Primary']);
-  assert.equal(rows[0].title, 'Huyết Môn · Vạn Cốt Ma Quật');
-  assert.equal(rows[1].cells[3], 'Gấp: còn 2 ngày');
-  assert.equal(rows[2].cells[1], 'Hoàng giai, hợp Luyện Khí');
+  assert.deepEqual(rows.map((r) => r.focusGateId), [d.id, a.id, b.id, c.id]);
+  assert.deepEqual(rows.map((r) => r.flag.text), ['Vừa sức', 'Vừa sức', 'Hơi quá sức', 'Quá sức']);
+  assert.deepEqual(rows.map((r) => r.commands[0].kind), ['Primary', 'Primary', 'Secondary', 'Secondary']);
+  assert.deepEqual(rows.map((r) => r.isMore), [false, false, false, true]);
+  assert.equal(rows[3].title, 'Huyết Môn · Vạn Cốt Ma Quật');
+  assert.equal(rows[2].cells[3], 'Gấp: còn 2 ngày');
+  assert.equal(rows[0].cells[1], 'Hoàng giai, hợp Luyện Khí');
 
-  const hard = e.executeCommand('world.realms', rows[0].commands[0].id);
+  const hard = e.executeCommand('world.realms', rows[3].commands[0].id);
   assert.equal(hard.ok, true, 'A gate beyond the player stays enterable');
   assert.equal(hard.session.rank, 'B');
   assert.equal(hard.session.rankVi, 'Địa giai');

@@ -29,6 +29,9 @@ export const BAG_GLYPHS = {
   root: ['M12 3.6v9', 'M12 7.6c1.8-.2 3-1.2 3.4-3', 'M12 9.4c-1.8-.2-3-1.2-3.4-3', 'M12 12.6c0 3-2 5-5.4 6.4', 'M12 12.6c0 3 2 5 5.4 6.4', 'M12 12.6v7.8'],
   sect: ['M4 9.4c3.4-.6 6-2.4 8-5 2 2.6 4.6 4.4 8 5', 'M6.4 9.4v9.4', 'M17.6 9.4v9.4', 'M4.4 18.8h15.2', 'M10 18.8v-4.6h4v4.6'],
   fatigue: ['M19 14.6A7.6 7.6 0 1 1 9.4 5a6 6 0 0 0 9.6 9.6z', 'M14.4 4.6h4.2l-4.2 4.8h4.2'],
+  season: ['M12 20V9', 'M12 9c0-3 2-5 6-5 0 4-2 6-6 6', 'M12 13c0-2.6-1.8-4.4-5.4-4.4 0 3.6 1.8 5.4 5.4 5.4'],
+  blood: ['M12 3.8c3 4 5.4 6.8 5.4 10a5.4 5.4 0 0 1-10.8 0c0-3.2 2.4-6 5.4-10z', 'M9.6 14.4a2.6 2.6 0 0 0 2.4 2.4'],
+  karma: ['M12 4.4v15.2', 'M8 19.6h8', 'M5 7.4h14', 'M5 7.4l-2 5.4h4z', 'M19 7.4l-2 5.4h4z'],
   demon: ['M12 3.8c3.6 3.4 5.8 6 5.8 9.4a5.8 5.8 0 0 1-11.6 0c0-2 .9-3.6 2.4-5 .3 1.4.9 2.2 1.8 2.6-.2-2.6.4-4.8 1.6-7z', 'M9.8 14.4h.01', 'M14.2 14.4h.01'],
 };
 
@@ -259,6 +262,9 @@ export function splitDetails(sec, row) {
 
 /** Commands safe to run straight from a row. Ones that need a quantity wait for the panel and its stepper. */
 export function quickCommands(cmds) {
+  // A screen may name the one button its rows show.
+  const picked = cmds.filter((c) => c.isQuick);
+  if (picked.length > 0) return picked.slice(0, 1);
   const { main, isPlanned } = planCommands(cmds);
   if (isPlanned) return main && !main.requiresQuantity ? [main] : [];
   const direct = cmds.filter((c) => !c.requiresQuantity);
@@ -273,6 +279,76 @@ export function itemTipLines(row) {
 }
 
 /** Read-only facts as a strip of icons: the name and what it means wait in the tooltip. */
+/** Where the player stands on a ladder of ranks, and what the next step still asks for. */
+export function renderLadder({ steps, current, needs, note }) {
+  const node = el('div', 'rank-ladder');
+  const line = el('div', 'rank-ladder-line');
+  line.append(el('strong', '', steps[current] || '—'));
+  if (steps[current + 1]) line.append(el('span', 'rank-ladder-arrow', '→'), el('span', '', steps[current + 1]));
+  line.append(el('span', 'rank-ladder-count tabular', `${current + 1}/${steps.length}`));
+  const track = el('div', 'rank-ladder-steps');
+  steps.forEach((_, index) => track.appendChild(el('span', index < current ? 'is-past' : index === current ? 'is-now' : '')));
+  node.append(line, track, ...needs.map(progressBar));
+  if (note) node.appendChild(el('p', 'section-note', note));
+  return node;
+}
+
+/** Small daily acts: one button each; what cannot be done now is dimmed and says why. */
+export function renderActionChips(items) {
+  const wrap = el('div', 'action-chips');
+  for (const { row, origIdx } of items) {
+    const commands = row.commands || [];
+    for (const cmd of commands) {
+      const btn = el('button', `action-chip${cmd.kind === 'Primary' ? ' is-main' : ''}`);
+      btn.type = 'button';
+      btn.dataset.ridx = String(origIdx);
+      btn.append(el('strong', '', cmd.label), el('span', '', (cmd.cost === '0 ngày' ? '' : cmd.cost) || row.cells[1] || ''));
+      const lines = (row.details || []).filter((d) => d.value).map((d) => `${d.label}: ${d.value}`);
+      if (lines.length > 0) btn.title = lines.join('\n');
+      btn.addEventListener('click', () => this.triggerCommand(cmd));
+      wrap.appendChild(btn);
+    }
+    if (commands.length === 0) {
+      const done = el('span', 'action-chip is-done');
+      done.append(el('strong', '', row.title), el('span', '', row.cells[2] || ''));
+      wrap.appendChild(done);
+    }
+  }
+  return wrap;
+}
+
+const ROOT_NODES = { metal_root: ['metal', 'Kim'], wood_root: ['wood', 'Mộc'], water_root: ['water', 'Thủy'], fire_root: ['fire', 'Hỏa'], earth_root: ['earth', 'Thổ'] };
+
+/** Fate perks: the rare bodies on top, the five roots in a ring around the points left to spend. */
+export function renderDestinyWheel(sec, items, sIdx) {
+  const wrap = el('div', 'destiny');
+  const gifts = el('div', 'destiny-gifts');
+  const ring = el('div', 'destiny-ring');
+  const centre = el('div', 'destiny-centre');
+  centre.append(el('strong', 'tabular', String(sec.points ?? 0)), el('span', '', 'điểm mệnh'));
+  ring.appendChild(centre);
+  let place = 0;
+  for (const { row, origIdx } of items) {
+    const node = ROOT_NODES[row.perkCode];
+    const state = row.isLit ? 'Đã khai' : `${row.cost} điểm`;
+    const btn = el('button', `${node ? `destiny-node dao-root-node is-${node[0]}` : 'destiny-gift'}${row.isLit ? ' is-lit' : ''}`);
+    btn.type = 'button';
+    btn.dataset.sidx = String(sIdx);
+    btn.dataset.ridx = String(origIdx);
+    btn.setAttribute('aria-label', `${row.title}: ${state}`);
+    btn.append(el('strong', '', node ? node[1] : row.title), el('span', '', state));
+    btn.addEventListener('click', () => this.selectRow(row, sIdx, origIdx));
+    if (node) {
+      btn.style.setProperty('--turn', `${place * 72}deg`);
+      place += 1;
+      ring.appendChild(btn);
+    } else gifts.appendChild(btn);
+  }
+  if (gifts.childElementCount > 0) wrap.appendChild(gifts);
+  if (place > 0) wrap.appendChild(ring);
+  return wrap;
+}
+
 export function renderStatusIcons(items) {
   const strip = el('div', 'status-strip');
   for (const { row } of items) {
@@ -368,10 +444,12 @@ export function renderRowsSection(sec, items, sIdx) {
     if (quick.length > 0 || locateBtn) {
       const actions = el('div', 'row-actions');
       for (const cmd of quick) {
-        const btn = el('button', cmdClass(cmd.kind), cmd.label);
+        const btn = el('button', cmdClass(cmd.requiresQuantity ? 'Secondary' : cmd.kind), cmd.quickLabel || cmd.label);
         btn.type = 'button';
-        if (cmd.cost) btn.appendChild(el('span', 'btn-cost', cmd.cost));
+        const cost = cmd.quickCost || cmd.cost;
+        if (cost) btn.appendChild(el('span', 'btn-cost', cost));
         btn.addEventListener('click', () => {
+          this.qty = 1; // a row button always deals in one piece
           this.selectRow(row, sIdx, origIdx);
           this.triggerCommand(cmd);
         });

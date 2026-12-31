@@ -13,14 +13,10 @@ import { DAO_PATHS, DESTINY_PERKS, HERO_NPCS, SUB_STAGE_NAMES, findDaoPath, find
 import { allLocalNpcs, localNpcsForCity, playerPortrait, portraitForHero } from '../local-npcs.js';
 import { executeNpcChatCommand, previewNpcChatCommand } from '../npc-dialogue.js';
 import {
-  MAX_EQUIPPED_SKILLS,
-  ensureEquippedSkills,
   executeSkillEquipCommand,
   getComprehendableBasicSkills,
   getEquippedSkillDetails,
   getLearnedUnequippedDetails,
-  getSkillMastery,
-  getSkillMeta,
   previewSkillEquipCommand,
 } from '../combat-skills.js';
 import {
@@ -463,38 +459,6 @@ export function renderLettersHub(state) {
     isMuted: false,
   }));
 
-  const skills = state.social?.learnedSkills ?? [];
-  const equippedSet = new Set(ensureEquippedSkills(state));
-  const skillRows = skills.map((s) => {
-    const isEquipped = equippedSet.has(String(s.code));
-    const mastery = getSkillMastery(state, s.code);
-    const meta = getSkillMeta(s, mastery.effectMult);
-    return {
-      key: `skill:${s.code}`,
-      cells: [s.nameVi, `${meta.roleLabelVi} · ${meta.elementLabelVi}`, isEquipped ? `Đang dùng · ${mastery.nameVi}` : mastery.nameVi],
-      commands: [
-        isEquipped
-          ? { id: `unequip_skill:${s.code}`, label: 'Tháo', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: null }
-          : { id: `equip_skill:${s.code}`, label: 'Trang bị', kind: 'Primary', isMain: true, requiresQuantity: false, hasPreview: true, cost: `${equippedSet.size}/${MAX_EQUIPPED_SKILLS}` },
-        { id: `practice_skill:${s.code}`, label: 'Luyện', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: '-10 thể lực' },
-      ],
-      title: s.nameVi,
-      subtitle: `${meta.gradeVi} · ${meta.roleLabelVi} · ${meta.elementLabelVi}${s.teacherNameVi ? ` · ${s.teacherNameVi}` : ''}`,
-      chip: isEquipped ? { text: 'Đang trang bị', tone: 'good' } : null,
-      progress: { value: mastery.xp, max: mastery.maxXp, label: `Thuần thục · ${mastery.nameVi} (Bậc ${mastery.rank})` },
-      text: s.descVi || meta.descVi || '',
-      details: [
-        { label: 'Vai trò & Hệ', value: `${meta.roleLabelVi} · ${meta.elementLabelVi} (+${mastery.powerBonus} lực)` },
-        { label: 'Hiệu quả', value: meta.effectSummaryVi },
-        { label: 'Nguồn gốc', value: s.teacherNameVi || '—' },
-        { label: 'Mô tả', value: s.descVi || meta.descVi || '—' },
-      ],
-      rarityHint: isEquipped ? 'epic' : 'rare',
-      tags: ['skill'],
-      isMuted: false,
-    };
-  });
-
   const proposalsSec = renderNpcProposalsSection(state);
   const activeProposalCount = (sim.npcProposals || []).filter((p) => (p.expiresDay ?? dayNow) >= dayNow).length;
   const proposalById = new Map((sim.npcProposals || []).map((p) => [String(p.id), p]));
@@ -527,7 +491,6 @@ export function renderLettersHub(state) {
     statusLine: [
       activeProposalCount > 0 ? `${activeProposalCount} lời mời chờ trả lời` : '',
       unclaimed.length > 0 ? `${unclaimed.length} thư có quà` : '',
-      skills.length > 0 ? `Trang bị ${equippedSet.size}/${MAX_EQUIPPED_SKILLS} tuyệt kỹ` : '',
     ].filter(Boolean).join(' · ') || 'Không có thư mới',
     recommendation: '',
     emptyText: 'Thư và lời mời chỉ đến từ danh sĩ đã quen, hoặc đang ở cùng thành với đạo hữu.',
@@ -539,7 +502,6 @@ export function renderLettersHub(state) {
       { key: 'proposal', label: `Lời mời (${activeProposalCount})`, count: activeProposalCount },
       { key: 'letter', label: `Thư (${letterRows.length})`, count: letterRows.length },
       { key: 'retainer', label: `Môn đồ (${retainers.length})`, count: retainers.length },
-      { key: 'skill', label: `Tuyệt kỹ (${skills.length})`, count: skills.length },
     ],
     metrics: [],
     alerts: [],
@@ -550,7 +512,6 @@ export function renderLettersHub(state) {
       { ...proposalsSec, rows: proposalRows, isHiddenWhenEmpty: true },
       { heading: 'Hộp thư cố nhân', columns: ['Người gửi', 'Chủ đề', 'Lễ vật', 'Ngày gửi'], rows: letterRows, moreLabel: 'Thư đã xem', isHiddenWhenEmpty: true, viewMode: 'DefaultTable' },
       { heading: 'Môn đồ tùy tùng', columns: ['Danh sĩ', 'Danh hiệu', 'Trung thành', 'Gia nhập'], rows: retainerRows, isHiddenWhenEmpty: true, viewMode: 'DefaultTable' },
-      { heading: 'Tuyệt kỹ đã lĩnh ngộ', columns: ['Tuyệt kỹ', 'Người truyền', 'Công hiệu'], rows: skillRows, isHiddenWhenEmpty: true, viewMode: 'DefaultTable' },
     ],
   };
 }

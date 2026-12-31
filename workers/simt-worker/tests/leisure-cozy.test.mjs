@@ -18,7 +18,7 @@ import {
   getLeisureBlessingBonuses,
   playWithSpiritBeast,
   previewLeisureCommand,
-  renderLeisureEstateSection,
+  renderLeisureJournalSection,
   sellPondFish,
   stampWonderSketch,
 } from '../src/modules/leisure.js';
@@ -169,7 +169,7 @@ test('Leisure previews and rows disclose costs and hide unaffordable actions', (
   e.state.player.beasts = { roster: [{ id: 1, nameVi: 'Bạch Hổ', bond: 10 }], pendingEncounter: null, eggs: [], nextId: 2 };
   assert.match(previewLeisureCommand(e.state, 'leisure:tea:mountain_spring'), /1 Trúc Lộ Linh Trà/);
   assert.match(previewLeisureCommand(e.state, 'leisure:pet_play:1'), /5 thể lực/);
-  const section = renderLeisureEstateSection(e.state);
+  const section = renderLeisureJournalSection(e.state);
   const teaRows = section.rows.filter((r) => r.title === r.cells[0] && r.title.includes('Trà'));
   assert.ok(teaRows.every((r) => r.commands.length === 0 && r.isMuted === true));
   const petRow = section.rows.find((r) => r.title === 'Chăm sóc Bạch Hổ');
@@ -177,7 +177,7 @@ test('Leisure previews and rows disclose costs and hide unaffordable actions', (
   assert.equal(petRow.isMuted, true);
 
   e.state.bag[e.state.player.currentCityId][2] = 1;
-  const payableSection = renderLeisureEstateSection(e.state);
+  const payableSection = renderLeisureJournalSection(e.state);
   const mountainTea = payableSection.rows.find((r) => r.title === 'Suối Trúc Thanh Trà');
   assert.equal(mountainTea.cells[1], 'Pha được quanh năm');
   assert.equal(mountainTea.commands[0].cost, '1 Trúc Lộ Linh Trà');

@@ -179,6 +179,55 @@ textarea,
   font-size: 12px;
 }
 
+/* Folded card: four slim gauges in two columns, then spirit stones and lifespan on one line. */
+.hero-card.is-collapsed .hero-vitals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px 12px;
+}
+
+.hero-card.is-collapsed .vital-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 5px;
+}
+
+.hero-card.is-collapsed .hero-meta-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+  padding-top: 3px;
+}
+
+.hero-card.is-collapsed .hud-stat {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 5px;
+  padding: 0;
+}
+
+.hero-card.is-collapsed .hud-stat:not(:has(#hud-cash, #hud-lifespan)) {
+  display: none;
+}
+
+/* The hint is one line; a tap on it opens the full text. */
+.starter-hint-card:not(.is-open) {
+  flex-direction: row;
+  align-items: center;
+  padding: 4px 6px 4px 10px;
+}
+
+.starter-hint-card:not(.is-open) :is(.hint-explore, #btn-hint-dismiss) {
+  display: none;
+}
+
+.starter-hint-card:not(.is-open) .hint-text {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* An open hint takes the whole row and replaces the ticker. */
 .hud-overlay:has(.starter-hint-card:not(.hidden)) .hint-cluster {
   grid-column: 1 / -1;

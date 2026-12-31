@@ -383,19 +383,12 @@ export function renderArenaScreen(state) {
   const cleared = new Set((state.arena.clearedIds ?? []).map((id) => Number(id)));
   const cooldowns = state.arena.challengeCooldowns ?? {};
   const today = state.clock?.dayIndex ?? 0;
+  const qiReady = (state.cultivation?.spiritQi ?? 0) >= 20;
+  const technique = daoCombatTechnique(state);
   const rows = ARENA_CHALLENGES.map((challenge) => {
     const done = cleared.has(challenge.id);
     const cdEnd = Number(cooldowns[challenge.id] ?? cooldowns[String(challenge.id)] ?? -999);
     const cdLeft = Math.max(0, cdEnd - today);
-    const technique = daoCombatTechnique(state);
-    const commands = cdLeft > 0
-      ? []
-      : [
-        command(`fight:${challenge.id}:steady`, 'Trảm (Vững)', 'Secondary', '1 ngày'),
-        command(`fight:${challenge.id}:fierce`, 'Cường Công (+10)', 'Danger', '+6 mệt'),
-        command(`fight:${challenge.id}:qi`, 'Ngự Khí Trảm', 'Primary', '20 khí'),
-        ...(technique ? [command(`fight:${challenge.id}:path`, technique.nameVi, 'Primary', technique.costVi)] : []),
-      ];
     const threat = threatOf(challenge);
     const enemyDef = buildEnemyDefenseProfile({ danger: challenge.dangerLevel, element: challenge.element || 'thổ', isBoss: true });
     const estWinPct = (bonus) => {
@@ -403,9 +396,20 @@ export function renderArenaScreen(state) {
       const diff = (power + bonus) - threat;
       return Math.max(5, Math.min(95, Math.round(50 + diff * 2.2)));
     };
-    const qiReady = (state.cultivation?.spiritQi ?? 0) >= 20;
+    // The row offers the best stance the player can pay for, and says how likely it is to win.
+    const bestPct = estWinPct(qiReady ? 18 : 0);
+    const fit = bestPct < 20 ? { text: 'Quá sức', tone: 'danger' } : bestPct < 60 ? { text: 'Hiểm', tone: 'warn' } : { text: 'Vừa sức', tone: 'good' };
+    const bestKind = bestPct < 20 ? 'Secondary' : 'Primary';
+    const commands = cdLeft > 0
+      ? []
+      : [
+        { ...command(`fight:${challenge.id}:steady`, 'Trảm (Vững)', qiReady ? 'Secondary' : bestKind, '1 ngày'), isQuick: !qiReady },
+        command(`fight:${challenge.id}:fierce`, 'Cường Công (+10)', 'Danger', '+6 mệt'),
+        { ...command(`fight:${challenge.id}:qi`, 'Ngự Khí Trảm', qiReady ? bestKind : 'Secondary', '20 khí'), isQuick: qiReady },
+        ...(technique ? [command(`fight:${challenge.id}:path`, technique.nameVi, bestKind, technique.costVi)] : []),
+      ];
     const oddsLine = `Vững ~${estWinPct(0)}% · Cường ~${estWinPct(10)}% · Ngự Khí ${qiReady ? `~${estWinPct(18)}%` : '(thiếu khí)'}`;
-    return row([
+    return { ...row([
       challenge.nameVi,
       challenge.realmVi,
       String(challenge.dangerLevel),
@@ -425,7 +429,9 @@ export function renderArenaScreen(state) {
           : 'Vững (giảm mệt thua) · Cường Công (+10 lực, +6 mệt) · Ngự Khí (20 linh khí đổi bạo phát lực)'),
         detail('Hồi đài', cdLeft > 0 ? `Còn ${cdLeft} ngày` : 'Sẵn sàng'),
       ],
-    });
+    }),
+    flag: cdLeft > 0 ? null : { text: `${fit.text} · thắng ~${bestPct}%`, tone: fit.tone },
+    };
   });
   return screenDto({
     screenId: 'military.arena',

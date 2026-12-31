@@ -58,7 +58,7 @@ export function renderMarketScreen(state) {
     if (!isSold && owned <= 0) continue;
     const price = getCityItemPrice(state, city.id, item);
     const commands = [];
-    if (isSold) commands.push(cmd(`buy:${item.id}`, 'Mua', 'Primary', { requiresQuantity: true, cost: `${price.buyPrice} linh thạch/món · 2 ngày` }));
+    if (isSold) commands.push({ ...cmd(`buy:${item.id}`, 'Mua', 'Primary', { requiresQuantity: true, cost: `${price.buyPrice} linh thạch/món · 2 ngày` }), isQuick: (state.ledger?.liquid ?? 0) >= price.buyPrice, quickLabel: 'Mua 1', quickCost: `${price.buyPrice} linh thạch · 2 ngày` });
     if (owned > 0) commands.push(cmd(`sell:${item.id}`, 'Bán', isSold ? 'Secondary' : 'Primary', { requiresQuantity: true, cost: `${price.sellPrice} linh thạch/món · 2 ngày` }));
     if (item.effect && owned > 0) commands.push(cmd(`use:${item.id}`, 'Dùng', 'Secondary', { requiresQuantity: true, cost: 'Tức thì' }));
     const hint = getBestExportHint(state, city.id, item);

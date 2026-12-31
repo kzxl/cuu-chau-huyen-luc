@@ -49,7 +49,7 @@ const state = {
   mapDirty: false,
   busy: false,
   settings: loadSettings(),
-  settingsTab: 'general'
+  settingsTab: 'display'
 };
 applySettings(state.settings);
 
@@ -1356,6 +1356,12 @@ function bindUi() {
   applyMapLayerPreference();
   dom.btnHintOk?.addEventListener('click', () => setHintHidden(true, false));
   dom.btnHintDismiss?.addEventListener('click', () => setHintHidden(true, true));
+  // Phones show the hint in one line; a tap opens the rest.
+  dom.starterHintText?.addEventListener('click', () => {
+    const isOpen = dom.starterHintCard.classList.toggle('is-open');
+    dom.starterHintText.setAttribute('aria-expanded', String(isOpen));
+    mapCanvas.invalidateLayout();
+  });
   dom.btnHintReopen?.addEventListener('click', () => setHintHidden(false, true));
   const layersBtn = document.getElementById('btn-map-layers');
   const layersPopover = document.getElementById('map-layers-popover');

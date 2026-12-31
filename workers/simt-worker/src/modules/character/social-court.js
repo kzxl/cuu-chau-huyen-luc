@@ -157,38 +157,51 @@ export function renderCourtScreen(state) {
   const office = officeOf(state);
   const next = findOffice((state.court.officeRank ?? 0) + 1);
   const commands = [command('serve', 'Hầu việc tông môn', 'Primary', '2 ngày')];
-  if (next) commands.push(command(`promote:${next.rank}`, `Thăng ${next.titleVi}`, 'Primary', `${next.fameRequired} danh · ${next.meritRequired} công · Cảnh ${next.minRealmTier ?? 0}`));
-  const rows = COURT_OFFICES.map((item) => row([
+  const fame = state.player.fame ?? 0;
+  const merit = state.court.merit ?? 0;
+  const nextRealm = CULTIVATION_TIERS.find((t) => t.tier === (next?.minRealmTier ?? 0))?.nameVi ?? 'Phàm Nhân';
+  const missing = next ? [
+    fame < next.fameRequired && `${next.fameRequired - fame} danh`,
+    merit < next.meritRequired && `${next.meritRequired - merit} công`,
+    (state.cultivation.realmTier ?? 0) < (next.minRealmTier ?? 0) && `cảnh giới ${nextRealm}`,
+  ].filter(Boolean) : [];
+  const rows = COURT_OFFICES.map((item) => ({ ...row([
     String(item.rank),
     item.titleVi,
     String(item.fameRequired),
     String(item.meritRequired),
     item.monthlyStipend ? linhThach(item.monthlyStipend) : 'không',
-  ], item.rank === (state.court.officeRank ?? 0) + 1 ? [command(`promote:${item.rank}`, 'Thăng chức', 'Primary')] : [], {
+  ], item.rank === next?.rank && missing.length === 0 ? [command(`promote:${item.rank}`, 'Thăng chức', 'Primary')] : [], {
     title: item.titleVi,
     isMuted: item.rank > (state.court.officeRank ?? 0),
     rarityHint: item.rank >= 6 ? 'legendary' : item.rank >= 4 ? 'epic' : null,
     details: [
       detail('Bổng mỗi tháng', linhThach(item.monthlyStipend)),
-      detail('Yêu cầu cảnh giới', `Bậc ${item.minRealmTier ?? 0}`),
+      detail('Yêu cầu cảnh giới', CULTIVATION_TIERS.find((t) => t.tier === (item.minRealmTier ?? 0))?.nameVi ?? 'Phàm Nhân'),
     ],
+  }),
+  flag: item.rank !== next?.rank ? null : missing.length > 0 ? { text: `Thiếu ${missing.join(', ')}`, tone: 'warn' } : { text: 'Đủ điều kiện', tone: 'good' },
+  isMore: item.rank !== next?.rank || missing.length > 0,
   }));
-  const factionRows = FACTIONS.map((faction) => row([
+  const isMine = (faction) => faction.id === state.court.sectId;
+  const factionRows = [...FACTIONS].sort((a, b) => Number(isMine(b)) - Number(isMine(a))).map((faction) => ({ ...row([
     faction.nameVi,
     elementLabel(faction.element),
     faction.descVi,
-  ], [command(`align:${faction.id}`, 'Quy tông', faction.id === state.court.sectId ? 'Secondary' : 'Primary')], {
+  ], isMine(faction) ? [] : [command(`align:${faction.id}`, 'Quy tông', 'Secondary')], {
     title: faction.nameVi,
-    isMuted: faction.id === state.court.sectId,
     iconHint: faction.element,
     details: [detail('Khí', faction.descVi)],
+  }),
+  flag: isMine(faction) ? { text: 'Đang theo', tone: 'good' } : null,
+  isMore: Boolean(sect) && !isMine(faction),
   }));
   return screenDto({
     screenId: 'politics.court',
     title: 'Tông Môn',
     statusLine: `${sect?.nameVi ?? 'Chưa quy tông'} · ${office.titleVi}`,
     recommendation: next
-      ? `Muốn lên ${next.titleVi} cần ${next.fameRequired} danh, ${next.meritRequired} công đức và cảnh giới bậc ${next.minRealmTier ?? 0}.`
+      ? ''
       : 'Ngươi đã đứng ở đại điện. Bổng lộc sẽ về túi vào ngày mùng một.',
     metrics: [
       metric('Chức', office.titleVi, sect?.nameVi ?? '', 'Positive'),
@@ -197,8 +210,20 @@ export function renderCourtScreen(state) {
     ],
     commands,
     sections: [
-      section('Phẩm trật', ['Bậc', 'Chức', 'Danh', 'Công', 'Bổng'], rows),
-      section('Tông môn bát hoang', ['Tông', 'Hành', 'Khí'], factionRows),
+      {
+        ...section('Phẩm trật', ['Bậc', 'Chức', 'Danh', 'Công', 'Bổng'], rows),
+        moreLabel: 'Các phẩm khác',
+        ladder: {
+          steps: COURT_OFFICES.map((item) => item.titleVi),
+          current: state.court.officeRank ?? 0,
+          needs: next ? [
+            { label: 'Danh tiếng', value: Math.min(fame, next.fameRequired), max: next.fameRequired },
+            { label: 'Công đức', value: Math.min(merit, next.meritRequired), max: next.meritRequired },
+          ] : [],
+          note: next ? `Bổng ${linhThach(next.monthlyStipend)} mỗi tháng${missing.length > 0 ? ` · Thiếu ${missing.join(', ')}` : ''}` : 'Đã lên phẩm cao nhất.',
+        },
+      },
+      { ...section('Tông môn bát hoang', ['Tông', 'Hành', 'Khí'], factionRows), moreLabel: 'Tông môn khác' },
     ],
   });
 }

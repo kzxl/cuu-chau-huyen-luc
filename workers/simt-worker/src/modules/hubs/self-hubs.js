@@ -213,7 +213,6 @@ function buildCharacterSheet(state, ctx) {
       `Ngộ đạo ${c.daoInsights ?? 0}`,
       `Tâm ma ${c.heartDemon ?? 0}`,
       `Đan độc ${c.pillToxicity ?? 0}`,
-      `Tốc độ tu ${root.expMult.toFixed(2)}×`,
     ].join(' · '),
     sect: sectName,
     fameTitle,
@@ -231,7 +230,7 @@ function buildCharacterSheet(state, ctx) {
       return { key, label, value, sources: attributeSources(state, key, value) };
     }),
     vitals: [
-      { label: 'Chiến lực', value: String(combat.total) },
+      { label: 'Chiến lực', value: String(combat.total), hint: `Võ ${combat.war} · Cảnh ${combat.realmBonus} · Môn đồ ${combat.retainerBonus} · Kỹ ${combat.skillBonus} · Pháp bảo ${combat.gearBonus}` },
       { label: 'Lịch luyện', value: `${Math.max(0, Math.trunc(c.experiencePoints ?? 100))}/100` },
       { label: 'Linh thạch', value: formatInt(Math.round(Number(state.ledger?.liquid) || 0)) },
     ],
@@ -272,12 +271,6 @@ function buildCharacterSheet(state, ctx) {
     }),
     beasts: buildSpiritBeastsView(state, { unlockedTitles: computeTitleBonuses(state).unlockedCodes }),
     resistancesTitles: buildResistancesTitlesView(state),
-    effects: [
-      { label: 'Tốc tu', value: `${root.expMult.toFixed(2)}×` },
-      { label: 'Chiến lực', value: String(combat.total), hint: `Võ ${combat.war} · Cảnh ${combat.realmBonus} · Môn đồ ${combat.retainerBonus} · Kỹ ${combat.skillBonus} · Pháp bảo ${combat.gearBonus}` },
-      { label: 'Đột phá', value: canBreakthrough ? 'Sẵn sàng' : `Thiếu ${Math.max(0, (tier.expMax ?? 0) - exp)} Tu Vi` },
-      { label: 'Điểm mệnh', value: String(state.player?.destinyPoints ?? 0) },
-    ],
     notices,
     primary: canBreakthrough
       ? { id: 'tribulation:start:steady', label: 'Độ Kiếp 3 Đợt', cost: '3 đợt' }
@@ -290,6 +283,54 @@ function buildCharacterSheet(state, ctx) {
   };
 }
 
+
+/** Lifelong goals, one per road the player can take. */
+function ambitionRows(state) {
+  const sim = ensureWorldSimState(state);
+  const realmTier = state.cultivation?.realmTier ?? 0;
+  const discoveredRealms = Object.keys(state.mysticVisits || {}).length;
+  const totalWealth = (state.ledger?.liquid ?? 0) + (state.ledger?.safe ?? 0);
+  const flagCount = sim.playerBank?.founded ? (sim.playerBank.branches?.length ?? 0) : 0;
+  const officeRank = state.court?.officeRank ?? 0;
+  const fame = state.player?.fame ?? 0;
+  const clearedArena = (state.arena?.clearedIds ?? []).length;
+  const retainerCount = (state.social?.retainers ?? []).length;
+
+  return [
+    {
+      name: 'Tiên Đạo Phi Thăng',
+      goal: `Hóa Thần (Bậc ${realmTier}/5) · Khám phá ${discoveredRealms}/10 huyền cảnh`,
+      done: realmTier >= 5 && discoveredRealms >= 10,
+      rarity: 'legendary',
+    },
+    {
+      name: 'Linh Mạch Thông Thiên',
+      goal: `Tài sản ${formatInt(Math.round(Number(totalWealth) || 0))}/25.000 linh thạch · ${flagCount}/3 trận kỳ linh mạch`,
+      done: totalWealth >= 25000 && sim.playerBank?.founded && flagCount >= 3,
+      rarity: 'epic',
+    },
+    {
+      name: 'Tông Môn Chí Tôn',
+      goal: `Phẩm trật ${officeRank}/6 · Danh vọng ${fame}/500`,
+      done: officeRank >= 6 && fame >= 500,
+      rarity: 'rare',
+    },
+    {
+      name: 'Vạn Yêu Chinh Phạt',
+      goal: `Hạ ${clearedArena}/6 Yêu Vương · Chiêu mộ ${retainerCount}/3 môn đồ`,
+      done: clearedArena >= 6 && retainerCount >= 3,
+      rarity: 'rare',
+    },
+  ].map((a) => ({
+    cells: [a.name, a.goal],
+    commands: [],
+    title: a.name,
+    details: [{ label: 'Điều kiện', value: a.goal }],
+    rarityHint: a.done ? 'legendary' : a.rarity,
+    flag: a.done ? { text: 'Đại thành', tone: 'good' } : null,
+    isMuted: false,
+  }));
+}
 
 export function renderCultivationHub(state) {
   const destiny = renderDestinyScreen(state);
@@ -356,9 +397,7 @@ export function renderCultivationHub(state) {
     },
     {
       cells: [
-        'Căn Cơ · Tâm Ma · Đan Độc',
-        `Căn cơ ${c.foundation}% · Tâm ma ${c.heartDemon} · Đan độc ${c.pillToxicity}`,
-        `Ngộ đạo: ${c.daoInsights}`,
+        'Bồi căn cơ, trừ tâm ma và đan độc',
       ],
       commands: [{ id: 'mystic:purify', label: 'Tẩy Tủy Củng Cố', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: '2 ngày' }],
       title: 'Nội cảnh tu hành',
@@ -399,50 +438,7 @@ export function renderCultivationHub(state) {
       isMore: tierIdx < 1,
     }));
 
-  const sim = ensureWorldSimState(state);
   const gear = computeActiveGear(state);
-  const discoveredRealms = Object.keys(state.mysticVisits || {}).length;
-  const totalWealth = (state.ledger?.liquid ?? 0) + (state.ledger?.safe ?? 0);
-  const flagCount = sim.playerBank?.founded ? (sim.playerBank.branches?.length ?? 0) : 0;
-  const officeRank = state.court?.officeRank ?? 0;
-  const fame = state.player?.fame ?? 0;
-  const clearedArena = (state.arena?.clearedIds ?? []).length;
-  const retainerCount = (state.social?.retainers ?? []).length;
-
-  const ambitionRows = [
-    {
-      name: 'Tiên Đạo Phi Thăng',
-      goal: `Hóa Thần (Bậc ${tierIdx}/5) · Khám phá ${discoveredRealms}/10 huyền cảnh`,
-      done: tierIdx >= 5 && discoveredRealms >= 10,
-      rarity: 'legendary',
-    },
-    {
-      name: 'Linh Mạch Thông Thiên',
-      goal: `Tài sản ${formatInt(Math.round(Number(totalWealth) || 0))}/25.000 linh thạch · ${flagCount}/3 trận kỳ linh mạch`,
-      done: totalWealth >= 25000 && sim.playerBank?.founded && flagCount >= 3,
-      rarity: 'epic',
-    },
-    {
-      name: 'Tông Môn Chí Tôn',
-      goal: `Phẩm trật ${officeRank}/6 · Danh vọng ${fame}/500`,
-      done: officeRank >= 6 && fame >= 500,
-      rarity: 'rare',
-    },
-    {
-      name: 'Vạn Yêu Chinh Phạt',
-      goal: `Hạ ${clearedArena}/6 Yêu Vương · Chiêu mộ ${retainerCount}/3 môn đồ`,
-      done: clearedArena >= 6 && retainerCount >= 3,
-      rarity: 'rare',
-    },
-  ].map((a) => ({
-    cells: [a.name, a.goal, a.done ? 'Đại thành' : 'Đang tu hành'],
-    commands: [],
-    title: a.name,
-    details: [{ label: 'Điều kiện', value: a.goal }],
-    rarityHint: a.done ? 'legendary' : a.rarity,
-    isMuted: false,
-  }));
-
   for (const r of daoPathRows) r.tags = ['path'];
   for (const r of btRows) r.tags = ['tu'];
   const life = getEffectiveLifespan(state);
@@ -533,23 +529,12 @@ export function renderCultivationHub(state) {
       viewMode: 'DefaultTable',
     },
     renderAppraisalSection(state),
+    ...destiny.sections.map((sec) => tagRows(sec, 'destiny')),
     tagRows(renderHeavenlyBoardSection(state), 'destiny'),
     tagRows(renderResistancesTitlesSection(state), 'destiny'),
     tagRows(renderTacticsAvatarSection(state), 'destiny'),
     tagRows(renderReincarnationSection(state), 'destiny'),
-    {
-      heading: 'Đạo đồ',
-      columns: ['Đạo đồ', 'Mục tiêu', 'Trạng thái'],
-      rows: ambitionRows.map((a) => ({ ...a, tags: ['destiny'] })),
-      viewMode: 'DefaultTable',
-    },
   ];
-  for (const sec of destiny.sections || []) {
-    for (const r of sec.rows || []) {
-      r.tags = Array.isArray(r.tags) && r.tags.length ? r.tags : ['destiny'];
-    }
-    sections.push(sec);
-  }
 
   return {
     screenId: 'self.cultivation',
@@ -727,26 +712,32 @@ export function renderJournalHub(state) {
   const sin = Number(sim.karma?.sin ?? 0);
   const seeds = Array.isArray(sim.karma?.seeds) ? sim.karma.seeds : [];
 
-  const karmaRows = seeds.length > 0
-    ? seeds.slice(-6).reverse().map((seed) => ({
-      cells: [
-        seed.kind === 'sin' ? 'Ác nghiệp' : 'Thiện duyên',
-        seed.reasonVi || 'Nhân quả',
-        `Ngày ${seed.resolveDay}`,
-        `${seed.virtueDelta >= 0 ? '+' : ''}${seed.virtueDelta}`,
-      ],
-      commands: [],
-      title: seed.reasonVi || 'Nhân quả',
-      details: [{ label: 'Ứng nghiệm dự kiến', value: `Ngày ${seed.resolveDay}` }],
-      isMuted: false,
-    }))
-    : [{
-      cells: ['Tĩnh lặng', 'Chưa có nhân quả chờ ứng nghiệm', '—', '0'],
-      commands: [],
-      title: 'Nhân quả thanh tịnh',
-      details: [],
-      isMuted: true,
-    }];
+  const karmaRows = seeds.slice(-6).reverse().map((seed) => ({
+    cells: [
+      seed.kind === 'sin' ? 'Ác nghiệp' : 'Thiện duyên',
+      seed.reasonVi || 'Nhân quả',
+      `Ngày ${seed.resolveDay}`,
+      `${seed.virtueDelta >= 0 ? '+' : ''}${seed.virtueDelta}`,
+    ],
+    commands: [],
+    title: seed.reasonVi || 'Nhân quả',
+    details: [{ label: 'Ứng nghiệm dự kiến', value: `Ngày ${seed.resolveDay}` }],
+    isMuted: false,
+  }));
+  const today = hub.sections.find((sec) => sec.viewMode === 'StatusIcons');
+  today.rows.push({
+    cells: ['Nghiệp lực', virtue === sin ? 'Cân bằng' : virtue > sin ? 'Thiện căn đang dày' : 'Ác nghiệp đang nặng'],
+    commands: [],
+    title: 'Nghiệp lực',
+    iconHint: 'karma',
+    badge: String(virtue - sin),
+    isWarning: sin > virtue,
+    details: [
+      { label: 'Thiện', value: String(virtue) },
+      { label: 'Ác', value: String(sin) },
+      { label: 'Đang ấp ủ', value: seeds.length > 0 ? `${seeds.length} nhân chưa kết quả` : 'Không có' },
+    ],
+  });
 
   const tradedDone = (state.ledger?.entries || []).some((e) => {
     const jc = String(e.journalCode || e.code || '').toUpperCase();
@@ -763,7 +754,7 @@ export function renderJournalHub(state) {
       rows: [
         { cells: ['1. Tu đạo', 'Tĩnh tọa hoặc khai mở 1 Huyền Cảnh trên bản đồ', mysticDone ? 'Hoàn tất' : 'Chưa làm'], commands: [], title: 'Tu đạo', details: [], isMuted: mysticDone },
         { cells: ['2. Phường Thị', 'Mua, bán hoặc bày sạp ở Phường Thị', tradedDone ? 'Hoàn tất' : 'Chưa làm'], commands: [], title: 'Phường Thị', details: [], isMuted: tradedDone },
-        { cells: ['3. Kết giao / Trừ yêu', 'Đàm đạo với danh sĩ hoặc thử sức Yêu Đài', socialOrArenaDone ? 'Hoàn tất' : 'Chưa làm'], commands: canClaimStarter ? [{ id: 'claim_starter_reward', label: 'Nhận thưởng tân thủ', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '+150 linh thạch · +1 đan' }] : [], title: 'Kết giao / Trừ yêu', details: [], isMuted: socialOrArenaDone && !canClaimStarter },
+        { cells: ['3. Kết giao / Trừ yêu', 'Đàm đạo với danh sĩ hoặc thử sức Yêu Đài', socialOrArenaDone ? 'Hoàn tất' : 'Chưa làm'], commands: canClaimStarter ? [{ id: 'claim_starter_reward', label: 'Nhận thưởng tân thủ', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '+150 linh thạch · +1 đan · +15 danh' }] : [], title: 'Kết giao / Trừ yêu', details: [], isMuted: socialOrArenaDone && !canClaimStarter },
       ],
       viewMode: 'DefaultTable',
     }]
@@ -773,32 +764,28 @@ export function renderJournalHub(state) {
     screenId: 'self.journal',
     title: 'Nhật Trình & Nghiệp Lực',
     statusLine: hub.statusLine,
-    recommendation: hub.recommendation,
+    recommendation: '',
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',
-    metrics: [
-      ...(hub.metrics || []).slice(0, 2),
-      { label: 'Danh vọng', value: String(state.player?.fame ?? 0), hint: `Bậc ${state.player?.reputationTier ?? 1}`, tone: 'Positive' },
-      { label: 'Nghiệp lực', value: `${virtue - sin}`, hint: `Thiện ${virtue} · Ác ${sin}`, tone: virtue >= sin ? 'Positive' : 'Warning' },
-    ],
-    alerts: [...(hub.alerts || []), ...(rep.alerts || [])],
+    metrics: [], // season, vital energy, and karma are icons in the strip
+    alerts: [...hub.alerts, ...rep.alerts].filter((alert) => alert.level !== 'Info'),
     commands: [
       { id: 'reincarnate:preview_life', label: 'Phù Sinh Lục', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: 'Một đời' },
-      ...(canClaimStarter ? [{ id: 'claim_starter_reward', label: 'Nhận thưởng Tân Thủ', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '+150 linh thạch · +1 đan · +15 danh' }] : []),
     ],
     sections: [
+      { ...today, heading: 'Hôm nay' },
       ...starterSection,
-      ...(hub.sections || []),
+      renderLeisureJournalSection(state),
       {
-        heading: 'Nhân quả & Nghiệp lực đang ấp ủ',
+        heading: 'Nhân quả đang ấp ủ',
         columns: ['Loại', 'Duyên do', 'Kỳ hạn', 'Biến động'],
         rows: karmaRows,
+        isHiddenWhenEmpty: true,
         viewMode: 'DefaultTable',
       },
-      renderLeisureJournalSection(state),
-      ...(rep.sections || []),
+      { heading: 'Đạo đồ', columns: ['Đạo đồ', 'Mục tiêu'], rows: ambitionRows(state), viewMode: 'DefaultTable' },
+      ...rep.sections,
     ],
   };
 }
-

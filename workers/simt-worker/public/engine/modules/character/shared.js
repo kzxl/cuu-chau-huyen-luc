@@ -43,6 +43,12 @@ export const ELEMENT_LABELS = {
   lôi: 'Lôi',
   nguyệt: 'Nguyệt',
   hư: 'Hư',
+  // World data tags sects by banner colour.
+  gold: 'Kim',
+  jade: 'Mộc',
+  azure: 'Thủy',
+  crimson: 'Hỏa',
+  violet: 'Thổ',
 };
 
 export const WORLD_BEATS = [

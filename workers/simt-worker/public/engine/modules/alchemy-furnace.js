@@ -818,7 +818,7 @@ export function renderAlchemyFurnaceSection(state) {
       ],
       iconHint: 'alchemy',
       rarityHint: out?.rarity ?? 'uncommon',
-      flag: known && hasIngredients ? { text: 'Khai lò được', tone: 'good' } : (!known ? { text: 'Lĩnh ngộ được', tone: 'info' } : null),
+      flag: known && hasIngredients ? { text: 'Khai lò được', tone: 'good' } : (!known ? { text: 'Chưa học', tone: 'warn' } : null),
       tags: ['alchemy'],
       isMuted: known && !hasIngredients,
       isMore: !known,

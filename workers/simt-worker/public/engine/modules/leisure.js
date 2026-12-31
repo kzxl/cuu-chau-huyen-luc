@@ -522,7 +522,7 @@ function buildTeaRows(state, l) {
     const canPay = bagQty(state, cityId, tea.herbId) >= 1;
     const inSeason = tea.season === season.key;
     rows.push({
-      cells: [tea.nameVi, teaDone ? 'Đã thưởng trà hôm nay' : canPay ? (inSeason ? 'Đúng mùa, hiệu quả ×1.5' : 'Pha được quanh năm') : `Thiếu ${ingredient}`, teaDone || !canPay ? 'Chưa thể pha' : 'Sẵn sàng'],
+      cells: [tea.nameVi, teaDone ? 'Đã thưởng trà hôm nay' : canPay ? (inSeason ? 'Đúng mùa, hiệu quả ×1.5' : 'Pha được quanh năm') : `Thiếu ${ingredient}`, teaDone ? 'Đã thưởng trà hôm nay' : canPay ? 'Sẵn sàng' : `Thiếu ${ingredient}`],
       commands: !teaDone && canPay ? [cmd(`leisure:tea:${tea.code}`, `Pha ${tea.nameVi}`, inSeason ? 'Primary' : 'Secondary', `1 ${ingredient}`)] : [],
       title: tea.nameVi,
       details: [{ label: 'Chi phí', value: `1 ${ingredient}` }, { label: 'Ghi chú', value: `${tea.descVi}${inSeason ? ' (Đúng mùa ×1.5)' : ''}` }],
@@ -570,24 +570,13 @@ function buildFishAndPetRows(state, l) {
     const canPay = (state.player?.stamina ?? 0) >= 5;
     rows.push({
       cells: ['Linh viên', `${pet.nameVi} (Gắn ${pet.bond ?? 0}/100)`, played ? 'Đã dạo hôm nay' : canPay ? 'Đang đợi chủ' : 'Thiếu 5 thể lực'],
-      commands: played || !canPay ? [] : [cmd(`leisure:pet_play:${pet.id}`, 'Dắt dạo', 'Secondary', '5 thể lực')],
+      commands: played || !canPay ? [] : [cmd(`leisure:pet_play:${pet.id}`, `Dạo với ${pet.nameVi}`, 'Secondary', '5 thể lực')],
       title: `Chăm sóc ${pet.nameVi}`,
       details: [{ label: 'Chi phí', value: '5 thể lực' }],
       isMuted: played || !canPay,
     });
   }
   return rows;
-}
-
-export function renderLeisureEstateSection(state) {
-  const l = readLeisureState(state);
-  const rows = [...buildTeaRows(state, l), ...buildFishAndPetRows(state, l)];
-  return {
-    heading: 'Nhàn Du · Trà Đạo & Linh Hồ',
-    columns: ['Hoạt động', 'Hiện trạng', 'Nhịp'],
-    rows,
-    viewMode: 'DefaultTable',
-  };
 }
 
 export function renderLeisureJournalSection(state) {
@@ -623,7 +612,7 @@ export function renderLeisureJournalSection(state) {
     heading: 'Nhàn Du & Lễ Tiết',
     columns: ['Hoạt động', 'Hiện trạng', 'Nhịp'],
     rows,
-    viewMode: 'DefaultTable',
+    viewMode: 'ActionChips',
   };
 }
 

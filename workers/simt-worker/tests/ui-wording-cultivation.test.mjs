@@ -38,22 +38,11 @@ test('Journal JSON for a new game uses Vietnamese season and category labels', (
   assert.equal(json.includes('summer'), false, json);
   assert.equal(json.includes('"grain"'), false, json);
 
-  const bag = (journal.sections || []).find((section) => section.heading === 'Trong túi tại thành này');
-  assert.ok(bag, 'Journal should include the city bag section from the hub.');
-  const categoryIndex = (bag.columns || []).indexOf('Loại');
-  assert.ok(categoryIndex >= 0, 'Bag section should expose a category column.');
-  for (const row of bag.rows || []) {
-    const category = String(row.cells?.[categoryIndex] ?? '');
-    assert.notEqual(category, 'grain');
-    assert.notEqual(category.toLowerCase(), 'grain');
-  }
   assert.ok(playerFacingCells(journal).every((cell) => cell !== 'grain' && cell !== 'summer'));
 
-  const season = (journal.metrics || []).find((metric) => metric.label === 'Mùa');
-  assert.ok(season, 'Journal should show the current season.');
-  assert.equal(season.value, 'Hạ');
-  assert.equal(season.hint, 'Hạ');
-  assert.ok(bag.rows.some((row) => row.cells.includes('Linh mễ')), 'Starting grain should display as Linh mễ.');
+  const today = journal.sections.find((section) => section.viewMode === 'StatusIcons');
+  assert.deepEqual(today.rows[0].cells, ['Mùa', 'Hạ']);
+  assert.deepEqual(journal.metrics, [], 'the icons already carry season and vital energy');
 });
 
 test('Rival merchant guilds live in Phường Thị, and old commands from the omen screen still work', () => {

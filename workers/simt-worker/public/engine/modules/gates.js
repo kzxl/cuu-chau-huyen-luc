@@ -861,7 +861,9 @@ export function renderGatesSection(state) {
   const dayNow = state.clock?.dayIndex ?? 0;
   const tier = state.cultivation?.realmTier ?? 0;
   const daysLeft = (g) => Math.max(0, (g.expiresDay ?? dayNow) - dayNow);
-  const gates = [...sim.gates].sort((a, b) => Number(Boolean(b.isRedGate)) - Number(Boolean(a.isRedGate))
+  const reach = (g) => Math.max(0, gateGrade(g.rank).realmTier - tier); // gates the player can handle come first
+  const gates = [...sim.gates].sort((a, b) => reach(a) - reach(b)
+    || Number(Boolean(b.isRedGate)) - Number(Boolean(a.isRedGate))
     || daysLeft(a) - daysLeft(b)
     || gateGrade(a.rank).realmTier - gateGrade(b.rank).realmTier
     || a.id - b.id);
@@ -891,6 +893,7 @@ export function renderGatesSection(state) {
       ],
       rarityHint: g.rank === 'S' || g.isRedGate ? 'legendary' : g.rank === 'A' || g.rank === 'B' ? 'epic' : g.rank === 'C' ? 'rare' : 'uncommon',
       isMuted: false,
+      isMore: fit.code === 'beyond',
       focusCityId: g.anchorCityId,
       focusGateId: g.id,
       tags: ['gate'],
@@ -901,7 +904,8 @@ export function renderGatesSection(state) {
     heading: 'Liệt phùng đang mở',
     columns: ['Liệt phùng', 'Phẩm giai', 'Gần thành', 'Thời hạn', 'Thưởng'],
     rows,
-    emptyText: 'Thiên hạ tạm yên, chưa có liệt phùng nào mở.',
+    moreLabel: 'Liệt phùng quá sức',
+    emptyText: rows.length > 0 ? 'Chưa có liệt phùng nào vừa sức.' : 'Thiên hạ tạm yên, chưa có liệt phùng nào mở.',
     viewMode: 'DefaultTable'
   };
 }

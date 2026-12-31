@@ -1,5 +1,4 @@
 /** Trade-pillar hub screens: Phường Thị (bazaar), Động Phủ (estate), Bách Nghệ (crafts), and Kho Khố (treasury). */
-import { renderLeisureEstateSection } from '../leisure.js';
 import { renderBookmarksSection } from '../wild-harvest-marks.js';
 import { formatInt } from '@kzxl/zerojs/text';
 import { payLiquid } from '../../core/ledger.js';
@@ -153,10 +152,12 @@ export function renderBazaarHub(state) {
 
   const shock = state.cityMarketShocks?.[city?.id] ?? state.cityMarketShocks?.[String(city?.id)];
   const isShocked = shock && typeof shock === 'object' && (shock.expiresDay == null || shock.expiresDay > (state.clock?.dayIndex ?? 0));
-  const alerts = [...(market.alerts || [])];
-  if (isShocked) {
-    alerts.unshift({ message: `Giá ở ${city?.nameVi} đang biến động: ${shock.reasonVi}`, level: 'Warning', screenId: 'trade.bazaar' });
-  }
+  // One line of advice, the most pressing first; the others wait behind its "?".
+  const advice = [
+    isShocked && `Giá ở ${city?.nameVi} đang biến động: ${shock.reasonVi}`,
+    ...market.alerts.map((alert) => alert.message),
+    market.recommendation,
+  ].filter(Boolean);
 
   // One list of goods: buying, selling, using and putting on the stall all start from the same row.
   const goods = market.sections[0];
@@ -247,7 +248,8 @@ export function renderBazaarHub(state) {
     statusLine: debt > 0
       ? `${localPriceStatus(city)} · ${cityPolicy.labelVi} · Nợ ${formatInt(debt)}`
       : `${localPriceStatus(city)} · ${cityPolicy.labelVi}`,
-    recommendation: market.recommendation,
+    recommendation: advice[0],
+    adviceNotes: advice.slice(1),
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',
@@ -258,8 +260,8 @@ export function renderBazaarHub(state) {
       { key: 'material', label: 'Nguyên liệu' },
       { key: 'gear', label: 'Pháp khí' },
     ],
-    metrics: (market.metrics || []).filter((m) => m.label !== 'Linh thạch').slice(0, 2),
-    alerts,
+    metrics: [], // the status line carries the local price level
+    alerts: [],
     commands: stall.commands,
     sections,
   };
@@ -305,7 +307,6 @@ export function renderEstateHub(state) {
       tagRows(renderAbodeSection(state), 'abode'),
       tagRows(renderAbodeQueueSynergySection(state), 'abode'),
       tagRows(renderAbodeWardSection(state), 'abode'),
-      tagRows(renderLeisureEstateSection(state), 'abode'),
       tagRows(renderSpiritVeinSection(state), 'vein'),
       ...farm.sections.map((s) => tagRows(s, 'farm')),
       tagRows(stones, 'vault'),

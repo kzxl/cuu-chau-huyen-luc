@@ -1,7 +1,7 @@
 import { stripDiacritics } from '@kzxl/zerojs/text';
 import { bustPortrait, el, isCompactLayout, leaderRow, portrait } from './dom-utils.js';
 import { previewEnabled } from './settings.js';
-import { cmdClass, planCommands, plannedCmdClass, progressBar, tagChip, rowFlag, pips, familyTree, splitDetails, attachTip, helpButton, hideTip, renderStatusIcons, bagIcon, renderBagGrid as renderBagGridImpl, renderRowsSection as renderRowsSectionImpl, renderRelationSection as renderRelationSectionImpl, personCard as personCardImpl, renderCardsSection as renderCardsSectionImpl, renderPlannedCardActions as renderPlannedCardActionsImpl } from './screen-sections.js';
+import { cmdClass, planCommands, plannedCmdClass, progressBar, tagChip, rowFlag, pips, familyTree, splitDetails, attachTip, helpButton, hideTip, renderStatusIcons, renderLadder, renderActionChips, renderDestinyWheel, bagIcon, renderBagGrid as renderBagGridImpl, renderRowsSection as renderRowsSectionImpl, renderRelationSection as renderRelationSectionImpl, personCard as personCardImpl, renderCardsSection as renderCardsSectionImpl, renderPlannedCardActions as renderPlannedCardActionsImpl } from './screen-sections.js';
 
 /** Screen commands follow the open chip when they carry tags; untagged commands stay on every chip. */
 export function commandsForChip(commands, chip) {
@@ -272,7 +272,9 @@ export class ScreenRenderer {
     }
 
     if (screen.recommendation) {
-      this.bodyEl.appendChild(el('div', 'advice-bar', screen.recommendation));
+      const advice = el('div', 'advice-bar', screen.recommendation);
+      if (screen.adviceNotes?.length > 0) advice.appendChild(helpButton('lời khuyên khác', screen.adviceNotes));
+      this.bodyEl.appendChild(advice);
     }
 
     if (screen.layout === 'inventory' && screen.equipment) {
@@ -373,8 +375,8 @@ export class ScreenRenderer {
         return;
       }
 
-      if (sec.viewMode === 'StatusIcons' && filteredRows.length > 0) {
-        block.appendChild(renderStatusIcons(filteredRows));
+      if ((sec.viewMode === 'StatusIcons' || sec.viewMode === 'ActionChips') && filteredRows.length > 0) {
+        block.appendChild(sec.viewMode === 'StatusIcons' ? renderStatusIcons(filteredRows) : renderActionChips.call(this, filteredRows));
         placeSection(block);
         return;
       }
@@ -396,11 +398,15 @@ export class ScreenRenderer {
       const renderItems = (items) => {
         if (sec.groupings) return this.renderRelationSection(sec, items, sIdx, isFiltering);
         if (sec.viewMode === 'RankingBoard') return this.renderRankingSection(items, sIdx);
+        if (sec.viewMode === 'DestinyWheel') return renderDestinyWheel.call(this, sec, items, sIdx);
         return this.detailMode === 'none' ? this.renderCardsSection(sec, items, sIdx) : this.renderRowsSection(sec, items, sIdx);
       };
       // Rows marked isMore fold away until the player filters or asks for them.
-      const moreRows = isFiltering ? [] : filteredRows.filter((entry) => entry.row.isMore);
+      const showsAll = Boolean(this.query) || (this.activeChip !== 'all' && !sec.keepsFold);
+      const moreRows = showsAll ? [] : filteredRows.filter((entry) => entry.row.isMore);
       const mainRows = moreRows.length > 0 ? filteredRows.filter((entry) => !entry.row.isMore) : filteredRows;
+      if (sec.lead) block.appendChild(el('p', 'section-note', sec.lead));
+      if (sec.ladder) block.appendChild(renderLadder(sec.ladder));
       if (mainRows.length > 0) block.appendChild(renderItems(mainRows));
       else if (sec.emptyText) block.appendChild(el('p', 'section-note', sec.emptyText));
       if (moreRows.length > 0) {
@@ -914,7 +920,9 @@ export class ScreenRenderer {
     const vitals = el('div', 'dao-vital-grid dao-core-grid');
     for (const vital of sheet.vitals || []) {
       const cell = el('div', 'dao-vital');
-      cell.append(el('span', '', vital.label), el('strong', 'tabular', vital.value));
+      const label = el('span', '', vital.label);
+      if (vital.hint) label.appendChild(helpButton(vital.label, [vital.hint]));
+      cell.append(label, el('strong', 'tabular', vital.value));
       vitals.appendChild(cell);
     }
     root.appendChild(vitals);
@@ -1025,15 +1033,6 @@ export class ScreenRenderer {
         body.specialLabel && `${body.specialLabel} ${body.specialValue}`,
       ].filter(Boolean)));
     }
-
-    const effects = el('div', 'dao-sheet-effects');
-    for (const effect of sheet.effects || []) {
-      const cell = el('div', 'dao-effect');
-      cell.append(el('span', '', effect.label), el('strong', '', effect.value));
-      if (effect.hint) cell.appendChild(el('span', 'dao-effect-hint', effect.hint));
-      effects.appendChild(cell);
-    }
-    root.appendChild(effects);
 
     const actions = el('div', 'dao-sheet-actions');
     if (sheet.primary) {

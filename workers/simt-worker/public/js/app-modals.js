@@ -548,6 +548,14 @@ export function createAppModals(ctx) {
     showModal(LEGAL_META.titleVi, LEGAL_META.subtitleVi, [tabs, listWrap, footer]);
   }
 
+  function settingsButtons(label, ...buttons) {
+    const row = el('div', 'settings-row');
+    const choices = el('div', 'settings-choices');
+    choices.append(...buttons);
+    row.append(el('span', 'settings-label', label), choices);
+    return row;
+  }
+
   function showSettingsModal() {
     if (dom.modalCard) {
       dom.modalCard.classList.remove('is-legal');
@@ -555,7 +563,7 @@ export function createAppModals(ctx) {
     }
     const tabs = el('div', 'settings-tabs');
     tabs.setAttribute('role', 'tablist');
-    for (const [id, label] of [['general', 'Chung'], ['display', 'Hiển thị'], ['play', 'Trò chơi']]) {
+    for (const [id, label] of [['display', 'Hiển thị'], ['play', 'Trò chơi'], ['saves', 'Bản lưu'], ['legal', 'Pháp lý']]) {
       const tab = el('button', `settings-tab${state.settingsTab === id ? ' is-active' : ''}`, label);
       tab.type = 'button';
       tab.setAttribute('role', 'tab');
@@ -570,6 +578,8 @@ export function createAppModals(ctx) {
     const body = el('div', 'settings-panel');
     if (state.settingsTab === 'display') {
       body.append(
+        settingsChoice('Cỡ chữ', 'font', [['md', 'Vừa'], ['lg', 'Lớn'], ['xl', 'Rất lớn']]),
+        settingsChoice('Cỡ biểu tượng', 'icons', [['md', 'Vừa'], ['lg', 'Lớn'], ['xl', 'Rất lớn']]),
         settingsToggle('Gợi ý người mới', 'hints'),
         settingsToggle('Xem trước kết quả lựa chọn', 'preview'),
         settingsChoice('Giảm chuyển động', 'motion', [['system', 'Theo máy'], ['reduce', 'Bật']])
@@ -583,11 +593,6 @@ export function createAppModals(ctx) {
         settingsToggle('Âm thanh thiền thủy mặc (cổ cầm & mưa gió)', 'ambienceAudio'),
         settingsToggle('Hành giả trên bản đồ', 'travellers'),
         settingsToggle('Hiện đường đi', 'routes')
-      );
-    } else {
-      body.append(
-        settingsChoice('Cỡ chữ', 'font', [['md', 'Vừa'], ['lg', 'Lớn'], ['xl', 'Rất lớn']]),
-        settingsChoice('Cỡ biểu tượng', 'icons', [['md', 'Vừa'], ['lg', 'Lớn'], ['xl', 'Rất lớn']])
       );
     }
 
@@ -665,9 +670,18 @@ export function createAppModals(ctx) {
     legalChoices.append(termsBtn, privacyBtn, ossBtn);
     legalRow.appendChild(legalChoices);
 
+    if (state.settingsTab === 'saves') {
+      body.append(
+        settingsButtons('Bản lưu trên máy', saveBtn, loadBtn),
+        settingsButtons('Chép ra file', exportBtn, simzBtn),
+        settingsButtons('Lấy từ file', importBtn)
+      );
+    } else if (state.settingsTab === 'legal') {
+      body.append(legalRow);
+    }
     const actions = el('div', 'settings-actions');
-    actions.append(saveBtn, loadBtn, exportBtn, simzBtn, importBtn, closeBtn);
-    showModal('Cài đặt', 'Tùy chọn nằm trên máy này. Bản lưu vẫn tách riêng.', [tabs, body, legalRow, actions]);
+    actions.append(closeBtn);
+    showModal('Cài đặt', 'Tùy chọn nằm trên máy này. Bản lưu vẫn tách riêng.', [tabs, body, actions]);
   }
 
   function showAlertsModal() {

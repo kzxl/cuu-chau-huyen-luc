@@ -48,7 +48,7 @@ test('Dao Than opens on the character sheet and keeps the long lists behind chip
   assert.deepEqual(cult.filterChips.map((c) => c.key), ['tu', 'path', 'destiny']);
   assert.equal(cult.sections.some((s) => /Pháp bảo đang mang|Đan dược & Linh vật/.test(s.heading || '')), false);
   assert.deepEqual(cult.metrics, [], 'realm and foundation live under the name, not in cards above it');
-  assert.match(cult.characterSheet.footing, /^Căn cơ \d+% · Ngộ đạo \d+ · Tâm ma \d+ · Đan độc \d+ · Tốc độ tu [\d.]+×$/);
+  assert.match(cult.characterSheet.footing, /^Căn cơ \d+% · Ngộ đạo \d+ · Tâm ma \d+ · Đan độc \d+$/);
   const self = cult.sections.find((s) => s.heading === 'Đạo thân');
   assert.ok(self);
   const text = JSON.stringify(self);
@@ -130,8 +130,8 @@ test('today\'s sky and body state are icons whose tooltips tell the real numbers
   Object.assign(e.state.player, { fatigue: 72, stress: 90 });
   e.state.cultivation.heartDemon = 20;
   const strip = e.getScreen('self.journal').sections.find((s) => s.viewMode === 'StatusIcons');
-  assert.deepEqual(strip.rows.map((row) => row.iconHint), ['sky', 'root', 'sect', 'fatigue', 'demon']);
-  const [fatigue, demon] = strip.rows.slice(3);
+  assert.deepEqual(strip.rows.map((row) => row.iconHint), ['season', 'sky', 'blood', 'root', 'sect', 'fatigue', 'demon', 'karma']);
+  const [fatigue, demon] = strip.rows.slice(5);
   assert.deepEqual([fatigue.badge, fatigue.isWarning], ['72', true]);
   assert.deepEqual([demon.badge, demon.isWarning], ['20', false], 'heart demon, not stress');
   assert.match(demon.details[0].value, /8% tỉ lệ đột phá/);
