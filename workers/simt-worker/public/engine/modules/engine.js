@@ -55,7 +55,7 @@ import {
 import { finalizeSessionSnapshot } from './event-beats.js';
 import { executeNpcChatCommand, previewNpcChatCommand } from './npc-dialogue.js';
 import { executeSkillEquipCommand, previewSkillEquipCommand } from './combat-skills.js';
-import { executeWildCommand, previewWildCommand } from './wilderness.js';
+import { currentWildSite, executeWildCommand, leaveWildSite, previewWildCommand } from './wilderness.js';
 import { executeTacticsCommand, previewTacticsCommand, tickTacticsAvatarQueueDays } from './tactics-avatar-queue.js';
 import { executeAppraisalCommand, previewAppraisalCommand } from './appraisal.js';
 import { executeLeisureCommand, previewLeisureCommand } from './leisure.js';
@@ -514,6 +514,7 @@ export class SimEngine {
       honorificVi: state.player?.honorificVi ?? ((state.player?.gender === 'female') ? 'Tiên Tử' : 'Đạo Hữu'),
       currentCityId: state.player.currentCityId,
       currentCityName: city?.nameVi ?? 'Vô danh thành',
+      wildSiteNameVi: currentWildSite(state)?.nameVi ?? '',
       regionName: city?.regionVi ?? '',
       dateShort: formatDateShort(state.clock),
       dateLong: formatDateLong(state.clock),
@@ -776,6 +777,7 @@ export class SimEngine {
     const mapOpts = options?.mapMode === 'compact' ? { compact: true, quotesKey: options?.quotesKey || null } : null;
     const before = this.state.clock?.dayIndex ?? 0;
     try {
+      leaveWildSite(this.state);
       const outcome = triggerStroll(this.state);
       if (!outcome || typeof outcome !== 'object') throw new SimError('stroll.failed', 'Dạo phố không thành.');
       this.#applyElapsed(before, outcome.daysAdvanced ?? 0, false);

@@ -378,6 +378,18 @@ textarea,
   font-size: 13px;
 }
 
+.day-split {
+  flex: 1 1 auto;
+}
+
+.day-split .day-split-toggle {
+  min-width: 36px;
+}
+
+.day-split-menu .btn-sm {
+  padding: 0 16px;
+}
+
 /* Bottom tab bar */
 .bottom-dock.top-dock {
   position: fixed;

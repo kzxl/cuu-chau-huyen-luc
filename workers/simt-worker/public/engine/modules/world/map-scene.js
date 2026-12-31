@@ -37,10 +37,10 @@ import { ITEMS, findItem } from '../economy-data.js';
 import { buildCityBestTradeHintsMap, getCityItemPrice, tickEconomyDays } from '../economy.js';
 import { awardGuildXp, getGuildRank } from '../guilds.js';
 import { gateFit, gateGrade } from '../gates.js';
-import { BIOMES, WILD_LAIRS, biomeOfCity, wildLairWorldPosition } from '../bestiary-data.js';
+import { BIOMES, WILD_LAIRS, biomeOfCity, wildLairWorldPosition, wildSiteOfCity } from '../bestiary-data.js';
 import { readWildBookmarks } from '../wild-harvest-marks.js';
 import { ELEMENT_LABELS_VI } from '../combat-skills.js';
-import { getWildLairsMapData } from '../wilderness.js';
+import { currentWildSite, getWildLairsMapData } from '../wilderness.js';
 import { buildMapTravellers, getActiveRouteHazard, getCityOwnerFaction, recordKarmaAction } from '../world-sim.js';
 import {
   addLead,
@@ -109,6 +109,7 @@ export function getStaticWorldAtlas() {
       isStarterVillage: Boolean(entry.isStarterVillage),
       biomeCode: biomeOfCity(entry).code,
       wildLabelVi: biomeOfCity(entry).quickLabelVi,
+      wildSite: wildSiteOfCity(entry),
       resourceNamesVi: (entry.resourceNodes || []).map((id) => findItem(id)?.nameVi).filter(Boolean)
     })),
     wildLairs: WILD_LAIRS.map((l) => {
@@ -294,6 +295,7 @@ export function buildMapScene(state, recommendation = null, options = {}) {
       wonderVi: entry.wonderVi,
       biomeCode: biomeOfCity(entry).code,
       wildLabelVi: biomeOfCity(entry).quickLabelVi,
+      wildSite: wildSiteOfCity(entry),
       x: entry.x,
       y: entry.y,
       priceFactorPermille: entry.priceFactorPermille,
@@ -353,6 +355,7 @@ export function buildMapScene(state, recommendation = null, options = {}) {
   const basePayload = {
     currentCityId: city.id,
     currentCityName: city.nameVi,
+    isOutsideCity: Boolean(currentWildSite(state)),
     dateText: formatDateShort(state.clock),
     cash: state.ledger?.liquid ?? 0,
     fatigue: state.player?.fatigue ?? 0,

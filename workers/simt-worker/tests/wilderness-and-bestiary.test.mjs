@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { SimEngine, getStaticWorldAtlas } from '../src/modules/engine.js';
-import { CITIES, CONTINENTS, WORLD_CANVAS, findCity } from '../src/core/world-data.js';
+import { CITIES, CONTINENTS, MYSTIC_REALMS, WORLD_CANVAS, findCity, gateWorldPosition } from '../src/core/world-data.js';
 import { ITEMS, RECIPES, isSoldAt } from '../src/modules/economy-data.js';
 import {
   BIOMES,
   WILD_LAIRS,
   biomeOfCity,
   wildLairWorldPosition,
+  wildSiteOfCity,
 } from '../src/modules/bestiary-data.js';
 import {
   discoverWildLair,
@@ -16,7 +17,7 @@ import {
   isWildLairDiscovered,
 } from '../src/modules/wilderness.js';
 import { computeElementalThresholdCut } from '../src/modules/combat-skills.js';
-import { buildGeography } from '../public/js/map-geography.js';
+import { buildGeography, isInside } from '../public/js/map-geography.js';
 import { hydrateCompactMap } from '../public/js/api.js';
 
 function newGame(id = 'wild_test', seed = 77) {
@@ -184,4 +185,84 @@ test('world.chronicle exposes bestiary filter chip and sections without breaking
   assert.ok(chron.sections.some((s) => String(s.heading || '').includes('Bách Khoa Yêu Quái')));
   assert.ok(findCity(WILD_LAIRS[0].anchorCityId));
   assert.ok(WORLD_CANVAS.width > 0);
+});
+
+test('every city has a wild site on land, clear of cities, lairs, realms and its own gates', () => {
+  const geography = buildGeography();
+  const land = [...geography.landmasses, ...geography.islands.map((isle) => isle.pts)];
+  const lakes = geography.lakes.map((lake) => lake.pts);
+  const sites = CITIES.map((city) => ({ city, ...wildSiteOfCity(city) }));
+  const cityPins = CITIES.map((c) => ({ x: c.x + WORLD_CANVAS.offsetX, y: c.y + WORLD_CANVAS.offsetY }));
+  const pins = [...cityPins, ...WILD_LAIRS.map(wildLairWorldPosition), ...MYSTIC_REALMS];
+  for (const site of sites) {
+    const name = site.city.nameVi;
+    assert.ok(land.some((ring) => isInside(ring, site.x, site.y)), `${name}: site in the sea`);
+    assert.ok(!lakes.some((ring) => isInside(ring, site.x, site.y)), `${name}: site in a lake`);
+    const gates = Array.from({ length: 8 }, (_, id) => gateWorldPosition(site.city.id, id));
+    const others = sites.filter((other) => other !== site);
+    for (const pin of [...pins, ...gates, ...others]) {
+      assert.ok(Math.hypot(site.x - pin.x, site.y - pin.y) >= 36, `${name}: site too close to another pin`);
+    }
+    const own = cityPins[CITIES.indexOf(site.city)];
+    const nearestOther = Math.min(...cityPins.filter((pin) => pin !== own).map((pin) => Math.hypot(site.x - pin.x, site.y - pin.y)));
+    assert.ok(nearestOther > Math.hypot(site.x - own.x, site.y - own.y), `${name}: site looks like it belongs to a neighbour`);
+    assert.equal([...site.glyph].length, 1);
+  }
+});
+
+test('stepping out to the wild site costs no day, and travel, strolling or wild:home brings the player back', () => {
+  const e = newGame('wild_site', 91);
+  const here = e.state.player.currentCityId;
+  const run = (cmd) => e.executeCommand('world.map', cmd);
+  assert.equal(e.getHudState().wildSiteNameVi, '');
+  assert.equal(e.getMapScene().isOutsideCity, false);
+
+  const day = e.state.clock.dayIndex;
+  assert.ok(run(`wild:site:${here}`).ok);
+  assert.equal(e.state.clock.dayIndex, day);
+  assert.equal(e.getHudState().wildSiteNameVi, wildSiteOfCity(here).nameVi);
+  assert.equal(e.getHudState().currentCityId, here);
+  const hydrated = hydrateCompactMap(e.getMapScene({ compact: true }), getStaticWorldAtlas(), null);
+  assert.equal(hydrated.isOutsideCity, true);
+  assert.deepEqual(hydrated.cities.find((c) => c.id === here).wildSite, wildSiteOfCity(here));
+  assert.equal(SimEngine.fromJson(JSON.stringify(e.state)).getHudState().wildSiteNameVi, wildSiteOfCity(here).nameVi);
+
+  assert.ok(run('wild:home').ok);
+  assert.equal(e.getHudState().wildSiteNameVi, '');
+
+  const far = CITIES.find((c) => c.id !== here).id;
+  assert.equal(run(`wild:site:${far}`).ok, false, 'the wilds of another city need travelling there first');
+  assert.equal(run('wild:site:9999').ok, false);
+  assert.equal(e.getHudState().wildSiteNameVi, '');
+
+  run(`wild:site:${here}`);
+  e.stroll();
+  assert.equal(e.getHudState().wildSiteNameVi, '', 'strolling happens inside the walls');
+});
+
+test('exploring the local wilds leaves the player outside, and travelling away clears it for good', () => {
+  const e = newGame('wild_site_travel', 92);
+  const here = e.state.player.currentCityId;
+  assert.ok(e.executeCommand('world.map', `wild:enter:city:${here}`).ok);
+  assert.equal(e.getHudState().wildSiteNameVi, wildSiteOfCity(here).nameVi);
+  e.state.activeSession = null;
+
+  e.state.ledger.liquid = 50000;
+  Object.assign(e.state.player, { stamina: 120, fatigue: 0 });
+  const quote = e.getMapScene().cities.flatMap((c) => (c.quotes || []).map((q) => ({ ...q, cityId: c.id })))
+    .find((q) => q.cityId !== here && !q.blockedReasonVi);
+  assert.ok(e.executeCommand('world.map', `travel:${quote.cityId}:walk`).ok);
+  assert.equal(e.state.player.currentCityId, quote.cityId);
+  assert.equal('wildSiteCityId' in e.state.player, false);
+});
+
+test('the map engine wires up every callback it calls, including taps on a wild site', () => {
+  const source = fs.readFileSync(new URL('../public/js/map-engine.js', import.meta.url), 'utf8');
+  const params = source.match(/constructor\(\{([^}]*)\}\)/)[1].split(',').map((name) => name.trim());
+  const called = new Set([...source.matchAll(/this\.(on[A-Z]\w*)\?\.\(/g)].map((m) => m[1]));
+  assert.ok(called.has('onSelectWildSite'));
+  for (const name of called) {
+    assert.ok(params.includes(name), `${name} is not a constructor option`);
+    assert.ok(source.includes(`this.${name} = ${name};`), `${name} is never stored`);
+  }
 });

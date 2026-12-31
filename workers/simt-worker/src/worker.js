@@ -64,6 +64,7 @@ function emptyHud() {
     playerName: '',
     currentCityId: 0,
     currentCityName: '',
+    wildSiteNameVi: '',
     regionName: '',
     dateShort: '',
     dateLong: '',

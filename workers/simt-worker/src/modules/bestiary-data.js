@@ -463,3 +463,28 @@ export function buildWildPack(state, {
     maxHp: powers[idx],
   }));
 }
+
+const WILD_SITE_RADIUS = 42;
+const WILD_SITE_GLYPHS = { forest: '林', mountain: '山', swamp: '澤', snow: '雪', desert: '沙', thunder: '雷', coast: '海' };
+/**
+ * Direction (hex digit, sixteenths of a turn clockwise from east) of each city's wilderness site, by city id
+ * from 1. Picked to stay on land, clear of other pins and clearly nearest to its own city; the tests check it.
+ */
+const WILD_SITE_TURNS = '8a3c4f0fc13903796acd4c4cf7f7f2a2325dda380cc853295e6e62191214f4447f762a27cab535d080803b6b36ebe292919c8c4ce7d5f0c33823bdd09e035616975b';
+
+/** The wild country just outside a city: one map site per city, in that city's biome. */
+export function wildSiteOfCity(cityOrId) {
+  const city = typeof cityOrId === 'object' && cityOrId ? cityOrId : findCity(cityOrId);
+  if (!city) return null;
+  const biome = biomeOfCity(city);
+  const turn = (Number.parseInt(WILD_SITE_TURNS[city.id - 1] ?? '4', 16) / 16) * Math.PI * 2;
+  return {
+    nameVi: biome.quickLabelVi,
+    glyph: biome.isVolcanic ? '火' : WILD_SITE_GLYPHS[biome.code] ?? '林',
+    mapElement: biome.mapElement,
+    biomeNameVi: biome.nameVi,
+    descVi: biome.descVi,
+    x: Math.round(city.x + WORLD_CANVAS.offsetX + WILD_SITE_RADIUS * Math.cos(turn)),
+    y: Math.round(city.y + WORLD_CANVAS.offsetY + WILD_SITE_RADIUS * Math.sin(turn)),
+  };
+}

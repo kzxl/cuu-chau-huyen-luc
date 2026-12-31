@@ -1,7 +1,7 @@
 import { DEFAULT_H, DEFAULT_OX, DEFAULT_OY, DEFAULT_W, MapEngine } from './map-engine.js';
 import { CONTINENTS } from '../engine/core/world-regions.js';
 import { el, isCompactLayout } from './dom-utils.js';
-import { elementVar, elementSoftVar, renderTooltip as renderTooltipImpl, renderGateInspector as renderGateInspectorImpl, renderWildLairInspector as renderWildLairInspectorImpl, renderRealmInspector as renderRealmInspectorImpl, renderCityInspector as renderCityInspectorImpl } from './map-inspectors.js';
+import { elementVar, elementSoftVar, renderTooltip as renderTooltipImpl, renderGateInspector as renderGateInspectorImpl, renderWildLairInspector as renderWildLairInspectorImpl, renderWildSiteInspector as renderWildSiteInspectorImpl, renderRealmInspector as renderRealmInspectorImpl, renderCityInspector as renderCityInspectorImpl } from './map-inspectors.js';
 
 const OVERLAY_PANELS = '#top-hud, #starter-hint-card, #world-feed-ticker, .bottom-dock, #mystic-banner, #map-inspector, #map-controls, #city-quickbar';
 
@@ -48,6 +48,7 @@ export class MapCanvas {
     this.selectedRealmCode = null;
     this.selectedGateId = null;
     this.selectedWildLairId = null;
+    this.selectedWildSiteCityId = null;
     this.inspectorDismissed = false;
     this.topStack = document.querySelector('.hud-top-stack');
     this.bottomStack = document.querySelector('.hud-bottom-stack');
@@ -69,17 +70,14 @@ export class MapCanvas {
         if (cityId == null) {
           this.inspectorDismissed = true;
           this.selectedCityId = null;
-          this.selectedRealmCode = null;
-          this.selectedGateId = null;
-          this.selectedWildLairId = null;
+          this.clearPinSelection();
           this.engine.routeFocusActive = false;
           this.engine.setSelection(null, null, null);
           this.inspector?.classList.add('hidden');
           return;
         }
         this.inspectorDismissed = false;
-        this.selectedRealmCode = null;
-        this.selectedGateId = null;
+        this.clearPinSelection();
         this.selectedCityId = cityId;
         this.engine.routeFocusActive = true;
         this.engine.setSelection(this.selectedCityId, this.selectedRealmCode, null);
@@ -89,7 +87,7 @@ export class MapCanvas {
       },
       onSelectRealm: (realmCode) => {
         this.inspectorDismissed = false;
-        this.selectedGateId = null;
+        this.clearPinSelection();
         this.selectedRealmCode = realmCode;
         this.engine.setSelection(this.selectedCityId, this.selectedRealmCode, null);
         this.renderInspector();
@@ -98,8 +96,7 @@ export class MapCanvas {
       },
       onSelectGate: (gateId) => {
         this.inspectorDismissed = false;
-        this.selectedRealmCode = null;
-        this.selectedWildLairId = null;
+        this.clearPinSelection();
         this.selectedGateId = gateId;
         this.engine.setSelection(this.selectedCityId, null, this.selectedGateId, null);
         this.renderInspector();
@@ -108,13 +105,17 @@ export class MapCanvas {
       },
       onSelectWildLair: (lairId) => {
         this.inspectorDismissed = false;
-        this.selectedRealmCode = null;
-        this.selectedGateId = null;
+        this.clearPinSelection();
         this.selectedWildLairId = lairId;
         this.engine.setSelection(this.selectedCityId, null, null, this.selectedWildLairId);
         this.renderInspector();
         const lair = (this.scene?.wildLairs || []).find((l) => Number(l.id) === Number(lairId));
         if (lair) this.keepAboveSheet(lair.x, lair.y);
+      },
+      onSelectWildSite: (cityId) => {
+        this.selectWildSite(cityId);
+        const site = this.engine.cityById.get(cityId)?.wildSite;
+        if (site) this.keepAboveSheet(site.x, site.y);
       },
       onHover: (entity, clientX, clientY) => this.renderTooltip(entity, clientX, clientY),
     });
@@ -218,8 +219,7 @@ export class MapCanvas {
   /** Brings the player's city back into view, close enough to read its name; never zooms out. */
   focusPlayer() {
     this.selectedCityId = this.scene?.currentCityId ?? this.selectedCityId;
-    this.selectedRealmCode = null;
-    this.selectedGateId = null;
+    this.clearPinSelection();
     this.engine.setSelection(this.selectedCityId, null);
     this.showHome(Math.max(1, this.scale));
   }
@@ -290,11 +290,27 @@ export class MapCanvas {
     this.engine.focusWorld(t.x, t.y, t.zoom);
   }
 
+  /** Only one gate, lair, realm or wild site is selected at a time; the city behind it stays remembered. */
+  clearPinSelection() {
+    this.selectedRealmCode = null;
+    this.selectedGateId = null;
+    this.selectedWildLairId = null;
+    this.selectedWildSiteCityId = null;
+  }
+
+  selectWildSite(cityId) {
+    this.clearPinSelection();
+    this.selectedWildSiteCityId = Number(cityId);
+    this.inspectorDismissed = false;
+    this.engine.setSelection(this.selectedCityId, null, null, null, this.selectedWildSiteCityId);
+    this.renderInspector();
+  }
+
   focusCity(cityId) {
     if (!this.scene) return;
     const target = this.scene.cities.find((c) => c.id === Number(cityId));
     if (!target) return;
-    this.selectedRealmCode = null;
+    this.clearPinSelection();
     this.selectedCityId = target.id;
     this.inspectorDismissed = false;
     this.engine.routeFocusActive = true;
@@ -307,8 +323,7 @@ export class MapCanvas {
     if (!this.scene) return;
     const gate = (this.scene.gates || []).find((g) => Number(g.id) === Number(gateId));
     if (!gate) return;
-    this.selectedRealmCode = null;
-    this.selectedWildLairId = null;
+    this.clearPinSelection();
     this.selectedGateId = gate.id;
     this.inspectorDismissed = false;
     this.engine.setSelection(this.selectedCityId, null, this.selectedGateId, null);
@@ -320,8 +335,7 @@ export class MapCanvas {
     if (!this.scene) return;
     const lair = (this.scene.wildLairs || []).find((l) => Number(l.id) === Number(lairId));
     if (!lair) return;
-    this.selectedRealmCode = null;
-    this.selectedGateId = null;
+    this.clearPinSelection();
     this.selectedWildLairId = lair.id;
     this.inspectorDismissed = false;
     this.engine.setSelection(this.selectedCityId, null, null, this.selectedWildLairId);
@@ -333,6 +347,7 @@ export class MapCanvas {
     if (!this.scene) return;
     const realm = (this.scene.mystic?.realms || []).find((r) => r.code === realmCode);
     if (!realm) return;
+    this.clearPinSelection();
     this.selectedRealmCode = realm.code;
     this.inspectorDismissed = false;
     this.engine.setSelection(this.selectedCityId, this.selectedRealmCode);
@@ -413,6 +428,8 @@ export class MapCanvas {
     this.engine.setScene(scene, this.selectedCityId, this.selectedRealmCode);
     this.renderBanner();
     this.renderInspector();
+    const site = this.inspectorDismissed ? null : this.engine.cityById.get(this.selectedWildSiteCityId)?.wildSite;
+    if (site) this.keepAboveSheet(site.x, site.y);
   }
 
   renderTooltip(entity, clientX, clientY) { return renderTooltipImpl.call(this, entity, clientX, clientY); }
@@ -551,6 +568,16 @@ export class MapCanvas {
       this.selectedWildLairId = null;
     }
 
+    if (this.selectedWildSiteCityId != null) {
+      const city = this.engine.cityById.get(this.selectedWildSiteCityId);
+      if (city?.wildSite) {
+        this.renderWildSiteInspector(box, city);
+        this.engine.invalidateBounds();
+        return;
+      }
+      this.selectedWildSiteCityId = null;
+    }
+
     if (this.selectedRealmCode) {
       const realm = (this.scene.mystic?.realms || []).find((r) => r.code === this.selectedRealmCode);
       if (realm) {
@@ -590,6 +617,8 @@ export class MapCanvas {
   renderGateInspector(box, gate) { return renderGateInspectorImpl.call(this, box, gate); }
 
   renderWildLairInspector(box, lair) { return renderWildLairInspectorImpl.call(this, box, lair); }
+
+  renderWildSiteInspector(box, city) { return renderWildSiteInspectorImpl.call(this, box, city); }
 
   renderRealmInspector(box, realm) { return renderRealmInspectorImpl.call(this, box, realm); }
 

@@ -314,6 +314,73 @@ export function drawWildLairsScreen(ctx, p) {
   }
 }
 
+export function drawWildSitesScreen(ctx, p) {
+  const zoom = this.cam.zoom;
+  if (zoom < 0.3) return;
+  const outsideId = this.scene.isOutsideCity ? this.scene.currentCityId : null;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const city of this.scene.cities || []) {
+    const site = city.wildSite;
+    if (!site || (this.showFogOfWar && !this.discoveredSet.has(city.id))) continue;
+    const isHere = city.id === outsideId;
+    const isActive = isHere || city.id === this.selectedWildSiteCityId
+      || (this.hovered?.kind === 'wildSite' && this.hovered.data.id === city.id);
+    if (zoom < 0.55 && !isActive) continue;
+    const { sx, sy } = this.worldToScreen(site.x, site.y);
+    if (sx < -40 || sx > this.viewW + 40 || sy < -40 || sy > this.viewH + 40) continue;
+    const from = this.worldToScreen(city.x + this.offsetX, city.y + this.offsetY);
+    const col = this.elementColor(site.mapElement);
+    const r = isActive ? 10 : 8;
+
+    ctx.strokeStyle = withAlpha(isHere ? p.seal : p.inkSecondary, isActive ? 0.95 : 0.6);
+    ctx.lineWidth = isActive ? 2 : 1.4;
+    ctx.setLineDash([3, 2]);
+    ctx.beginPath();
+    ctx.moveTo(from.sx, from.sy);
+    ctx.lineTo(sx, sy);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (isHere) {
+      ctx.strokeStyle = p.seal;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r + 4, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.fillStyle = isHere ? p.seal : p.surfaceElevated;
+    ctx.fill();
+    ctx.strokeStyle = isHere ? p.sealInk : col;
+    ctx.lineWidth = isActive ? 2 : 1.4;
+    ctx.stroke();
+    ctx.fillStyle = isHere ? p.sealInk : col;
+    ctx.font = `400 ${isActive ? 12 : 10}px ${p.fontBrush}`;
+    ctx.fillText(site.glyph, sx, sy + 0.5);
+
+    let box = null;
+    if (isActive) {
+      ctx.font = `700 10.5px ${p.fontBody}`;
+      const w = ctx.measureText(site.nameVi).width + 12;
+      // On the side away from the city, whose own label usually hangs below its pin.
+      box = { x: sx - w / 2, y: sy <= from.sy + 4 ? sy - r - 21 : sy + r + 5, w, h: 16 };
+      traceRoundedRect(ctx, box.x, box.y, box.w, box.h, 4);
+      ctx.fillStyle = isHere ? p.seal : withAlpha(p.surface, 0.96);
+      ctx.fill();
+      ctx.strokeStyle = isHere ? p.seal : col;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = isHere ? p.sealInk : p.ink;
+      ctx.fillText(site.nameVi, sx, box.y + 8.5);
+    }
+    this.hitWildSites.push({ sx, sy, radius: r + 5, box, city });
+  }
+  ctx.restore();
+}
+
 export function drawEventPointers(ctx, p) {
   if (!this.showEvents || this.events.length === 0) return;
   const targets = [];
@@ -444,9 +511,10 @@ export function drawCitiesScreen(ctx, p) {
   const occupied = this.occupiedBuf;
   occupied.length = 0;
   const pad = 4;
-  const overlaps = (b) => {
+  const overlaps = (b, ownCityId) => {
     for (let i = 0; i < occupied.length; i += 1) {
       const o = occupied[i];
+      if (o.cityId === ownCityId) continue;
       if (!(b.x + b.w + pad < o.x || b.x - pad > o.x + o.w || b.y + b.h + pad < o.y || b.y - pad > o.y + o.h)) {
         return true;
       }
@@ -462,7 +530,12 @@ export function drawCitiesScreen(ctx, p) {
     const city = cities[i];
     const { sx, sy } = this.worldToScreen(city.x + this.offsetX, city.y + this.offsetY);
     if (sx < -60 || sx > this.viewW + 60 || sy < -60 || sy > this.viewH + 60) continue;
+    occupied.push({ x: sx - 8, y: sy - 8, w: 16, h: 16, cityId: city.id });
+  }
+
+  for (const { sx, sy, box } of this.hitWildSites) {
     occupied.push({ x: sx - 8, y: sy - 8, w: 16, h: 16 });
+    if (box) occupied.push(box);
   }
 
   // Try 4 candidate label positions around each pin to eliminate stacking at every zoom
@@ -472,7 +545,7 @@ export function drawCitiesScreen(ctx, p) {
     const city = cities[i];
     const { sx, sy } = this.worldToScreen(city.x + this.offsetX, city.y + this.offsetY);
     if (sx < -60 || sx > this.viewW + 60 || sy < -60 || sy > this.viewH + 60) continue;
-    const isCur = city.id === curCityId;
+    const isCur = city.id === curCityId && !this.scene.isOutsideCity;
     const isSel = city.id === selCityId;
     const isHov = city.id === hovCityId;
     const label = city.nameVi;
@@ -490,7 +563,7 @@ export function drawCitiesScreen(ctx, p) {
     let showLabel = false;
     for (let j = 0; j < candidates.length; j += 1) {
       const cand = candidates[j];
-      if (!overlaps(cand)) {
+      if (!overlaps(cand, city.id)) {
         chosenBox = cand;
         showLabel = true;
         occupied.push(cand);

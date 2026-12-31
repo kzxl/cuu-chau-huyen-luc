@@ -102,6 +102,7 @@ const dom = {
   hudFame: document.getElementById('hud-fame'),
   alertCount: document.getElementById('alert-count'),
   quickCityName: document.getElementById('quick-city-name'),
+  btnStroll: document.getElementById('btn-stroll'),
 
   drawerBackdrop: document.getElementById('drawer-backdrop'),
   drawerTitle: document.getElementById('drawer-title'),
@@ -131,7 +132,7 @@ const lazyMapCanvas = createLazy(async () => {
     onMysticAction: (cmd) => executeCommand('world.map', cmd, null),
     onOpenScreen: (screenId, opts) => openScreen(screenId, opts),
     onQuickAction: (action) => {
-      if (action === 'stroll') triggerStroll();
+      if (action === 'explore') exploreHere();
       else if (action === 'rest') restDay();
     }
   });
@@ -285,8 +286,12 @@ function updateHud(hud) {
   dom.hudPlayerName.textContent = hud.playerName;
   const realmName = hud.cultivation?.realmNameVi;
   dom.hudRepTitle.textContent = realmName ? `${realmName} · ${hud.reputationTitle}` : hud.reputationTitle;
-  dom.hudCityName.textContent = hud.currentCityName;
-  dom.quickCityName.textContent = hud.currentCityName;
+  dom.hudCityName.textContent = hud.wildSiteNameVi ? `Ngoài ${hud.currentCityName}` : hud.currentCityName;
+  dom.quickCityName.textContent = hud.wildSiteNameVi || hud.currentCityName;
+  dom.btnStroll.textContent = hud.wildSiteNameVi ? 'Thám hiểm' : 'Du ngoạn';
+  dom.btnStroll.title = hud.wildSiteNameVi
+    ? 'Vào sâu vùng hoang dã: yêu thú, linh liệu (phím T)'
+    : 'Dạo quanh thành tìm duyên (phím T)';
   dom.hudSeason.textContent = `Mùa ${hud.seasonLabel}`;
   dom.hudTurn.textContent = `Lượt ${hud.turn}`;
 
@@ -618,6 +623,12 @@ async function triggerStroll() {
   } finally {
     state.busy = false;
   }
+}
+
+/** One button, two places: stroll the streets inside a city, or push into the wilds outside it. */
+function exploreHere() {
+  if (state.hud?.wildSiteNameVi) return executeCommand('world.map', `wild:enter:city:${state.hud.currentCityId}`, null);
+  return triggerStroll();
 }
 
 function showModal(title, subtitle, bodyNodes) {
@@ -1515,19 +1526,37 @@ function bindUi() {
     mapCanvas.focusPlayer();
   });
 
-  document.getElementById('btn-stroll').addEventListener('click', triggerStroll);
-  document.getElementById('btn-wilderness')?.addEventListener('click', () => {
-    const cid = state.hud?.currentCityId ?? 1;
-    executeCommand('world.chronicle', `wild:enter:city:${cid}`, null);
-  });
+  dom.btnStroll.addEventListener('click', exploreHere);
   document.getElementById('btn-quick-cult')?.addEventListener('click', () => openScreen('self.cultivation'));
   dom.btnResumeSession?.addEventListener('click', () => {
     if (state.hud?.session) showInteractiveModal(state.hud.session);
   });
-  document.getElementById('btn-quick-market').addEventListener('click', () => openScreen('trade.bazaar'));
   document.getElementById('btn-rest').addEventListener('click', restDay);
   document.getElementById('btn-advance-1').addEventListener('click', () => advanceTime(1));
-  document.getElementById('btn-advance-7').addEventListener('click', () => advanceTime(7));
+  const daySplit = document.getElementById('day-split');
+  const dayMenu = document.getElementById('day-split-menu');
+  const dayToggle = document.getElementById('btn-advance-more');
+  const setDayMenuOpen = (isOpen) => {
+    dayMenu.classList.toggle('hidden', !isOpen);
+    dayToggle.setAttribute('aria-expanded', String(isOpen));
+  };
+  dayToggle.addEventListener('click', () => setDayMenuOpen(dayMenu.classList.contains('hidden')));
+  document.getElementById('btn-advance-7').addEventListener('click', () => {
+    setDayMenuOpen(false);
+    advanceTime(7);
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (!daySplit.contains(e.target)) setDayMenuOpen(false);
+  });
+  daySplit.addEventListener('keydown', (e) => {
+    // Space presses the focused button here instead of running the global "pass one day" shortcut.
+    if (e.key === ' ') e.stopPropagation();
+    if (e.key === 'Escape' && !dayMenu.classList.contains('hidden')) {
+      e.stopPropagation();
+      setDayMenuOpen(false);
+      dayToggle.focus();
+    }
+  });
 
   document.getElementById('btn-drawer-close').addEventListener('click', closeDrawer);
   dom.drawerBackdrop.addEventListener('click', (e) => {
@@ -1581,7 +1610,7 @@ function bindUi() {
     } else if (e.key === 'r' || e.key === 'R') {
       restDay();
     } else if (e.key === 't' || e.key === 'T') {
-      triggerStroll();
+      exploreHere();
     } else if (e.key === 'm' || e.key === 'M') {
       closeDrawer();
       mapCanvas.fitView();

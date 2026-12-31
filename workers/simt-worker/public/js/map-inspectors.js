@@ -85,6 +85,12 @@ export function renderTooltip(entity, clientX, clientY) {
       el('div', 'map-tooltip-title', `${g.titleVi} (Cấp ${g.rank})`),
       el('div', 'map-tooltip-sub', `${g.isRedGate ? 'Huyết Môn · ' : ''}Gần ${g.anchorCityNameVi} · Còn ${g.daysRemaining} ngày trước Bạo Động`)
     );
+  } else if (entity.kind === 'wildSite') {
+    const c = entity.data;
+    tip.append(
+      el('div', 'map-tooltip-title', c.wildSite.nameVi),
+      el('div', 'map-tooltip-sub', `Ngoài thành ${c.nameVi} · ${c.wildSite.biomeNameVi}`)
+    );
   } else if (entity.kind === 'realm') {
     const r = entity.data;
     const req = REALM_TIER_NAMES[r.minRealmTier] || 'Phàm Nhân';
@@ -211,6 +217,53 @@ export function renderWildLairInspector(box, lair) {
   box.appendChild(scroller);
 }
 
+export function renderWildSiteInspector(box, city) {
+  const site = city.wildSite;
+  const isNear = city.id === this.scene.currentCityId;
+  const isHere = isNear && Boolean(this.scene.isOutsideCity);
+  box.classList.remove('hidden');
+  box.innerHTML = '';
+
+  const scroller = el('div', 'map-inspector-scroll');
+  const head = el('div', 'inspector-head');
+  const titleWrap = el('div');
+  titleWrap.append(
+    el('div', 'inspector-title', site.nameVi),
+    el('div', 'inspector-sub', `Ngoài thành ${city.nameVi} · ${site.biomeNameVi}`)
+  );
+  const badge = el('span', 'seal-stamp', isHere ? '駐' : site.glyph);
+  badge.style.width = '28px';
+  badge.style.height = '28px';
+  badge.style.fontSize = '15px';
+  const headActions = el('div', 'inspector-head-actions');
+  headActions.append(badge, this.buildCloseBtn());
+  head.append(titleWrap, headActions);
+  scroller.appendChild(head);
+
+  scroller.appendChild(el('p', 'mystic-lore', site.descVi));
+  scroller.appendChild(leaderRow('Nguy cơ', `${Math.max(1, city.dangerLevel ?? 1)}/5`));
+  scroller.appendChild(leaderRow('Có thể gặp', 'Yêu thú · Linh liệu · Danh sĩ'));
+  if (!isNear) scroller.appendChild(leaderRow('Đường đi', `Tới ${city.nameVi} trước`));
+
+  const actions = el('div', 'travel-list');
+  const addAction = (label, cls, run) => {
+    const btn = el('button', cls, label);
+    btn.type = 'button';
+    btn.addEventListener('click', run);
+    actions.appendChild(btn);
+  };
+  if (isHere) {
+    addAction('Thám hiểm (3 nhịp)', 'btn btn-seal', () => this.onQuickAction?.('explore'));
+    addAction(`Về ${city.nameVi}`, 'btn btn-sm', () => this.onMysticAction?.('wild:home'));
+  } else if (isNear) {
+    addAction('Ra ngoài thành', 'btn btn-seal', () => this.onMysticAction?.(`wild:site:${city.id}`));
+  } else {
+    addAction(`Xem ${city.nameVi}`, 'btn btn-seal', () => this.focusCity(city.id));
+  }
+  scroller.appendChild(actions);
+  box.appendChild(scroller);
+}
+
 export function renderRealmInspector(box, realm) {
   const cult = this.scene.mystic?.cultivation;
   box.classList.remove('hidden');
@@ -328,7 +381,7 @@ export function renderCityInspector(box, city) {
     el('div', 'inspector-sub', `${city.regionVi}${city.factionNameVi ? ` · ${city.factionNameVi}` : ''}`)
   );
 
-  const cityGlyph = city.id === this.scene.currentCityId ? '駐' : city.tier === 'village' ? '村' : city.tier === 'capital' ? '都' : '城';
+  const cityGlyph = city.id === this.scene.currentCityId && !this.scene.isOutsideCity ? '駐' : city.tier === 'village' ? '村' : city.tier === 'capital' ? '都' : '城';
   const badge = el('span', 'seal-stamp', cityGlyph);
   badge.style.width = '28px';
   badge.style.height = '28px';
@@ -463,9 +516,13 @@ export function renderCityInspector(box, city) {
     const actionsGrid = el('div', 'city-hub-actions');
     const items = [
       { label: 'Phường Thị', cls: 'btn btn-sm btn-seal', run: () => this.onOpenScreen?.('trade.bazaar') },
-      { label: city.wildLabelVi || 'Rừng/Núi lân cận', cls: 'btn btn-sm', run: () => this.onMysticAction?.(`wild:enter:city:${city.id}`) },
+      this.scene.isOutsideCity
+        ? { label: 'Về thành', cls: 'btn btn-sm', run: () => this.onMysticAction?.('wild:home') }
+        : { label: 'Ra ngoài thành', cls: 'btn btn-sm', run: () => { this.selectWildSite(city.id); this.onMysticAction?.(`wild:site:${city.id}`); } },
       { label: 'Động Phủ', cls: 'btn btn-sm', run: () => this.onOpenScreen?.('trade.estate') },
-      { label: 'Du ngoạn', cls: 'btn btn-sm', run: () => this.onQuickAction?.('stroll') },
+      this.scene.isOutsideCity
+        ? { label: 'Thám hiểm', cls: 'btn btn-sm', run: () => this.onQuickAction?.('explore') }
+        : { label: 'Du ngoạn', cls: 'btn btn-sm', run: () => this.onQuickAction?.('explore') },
       { label: 'Tĩnh tọa', cls: 'btn btn-sm btn-ghost', run: () => this.onQuickAction?.('rest') },
     ];
     for (const item of items) {

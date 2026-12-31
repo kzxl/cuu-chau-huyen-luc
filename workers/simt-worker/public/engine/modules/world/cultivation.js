@@ -45,7 +45,7 @@ import { computeResistanceBonuses, computeTitleBonuses, evaluateAndUnlockTitles,
 import { gateFit, gateGrade } from '../gates.js';
 import { BIOMES, WILD_LAIRS, biomeOfCity, wildLairWorldPosition } from '../bestiary-data.js';
 import { ELEMENT_LABELS_VI } from '../combat-skills.js';
-import { getWildLairsMapData } from '../wilderness.js';
+import { getWildLairsMapData, leaveWildSite } from '../wilderness.js';
 import { buildMapTravellers, getActiveRouteHazard, getCityOwnerFaction, recordKarmaAction } from '../world-sim.js';
 import {
   addLead,
@@ -501,6 +501,7 @@ function doTeleport(state, cityId) {
   sink(state, offer.feeCost, 'mystic.teleport', `Phù phí thần hành tới ${dest.nameVi}`);
   state.cultivation.spiritQi = clamp((state.cultivation.spiritQi || 0) - offer.qiCost, 0, qiCap(state));
   state.player.currentCityId = dest.id;
+  leaveWildSite(state);
   revealAroundCity(state, dest.id, 1);
   gainExperiencePoints(state, 10);
   addFatigue(state, 2);

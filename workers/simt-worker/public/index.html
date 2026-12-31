@@ -227,12 +227,15 @@
         <div class="hud-corner-bottom-center">
           <div id="city-quickbar" class="city-quickbar seal-frame">
             <span id="quick-city-name" class="city-quick-name">Thanh Ngưu Thôn</span>
-            <button type="button" id="btn-quick-market" class="btn btn-sm">Phường Thị</button>
             <button type="button" id="btn-stroll" class="btn btn-sm">Du ngoạn</button>
-            <button type="button" id="btn-wilderness" class="btn btn-sm">Dã ngoại</button>
             <button type="button" id="btn-rest" class="btn btn-sm btn-seal">Tĩnh tọa</button>
-            <button type="button" id="btn-advance-1" class="btn btn-sm">+1 ngày</button>
-            <button type="button" id="btn-advance-7" class="btn btn-sm btn-ghost">+7</button>
+            <div id="day-split" class="day-split">
+              <button type="button" id="btn-advance-1" class="btn btn-sm" title="Qua 1 ngày (phím cách)">Qua ngày</button>
+              <button type="button" id="btn-advance-more" class="btn btn-sm day-split-toggle" aria-label="Chọn số ngày" aria-expanded="false" aria-controls="day-split-menu">▴</button>
+              <div id="day-split-menu" class="day-split-menu seal-frame hidden">
+                <button type="button" id="btn-advance-7" class="btn btn-sm" title="Qua 7 ngày (phím W)">Qua 7 ngày</button>
+              </div>
+            </div>
           </div>
         </div>
         <div class="hud-corner-bottom-right" aria-hidden="true"></div>

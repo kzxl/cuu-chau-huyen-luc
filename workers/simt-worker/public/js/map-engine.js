@@ -8,7 +8,7 @@ import { isCompactLayout } from './dom-utils.js';
 import { POINTER_RADIUS, collectMapEvents } from './map-events.js';
 import { HOME_SHIFT, boundsOf, buildGeography, clipRing, isInside, mulberry32 } from './map-geography.js';
 import { outlinePath, overlapsBox, tileKey, tracePolyline, withAlpha, drawTerrainMarks as drawTerrainMarksImpl, drawCompassRose as drawCompassRoseImpl, drawMountainsBatch as drawMountainsBatchImpl, drawFactionWashWorld as drawFactionWashWorldImpl, drawFogOfWarWorld as drawFogOfWarWorldImpl, drawFactionBordersWorld as drawFactionBordersWorldImpl, buildFactionBorders as buildFactionBordersImpl, renderFactionWashInto as renderFactionWashIntoImpl, drawLeyLinesWorld as drawLeyLinesWorldImpl, buildActiveHighlight as buildActiveHighlightImpl, drawRoutesWorld as drawRoutesWorldImpl } from './map-world-layers.js';
-import { drawRegionLabelsScreen as drawRegionLabelsScreenImpl, drawRouteDayPills as drawRouteDayPillsImpl, drawTravellersScreen as drawTravellersScreenImpl, drawRealmsScreen as drawRealmsScreenImpl, drawLandmarksScreen as drawLandmarksScreenImpl, drawGatesScreen as drawGatesScreenImpl, drawWildLairsScreen as drawWildLairsScreenImpl, drawEventPointers as drawEventPointersImpl, drawWonderPins as drawWonderPinsImpl, drawCitiesScreen as drawCitiesScreenImpl } from './map-screen-layers.js';
+import { drawRegionLabelsScreen as drawRegionLabelsScreenImpl, drawRouteDayPills as drawRouteDayPillsImpl, drawTravellersScreen as drawTravellersScreenImpl, drawRealmsScreen as drawRealmsScreenImpl, drawLandmarksScreen as drawLandmarksScreenImpl, drawGatesScreen as drawGatesScreenImpl, drawWildLairsScreen as drawWildLairsScreenImpl, drawWildSitesScreen as drawWildSitesScreenImpl, drawEventPointers as drawEventPointersImpl, drawWonderPins as drawWonderPinsImpl, drawCitiesScreen as drawCitiesScreenImpl } from './map-screen-layers.js';
 
 export const DEFAULT_W = 7200;
 export const DEFAULT_H = 4200;
@@ -67,7 +67,7 @@ function buildGrainPattern(ctx) {
 }
 
 export class MapEngine {
-  constructor({ viewport, canvas, getVisibleBounds, getObstacles, onSelectEvent, onSelectCity, onSelectRealm, onSelectGate, onSelectWildLair, onHover }) {
+  constructor({ viewport, canvas, getVisibleBounds, getObstacles, onSelectEvent, onSelectCity, onSelectRealm, onSelectGate, onSelectWildLair, onSelectWildSite, onHover }) {
     this.viewport = viewport;
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
@@ -78,6 +78,7 @@ export class MapEngine {
     this.onSelectRealm = onSelectRealm;
     this.onSelectGate = onSelectGate;
     this.onSelectWildLair = onSelectWildLair;
+    this.onSelectWildSite = onSelectWildSite;
     this.onHover = onHover;
 
     this.mapW = DEFAULT_W;
@@ -137,6 +138,7 @@ export class MapEngine {
     this.hitRealms = [];
     this.hitGates = [];
     this.hitWildLairs = [];
+    this.hitWildSites = [];
     this.hitTravellers = [];
 
     this.cityById = new Map();
@@ -409,6 +411,7 @@ export class MapEngine {
         if (hit?.kind === 'event') this.onSelectEvent?.(hit.data);
         else if (hit?.kind === 'gate') this.onSelectGate?.(hit.data.id);
         else if (hit?.kind === 'wildLair') this.onSelectWildLair?.(hit.data.id);
+        else if (hit?.kind === 'wildSite') this.onSelectWildSite?.(hit.data.id);
         else if (hit?.kind === 'realm') this.onSelectRealm?.(hit.data.code);
         else if (hit?.kind === 'city') {
           this.routeFocusActive = true;
@@ -598,11 +601,12 @@ export class MapEngine {
     this.requestRender();
   }
 
-  setSelection(cityId, realmCode, gateId = null, wildLairId = null) {
+  setSelection(cityId, realmCode, gateId = null, wildLairId = null, wildSiteCityId = null) {
     this.selectedCityId = cityId;
     this.selectedRealmCode = realmCode;
     this.selectedGateId = gateId;
     this.selectedWildLairId = wildLairId;
+    this.selectedWildSiteCityId = wildSiteCityId;
     this.requestRender();
   }
 
@@ -622,6 +626,10 @@ export class MapEngine {
         const r = this.hitRealms[i];
         if (Math.hypot(sx - r.sx, sy - r.sy) <= r.radius) return { kind: 'realm', data: r.realm };
       }
+    }
+    for (let i = this.hitWildSites.length - 1; i >= 0; i -= 1) {
+      const s = this.hitWildSites[i];
+      if (Math.hypot(sx - s.sx, sy - s.sy) <= s.radius) return { kind: 'wildSite', data: s.city };
     }
     for (let i = this.hitCities.length - 1; i >= 0; i -= 1) {
       const c = this.hitCities[i];
@@ -653,6 +661,7 @@ export class MapEngine {
       }
     };
     consider(this.hitCities, 'city', 'city');
+    consider(this.hitWildSites, 'wildSite', 'city');
     if (this.showMystic) {
       consider(this.hitRealms, 'realm', 'realm');
       consider(this.hitGates, 'gate', 'gate');
@@ -747,6 +756,7 @@ export class MapEngine {
       this.hitRealms = [];
       this.hitGates = [];
     this.hitWildLairs = [];
+    this.hitWildSites = [];
       this.hitTravellers = [];
       this.hitPointers = [];
       if (this.scene) {
@@ -759,6 +769,7 @@ export class MapEngine {
           this.drawWildLairsScreen(ctx, p);
           this.drawGatesScreen(ctx, p);
         }
+        this.drawWildSitesScreen(ctx, p);
         this.drawCitiesScreen(ctx, p);
         this.drawEventPointers(ctx, p);
       }
@@ -1192,6 +1203,9 @@ export class MapEngine {
 
   /** Signature wilderness lairs: independent Fog of War + zoom gating. */
   drawWildLairsScreen(ctx, p) { return drawWildLairsScreenImpl.call(this, ctx, p); }
+
+  /** The wild country outside each discovered city; the one the player stands at carries the seal colour. */
+  drawWildSitesScreen(ctx, p) { return drawWildSitesScreenImpl.call(this, ctx, p); }
 
   /** Wonders show through the fog as places to aim for, before their city is discovered. */
   /** Round "!" markers near the edge that point at events outside the view; tapping one flies there. */
