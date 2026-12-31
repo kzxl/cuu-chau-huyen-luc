@@ -1,4 +1,5 @@
 /** Old Vietnamese and pinyin save codes rewritten to the current English identifiers. */
+import { toLegacyElement } from './elements.js';
 
 export const CODE_MAP = {
   "tiandao": "heavenly_court",
@@ -355,8 +356,25 @@ function rewrite(node) {
   return node;
 }
 
-/** Saves stamped with this schema already use the current codes, so loading them skips the rewrite. */
+/**
+ * Saves stamped with this schema already use the current codes, so loading them skips the rewrite.
+ * Stays at 2: element fields are repaired by the path-scoped `migrateElementFields` on every load,
+ * which needs no schema bump and keeps schema-2 saves loading byte-for-byte as before.
+ */
 export const CURRENT_SAVE_SCHEMA = 2;
+
+/**
+ * Path-scoped element repair: only known element fields are touched (never `CODE_MAP`, never a blind walk).
+ * Accepts English codes, legacy codes, or display labels and stores the legacy Vietnamese code that the
+ * gear/loadout views still render directly. Unknown values become null. Idempotent and O(1).
+ */
+export function migrateElementFields(state) {
+  const ws = state?.player?.workshop;
+  if (ws && typeof ws === 'object' && Object.hasOwn(ws, 'natalSpiritElement') && ws.natalSpiritElement != null) {
+    ws.natalSpiritElement = toLegacyElement(ws.natalSpiritElement);
+  }
+  return state;
+}
 
 /**
  * Rewrite known old codes in a loaded save. Unknown codes stay as they are.
@@ -364,6 +382,7 @@ export const CURRENT_SAVE_SCHEMA = 2;
  */
 export function migrateSaveCodes(state, { force = false } = {}) {
   if (!state || typeof state !== 'object') return state;
+  migrateElementFields(state);
   if (!force && Number(state?.meta?.saveSchema || 0) >= CURRENT_SAVE_SCHEMA) return state;
   rewrite(state);
   if (state.meta && typeof state.meta === 'object') state.meta.saveSchema = CURRENT_SAVE_SCHEMA;

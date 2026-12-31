@@ -5,6 +5,8 @@
  */
 import { chargeLiquid, payLiquid } from '../core/ledger.js';
 import { SimError } from '../core/state.js';
+import { InventoryBag } from '../core/inventory-bag.js';
+import { realmTierOf } from '../core/player-stats.js';
 import { logChronicle } from '../core/state-utils.js';
 import { formatDateShort } from '../core/clock.js';
 import { findCity } from '../core/world-data.js';
@@ -40,7 +42,8 @@ const RARITY_VI = Object.freeze({ common: 'Phàm', uncommon: 'Hoàng', rare: 'Hu
 const clampTier = (n) => Math.max(0, Math.min(MAX_CASE_TIER, Math.trunc(Number(n) || 0)));
 const today = (state) => Math.trunc(Number(state?.clock?.dayIndex) || 0);
 const campaignKey = (state) => String(state?.meta?.campaignId ?? 'local');
-const realmTier = (state) => Math.trunc(Number(state?.cultivation?.realmTier) || 0);
+const realmTier = realmTierOf;
+const addToBag = (state, cityId, itemId, qty) => InventoryBag.add(state, cityId, itemId, qty);
 const parseId = (v) => Math.trunc(Number(v));
 const resolveItem = (itemOrId) => (itemOrId && typeof itemOrId === 'object' ? itemOrId : findItem(itemOrId));
 const isActiveLike = (b) => b.status === 'active' || b.status === 'auctioned';
@@ -54,13 +57,6 @@ function ensureWilderness(state) {
     w.nextBookmarkId = w.bookmarks.reduce((m, b) => Math.max(m, parseId(b?.id) || 0), 0) + 1;
   }
   return w;
-}
-
-function addToBag(state, cityId, itemId, qty) {
-  if (!state.bag || typeof state.bag !== 'object') state.bag = {};
-  if (!state.bag[cityId] || typeof state.bag[cityId] !== 'object') state.bag[cityId] = {};
-  const bag = state.bag[cityId];
-  bag[itemId] = (Number(bag[itemId]) || 0) + qty;
 }
 
 function addFatigue(state, amount) {

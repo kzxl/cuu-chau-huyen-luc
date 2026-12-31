@@ -2,7 +2,11 @@
 import { treasureStat } from './treasures.js';
 import { formatInt } from '@kzxl/zerojs/text';
 import { chargeLiquid } from '../core/ledger.js';
-import { createRng } from '../core/rng.js';
+import { ELEMENT, elementLabel, normalizeElement } from '../core/elements.js';
+import { InventoryBag, bagQty } from '../core/inventory-bag.js';
+import { addCultivationExp, realmTierOf } from '../core/player-stats.js';
+import { REALM_NAMES_VI as REALM_NAMES, StationLadder, rankFor, realmNameVi } from '../core/rank-ladder.js';
+import { withRng } from '../core/rng-roll.js';
 import { SimError, ensureCultivationState, syncSubStage } from '../core/state.js';
 import { clampFinite as clamp, logChronicle } from '../core/state-utils.js';
 import { CULTIVATION_TIERS } from '../core/world-data.js';
@@ -11,6 +15,7 @@ import { awardGuildXp, getGuildRank } from './guilds.js';
 import { computeHeavenlyBoardBonuses } from './heavenly-board.js';
 import { buildCultivationMethodsView } from './cultivation-methods.js';
 import { computeFlameCombatBonus, queuePillTribulation } from './flame-tribulation.js';
+import { ALCHEMY, bindAlchemyDiscipline } from './crafting/alchemy-discipline.js';
 
 export const CAULDRON_TIERS = Object.freeze([
   { tier: 0, code: 'clay', nameVi: 'Đất Nung Đan Lô', upgradeCost: 0, minRealmTier: 0, successBonus: 0, qualityBonus: 0, feeDiscountPct: 0, descVi: 'Lò gốm sơ khai, lửa không đều nhưng đủ luyện đan nhập môn.' },
@@ -60,7 +65,7 @@ export const FIRE_MODES = Object.freeze({
   },
 });
 
-const REALM_NAMES = ['Phàm Nhân', 'Luyện Khí', 'Trúc Cơ', 'Kim Đan', 'Nguyên Anh', 'Hóa Thần'];
+const BAG_SHORT_VI = 'Hành trang không đủ dược liệu.';
 export const NON_PILL_ALCHEMY_IDS = new Set([6, 8, 14]); // Talismans & Dragon Pearl shard use alchemy category in legacy table
 
 export const ALCHEMY_FLAMES = Object.freeze([
@@ -191,20 +196,10 @@ function cityIdNow(state) {
   return Number(state.player?.currentCityId ?? 1);
 }
 
-function bagQty(state, cityId, itemId) {
-  const bag = state.bag?.[cityId];
-  if (!bag) return 0;
-  return Math.max(0, Math.trunc(Number(bag[itemId] ?? bag[String(itemId)] ?? 0)));
-}
-
-function addBagQty(state, cityId, itemId, delta) {
-  if (!state.bag || typeof state.bag !== 'object') state.bag = {};
-  if (!state.bag[cityId] || typeof state.bag[cityId] !== 'object') state.bag[cityId] = {};
-  const next = bagQty(state, cityId, itemId) + delta;
-  if (next < 0) throw new SimError('bag.insufficient', 'Hành trang không đủ dược liệu.');
-  delete state.bag[cityId][itemId];
-  delete state.bag[cityId][String(itemId)];
-  if (next > 0) state.bag[cityId][itemId] = next;
+/** Comprehension cost shared by preview and execute. */
+export function pillStudyCost(recipe) {
+  const tier = recipe?.minRealmTier ?? 0;
+  return { qiCost: 8 + tier * 4, fee: Math.max(20, Math.round((recipe?.fee ?? 0) * 1.4)) };
 }
 
 export function ensureAlchemyState(state) {
@@ -276,7 +271,7 @@ export function consumePillQualityBonus(state, itemId) {
 
 function flameEligibleToUnlock(state, al, flame) {
   if (!flame || flame.code === 'ordinary' || al.unlockedFlames.includes(flame.code)) return false;
-  const tier = Math.max(0, Math.trunc(Number(state.cultivation?.realmTier) || 0));
+  const tier = realmTierOf(state);
   if (al.cauldronTier < flame.minCauldronTier) return false;
   if (al.masteryXp < flame.minMasteryXp) return false;
   if (tier < flame.minRealmTier) return false;
@@ -289,7 +284,7 @@ export function unlockAlchemyFlame(state, flameCode) {
   if (!flame || code === 'ordinary') throw new SimError('alchemy.flame', 'Không tìm thấy Dị Hỏa này.');
   const al = ensureAlchemyState(state);
   if (al.unlockedFlames.includes(code)) throw new SimError('alchemy.flame_owned', `Đã thu phục ${flame.nameVi} rồi.`);
-  const tier = Math.max(0, Math.trunc(Number(state.cultivation?.realmTier) || 0));
+  const tier = realmTierOf(state);
   if (al.cauldronTier < flame.minCauldronTier) {
     throw new SimError('alchemy.flame_req', `Cần nâng Đan Lô lên ${CAULDRON_TIERS[flame.minCauldronTier].nameVi} để dẫn ${flame.nameVi}.`);
   }
@@ -297,7 +292,7 @@ export function unlockAlchemyFlame(state, flameCode) {
     throw new SimError('alchemy.flame_req', `Cần đạt ${flame.minMasteryXp} Đan Đạo (hiện có ${al.masteryXp}) để dung ${flame.nameVi}.`);
   }
   if (tier < flame.minRealmTier) {
-    throw new SimError('alchemy.flame_req', `Cần cảnh giới ${REALM_NAMES[flame.minRealmTier] ?? `Bậc ${flame.minRealmTier}`} để ngự ${flame.nameVi}.`);
+    throw new SimError('alchemy.flame_req', `Cần cảnh giới ${realmNameVi(flame.minRealmTier)} để ngự ${flame.nameVi}.`);
   }
   const cityId = cityIdNow(state);
   const picks = [];
@@ -309,7 +304,7 @@ export function unlockAlchemyFlame(state, flameCode) {
     picks.push({ itemId: pick, qty: req.qty });
   }
   chargeLiquid(state, flame.cost, 'ALCHEMY.FLAME', `Thu phục ${flame.nameVi}`, 'economy');
-  for (const p of picks) addBagQty(state, cityId, p.itemId, -p.qty);
+  InventoryBag.takeAll(state, cityId, picks, BAG_SHORT_VI);
   al.unlockedFlames.push(code);
   al.activeFlame = code;
   al.masteryXp += 15;
@@ -337,12 +332,8 @@ export function equipAlchemyFlame(state, flameCode) {
 
 export function getAlchemyRank(state) {
   const al = ensureAlchemyState(state);
-  let cur = ALCHEMY_RANKS[0];
-  for (const r of ALCHEMY_RANKS) {
-    if (al.masteryXp >= r.minXp) cur = r;
-  }
-  const next = ALCHEMY_RANKS.find((r) => r.rank === cur.rank + 1) ?? null;
-  return { ...cur, xp: al.masteryXp, nextMinXp: next?.minXp ?? null, nextNameVi: next?.nameVi ?? null };
+  const { current, next } = rankFor(al.masteryXp, ALCHEMY_RANKS);
+  return { ...current, xp: al.masteryXp, nextMinXp: next?.minXp ?? null, nextNameVi: next?.nameVi ?? null };
 }
 
 export function isPillRecipeKnown(state, recipe) {
@@ -362,17 +353,15 @@ export function studyPillRecipe(state, recipeId) {
   const id = Math.trunc(Number(recipeId));
   const recipe = getPillRecipes().find((r) => r.id === id);
   if (!recipe) throw new SimError('alchemy.recipe', 'Không tìm thấy đan phương này.');
-  const tier = Math.max(0, Math.trunc(Number(state.cultivation?.realmTier) || 0));
-  if (tier < recipe.minRealmTier) {
-    throw new SimError('alchemy.realm_locked', `Cần cảnh giới ${REALM_NAMES[recipe.minRealmTier] ?? `Bậc ${recipe.minRealmTier}`} để lĩnh ngộ ${recipe.nameVi}.`);
+  if (realmTierOf(state) < recipe.minRealmTier) {
+    throw new SimError('alchemy.realm_locked', `Cần cảnh giới ${realmNameVi(recipe.minRealmTier)} để lĩnh ngộ ${recipe.nameVi}.`);
   }
   const al = ensureAlchemyState(state);
   if (isPillRecipeKnown(state, recipe)) {
     throw new SimError('alchemy.already_known', `Ngươi đã lĩnh ngộ ${recipe.nameVi} rồi.`);
   }
   const c = ensureCultivationState(state);
-  const fee = Math.max(20, Math.round(recipe.fee * 1.4));
-  const qiCost = 8 + recipe.minRealmTier * 4;
+  const { qiCost, fee } = pillStudyCost(recipe);
   if ((c.spiritQi ?? 0) >= qiCost) {
     c.spiritQi -= qiCost;
   } else {
@@ -392,16 +381,22 @@ export function studyPillRecipe(state, recipeId) {
 
 export function upgradeCauldron(state) {
   const al = ensureAlchemyState(state);
-  const next = CAULDRON_TIERS[al.cauldronTier + 1];
-  if (!next) throw new SimError('alchemy.max_cauldron', 'Đan Lô đã đạt phẩm cấp Cửu Long Tiên Đỉnh cao nhất.');
-  const tier = Math.max(0, Math.trunc(Number(state.cultivation?.realmTier) || 0));
-  if (tier < next.minRealmTier) {
-    throw new SimError('alchemy.cauldron_realm', `Cần cảnh giới ${REALM_NAMES[next.minRealmTier] ?? `Bậc ${next.minRealmTier}`} để ngự ${next.nameVi}.`);
-  }
-  chargeLiquid(state, next.upgradeCost, 'ALCHEMY.CAULDRON', `Đúc nâng cấp ${next.nameVi}`, 'economy');
-  al.cauldronTier = next.tier;
-  awardGuildXp(state, 'alchemist_guild', 20);
-  logChronicle(state, `Nâng Đan Lô: ${next.nameVi}`, `Đổi sang ${next.nameVi} (+${next.successBonus}% thành đan, +${next.qualityBonus}% phẩm đan).`);
+  const next = StationLadder.upgrade(state, {
+    getTier: () => al.cauldronTier,
+    setTier: (tier) => { al.cauldronTier = tier; },
+    tiers: CAULDRON_TIERS,
+    maxErrorCode: 'alchemy.max_cauldron',
+    maxErrorVi: 'Đan Lô đã đạt phẩm cấp Cửu Long Tiên Đỉnh cao nhất.',
+    realmErrorCode: 'alchemy.cauldron_realm',
+    realmVerbVi: 'ngự',
+    ledgerCode: 'ALCHEMY.CAULDRON',
+    labelVi: (t) => `Đúc nâng cấp ${t.nameVi}`,
+    guildCode: 'alchemist_guild',
+    guildXp: 20,
+    awardGuildXp,
+    chronicleTitle: (t) => `Nâng Đan Lô: ${t.nameVi}`,
+    chronicleBody: (t) => `Đổi sang ${t.nameVi} (+${t.successBonus}% thành đan, +${t.qualityBonus}% phẩm đan).`,
+  });
   return {
     ok: true,
     cauldronTier: next.tier,
@@ -410,20 +405,26 @@ export function upgradeCauldron(state) {
   };
 }
 
-function methodAlchemyResonance(state) {
+/** Fire/Wood primary methods resonate with the cauldron. Elements are compared as canonical codes, never display text. */
+export function methodAlchemyResonance(state) {
   try {
     const primary = buildCultivationMethodsView(state).primary;
-    const elem = String(primary?.elementVi ?? '').toLowerCase();
-    if (elem === 'hỏa' || elem === 'mộc') {
-      return { active: true, elementVi: primary.elementVi, methodNameVi: primary.nameVi, successBonus: 6, qualityBonus: 8 };
+    const element = normalizeElement(primary?.elementVi ?? primary?.element);
+    if (element === ELEMENT.FIRE || element === ELEMENT.WOOD) {
+      return { active: true, element, elementVi: elementLabel(element), methodNameVi: primary.nameVi, successBonus: 6, qualityBonus: 8 };
     }
   } catch {
     // Graceful fallback if method view unavailable
   }
-  return { active: false, elementVi: '', methodNameVi: '', successBonus: 0, qualityBonus: 0 };
+  return { active: false, element: null, elementVi: '', methodNameVi: '', successBonus: 0, qualityBonus: 0 };
 }
 
+/** Pure brew odds; delegates to the Lò Luyện Đan discipline (same numbers as execution). */
 export function computeBrewOdds(state, recipe, fireCode = 'gentle', catalystId = null) {
+  return ALCHEMY.computeOdds(state, recipe, { fire: fireCode, catalystId });
+}
+
+function brewOdds(state, recipe, { fire: fireCode = 'gentle', catalystId = null } = {}) {
   const fire = FIRE_MODES[fireCode] ?? FIRE_MODES.gentle;
   const al = ensureAlchemyState(state);
   const cauldron = CAULDRON_TIERS[al.cauldronTier] ?? CAULDRON_TIERS[0];
@@ -478,104 +479,142 @@ export function brewPill(state, recipeId, fireCode = 'gentle', catalystId = null
   const id = Math.trunc(Number(recipeId));
   const recipe = getPillRecipes().find((r) => r.id === id);
   if (!recipe) throw new SimError('alchemy.recipe', 'Không tìm thấy đan phương này.');
-  ensureAlchemyState(state);
-  if (!isRecipeKnown(state, recipe)) {
-    throw new SimError('recipe.unknown', `${recipe.nameVi} chưa được học; hãy lĩnh ngộ tại Bách Nghệ.`);
-  }
-  const fire = FIRE_MODES[fireCode];
-  if (!fire) throw new SimError('alchemy.fire', 'Hỏa hầu không hợp lệ (chọn Văn Hỏa, Vũ Hỏa hoặc Linh Hỏa).');
-  const tier = Math.max(0, Math.trunc(Number(state.cultivation?.realmTier) || 0));
-  if (tier < recipe.minRealmTier) {
-    throw new SimError('alchemy.realm_locked', `Cần cảnh giới ${REALM_NAMES[recipe.minRealmTier] ?? `Bậc ${recipe.minRealmTier}`} mới luyện được ${recipe.nameVi}.`);
-  }
-  if ((state.player?.fatigue ?? 0) >= 92) {
-    throw new SimError('alchemy.fatigue', 'Tâm lực quá mệt (≥92%), dễ nổ lò. Hãy nghỉ ngơi trước.');
-  }
+  // plan -> ingredients & qi -> fee & bag -> success / quality rolls -> mastery; see CraftingDiscipline.
+  return ALCHEMY.executeCraft(state, recipe, { fire: fireCode, catalystId });
+}
 
-  let catalyst = null;
-  if (catalystId != null && catalystId !== '') {
-    const cid = Math.trunc(Number(catalystId));
-    catalyst = ALCHEMY_CATALYSTS[cid] ?? null;
-    if (!catalyst) throw new SimError('alchemy.catalyst', 'Phụ dược dẫn đan không hợp lệ.');
-    if ((recipe.minRealmTier ?? 0) < catalyst.minRecipeTier) {
-      throw new SimError('alchemy.catalyst_tier', `${catalyst.nameVi} chỉ dùng cho đan phương bậc ${catalyst.minRecipeTier} trở lên.`);
+/** State side of the Lò Luyện Đan discipline (brewPill keeps its exact legacy behavior and RNG order). */
+const ALCHEMY_HOST = Object.freeze({
+  computeOdds: brewOdds,
+
+  prepare(state, recipe, { fire: fireCode, catalystId } = {}) {
+    ensureAlchemyState(state);
+    if (!isRecipeKnown(state, recipe)) {
+      throw new SimError('recipe.unknown', `${recipe.nameVi} chưa được học; hãy lĩnh ngộ tại Bách Nghệ.`);
     }
-  }
-
-  const cityId = cityIdNow(state);
-  const needByItem = new Map();
-  for (const part of recipe.ingredients) {
-    needByItem.set(part.itemId, (needByItem.get(part.itemId) || 0) + part.qty);
-  }
-  if (catalyst) {
-    needByItem.set(catalyst.itemId, (needByItem.get(catalyst.itemId) || 0) + 1);
-  }
-  for (const [itemId, need] of needByItem.entries()) {
-    const have = bagQty(state, cityId, itemId);
-    if (have < need) {
-      throw new SimError('alchemy.ingredients', `Thiếu ${need - have} ${findItem(itemId)?.nameVi || 'dược liệu'}.`);
+    const fire = FIRE_MODES[fireCode];
+    if (!fire) throw new SimError('alchemy.fire', 'Hỏa hầu không hợp lệ (chọn Văn Hỏa, Vũ Hỏa hoặc Linh Hỏa).');
+    if (realmTierOf(state) < recipe.minRealmTier) {
+      throw new SimError('alchemy.realm_locked', `Cần cảnh giới ${realmNameVi(recipe.minRealmTier)} mới luyện được ${recipe.nameVi}.`);
     }
-  }
+    if ((state.player?.fatigue ?? 0) >= 92) {
+      throw new SimError('alchemy.fatigue', 'Tâm lực quá mệt (≥92%), dễ nổ lò. Hãy nghỉ ngơi trước.');
+    }
+    let catalyst = null;
+    if (catalystId != null && catalystId !== '') {
+      const cid = Math.trunc(Number(catalystId));
+      catalyst = ALCHEMY_CATALYSTS[cid] ?? null;
+      if (!catalyst) throw new SimError('alchemy.catalyst', 'Phụ dược dẫn đan không hợp lệ.');
+      if ((recipe.minRealmTier ?? 0) < catalyst.minRecipeTier) {
+        throw new SimError('alchemy.catalyst_tier', `${catalyst.nameVi} chỉ dùng cho đan phương bậc ${catalyst.minRecipeTier} trở lên.`);
+      }
+    }
+    const cityId = cityIdNow(state);
+    const needs = catalyst ? [...recipe.ingredients, { itemId: catalyst.itemId, qty: 1 }] : recipe.ingredients;
+    return { fire, catalyst, cityId, needs, oddsOpts: { fire: fire.code, catalystId: catalyst?.itemId ?? null } };
+  },
 
-  const odds = computeBrewOdds(state, recipe, fire.code, catalyst?.itemId ?? null);
+  assertResources(state, { odds, ctx }) {
+    const [short] = InventoryBag.missing(state, ctx.cityId, ctx.needs);
+    if (short) {
+      throw new SimError('alchemy.ingredients', `Thiếu ${short.need - short.have} ${findItem(short.itemId)?.nameVi || 'dược liệu'}.`);
+    }
+    const c = ensureCultivationState(state);
+    if (odds.qiCost > 0 && (c.spiritQi ?? 0) < odds.qiCost) {
+      throw new SimError('alchemy.qi', `Linh Hỏa cần ${odds.qiCost} linh khí (hiện có ${c.spiritQi ?? 0}).`);
+    }
+  },
+
+  consume(state, { recipe, odds, ctx }) {
+    const { fire, catalyst } = ctx;
+    const c = ensureCultivationState(state);
+    chargeLiquid(state, odds.fee, 'ALCHEMY.BREW', `Khai lò ${fire.labelVi} luyện ${recipe.nameVi}`, 'economy');
+    InventoryBag.takeAll(state, ctx.cityId, ctx.needs, BAG_SHORT_VI);
+    if (odds.qiCost > 0) c.spiritQi = Math.max(0, (c.spiritQi ?? 0) - odds.qiCost);
+    state.player.fatigue = clamp((state.player.fatigue ?? 0) + Math.max(0, fire.fatigueDelta + (catalyst?.fatigueDelta || 0)), 0, 100);
+  },
+
+  rollDice(state) {
+    const [successRoll, qualityRoll] = withRng(state, (rng) => [rng.nextInt(1, 100), rng.nextInt(1, 100)]);
+    return { successRoll, qualityRoll };
+  },
+
+  /** Pure: burned, or the quality band of a successful brew. */
+  resolveOutcome(state, { odds }, { successRoll, qualityRoll }) {
+    if (successRoll > odds.successPct) return { success: false, qualityCode: 'burned', qualityVi: 'Phế Đan' };
+    if (qualityRoll <= odds.perfectPct) return { success: true, qualityCode: 'perfect', qualityVi: 'Cực Phẩm Đan Văn' };
+    if (qualityRoll <= odds.qualityPct) return { success: true, qualityCode: 'superior', qualityVi: 'Thượng Phẩm' };
+    return { success: true, qualityCode: 'standard', qualityVi: 'Trung Phẩm' };
+  },
+
+  awardMastery(state, plan, outcome) {
+    return outcome.success ? settleBrew(state, plan, outcome) : settleBurned(state, plan);
+  },
+
+  report(state, { recipe, odds, ctx }, outcome, m) {
+    const { fire, catalyst } = ctx;
+    if (!outcome.success) {
+      return {
+        ok: true,
+        outcome: 'burned',
+        qualityVi: 'Phế Đan',
+        quantity: 0,
+        message: `Hỏa hầu quá độ, lò luyện ${recipe.nameVi} (${fire.labelVi}) bốc khói thành Phế Đan! Rút được +${m.masteryGain} kinh nghiệm Đan Sư.`,
+        daysAdvanced: 1,
+      };
+    }
+    const bonusBits = [
+      `+${m.baseExp} Tu Vi`,
+      `+${m.masteryGain} Đan Đạo`,
+      m.toxRelief > 0 ? `-${m.toxRelief} Đan Độc` : '',
+      fire.code === 'spirit' ? '+1 Trí' : '',
+      catalyst ? `Phụ dược ${catalyst.shortVi}` : '',
+      odds.methodResonance.active ? `Cộng hưởng ${odds.methodResonance.elementVi}` : '',
+    ].filter(Boolean).join(', ');
+    const tribNote = m.pillTrib ? ' Đan kiếp giáng xuống! Hộ kiếp để đan hóa linh, bỏ qua sẽ hạ phẩm.' : '';
+    return {
+      ok: true,
+      outcome: outcome.qualityCode,
+      qualityVi: outcome.qualityVi,
+      quantity: m.qty,
+      pillTribulation: m.pillTrib,
+      message: `Khai lò ${fire.labelVi} thành công [${outcome.qualityVi}]! Thu ${m.qty} ${m.output?.nameVi || 'linh đan'} (${bonusBits}).${tribNote}`,
+      daysAdvanced: 1,
+    };
+  },
+});
+
+function settleBurned(state, { recipe }) {
+  const al = ensureAlchemyState(state);
+  const masteryGain = 8 + (recipe.minRealmTier ?? 0) * 3;
+  al.masteryXp += masteryGain;
+  awardGuildXp(state, 'alchemist_guild', 8);
+  return { masteryGain };
+}
+
+function settleBrew(state, { recipe, odds, ctx }, { qualityCode }) {
+  const { fire, catalyst, cityId } = ctx;
   const c = ensureCultivationState(state);
-  if (odds.qiCost > 0 && (c.spiritQi ?? 0) < odds.qiCost) {
-    throw new SimError('alchemy.qi', `Linh Hỏa cần ${odds.qiCost} linh khí (hiện có ${c.spiritQi ?? 0}).`);
-  }
-
-  chargeLiquid(state, odds.fee, 'ALCHEMY.BREW', `Khai lò ${fire.labelVi} luyện ${recipe.nameVi}`, 'economy');
-  for (const part of recipe.ingredients) {
-    addBagQty(state, cityId, part.itemId, -part.qty);
-  }
-  if (catalyst) addBagQty(state, cityId, catalyst.itemId, -1);
-  if (odds.qiCost > 0) c.spiritQi = Math.max(0, (c.spiritQi ?? 0) - odds.qiCost);
-  state.player.fatigue = clamp((state.player.fatigue ?? 0) + Math.max(0, fire.fatigueDelta + (catalyst?.fatigueDelta || 0)), 0, 100);
-
-  const rng = createRng((state.rngState ?? 1) >>> 0 || 1);
-  const successRoll = rng.nextInt(1, 100);
-  const qualityRoll = rng.nextInt(1, 100);
-  state.rngState = rng.getSeed();
-
   const al = ensureAlchemyState(state);
   const output = findItem(recipe.outputItemId);
   const baseExp = 10 + (recipe.minRealmTier ?? 0) * 8 + (c.daoPath === 'alchemy' ? 8 : 0);
-
-  if (successRoll > odds.successPct) {
-    al.masteryXp += 8 + (recipe.minRealmTier ?? 0) * 3;
-    awardGuildXp(state, 'alchemist_guild', 8);
-    return {
-      ok: true,
-      outcome: 'burned',
-      qualityVi: 'Phế Đan',
-      quantity: 0,
-      message: `Hỏa hầu quá độ, lò luyện ${recipe.nameVi} (${fire.labelVi}) bốc khói thành Phế Đan! Rút được +${8 + (recipe.minRealmTier ?? 0) * 3} kinh nghiệm Đan Sư.`,
-      daysAdvanced: 1,
-    };
-  }
-
-  let qualityCode = 'standard';
-  let qualityVi = 'Trung Phẩm';
   let qty = recipe.outputQty;
   let toxRelief = (odds.flame.toxReliefBonus || 0) + (catalyst?.toxRelief || 0);
   let masteryGain = 14 + (recipe.minRealmTier ?? 0) * 8;
 
-  if (qualityRoll <= odds.perfectPct) {
-    qualityCode = 'perfect';
-    qualityVi = 'Cực Phẩm Đan Văn';
+  if (qualityCode === 'perfect') {
     qty += (c.daoPath === 'alchemy' || al.cauldronTier >= 3) ? 2 : 1;
     toxRelief += 8;
     masteryGain += 16;
     al.perfectCount += 1;
     logChronicle(state, `Thành đan Cực Phẩm: ${output?.nameVi}`, `Dùng ${odds.cauldron.nameVi} (${fire.labelVi}) ngưng thành ${qty} ${output?.nameVi} mang Đan Văn.`);
-  } else if (qualityRoll <= odds.qualityPct) {
-    qualityCode = 'superior';
-    qualityVi = 'Thượng Phẩm';
+  } else if (qualityCode === 'superior') {
     qty += 1;
     toxRelief += 4;
     masteryGain += 8;
   }
 
-  addBagQty(state, cityId, recipe.outputItemId, qty);
+  InventoryBag.add(state, cityId, recipe.outputItemId, qty);
   const ownedNow = bagQty(state, cityId, recipe.outputItemId);
   if (qualityCode === 'perfect') {
     setStockMapCount(al.perfectStock, recipe.outputItemId, Math.min(ownedNow, getStockMapCount(al.perfectStock, recipe.outputItemId) + 1));
@@ -584,7 +623,7 @@ export function brewPill(state, recipeId, fireCode = 'gentle', catalystId = null
   }
   al.totalBrewed += qty;
   al.masteryXp += masteryGain;
-  c.cultivationExp = clamp((c.cultivationExp ?? 0) + baseExp, 0, 2500);
+  addCultivationExp(state, baseExp);
   if (toxRelief > 0) c.pillToxicity = Math.max(0, (c.pillToxicity ?? 0) - toxRelief);
   if (fire.code === 'spirit' && state.player?.attributes) {
     state.player.attributes.int = Math.min(150, (state.player.attributes.int ?? 50) + 1);
@@ -592,31 +631,14 @@ export function brewPill(state, recipeId, fireCode = 'gentle', catalystId = null
   syncSubStage(state, CULTIVATION_TIERS);
   awardGuildXp(state, 'alchemist_guild', 18 + (recipe.minRealmTier ?? 0) * 8);
 
-  const bonusBits = [
-    `+${baseExp} Tu Vi`,
-    `+${masteryGain} Đan Đạo`,
-    toxRelief > 0 ? `-${toxRelief} Đan Độc` : '',
-    fire.code === 'spirit' ? '+1 Trí' : '',
-    catalyst ? `Phụ dược ${catalyst.shortVi}` : '',
-    odds.methodResonance.active ? `Cộng hưởng ${odds.methodResonance.elementVi}` : '',
-  ].filter(Boolean).join(', ');
-
   const recipeTier = Math.max(0, Math.trunc(Number(recipe.minRealmTier) || 0));
   const pillTrib = qualityCode === 'perfect' && recipeTier >= 2
     ? queuePillTribulation(state, { recipeId: recipe.id, itemId: recipe.outputItemId, itemNameVi: output?.nameVi || recipe.nameVi, recipeTier })
     : null;
-  const tribNote = pillTrib ? ' Đan kiếp giáng xuống! Hộ kiếp để đan hóa linh, bỏ qua sẽ hạ phẩm.' : '';
-
-  return {
-    ok: true,
-    outcome: qualityCode,
-    qualityVi,
-    quantity: qty,
-    pillTribulation: pillTrib,
-    message: `Khai lò ${fire.labelVi} thành công [${qualityVi}]! Thu ${qty} ${output?.nameVi || 'linh đan'} (${bonusBits}).${tribNote}`,
-    daysAdvanced: 1,
-  };
+  return { qty, baseExp, masteryGain, toxRelief, output, pillTrib };
 }
+
+bindAlchemyDiscipline(ALCHEMY_HOST);
 
 export function previewAlchemyCommand(state, commandId) {
   const parts = String(commandId ?? '').split(':');
@@ -641,8 +663,7 @@ export function previewAlchemyCommand(state, commandId) {
   if (parts[1] === 'study') {
     const recipe = getPillRecipes().find((r) => r.id === Number(parts[2]));
     if (!recipe) return 'Không tìm thấy đan phương.';
-    const qiCost = 8 + recipe.minRealmTier * 4;
-    const fee = Math.max(20, Math.round(recipe.fee * 1.4));
+    const { qiCost, fee } = pillStudyCost(recipe);
     return `Lĩnh ngộ ${recipe.nameVi}: tốn ${qiCost} linh khí (hoặc ${fee} linh thạch), 1 ngày.`;
   }
   if (parts[1] === 'brew') {
@@ -687,8 +708,8 @@ export function renderAlchemyFurnaceSection(state) {
   const methodRes = methodAlchemyResonance(state);
   const rank = getAlchemyRank(state);
   const cityId = cityIdNow(state);
-  const tier = Math.max(0, Math.trunc(Number(state.cultivation?.realmTier) || 0));
-  const qi = Math.max(0, Math.trunc(Number(state.cultivation?.spiritQi) || 0));
+  const tier = realmTierOf(state);
+  const qi =Math.max(0, Math.trunc(Number(state.cultivation?.spiritQi) || 0));
 
   const rows = [];
   // Cauldron & Dan Master status row
@@ -765,8 +786,7 @@ export function renderAlchemyFurnaceSection(state) {
     const hasIngredients = stock.every((p) => p.have >= p.need);
     const commands = [];
     if (!known) {
-      const qiCost = 8 + recipe.minRealmTier * 4;
-      const fee = Math.max(20, Math.round(recipe.fee * 1.4));
+      const { qiCost, fee } = pillStudyCost(recipe);
       commands.push({
         id: `alchemy:study:${recipe.id}`,
         label: 'Lĩnh ngộ đan phương',

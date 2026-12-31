@@ -481,6 +481,6 @@ test('ending a life early is recorded as a choice, and reading the scroll afterw
   assert.equal(reread.isPreview, undefined);
   assert.match(reread.titleVi, /đã hết$/);
 
-  const modals = readFileSync(new URL('../public/js/app-modals.js', import.meta.url), 'utf8');
+  const modals = readFileSync(new URL('../public/js/modals/reincarnation-modals.js', import.meta.url), 'utf8');
   assert.ok(modals.indexOf('if (!isArmed)') > 0 && modals.indexOf('if (!isArmed)') < modals.indexOf('reincarnate:end_life:voluntary'), 'ending a life asks twice');
 });

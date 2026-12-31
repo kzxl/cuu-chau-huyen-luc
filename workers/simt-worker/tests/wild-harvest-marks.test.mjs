@@ -456,7 +456,8 @@ test('module source is pure web ES2022 with allowed imports only', async () => {
   assert.doesNotMatch(src, /\brequire\(/);
   const imports = [...src.matchAll(/from '([^']+)'/g)].map((m) => m[1]).sort();
   assert.deepEqual(imports, [
-    '../core/clock.js', '../core/ledger.js', '../core/state-utils.js', '../core/state.js', '../core/world-data.js',
+    '../core/clock.js', '../core/inventory-bag.js', '../core/ledger.js', '../core/player-stats.js',
+    '../core/state-utils.js', '../core/state.js', '../core/world-data.js',
     './bestiary-data.js', './character-data.js', './economy-data.js', './skills/catalog.js',
   ]);
 });

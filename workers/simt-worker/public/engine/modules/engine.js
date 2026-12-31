@@ -1,4 +1,74 @@
+import { addDays, formatDateLong, formatDateShort, getEraTitle, getSeason, getSolarTerm, toDayIndex } from '../core/clock.js';
+import { migrateSaveCodes } from '../core/code-migrate.js';
+import { buildFinancialReport } from '../core/ledger.js';
+import { SimError, createCampaignState, ensureCultivationState, ensureWorldSimState, getEffectiveLifespan } from '../core/state.js';
 import { bloodOf } from '../core/state-utils.js';
+import { CITIES, CULTIVATION_TIERS, SCENARIOS, findCity, getCelestialPhenomenon, MYSTIC_REALMS } from '../core/world-data.js';
+import { ensurePlayerConstitution } from './constitutions.js';
+import { readVisit } from './world/shared.js';
+import { assertCommandFitsSession, assertFreeToPassTime, isHeldByEvent } from './session-guard.js';
+import { SUB_STAGE_NAMES, findDaoPath, getReputationTitle } from './character-data.js';
+import { refreshStoredNpcNames } from './npc-names.js';
+import { SEEDS } from './economy-data.js';
+import {
+  executeEconomyCommand,
+  previewEconomyCommand,
+  renderBankScreen,
+  renderCaravanScreen,
+  renderFarmScreen,
+  renderItemHubScreen,
+  renderMarketScreen,
+  renderProfessionsScreen,
+  renderWarehouseScreen,
+  tickEconomyDays,
+} from './economy.js';
+import {
+  executeCharacterPowerCommand,
+  previewCharacterPowerCommand,
+  renderArenaScreen,
+  renderChronicleScreen,
+  renderCityHubScreen,
+  renderCourtScreen,
+  renderDestinyScreen,
+  renderLedgerScreen,
+  renderNpcDirectoryScreen,
+  renderRankingsScreen,
+  renderReputationScreen,
+  renderSocialNetworkScreen,
+  tickWorldEvents,
+} from './character-power.js';
+import { certainFind } from './stroll-lore/index.js';
+import { buildMapScene, executeWorldCommand, getStaticWorldAtlas, resolveStrollChoice, triggerStroll } from './world-mystic.js';
+import { executeEspionageCommand, previewEspionageCommand, renderEspionageScreen, tickLivingWorld } from './world-sim.js';
+import { executeExpansionCommand, previewExpansionCommand, renderLineageScreen, renderPlayerBankScreen, renderPlayerStallScreen, tickExpansionDays } from './expansion-screens.js';
+import { tickGuildDays } from './guilds.js';
+import { tickLifespanDays } from './adventures.js';
+import { tickAuctionDays } from './auction-nemesis.js';
+import { tickAbodeAndEventsDays } from './abode-events.js';
+import { awaitingCare, renderPartySection, tickParty } from './party.js';
+import { jobBoardView, lateJobAlerts, tickJobs } from './town-jobs.js';
+import { noticeNews, tickNotices } from './notices.js';
+import { renderHuntsSection, tickHunts } from './hunts.js';
+import { ensureInitialGates, gateGrade, refreshGateView, tickGateDays } from './gates.js';
+import { checkProactiveCityEncounter, ensureInitialProposal, reconcileNpcOutreach, tickNpcInteractions } from './npc-interactions.js';
+import { finalizeSessionSnapshot } from './event-beats.js';
+import { currentWildSite, leaveWildSite, refreshWildView } from './wilderness.js';
+import { tickTacticsAvatarQueueDays } from './tactics-avatar-queue.js';
+import { readWildBookmarks, tickWildBookmarksDays } from './wild-harvest-marks.js';
+import { tickNpcWealthDays } from './intel-auction.js';
+import { getPastLivesView } from './reincarnation.js';
+import { tickSpiritBeastsDays } from './spirit-beasts.js';
+import { placeView } from './city-places.js';
+import { MEDITATION_REST, recoverByRest } from './resting.js';
+import { computeSocketBonuses } from './talisman-socketing.js';
+import { computeWoundPenalties, ensurePuppetsState, tickWoundsDays } from './soul-puppets-wounds.js';
+import { tickFlameTribDays } from './flame-tribulation.js';
+import { computeHeavenlyBoardBonuses } from './heavenly-board.js';
+import { renderPersonScreen } from './hubs/social-hubs.js';
+import { HUB_SCREEN_IDS, executeHubCommand, previewHubCommand, renderHubScreen } from './hub-screens.js';
+import { ENGINE_COMMAND_REGISTRY, espionageCombatOptions, isDomainError, resolveCommandRoute } from './engine/command-registry.js';
+
+export { getStaticWorldAtlas };
 
 /** Next fight the clash verdict may start without leaving the expedition. */
 function clashAgainCommand(session, commandId) {
@@ -18,145 +88,6 @@ function clashAgainCommand(session, commandId) {
   if (enc?.resolved && session.step < session.totalSteps) return 'wild:act:advance_deep';
   return null;
 }
-import { addDays, formatDateLong, formatDateShort, getEraTitle, getSeason, getSolarTerm, toDayIndex } from '../core/clock.js';
-import { migrateSaveCodes } from '../core/code-migrate.js';
-import { buildFinancialReport } from '../core/ledger.js';
-import { SimError, createCampaignState, ensureCultivationState, ensureWorldSimState, getEffectiveLifespan } from '../core/state.js';
-import { ensurePlayerConstitution } from './constitutions.js';
-import { CITIES, CULTIVATION_TIERS, SCENARIOS, findCity, getCelestialPhenomenon, MYSTIC_REALMS } from '../core/world-data.js';
-import { readVisit } from './world/shared.js';
-import { assertCommandFitsSession, assertFreeToPassTime, isHeldByEvent } from './session-guard.js';
-import { SUB_STAGE_NAMES, findDaoPath } from './character-data.js';
-import { refreshStoredNpcNames } from './npc-names.js';
-import { SEEDS } from './economy-data.js';
-import {
-  executeEconomyCommand,
-  previewEconomyCommand,
-  renderBankScreen,
-  renderCaravanScreen,
-  renderFarmScreen,
-  renderItemHubScreen,
-  renderMarketScreen,
-  renderProfessionsScreen,
-  renderWarehouseScreen,
-  tickEconomyDays,
-} from './economy.js';
-import {
-  computeCombatBreakdown,
-  executeCharacterPowerCommand,
-  previewCharacterPowerCommand,
-  renderArenaScreen,
-  renderChronicleScreen,
-  renderCityHubScreen,
-  renderCourtScreen,
-  renderDestinyScreen,
-  renderLedgerScreen,
-  renderNpcDirectoryScreen,
-  renderRankingsScreen,
-  renderReputationScreen,
-  renderSocialNetworkScreen,
-  tickWorldEvents,
-} from './character-power.js';
-import { certainFind } from './stroll-lore/index.js';
-import { buildMapScene, executeWorldCommand, getStaticWorldAtlas, resolveStrollChoice, triggerStroll } from './world-mystic.js';
-export { getStaticWorldAtlas };
-import { executeEspionageCommand, previewEspionageCommand, renderEspionageScreen, tickLivingWorld } from './world-sim.js';
-import { executeExpansionCommand, previewExpansionCommand, renderLineageScreen, renderPlayerBankScreen, renderPlayerStallScreen, tickExpansionDays } from './expansion-screens.js';
-import { tickGuildDays } from './guilds.js';
-import { executeAdventureCommand, previewAdventureCommand, tickLifespanDays } from './adventures.js';
-import { executeAuctionCommand, tickAuctionDays } from './auction-nemesis.js';
-import { executeAbodeEventCommand, previewAbodeEventCommand, tickAbodeAndEventsDays } from './abode-events.js';
-import { awaitingCare, executePartyCommand, previewPartyCommand, renderPartySection, tickParty } from './party.js';
-import { executeJobCommand, jobBoardView, lateJobAlerts, previewJobCommand, tickJobs } from './town-jobs.js';
-import { executeNoticeCommand, noticeNews, previewNoticeCommand, tickNotices } from './notices.js';
-import { executeHuntCommand, previewHuntCommand, renderHuntsSection, tickHunts } from './hunts.js';
-import { ensureInitialGates, executeGateCommand, gateGrade, refreshGateView, tickGateDays } from './gates.js';
-import {
-  checkProactiveCityEncounter,
-  ensureInitialProposal,
-  executeNpcInteractionCommand,
-  previewNpcInteractionCommand,
-  reconcileNpcOutreach,
-  tickNpcInteractions,
-} from './npc-interactions.js';
-import { finalizeSessionSnapshot } from './event-beats.js';
-import { executeNpcChatCommand, previewNpcChatCommand } from './npc-dialogue.js';
-import { executeSkillEquipCommand, previewSkillEquipCommand } from './combat-skills.js';
-import { currentWildSite, executeWildCommand, leaveWildSite, previewWildCommand, refreshWildView } from './wilderness.js';
-import { executeTacticsCommand, previewTacticsCommand, tickTacticsAvatarQueueDays } from './tactics-avatar-queue.js';
-import { executeAppraisalCommand, previewAppraisalCommand } from './appraisal.js';
-import { executeCookingCommand, previewCookingCommand } from './cooking.js';
-import { executeLeisureCommand, previewLeisureCommand } from './leisure.js';
-import { executeWildMarkCommand, previewWildMarkCommand, readWildBookmarks, tickWildBookmarksDays } from './wild-harvest-marks.js';
-import { executeIntelAuctionCommand, previewIntelAuctionCommand, tickNpcWealthDays } from './intel-auction.js';
-import { adjustNpcGrudge, recordKarmaAction } from './world-sim.js';
-import { confirmReincarnation, executeReincarnationCommand, getPastLivesView, previewReincarnationCommand } from './reincarnation.js';
-
-/** Splits `reincarnate:rebirth:<codes>|name=<uri-encoded>` into the bare command and an optional new name. */
-function splitReincarnationCommand(commandId) {
-  const [base, ...extras] = String(commandId ?? '').split('|');
-  const rawName = extras.find((part) => part.startsWith('name='))?.slice(5) ?? '';
-  let newName = rawName;
-  try { newName = decodeURIComponent(rawName); } catch { newName = rawName; }
-  newName = newName.replace(/\s+/g, ' ').trim().slice(0, 40);
-  return { base, newName: newName || null };
-}
-import { executeBeastCommand, previewBeastCommand, tickSpiritBeastsDays } from './spirit-beasts.js';
-import { computeTitleBonuses, hasTitle, recordResistanceXp, recordTitleProgress } from './resistances-titles.js';
-import { executeSmuggleCommand, previewSmuggleCommand } from './black-market-intel.js';
-import { executePlaceCommand, placeView } from './city-places.js';
-import { executeHaggleCommand } from './haggling.js';
-import { MEDITATION_REST, recoverByRest } from './resting.js';
-import { computeSocketBonuses, executeSocketCommand, previewSocketCommand } from './talisman-socketing.js';
-import {
-  ensureArtifactState,
-  executeAbodeWardCommand,
-  executeArtifactCommand,
-  getActiveAbodeWard,
-  previewAbodeWardCommand,
-  previewArtifactCommand,
-} from './artifact-abode-wards.js';
-import {
-  computeWoundPenalties,
-  ensurePuppetsState,
-  executePuppetCommand,
-  executeWoundCommand,
-  inflictDaoWound,
-  previewPuppetCommand,
-  previewWoundCommand,
-  tickWoundsDays,
-} from './soul-puppets-wounds.js';
-import { biomeOfCity } from './bestiary-data.js';
-import {
-  WILD_FLAMES,
-  computeFlameCombatBonus,
-  executeFlameTribCommand,
-  previewFlameTribCommand,
-  tickFlameTribDays,
-} from './flame-tribulation.js';
-import { appraiseRelic, executeCraftEvoCommand, previewCraftEvoCommand } from './workshop-evolution.js';
-import {
-  computeHeavenlyBoardBonuses,
-  executeBoardCommand,
-  previewBoardCommand,
-} from './heavenly-board.js';
-import {
-  ensureAlchemyState,
-  executeAlchemyCommand,
-  getAlchemyRank,
-  previewAlchemyCommand,
-} from './alchemy-furnace.js';
-import {
-  executeWorkshopCommand,
-  previewWorkshopCommand,
-} from './crafting-workshop.js';
-import {
-  executeMethodCommand,
-  previewMethodCommand,
-} from './cultivation-methods.js';
-import { renderPersonScreen } from './hubs/social-hubs.js';
-import { HUB_SCREEN_IDS, executeHubCommand, previewHubCommand, renderHubScreen } from './hub-screens.js';
-import { getReputationTitle } from './character-data.js';
 
 const ECONOMY_SCREENS = new Set([
   'market.stall',
@@ -276,10 +207,6 @@ function computeBadges(state) {
 
 function navScreen(id, title, subtitle) {
   return { id, title, subtitle, isUnlocked: true, lockCondition: '', advice: '', badgeCount: 0 };
-}
-
-function isDomainError(error) {
-  return error instanceof SimError || (error != null && typeof error.code === 'string');
 }
 
 function clampAdvance(days) {
@@ -442,49 +369,6 @@ function hudAlerts(state) {
   const sky = getCelestialPhenomenon(state.clock.dayIndex ?? 0);
   alerts.push({ group: 'sky', message: `${sky.nameVi}: ${sky.bonusSummaryVi ?? sky.summaryVi ?? ''} (còn ${sky.daysRemaining} ngày)`, level: 'Info', screenId: 'world.realms' });
   return alerts;
-}
-
-const FLAME_TRIB_PREVIEW_VI = {
-  tame: 'thu phục mỗi mùa một lần; thất bại chịu Đạo thương nặng và +12 mệt (0 ngày).',
-  equip: 'Vận dụng dị hỏa này làm hỏa chủng chính (0 ngày).',
-  fuse: 'Dung hợp dị hỏa; thất bại mất một hỏa chủng nguyên liệu (0 ngày).',
-  guard_pill: 'Hộ đan kiếp: 30 linh khí hoặc 1 Cửu Tiêu Lôi Phù để đan hóa linh; bỏ qua thì đan hạ phẩm.',
-  guard_artifact: 'Hộ khí kiếp: 30 linh khí hoặc 1 Cửu Tiêu Lôi Phù để tôi luyện; bỏ qua thì pháp bảo nứt vỡ.',
-  seal_pill: 'Phong ấn đan linh bằng 1 Tụ Linh Ngọc để giữ mãi.',
-  consume_pill: 'Phục dụng đan linh, dược lực ×1.5.',
-  sell_pill: 'Bán đan linh, giá ×2.2.',
-};
-
-function previewFlameTrib(state, commandId) {
-  const info = previewFlameTribCommand(state, commandId);
-  if (!info) return 'Lệnh dị hỏa chưa khả dụng.';
-  const flameName = info.action === 'tame' ? WILD_FLAMES.find((f) => f.code === info.code)?.nameVi : null;
-  const base = flameName ? `${flameName}: ${FLAME_TRIB_PREVIEW_VI.tame}` : (FLAME_TRIB_PREVIEW_VI[info.action] ?? 'Thực hiện lệnh dị hỏa.');
-  return info.available ? base : `${base} (Chưa đủ điều kiện.)`;
-}
-
-function previewCraftEvo(state, commandId) {
-  try {
-    return previewCraftEvoCommand(state, commandId);
-  } catch (error) {
-    if (!isDomainError(error)) throw error;
-    return error.message;
-  }
-}
-
-/** flame-tribulation reads `state.player.bag`; live saves keep bags at `state.bag`. Alias only for the call. */
-function withPlayerBagAlias(state, fn) {
-  const player = state.player;
-  const had = Object.hasOwn(player, 'bag');
-  const prev = player.bag;
-  if (!state.bag) state.bag = {};
-  player.bag = state.bag;
-  try {
-    return fn();
-  } finally {
-    if (had) player.bag = prev;
-    else delete player.bag;
-  }
 }
 
 export function getScenariosDto() {
@@ -688,54 +572,8 @@ export class SimEngine {
 
   previewCommand(screenId, commandId, quantity = 1) {
     const id = String(screenId ?? '').trim();
-    const verb = String(commandId ?? '').split(':')[0];
-    if (verb === 'tactics') return previewTacticsCommand(this.state, commandId);
-    if (verb === 'leisure') return previewLeisureCommand(this.state, commandId);
-    if (verb === 'cook') return previewCookingCommand(this.state, commandId, quantity);
-    if (verb === 'hunt') return previewHuntCommand(this.state, commandId);
-    if (verb === 'post') return previewNoticeCommand(this.state, commandId);
-    if (verb === 'job') return previewJobCommand(this.state, commandId);
-    if (verb === 'party') return previewPartyCommand(this.state, commandId);
-    if (verb === 'appraise') return previewAppraisalCommand(this.state, commandId, { isFree: hasTitle(this.state, 'dao_insight_sage') });
-    if (verb === 'wild_mark') return previewWildMarkCommand(this.state, commandId)?.messageVi || 'Lệnh mật tọa.';
-    if (verb === 'intel_auc') return previewIntelAuctionCommand(this.state, commandId)?.message || 'Lệnh đấu giá tin tức.';
-    if (verb === 'reincarnate') return previewReincarnationCommand(this.state, splitReincarnationCommand(commandId).base)?.message ?? 'Lệnh luân hồi.';
-    if (verb === 'gate') return 'Tiến vào Liệt Phùng (3 tầng, trảm Yêu Vương lấy Yêu Hạch, có thể gặp Cảnh Trung Cảnh).';
-    if (verb === 'wild') return previewWildCommand(this.state, commandId);
-    if (verb === 'beast') {
-      const tb = computeTitleBonuses(this.state);
-      const res = previewBeastCommand(this.state, commandId, { unlockedTitles: tb.unlockedCodes, tameBonusPct: tb.tameBonusPct });
-      return res?.messageVi || (res?.ok ? 'Thực hiện lệnh linh thú.' : 'Lệnh linh thú chưa khả dụng.');
-    }
-    if (['equip_skill', 'unequip_skill', 'buy_skill', 'practice_skill', 'breakthrough_skill', 'evolve_skill', 'pin_skill', 'fuse_skill'].includes(verb)) return previewSkillEquipCommand(this.state, commandId);
-    if (verb === 'socket' || verb === 'unsocket') return previewSocketCommand(this.state, commandId);
-    if (verb === 'artifact') return previewArtifactCommand(this.state, commandId);
-    if (verb === 'abode_ward') return previewAbodeWardCommand(this.state, commandId);
-    if (verb === 'puppet') return previewPuppetCommand(this.state, commandId);
-    if (verb === 'wound') return previewWoundCommand(this.state, commandId);
-    if (verb === 'board') return previewBoardCommand(this.state, commandId);
-    if (verb === 'alchemy') return previewAlchemyCommand(this.state, commandId);
-    if (verb === 'workshop') return previewWorkshopCommand(this.state, commandId);
-    if (verb === 'method') return previewMethodCommand(this.state, commandId);
-    if (verb === 'flame_trib') return previewFlameTrib(this.state, commandId);
-    if (verb === 'craft_evo') return previewCraftEvo(this.state, commandId);
-    if (verb === 'smuggle' || verb === 'smuggle_bribe') {
-      const abodeWard = getActiveAbodeWard(this.state);
-      const boardBonuses = computeHeavenlyBoardBonuses(this.state);
-      return previewSmuggleCommand(this.state, commandId, quantity, {
-        extraRiskReductionPct: (computeSocketBonuses(this.state).smuggleRiskReductionPct || 0)
-          + (abodeWard.smuggleRiskReductionPct || 0)
-          + (boardBonuses.smuggleRiskReductionPct || 0),
-        extraProfitPct: boardBonuses.smuggleProfitPct || 0,
-      });
-    }
-    if (verb === 'npc_chat') return previewNpcChatCommand(this.state, commandId);
-    if (['npc_prop', 'npc_coop', 'npc_rescue', 'npc_spar', 'npc_enc', 'npc_stall'].includes(verb)) {
-      return previewNpcInteractionCommand(this.state, commandId, quantity);
-    }
-    if (['tribulation', 'delve', 'succession'].includes(verb)) return previewAdventureCommand(this.state, commandId);
-    if (['auction', 'ambush', 'duel_nemesis', 'appease_nemesis'].includes(verb)) return 'Thực hiện sự kiện Đấu Giá / Phục Kích / Tử Địch.';
-    if (['abode', 'commission', 'tournament'].includes(verb)) return previewAbodeEventCommand(this.state, commandId);
+    const route = resolveCommandRoute(ENGINE_COMMAND_REGISTRY, commandId);
+    if (route?.preview) return route.preview(commandId, { state: this.state, quantity });
     if (HUB_SCREEN_IDS.has(id)) return previewHubCommand(this.state, id, commandId, quantity);
     if (id === 'social.network' && String(commandId || '').startsWith('claim_letter:')) {
       return previewEspionageCommand(this.state, commandId, quantity);
@@ -879,7 +717,6 @@ export class SimEngine {
 
   #dispatch(screenId, commandId, quantity) {
     const id = String(screenId ?? '').trim();
-    const verb = String(commandId ?? '').split(':')[0];
     if (commandId === 'session:resume') {
       const session = this.state.activeSession;
       if (!session) throw new SimError('session.none', 'Không có chuyến đi nào đang dở.');
@@ -887,89 +724,14 @@ export class SimEngine {
       if (session.kind === 'wild') refreshWildView(this.state, session);
       return { message: `Tiếp tục ${session.titleVi}.`, daysAdvanced: 0, resumed: true };
     }
-    if (verb === 'tactics') return executeTacticsCommand(this.state, commandId);
-    if (verb === 'leisure') return executeLeisureCommand(this.state, commandId);
-    if (verb === 'place') return executePlaceCommand(this.state, commandId);
-    if (verb === 'haggle') return executeHaggleCommand(this.state, commandId);
-    if (verb === 'hunt') return executeHuntCommand(this.state, commandId);
-    if (verb === 'post') return executeNoticeCommand(this.state, commandId);
-    if (verb === 'job') return executeJobCommand(this.state, commandId);
-    if (verb === 'party') return executePartyCommand(this.state, commandId);
-    if (verb === 'cook') return executeCookingCommand(this.state, commandId, quantity);
-    if (verb === 'appraise') return executeAppraisalCommand(this.state, commandId, { isFree: hasTitle(this.state, 'dao_insight_sage') });
-    if (verb === 'wild_mark') {
-      const res = executeWildMarkCommand(this.state, commandId);
-      if (!res?.ok) throw new SimError('wild_mark.invalid', res?.messageVi || res?.message || 'Lệnh mật tọa không thành.');
-      if (res.doubleCrossed && res.buyerNpcId) {
-        adjustNpcGrudge(this.state, res.buyerNpcId, 30, 'bán mật tọa rồi lén hái trước');
-        recordKarmaAction(this.state, { sinDelta: 8, delayDays: 5, reasonVi: `Lật lọng mật tọa đã bán cho ${res.buyerNameVi}` });
-      }
-      return { ...res, message: res.message || res.messageVi || 'Hoàn tất mật tọa.', daysAdvanced: res.daysAdvanced ?? 0 };
-    }
-    if (verb === 'intel_auc') {
-      const res = executeIntelAuctionCommand(this.state, commandId);
-      if (!res?.ok) throw new SimError('intel_auc.invalid', res?.message || 'Lệnh đấu giá tin tức không thành.');
-      return res;
-    }
-    if (verb === 'reincarnate') {
-      const { base, newName } = splitReincarnationCommand(commandId);
-      const result = base.startsWith('reincarnate:rebirth')
-        ? confirmReincarnation(this.state, { boonCodes: base.split(':').slice(2).join(':'), newName })
-        : executeReincarnationCommand(this.state, base);
-      if (!result?.ok) throw new SimError('reincarnation.invalid', result?.message || 'Lệnh luân hồi không thành.');
-      return result;
-    }
-    if (verb === 'gate') return executeGateCommand(this.state, commandId);
-    if (verb === 'wild') return executeWildCommand(this.state, commandId);
-    if (verb === 'beast') return this.#executeBeast(commandId);
-    if (['equip_skill', 'unequip_skill', 'buy_skill', 'practice_skill', 'breakthrough_skill', 'evolve_skill', 'pin_skill', 'fuse_skill'].includes(verb)) return executeSkillEquipCommand(this.state, commandId);
-    if (verb === 'socket' || verb === 'unsocket') return executeSocketCommand(this.state, commandId);
-    if (verb === 'artifact') return executeArtifactCommand(this.state, commandId);
-    if (verb === 'abode_ward') return executeAbodeWardCommand(this.state, commandId);
-    if (verb === 'puppet') {
-      return executePuppetCommand(this.state, commandId, {
-        bonusChancePct: computeHeavenlyBoardBonuses(this.state).puppetExtractBonusPct || 0,
-      });
-    }
-    if (verb === 'wound') return executeWoundCommand(this.state, commandId);
-    if (verb === 'board') return executeBoardCommand(this.state, commandId);
-    if (verb === 'alchemy') return executeAlchemyCommand(this.state, commandId);
-    if (verb === 'workshop') return executeWorkshopCommand(this.state, commandId);
-    if (verb === 'method') return executeMethodCommand(this.state, commandId);
-    if (verb === 'flame_trib') return this.#executeFlameTrib(commandId);
-    if (verb === 'craft_evo') return this.#executeCraftEvo(commandId);
-    if (verb === 'smuggle' || verb === 'smuggle_bribe') {
-      const abodeWard = getActiveAbodeWard(this.state);
-      const boardBonuses = computeHeavenlyBoardBonuses(this.state);
-      return executeSmuggleCommand(this.state, commandId, quantity ?? 1, {
-        extraRiskReductionPct: (computeSocketBonuses(this.state).smuggleRiskReductionPct || 0)
-          + (abodeWard.smuggleRiskReductionPct || 0)
-          + (boardBonuses.smuggleRiskReductionPct || 0),
-        extraProfitPct: boardBonuses.smuggleProfitPct || 0,
-      });
-    }
-    if (verb === 'npc_chat') return executeNpcChatCommand(this.state, commandId);
-    if (['npc_prop', 'npc_coop', 'npc_rescue', 'npc_spar', 'npc_enc', 'npc_stall'].includes(verb)) {
-      return executeNpcInteractionCommand(this.state, commandId, quantity ?? 1);
-    }
-    if (['tribulation', 'delve', 'succession'].includes(verb)) return executeAdventureCommand(this.state, commandId);
-    if (['auction', 'ambush', 'duel_nemesis', 'appease_nemesis'].includes(verb)) return executeAuctionCommand(this.state, commandId);
-    if (['abode', 'commission', 'tournament'].includes(verb)) return executeAbodeEventCommand(this.state, commandId);
-    if (verb === 'help_npc_bt' || verb === 'calamity') {
-      return executeEspionageCommand(this.state, commandId, quantity ?? 1, {
-        combatPower: computeCombatBreakdown(this.state).total,
-        flameBonusFn: (el) => (this.state.player?.flameTrib ? (computeFlameCombatBonus(this.state, el).combatBonus || 0) : 0),
-      });
-    }
+    const route = resolveCommandRoute(ENGINE_COMMAND_REGISTRY, commandId);
+    if (route?.execute) return route.execute(commandId, { state: this.state, quantity });
     if (HUB_SCREEN_IDS.has(id)) return executeHubCommand(this.state, id, commandId, quantity ?? 1);
     if (id === 'social.network' && String(commandId || '').startsWith('claim_letter:')) {
       return executeEspionageCommand(this.state, commandId, quantity ?? 1);
     }
     if (id === 'society.espionage') {
-      return executeEspionageCommand(this.state, commandId, quantity ?? 1, {
-        combatPower: computeCombatBreakdown(this.state).total,
-        flameBonusFn: (el) => (this.state.player?.flameTrib ? (computeFlameCombatBonus(this.state, el).combatBonus || 0) : 0),
-      });
+      return executeEspionageCommand(this.state, commandId, quantity ?? 1, espionageCombatOptions(this.state));
     }
     if (id === 'market.player_stall' || id === 'market.player_bank' || id === 'lineage.family') {
       return executeExpansionCommand(this.state, id, commandId, quantity ?? 1);
@@ -978,98 +740,6 @@ export class SimEngine {
     if (CHARACTER_RENDERERS[id]) return executeCharacterPowerCommand(this.state, id, commandId, quantity);
     if (id === 'world.map') return executeWorldCommand(this.state, commandId);
     throw new SimError('screen.not_found', `Không có màn ${id}.`);
-  }
-
-  #executeBeast(commandId) {
-    const tb = computeTitleBonuses(this.state);
-    const res = executeBeastCommand(this.state, commandId, { unlockedTitles: tb.unlockedCodes, tameBonusPct: tb.tameBonusPct });
-    if (!res?.ok) throw new SimError('beast.invalid', res?.messageVi || 'Lệnh linh thú không hợp lệ.');
-    const action = String(commandId ?? '').split(':')[1];
-    const notes = [];
-    let unlocked = [];
-    if ((action === 'tame' || action === 'tame_amber' || action === 'hatch') && res.beast) {
-      unlocked = recordTitleProgress(this.state, 'beastsTamed', 1);
-    } else if (action === 'evolve') {
-      unlocked = recordTitleProgress(this.state, 'evolutionsDone', 1);
-    } else if (action === 'feed' && res.resistanceHint) {
-      const resXp = recordResistanceXp(this.state, res.resistanceHint, 6);
-      if (resXp?.leveledUp) notes.push(`${resXp.nameVi} lên tầng ${resXp.lv}.`);
-      unlocked = resXp?.newlyUnlockedTitles ?? [];
-    }
-    if (unlocked.length) notes.push(`Đắc đạo hiệu: ${unlocked.map((t) => t.nameVi).join(', ')}.`);
-    const base = res.messageVi || res.message || (action === 'deploy'
-      ? (res.beast?.deployed ? `${res.beast.nameVi} xuất trận.` : `${res.beast?.nameVi ?? 'Linh thú'} lui về nghỉ dưỡng.`)
-      : action === 'release' ? `Đã phóng sinh ${res.beast?.nameVi ?? 'linh thú'}.`
-        : action === 'dismiss_pending' ? 'Đã bỏ qua dấu vết linh thú.' : 'Lệnh linh thú hoàn tất.');
-    return { ...res, message: [base, ...notes].join(' '), daysAdvanced: res.daysAdvanced ?? 0 };
-  }
-
-  #executeFlameTrib(commandId) {
-    const state = this.state;
-    const [, action, value] = String(commandId ?? '').split(':');
-    let options = {};
-    if (action === 'tame') {
-      const c = ensureCultivationState(state);
-      const tier = CULTIVATION_TIERS.find((t) => t.tier === (c.realmTier ?? 0)) ?? CULTIVATION_TIERS[0];
-      const biome = biomeOfCity(state.player?.currentCityId ?? 1);
-      options = {
-        currentBiome: biome.isVolcanic && value === 'azure_lotus_flame' ? 'volcanic' : biome.code,
-        fireConstitution: /flame|fire|phoenix|lava/.test(String(state.player?.constitutionCode ?? '')),
-        daoHeart: Math.round((c.foundation ?? 50) * 0.6 + (state.player?.attributes?.wil ?? 50) * 0.4),
-        maxQi: (tier.maxQi ?? 30) + Math.max(0, Math.trunc(c.maxQiBonus || 0)),
-      };
-    } else if (action === 'fuse') {
-      options = { alchemyRank: getAlchemyRank(state).rank, cauldronTier: ensureAlchemyState(state).cauldronTier };
-    } else if (action === 'consume_pill') {
-      const c = ensureCultivationState(state);
-      const tier = CULTIVATION_TIERS.find((t) => t.tier === (c.realmTier ?? 0)) ?? CULTIVATION_TIERS[0];
-      options = {
-        maxQi: (tier.maxQi ?? 30)
-          + Math.max(0, Math.trunc(c.maxQiBonus || 0))
-          + Math.max(0, Math.trunc(c.methodQiBonus || 0))
-          + Math.max(0, Math.trunc(c.workshopQiBonus || 0)),
-      };
-    }
-    const pendingPill = action === 'guard_pill' ? (state.player?.flameTrib?.pendingPillTrib ?? null) : null;
-    const res = withPlayerBagAlias(state, () => executeFlameTribCommand(state, commandId, options));
-    if (!res?.ok) throw new SimError('flame_trib.invalid', res?.message || 'Lệnh dị hỏa không thành.');
-    const notes = [];
-    if (res.woundSeverity) {
-      const wound = inflictDaoWound(state, res.woundSeverity, 'thu phục Dị Hỏa thất bại');
-      if (wound?.message) notes.push(wound.message);
-    }
-    const fatigueDelta = Math.max(0, Math.trunc(Number(res.fatigueDelta) || 0));
-    if (fatigueDelta > 0) {
-      state.player.fatigue = Math.min(100, Math.max(0, Math.trunc(Number(state.player.fatigue) || 0)) + fatigueDelta);
-      notes.push(`Mệt +${fatigueDelta}.`);
-    }
-    if (res.outcome === 'downgraded' && pendingPill?.itemId != null) {
-      // An ignored pill tribulation strips one Cực Phẩm charge down to Thượng Phẩm.
-      const al = ensureAlchemyState(state);
-      const key = pendingPill.itemId;
-      const perfect = Math.max(0, Math.trunc(Number(al.perfectStock[key] ?? al.perfectStock[String(key)]) || 0));
-      if (perfect > 0) {
-        delete al.perfectStock[String(key)];
-        if (perfect > 1) al.perfectStock[key] = perfect - 1;
-        al.superiorStock[key] = Math.max(0, Math.trunc(Number(al.superiorStock[key]) || 0)) + 1;
-      }
-    }
-    if (res.kind === 'artifact' && res.dropGrade && res.slotKey) {
-      const artifacts = ensureArtifactState(state);
-      if ((artifacts.grades[res.slotKey] ?? 0) > 0) {
-        artifacts.grades[res.slotKey] -= 1;
-        notes.push('Pháp bảo tụt một phẩm giai.');
-      }
-    }
-    return { ...res, message: [res.message, ...notes].filter(Boolean).join(' '), daysAdvanced: res.daysAdvanced ?? 0 };
-  }
-
-  #executeCraftEvo(commandId) {
-    const [, action, arg] = String(commandId ?? '').split(':');
-    if (action !== 'appraise') return executeCraftEvoCommand(this.state, commandId);
-    const res = appraiseRelic(this.state, arg, { hasAppraisalTitle: hasTitle(this.state, 'dao_insight_sage') });
-    const stageVi = res.stage === 'understood' ? 'đã lĩnh hội, khai mở danh phổ' : 'đã khảo sát';
-    return { ...res, message: `${previewCraftEvoCommand(this.state, commandId)} Di vật ${stageVi}.`, daysAdvanced: 0 };
   }
 
   #applyElapsed(beforeDayIndex, requestedDays, refresh) {

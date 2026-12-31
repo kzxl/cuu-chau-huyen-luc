@@ -110,7 +110,7 @@ test('npc_chat:topic supports all 5 topics returning 2 fresh messages with 0 sta
 
 test('chat topic picker uses an even grid and keeps asked topics marked', async () => {
   const { readFile } = await import('node:fs/promises');
-  const modals = await readFile(new URL('../public/js/app-modals.js', import.meta.url), 'utf8');
+  const modals = await readFile(new URL('../public/js/modals/place-npc-modals.js', import.meta.url), 'utf8');
   const css = await readFile(new URL('../public/styles/app.css', import.meta.url), 'utf8');
   assert.match(modals, /npc-chat-topic-grid/);
   assert.match(modals, /Chọn chuyện để nói/);

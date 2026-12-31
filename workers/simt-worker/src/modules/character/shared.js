@@ -1,6 +1,7 @@
 /** Shared character DTO builders, stat mutators, money/vital helpers, and hero lookup utilities. */
 import { formatInt } from '@kzxl/zerojs/text';
 import { createRng } from '../../core/rng.js';
+import { LEGACY_ELEMENT_MAP, VALID_ELEMENT_CODES, elementLabel as coreElementLabel, normalizeElement } from '../../core/elements.js';
 import { formatDateShort, fromDayIndex, getSeason, getSolarTerm } from '../../core/clock.js';
 import { buildFinancialReport, chargeLiquid, payLiquid, recentEntries } from '../../core/ledger.js';
 import { SimError, ensureCultivationState, ensureGuildAndFavorState, ensureWorldSimState, syncSubStage } from '../../core/state.js';
@@ -35,15 +36,10 @@ export const ATTRIBUTE_KEYS = ['war', 'ldr', 'int', 'pol', 'com', 'wil', 'con', 
 export const TRAIN_FEE = 80;
 export const GIFT_FEE = 50;
 export const RARITIES = new Set(['common', 'uncommon', 'rare', 'epic', 'legendary']);
+/** Vietnamese labels keyed by canonical English codes, legacy Vietnamese codes, and sect banner colours. */
 export const ELEMENT_LABELS = {
-  kim: 'Kim',
-  mộc: 'Mộc',
-  thủy: 'Thủy',
-  hỏa: 'Hỏa',
-  thổ: 'Thổ',
-  lôi: 'Lôi',
-  nguyệt: 'Nguyệt',
-  hư: 'Hư',
+  ...Object.fromEntries(VALID_ELEMENT_CODES.map((code) => [code, coreElementLabel(code)])),
+  ...Object.fromEntries(Object.entries(LEGACY_ELEMENT_MAP).map(([legacy, code]) => [legacy, coreElementLabel(code)])),
   // World data tags sects by banner colour.
   gold: 'Kim',
   jade: 'Mộc',
@@ -118,7 +114,8 @@ export function section(heading, columns, rows, viewMode = 'DefaultTable') {
   return { heading, columns, rows, viewMode };
 }
 
-export function linhThach(amount) {
+/** Player-facing spirit stone amount, e.g. `1.200 linh thạch`. */
+export function formatSpiritStones(amount) {
   const value = Math.trunc(Number(amount) || 0);
   return `${formatInt(value)} linh thạch`;
 }
@@ -191,7 +188,7 @@ export function spendStamina(state, amount) {
   state.player.stamina = Math.max(0, Math.trunc((state.player.stamina ?? 0) - amount));
 }
 
-export function spendLinhThach(state, amount, journalCode, description) {
+export function spendSpiritStones(state, amount, journalCode, description) {
   try {
     chargeLiquid(state, amount, journalCode, description, 'character');
   } catch (error) {
@@ -201,10 +198,13 @@ export function spendLinhThach(state, amount, journalCode, description) {
   }
 }
 
-export function earnLinhThach(state, amount, journalCode, description) {
+export function earnSpiritStones(state, amount, journalCode, description) {
   if (amount <= 0) return;
   payLiquid(state, amount, journalCode, description, 'character');
 }
+
+// Backward-compatible names for existing callers.
+export { formatSpiritStones as linhThach, spendSpiritStones as spendLinhThach, earnSpiritStones as earnLinhThach };
 
 export function pushChronicle(state, entry) {
   if (!Array.isArray(state.chronicle)) state.chronicle = [];
@@ -276,7 +276,7 @@ export function heroRarity(hero) {
 }
 
 export function elementLabel(element) {
-  return ELEMENT_LABELS[element] ?? element ?? '';
+  return ELEMENT_LABELS[element] ?? ELEMENT_LABELS[normalizeElement(element)] ?? element ?? '';
 }
 
 export function effectiveRecruitFee(state, hero) {
@@ -290,10 +290,10 @@ export function heroCommands(state, hero) {
   const fee = effectiveRecruitFee(state, hero);
   const commands = [
     command(`chat:${hero.id}`, 'Đàm đạo', 'Secondary', '1 lần/ngày'),
-    command(`gift:${hero.id}`, 'Tặng lễ', 'Secondary', linhThach(GIFT_FEE)),
+    command(`gift:${hero.id}`, 'Tặng lễ', 'Secondary', formatSpiritStones(GIFT_FEE)),
   ];
   if (!isRetained(state, hero.id)) {
-    commands.push(command(`recruit:${hero.id}`, 'Chiêu mộ', 'Primary', linhThach(fee)));
+    commands.push(command(`recruit:${hero.id}`, 'Chiêu mộ', 'Primary', formatSpiritStones(fee)));
   }
   if (!knowsSkill(state, hero.skillCode)) {
     commands.push(command(`learn:${hero.id}`, 'Thỉnh giáo', 'Primary', 'giao tình 40'));
@@ -315,7 +315,7 @@ export function heroDetails(state, hero) {
     detail('Tuyệt kỹ', `${hero.skillNameVi} — ${hero.skillDescVi}`),
     detail('Chiến / Thống / Trí / Chính / Mị', `${stats.war} / ${stats.ldr} / ${stats.int} / ${stats.pol} / ${stats.com}`),
     detail('Giao tình', `${affinityOf(state, hero.id)}/100`),
-    detail('Chiêu mộ', linhThach(effectiveRecruitFee(state, hero))),
+    detail('Chiêu mộ', formatSpiritStones(effectiveRecruitFee(state, hero))),
     detail('Tiểu sử', hero.bioVi),
   ];
 }

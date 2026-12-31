@@ -1,10 +1,11 @@
 /** Cooking skill: turning bag ingredients into dishes. Nobody starts with it; plain rice is learned by trial,
  * then slow daily practice opens harder dishes. Previews and rendering never touch state or randomness.
  */
-import { createRng } from '../core/rng.js';
+import { withRng } from '../core/rng-roll.js';
 import { SimError } from '../core/state.js';
 import { COOKING_COST, COOKING_LEVEL_VI, COOKING_LEVEL_XP, COOKING_XP, DISHES, cookingLevel, findDish } from './cooking-data.js';
 import { findItem } from './economy-data.js';
+import { COOKING, bindCookingDiscipline } from './crafting/cooking-discipline.js';
 import { MAX_STACK, addQty, cityItemQty, effectHint, mealBuffText, resolveQty, sink } from './economy/shared.js';
 
 const TEA_IDS = new Set([61, 62]);
@@ -52,12 +53,16 @@ function costText(quantity = 1) {
   return `${COOKING_COST.fuel * quantity} linh thạch · ${COOKING_COST.stamina * quantity} thể lực`;
 }
 
-/** Validates a command without changing anything; throws SimError with a plain reason. */
-function planCook(state, commandId, quantity) {
+function dishOf(commandId) {
   const [, rawId] = String(commandId ?? '').split(':');
   const dish = findDish(rawId);
-  const item = dish ? findItem(dish.itemId) : null;
-  if (!dish || !item) throw new SimError('cooking.no_dish', 'Không có món này.');
+  if (!dish || !findItem(dish.itemId)) throw new SimError('cooking.no_dish', 'Không có món này.');
+  return dish;
+}
+
+/** Validates a dish batch without changing anything; throws SimError with a plain reason. */
+function planDish(state, dish, quantity) {
+  const item = findItem(dish.itemId);
   const qty = resolveQty(quantity, 1);
   if (qty > COOKING_COST.maxBatch) throw new SimError('cooking.bad_quantity', `Mỗi lần nấu tối đa ${COOKING_COST.maxBatch} mẻ.`);
   const level = cookingLevel(state);
@@ -81,53 +86,78 @@ function planCook(state, commandId, quantity) {
 }
 
 export function previewCookingCommand(state, commandId, quantity) {
-  const plan = planCook(state, commandId, quantity);
-  const left = xpBatchesLeft(state);
-  const practice = left > 0 ? `Hôm nay còn ${left} mẻ luyện tay.` : 'Hôm nay luyện tay đã đủ, nấu thêm không học được gì.';
-  return `${verbVi(plan.dish)} ${plan.qty} mẻ ${plan.item.nameVi}: tốn ${costText(plan.qty)}, mỗi mẻ thành ${plan.chance}%. Hỏng thì mất nguyên liệu và củi. ${practice}`;
+  return COOKING.previewCraft(state, dishOf(commandId), { quantity });
 }
 
 export function executeCookingCommand(state, commandId, quantity) {
-  const plan = planCook(state, commandId, quantity);
-  const { dish, item, qty, cityId } = plan;
-  const rng = createRng((state.rngState ?? 1) >>> 0 || 1);
-  const rolls = Array.from({ length: qty }, () => rng.nextInt(1, 100));
-
-  sink(state, plan.fuel, 'COOKING.FUEL', `Củi lửa ${verbVi(dish).toLowerCase()} ${item.nameVi}`);
-  state.rngState = rng.getSeed();
-  state.player.stamina = (state.player.stamina ?? 0) - plan.stamina;
-  for (const part of dish.ingredients) addQty(state, cityId, part.itemId, -part.qty * qty);
-
-  const before = plan.level;
-  const prev = state.player.cooking ?? {};
-  const day = today(state);
-  const cooking = { xp: Number(prev.xp) || 0, xpDay: day, xpBatches: Number(prev.xpDay) === day ? Number(prev.xpBatches) || 0 : 0 };
-  let made = 0;
-  let burnt = 0;
-  let raw = 0;
-  for (const roll of rolls) {
-    const isDone = roll <= plan.chance;
-    if (isDone) made += 1;
-    else if (roll % 2 === 0) burnt += 1;
-    else raw += 1;
-    if (cooking.xpBatches < COOKING_XP.batchesPerDay) {
-      cooking.xp += isDone ? COOKING_XP.success : COOKING_XP.failure;
-      cooking.xpBatches += 1;
-    }
-  }
-  state.player.cooking = cooking;
-  if (made > 0) addQty(state, cityId, dish.itemId, made);
-
-  const isTea = TEA_IDS.has(dish.itemId);
-  const parts = [made > 0 ? `${verbVi(dish)} được ${made} phần ${item.nameVi}.` : `${verbVi(dish)} ${item.nameVi} không thành.`];
-  if (burnt > 0) parts.push(`${burnt} mẻ ${isTea ? 'nước sôi quá, trà đắng chát' : 'lửa to, cháy khét'}.`);
-  if (raw > 0) parts.push(`${raw} mẻ ${isTea ? 'nước chưa tới, trà nhạt thếch' : 'lửa nhỏ, còn sống'}.`);
-  if (burnt + raw > 0) parts.push('Nguyên liệu và củi đã mất.');
-  const level = cookingLevel(state);
-  if (level > before) parts.push(`Tay nghề nấu nướng lên ${COOKING_LEVEL_VI[level]}!`);
-  if (cooking.xpBatches >= COOKING_XP.batchesPerDay) parts.push('Hôm nay luyện tay đã đủ, nấu thêm không học được gì.');
-  return { message: parts.join(' '), made, failed: burnt + raw, level, daysAdvanced: 0 };
+  // plan -> fuel, stamina & ingredients -> one roll per batch -> practice XP -> message; see CraftingDiscipline.
+  return COOKING.executeCraft(state, dishOf(commandId), { quantity });
 }
+
+/** State side of the Nấu Nướng discipline. Previews and rendering never touch state or randomness. */
+const COOKING_HOST = Object.freeze({
+  prepare: (state, dish, { quantity } = {}) => planDish(state, dish, quantity),
+
+  computeOdds(state, dish, { quantity } = {}) {
+    const qty = resolveQty(quantity, 1);
+    return { successPct: cookingChance(cookingLevel(state), dish), masterworkPct: 0, fee: COOKING_COST.fuel * qty, qiCost: 0, craftDays: 0, warnings: [] };
+  },
+
+  describe(state, { ctx }) {
+    const left = xpBatchesLeft(state);
+    const practice = left > 0 ? `Hôm nay còn ${left} mẻ luyện tay.` : 'Hôm nay luyện tay đã đủ, nấu thêm không học được gì.';
+    return `${verbVi(ctx.dish)} ${ctx.qty} mẻ ${ctx.item.nameVi}: tốn ${costText(ctx.qty)}, mỗi mẻ thành ${ctx.chance}%. Hỏng thì mất nguyên liệu và củi. ${practice}`;
+  },
+
+  consume(state, { ctx }) {
+    sink(state, ctx.fuel, 'COOKING.FUEL', `Củi lửa ${verbVi(ctx.dish).toLowerCase()} ${ctx.item.nameVi}`);
+  },
+
+  // Rolled after the fuel is paid, so a failed charge never advances the campaign RNG.
+  rollDice: (state, { ctx }) => withRng(state, (rng) => Array.from({ length: ctx.qty }, () => rng.nextInt(1, 100))),
+
+  resolveOutcome(state, { ctx }, rolls) {
+    const batches = rolls.map((roll) => ({ isDone: roll <= ctx.chance, isBurnt: roll > ctx.chance && roll % 2 === 0 }));
+    const made = batches.filter((b) => b.isDone).length;
+    const burnt = batches.filter((b) => b.isBurnt).length;
+    return { batches, made, burnt, raw: batches.length - made - burnt };
+  },
+
+  awardMastery(state, { ctx }, outcome) {
+    const { dish, qty, cityId } = ctx;
+    state.player.stamina = (state.player.stamina ?? 0) - ctx.stamina;
+    for (const part of dish.ingredients) addQty(state, cityId, part.itemId, -part.qty * qty);
+    const prev = state.player.cooking ?? {};
+    const day = today(state);
+    const cooking = { xp: Number(prev.xp) || 0, xpDay: day, xpBatches: Number(prev.xpDay) === day ? Number(prev.xpBatches) || 0 : 0 };
+    for (const { isDone } of outcome.batches) {
+      if (cooking.xpBatches < COOKING_XP.batchesPerDay) {
+        cooking.xp += isDone ? COOKING_XP.success : COOKING_XP.failure;
+        cooking.xpBatches += 1;
+      }
+    }
+    state.player.cooking = cooking;
+    if (outcome.made > 0) addQty(state, cityId, dish.itemId, outcome.made);
+    return { cooking };
+  },
+
+  report(state, { ctx }, { made, burnt, raw }, { cooking }) {
+    const { dish, item } = ctx;
+    const isTea = TEA_IDS.has(dish.itemId);
+    const parts = [made > 0 ? `${verbVi(dish)} được ${made} phần ${item.nameVi}.` : `${verbVi(dish)} ${item.nameVi} không thành.`];
+    if (burnt > 0) parts.push(`${burnt} mẻ ${isTea ? 'nước sôi quá, trà đắng chát' : 'lửa to, cháy khét'}.`);
+    if (raw > 0) parts.push(`${raw} mẻ ${isTea ? 'nước chưa tới, trà nhạt thếch' : 'lửa nhỏ, còn sống'}.`);
+    if (burnt + raw > 0) parts.push('Nguyên liệu và củi đã mất.');
+    const level = cookingLevel(state);
+    if (level > ctx.level) parts.push(`Tay nghề nấu nướng lên ${COOKING_LEVEL_VI[level]}!`);
+    if (cooking.xpBatches >= COOKING_XP.batchesPerDay) parts.push('Hôm nay luyện tay đã đủ, nấu thêm không học được gì.');
+    return { message: parts.join(' '), made, failed: burnt + raw, level, daysAdvanced: 0 };
+  },
+
+  renderSection: (state) => renderCookingSection(state),
+});
+
+bindCookingDiscipline(COOKING_HOST);
 
 function dishRow(state, dish, level) {
   const item = findItem(dish.itemId);
