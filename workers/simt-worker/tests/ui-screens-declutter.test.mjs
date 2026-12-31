@@ -47,7 +47,8 @@ test('Dao Than opens on the character sheet and keeps the long lists behind chip
   assert.equal(cult.defaultChip, 'tu');
   assert.deepEqual(cult.filterChips.map((c) => c.key), ['tu', 'path', 'destiny']);
   assert.equal(cult.sections.some((s) => /Pháp bảo đang mang|Đan dược & Linh vật/.test(s.heading || '')), false);
-  assert.equal(cult.metrics.map((m) => m.label).join('|'), 'Cảnh giới|Căn cơ / Ngộ đạo');
+  assert.deepEqual(cult.metrics, [], 'realm and foundation live under the name, not in cards above it');
+  assert.match(cult.characterSheet.footing, /^Căn cơ \d+% · Ngộ đạo \d+ · Tâm ma \d+ · Đan độc \d+ · Tốc độ tu [\d.]+×$/);
   const self = cult.sections.find((s) => s.heading === 'Đạo thân');
   assert.ok(self);
   const text = JSON.stringify(self);
@@ -71,9 +72,9 @@ test('Dao Than opens on the character sheet and keeps the long lists behind chip
   assert.ok(sheet);
   assert.equal(sheet.attributes.length, 8);
   assert.deepEqual(sheet.attributes.map((a) => a.label), ['Chiến', 'Thống lĩnh', 'Trí tuệ', 'Chính sự', 'Mị lực', 'Ý chí', 'Căn cốt', 'Khí vận']);
-  assert.deepEqual(sheet.bars.map((bar) => bar.label), ['Khí huyết', 'Tâm mệt', 'Tu vi', 'Linh khí', 'Thọ nguyên']);
+  assert.deepEqual(sheet.bars.map((bar) => bar.label), ['Khí huyết', 'Mệt mỏi', 'Tu vi', 'Linh khí', 'Thọ nguyên']);
   assert.equal(sheet.bars[4].text.startsWith('còn '), true);
-  assert.deepEqual(sheet.vitals.map((item) => item.label), ['Chiến lực', 'Căn cơ', 'Tâm ma', 'Đan độc', 'Lịch luyện', 'Linh thạch']);
+  assert.deepEqual(sheet.vitals.map((item) => item.label), ['Chiến lực', 'Lịch luyện', 'Linh thạch']);
   assert.ok(sheet.cityName);
   assert.deepEqual(sheet.root.elements.map((el) => el.label), ['Kim', 'Mộc', 'Thủy', 'Hỏa', 'Thổ']);
   assert.equal(sheet.root.elements.every((el) => el.lit === false), true);

@@ -845,7 +845,8 @@ export class ScreenRenderer {
       el('strong', 'dao-sheet-name', sheet.name),
       el('span', 'dao-sheet-realm', sheet.realm),
       el('span', 'dao-sheet-meta', [sheet.fameTitle, sheet.cityName].filter(Boolean).join(' · ')),
-      el('span', 'dao-sheet-meta', `${sheet.honorific} · ${sheet.sect}`)
+      el('span', 'dao-sheet-meta', `${sheet.honorific} · ${sheet.sect}`),
+      el('span', 'dao-sheet-meta', sheet.footing || '')
     );
     head.appendChild(id);
     root.appendChild(head);

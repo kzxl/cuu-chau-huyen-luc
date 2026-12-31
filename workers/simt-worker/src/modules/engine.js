@@ -572,7 +572,7 @@ export class SimEngine {
         const expPool = Math.trunc(state.cultivation?.experiencePoints ?? 100);
         let hintVi = '';
         if (!mysticDone) hintVi = 'Bấm [Bế quan] để tích lũy Tu Vi, hoặc mở một Huyền Cảnh / Liệt Phùng trên bản đồ.';
-        else if (!tradedDone) hintVi = 'Bấm [Phường Thị] để mua bán chuyến hàng đầu tiên và nhận thêm Lịch luyện.';
+        else if (!tradedDone) hintVi = 'Mở [Cơ Nghiệp → Phường Thị] để mua bán chuyến hàng đầu tiên và nhận thêm Lịch luyện.';
         else if (!socialOrArenaDone) hintVi = 'Mở [Nhân Duyên] gặp gỡ danh sĩ hoặc nhận lời mời tương tác để kết ân tình.';
         else if (!completed) hintVi = 'Đủ 3 bước Đạo Lộ Tân Thủ! Mở [Đạo Thân → Nhật Trình] để nhận thưởng 150 linh thạch.';
         else if (expPool < 20) hintVi = 'Lịch luyện sắp cạn khiến bế quan chậm! Hãy du hành tới vùng sương mù, phong ấn Liệt Phùng hoặc giao thương.';

@@ -8,9 +8,10 @@ const mobile = await readFile(new URL('../public/styles/mobile.css', import.meta
 
 test('hero card shows stacked vitals and remaining lifespan', () => {
   assert.match(html, /Khí huyết/);
-  assert.match(html, /Tâm mệt/);
+  assert.match(html, /Mệt mỏi/);
   assert.match(html, /hud-stat-label">Thọ/);
   assert.match(html, /id="btn-alerts"/);
+  assert.doesNotMatch(html + app, /resume-session|btnResumeSession/, 'the bell and the realms screen lead back to an unfinished trip');
   assert.doesNotMatch(html, /top-utility-bar/);
   assert.match(app, /còn \$\{left\} năm/);
   assert.match(app, /is-calm/);

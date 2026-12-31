@@ -82,7 +82,6 @@ const dom = {
   hudSeason: document.getElementById('hud-season'),
   hudTurn: document.getElementById('hud-turn'),
   hudLifespan: document.getElementById('hud-lifespan'),
-  btnResumeSession: document.getElementById('btn-resume-session'),
   barExpPool: document.getElementById('bar-exp-pool'),
   valExpPool: document.getElementById('val-exp-pool'),
   barStamina: document.getElementById('bar-stamina'),
@@ -269,7 +268,6 @@ function setDrawerStatus(line) {
 
 function updateHud(hud) {
   state.hud = hud;
-  if (dom.btnResumeSession) dom.btnResumeSession.classList.toggle('hidden', !Boolean(hud?.session));
   if (dom.hudLifespan && hud?.lifespan) {
     const left = Math.max(0, Math.trunc(Number(hud.lifespan.remainingYears) || 0));
     dom.hudLifespan.textContent = `còn ${left} năm`;
@@ -1358,9 +1356,6 @@ function bindUi() {
 
   dom.btnStroll.addEventListener('click', exploreHere);
   document.getElementById('btn-quick-cult')?.addEventListener('click', () => openScreen('self.cultivation'));
-  dom.btnResumeSession?.addEventListener('click', () => {
-    if (state.hud?.session) showInteractiveModal(state.hud.session);
-  });
   document.getElementById('btn-rest').addEventListener('click', restDay);
   document.getElementById('btn-advance-1').addEventListener('click', () => advanceTime(1));
   const daySplit = document.getElementById('day-split');

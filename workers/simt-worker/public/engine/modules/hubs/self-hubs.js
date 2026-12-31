@@ -206,13 +206,20 @@ function buildCharacterSheet(state, ctx) {
     portrait: playerPortrait(state.player?.gender),
     realm: `${REALM_TIER_NAMES[tierIdx] ?? tier.nameVi} ${subStageName}`,
     path: pathLine,
+    footing: [
+      `Căn cơ ${c.foundation ?? 0}%`,
+      `Ngộ đạo ${c.daoInsights ?? 0}`,
+      `Tâm ma ${c.heartDemon ?? 0}`,
+      `Đan độc ${c.pillToxicity ?? 0}`,
+      `Tốc độ tu ${root.expMult.toFixed(2)}×`,
+    ].join(' · '),
     sect: sectName,
     fameTitle,
     fame: state.player?.fame ?? 0,
     cityName: findCity(cityId)?.nameVi ?? '',
     bars: [
       { key: blood.isLow ? 'blood-low' : 'blood', label: 'Khí huyết', value: blood.value, max: blood.max, text: `${blood.value}/${blood.max}` },
-      { key: 'fatigue', label: 'Tâm mệt', value: fatigue, max: 100, text: `${fatigue}/100` },
+      { key: 'fatigue', label: 'Mệt mỏi', value: fatigue, max: 100, text: `${fatigue}/100` },
       { key: 'exp', label: 'Tu vi', value: exp, max: Math.max(1, tier.expMax ?? 1), text: `${exp}/${tier.expMax ?? '—'}` },
       { key: 'qi', label: 'Linh khí', value: qi, max: Math.max(1, maxQi), text: `${qi}/${maxQi}` },
       { key: 'life', label: 'Thọ nguyên', value: life.remainingYears, max: Math.max(1, life.maxYears), text: `còn ${life.remainingYears} năm` },
@@ -223,9 +230,6 @@ function buildCharacterSheet(state, ctx) {
     }),
     vitals: [
       { label: 'Chiến lực', value: String(combat.total) },
-      { label: 'Căn cơ', value: `${c.foundation ?? 0}%` },
-      { label: 'Tâm ma', value: String(c.heartDemon ?? 0) },
-      { label: 'Đan độc', value: String(c.pillToxicity ?? 0) },
       { label: 'Lịch luyện', value: `${Math.max(0, Math.trunc(c.experiencePoints ?? 100))}/100` },
       { label: 'Linh thạch', value: formatInt(Math.round(Number(state.ledger?.liquid) || 0)) },
     ],
@@ -577,10 +581,7 @@ export function renderCultivationHub(state) {
       { key: 'path', label: 'Đạo tu' },
       { key: 'destiny', label: 'Mệnh cách' },
     ],
-    metrics: [
-      { label: 'Cảnh giới', value: `${tier.nameVi}`, hint: `${subStageName} · Linh khí ${qi}/${maxQi} · ${root.expMult.toFixed(2)}×`, tone: canBreakthrough ? 'Positive' : 'Neutral' },
-      { label: 'Căn cơ / Ngộ đạo', value: `${c.foundation}%`, hint: `Ngộ đạo: ${c.daoInsights} · Tâm ma ${c.heartDemon} · Độc ${c.pillToxicity}`, tone: c.foundation >= 80 && c.pillToxicity < 40 ? 'Positive' : 'Warning' },
-    ],
+    metrics: [], // the character sheet right below already carries them
     alerts: canBreakthrough
       ? [{ message: `Tu Vi đã viên mãn! Dự kiến độ kiếp đạt [${forecast.projectedQuality}].`, level: 'Info', screenId: 'self.cultivation' }]
       : [],

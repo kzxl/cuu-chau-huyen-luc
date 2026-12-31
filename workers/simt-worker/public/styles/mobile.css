@@ -97,11 +97,6 @@ textarea,
   align-items: center;
 }
 
-.hero-id-col {
-  position: relative;
-  padding-right: 48px;
-}
-
 .hero-alert-btn {
   min-width: 40px;
   min-height: 40px;
@@ -120,13 +115,9 @@ textarea,
 }
 
 .hero-collapse-btn {
-  position: absolute;
-  top: 50%;
-  right: 0;
   width: 40px;
   height: 40px;
   min-height: 40px;
-  margin: -20px 0 0;
   font-size: 14px;
 }
 
