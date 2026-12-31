@@ -1,5 +1,7 @@
 /** Standalone talisman socket and Xuanhuan runeword rules. */
 import { SimError } from '../core/state.js';
+import { addBagItem, bagQty, takeBagItem } from '../core/inventory-bag.js';
+import { addCultivationExp } from '../core/player-stats.js';
 import { logChronicle } from '../core/state-utils.js';
 import { awardGuildXp, getGuildRank } from './guilds.js';
 import { computeArtifactBonuses } from './artifact-abode-wards.js';
@@ -90,8 +92,12 @@ export function compatibleEquippedSlotsForGem(state, itemId) {
   return SLOT_KEYS.filter((key) => state.player?.equipment?.[key] != null && gem.allowedSlots.includes(key) && state.player.sockets[key].length < maxSocketsForSlot(state, key)).map((slotKey) => ({ slotKey, labelVi: SLOT_LABELS[slotKey], freeSockets: maxSocketsForSlot(state, slotKey) - state.player.sockets[slotKey].length }));
 }
 
-function bagCount(state, cityId, id) { return Number(state.bag?.[cityId]?.[id] ?? state.bag?.[cityId]?.[String(id)] ?? 0); }
-function changeBag(state, cityId, id, delta) { state.bag ??= {}; state.bag[cityId] ??= {}; const next = bagCount(state, cityId, id) + delta; if (next <= 0) delete state.bag[cityId][id]; else state.bag[cityId][id] = next; }
+const bagCount = (state, cityId, id) => bagQty(state, cityId, id);
+function changeBag(state, cityId, id, delta) {
+  // Removing more than is held empties the stack (legacy behaviour) instead of throwing.
+  if (delta < 0) takeBagItem(state, cityId, id, Math.min(-delta, bagQty(state, cityId, id)));
+  else addBagItem(state, cityId, id, delta);
+}
 function requireSlot(state, slotKey) { if (!SLOT_KEYS.includes(slotKey)) throw new SimError('socket.slot', 'Ô khảm phù không hợp lệ.'); if (state.player?.equipment?.[slotKey] == null) throw new SimError('socket.slot_empty', `Ô ${SLOT_LABELS[slotKey]} chưa được trang bị.`); }
 
 export function socketItemIntoSlot(state, slotKey, itemId) {
@@ -107,11 +113,11 @@ export function socketItemIntoSlot(state, slotKey, itemId) {
   sockets[slotKey].push(gem.id);
   awardGuildXp(state, 'forger_guild', 10);
   awardGuildXp(state, 'formation_guild', 8);
-  const qiNeed = gem.id === 44 ? 10 : 5;
+  const qiNeed = consecrateQiCost(gem.id);
   let consecrateNote = '';
   if (state.cultivation && (Number(state.cultivation.spiritQi) || 0) >= qiNeed) {
     state.cultivation.spiritQi = Math.max(0, state.cultivation.spiritQi - qiNeed);
-    state.cultivation.cultivationExp = Math.min(2500, (Number(state.cultivation.cultivationExp) || 0) + 8);
+    addCultivationExp(state, 8);
     state.cultivation.foundation = Math.min(100, (Number(state.cultivation.foundation) || 80) + 1);
     consecrateNote = ` (Dẫn ${qiNeed} linh khí khai quang: +8 Tu Vi, +1 Căn cơ)`;
   }
@@ -130,20 +136,79 @@ export function socketItemIntoSlot(state, slotKey, itemId) {
   };
 }
 
+/** Qi spent to consecrate a gem on socketing (only taken when the player has enough). */
+function consecrateQiCost(gemId) { return Number(gemId) === 44 ? 10 : 5; }
+
+/**
+ * What removing the talisman at `index` would cost: the slot's Trận Đồ it breaks,
+ * the Vạn Phù Quy Tông resonance it ends, and whether later talismans shift forward.
+ */
+function unsocketImpact(state, slotKey, index) {
+  const sockets = ensureSockets(state);
+  const before = sockets[slotKey];
+  const after = before.filter((_, i) => i !== index);
+  const brokenRuneword = evaluateSlotRuneword(slotKey, before);
+  const newRuneword = evaluateSlotRuneword(slotKey, after);
+  const resonanceBefore = computeSocketBonuses(state).hasResonance;
+  sockets[slotKey] = after;
+  const resonanceAfter = computeSocketBonuses(state).hasResonance;
+  sockets[slotKey] = before;
+  return {
+    gem: findSocketGem(before[index]),
+    brokenRuneword: brokenRuneword && brokenRuneword.code !== newRuneword?.code ? brokenRuneword : null,
+    breaksResonance: resonanceBefore && !resonanceAfter,
+    shifted: after.slice(index).map((id) => findSocketGem(id)?.nameVi).filter(Boolean),
+  };
+}
+
+function unsocketWarningVi(impact) {
+  const parts = [];
+  if (impact.brokenRuneword) parts.push(`Cảnh báo: phá vỡ Trận Đồ ${impact.brokenRuneword.nameVi}.`);
+  if (impact.breaksResonance) parts.push('Cảnh báo: mất cộng hưởng Vạn Phù Quy Tông.');
+  if (impact.shifted.length > 0) parts.push(`Phù phía sau dồn lên: ${impact.shifted.join(', ')}.`);
+  return parts.join(' ');
+}
+
 export function unsocketFromSlot(state, slotKey, socketIndex) {
   requireSlot(state, slotKey);
   const sockets = ensureSockets(state);
   if (!Number.isInteger(Number(socketIndex)) || Number(socketIndex) < 0 || Number(socketIndex) >= sockets[slotKey].length) throw new SimError('socket.index', 'Vị trí phù ấn không hợp lệ.');
+  const impact = unsocketImpact(state, slotKey, Number(socketIndex));
   const [itemId] = sockets[slotKey].splice(Number(socketIndex), 1);
   changeBag(state, state.player.currentCityId ?? 1, itemId, 1);
-  return { message: `Đã tháo ${findSocketGem(itemId).nameVi} về túi.`, daysAdvanced: 0 };
+  const warnings = [
+    impact.brokenRuneword && `Trận Đồ ${impact.brokenRuneword.nameVi} đã tan.`,
+    impact.breaksResonance && 'Cộng hưởng Vạn Phù Quy Tông đã đứt.',
+  ].filter(Boolean).join(' ');
+  return {
+    message: `Đã tháo ${findSocketGem(itemId).nameVi} về túi.${warnings ? ` ${warnings}` : ''}`,
+    brokenRuneword: impact.brokenRuneword,
+    brokeResonance: impact.breaksResonance,
+    daysAdvanced: 0,
+  };
 }
 
 function parseCommand(commandId) { return String(commandId ?? '').split(':'); }
 export function previewSocketCommand(state, commandId) {
   const [verb, slotKey, raw] = parseCommand(commandId);
-  if (verb === 'socket') { const gem = findSocketGem(raw); if (!SLOT_KEYS.includes(slotKey) || !gem) throw new SimError('socket.command', 'Lệnh khảm phù không hợp lệ.'); return `Khảm ${gem.nameVi} vào ô ${SLOT_LABELS[slotKey]}.`; }
-  if (verb === 'unsocket' && SLOT_KEYS.includes(slotKey)) return `Tháo phù ấn tại ô ${SLOT_LABELS[slotKey]}, trả về túi.`;
+  if (verb === 'socket') {
+    const gem = findSocketGem(raw);
+    if (!SLOT_KEYS.includes(slotKey) || !gem) throw new SimError('socket.command', 'Lệnh khảm phù không hợp lệ.');
+    const qiNeed = consecrateQiCost(gem.id);
+    const qi = Number(state.cultivation?.spiritQi) || 0;
+    const qiVi = state.cultivation && qi >= qiNeed
+      ? ` Tiêu hao ${qiNeed} linh khí khai quang (+8 Tu Vi, +1 Căn cơ).`
+      : ` Chưa đủ ${qiNeed} linh khí để khai quang, chỉ khảm thường.`;
+    return `Khảm ${gem.nameVi} vào ô ${SLOT_LABELS[slotKey]}.${qiVi}`;
+  }
+  if (verb === 'unsocket' && SLOT_KEYS.includes(slotKey)) {
+    const index = Number(raw);
+    const list = state.player?.equipment?.[slotKey] != null ? ensureSockets(state)[slotKey] : [];
+    if (!Number.isInteger(index) || index < 0 || index >= list.length) return `Tháo phù ấn tại ô ${SLOT_LABELS[slotKey]}, trả về túi.`;
+    const impact = unsocketImpact(state, slotKey, index);
+    const warning = unsocketWarningVi(impact);
+    return `Tháo ${impact.gem?.nameVi ?? 'phù ấn'} tại ô ${SLOT_LABELS[slotKey]}, trả về túi.${warning ? ` ${warning}` : ''}`;
+  }
   throw new SimError('socket.command', 'Lệnh khảm phù không hợp lệ.');
 }
 export function executeSocketCommand(state, commandId) {

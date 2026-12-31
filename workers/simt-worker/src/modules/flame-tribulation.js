@@ -2,6 +2,7 @@ import { payLiquid } from '../core/ledger.js';
 import { logChronicle } from '../core/state-utils.js';
 import { hash32 } from './skills/catalog.js';
 import { findItem } from './economy-data.js';
+import { recordGearDeed } from './gear-provenance.js';
 
 export const WILD_FLAMES = Object.freeze([
   Object.freeze({ code: 'azure_lotus_flame', nameVi: 'Thanh Liên Địa Tâm Hỏa', biome: 'mountain', temper: 55, fireClashBonus: 6, alchemyQualityBonus: 10 }),
@@ -131,7 +132,10 @@ export function resolveMiniTribulation(state, { kind, guardMode = 'ignore' }) {
     const chance = Math.min(95, 65 + (state.cultivation?.realmTier || 0) * 5);
     const passed = hash32(`${state.clock?.dayIndex ?? 0}:${pending.slotKey}:${guardMode}:${state.cultivation?.realmTier || 0}`) % 100 < chance;
     ft.pendingArtifactTrib = null;
-    if (passed) { ft.thunderTemperedSlots[pending.slotKey] = true; return { ok: true, kind, outcome: 'tempered', slotKey: pending.slotKey, bonus: 8, message: `${pending.slotLabelVi} đã được lôi kiếp tôi luyện.`, daysAdvanced: 0 }; }
+    if (passed) {
+      ft.thunderTemperedSlots[pending.slotKey] = true;
+      recordGearDeed(state, pending.slotKey, { kind: 'tribulation', summary: 'Độ qua Khí Kiếp, lưu dấu Lôi Tôi Luyện', fameDelta: 20 });
+      return { ok: true, kind, outcome: 'tempered', slotKey: pending.slotKey, bonus: 8, message: `${pending.slotLabelVi} đã được lôi kiếp tôi luyện.`, daysAdvanced: 0 }; }
     return { ok: true, kind, outcome: 'cracked', dropGrade: true, slotKey: pending.slotKey, message: `${pending.slotLabelVi} nứt vỡ dưới lôi kiếp.`, daysAdvanced: 0 };
   }
   return failure('Loại tiểu kiếp không hợp lệ.');

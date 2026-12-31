@@ -1,8 +1,11 @@
 /** Deterministic material evolution, named blueprints, and relic appraisal. */
 import { chargeLiquid } from '../core/ledger.js';
+import { InventoryBag } from '../core/inventory-bag.js';
+import { SimError } from '../core/state.js';
 import { logChronicle } from '../core/state-utils.js';
 import { findItem } from './economy-data.js';
-import { EQUIP_SLOTS } from './equipment.js';
+import { EQUIP_SLOTS, afterGearRemoved } from './equipment.js';
+import { hasUpgradedStowedGear, recordGearDeed } from './gear-memory.js';
 
 export const ESSENCE_TYPES = Object.freeze({
   metal: 'Kim Tinh', wood: 'Mộc Tinh', water: 'Thủy Tinh', fire: 'Hỏa Tinh',
@@ -19,7 +22,23 @@ export const DECONSTRUCT_TABLE = Object.freeze({
   50: Object.freeze({ water: 2 }), 51: Object.freeze({ wood: 3 }),
   52: Object.freeze({ fire: 3 }), 53: Object.freeze({ water: 3 }),
   54: Object.freeze({ thunder: 3 }), 55: Object.freeze({ fire: 2, void: 2 }),
+  // Newer crafted gear (recipes 40–43): Tử Trúc Tiêu, Tinh Thiết Kích, Huyền Quy Thuẫn, Đạp Vân Ngoa.
+  71: Object.freeze({ wood: 3, fire: 1 }), 76: Object.freeze({ metal: 5, void: 1 }),
+  79: Object.freeze({ earth: 3, water: 2 }), 83: Object.freeze({ thunder: 2, wood: 2 }),
 });
+
+/** Unappraised relics whose lore is lost when broken down. */
+const RELIC_WARN_IDS = new Set([36, 55]);
+const slotLabelVi = (slotKey) => SLOT_BY_KEY.get(String(slotKey))?.label ?? String(slotKey);
+const essenceListVi = (essences) => Object.entries(essences).map(([key, qty]) => `${qty} ${ESSENCE_TYPES[key] ?? key}`).join(', ');
+
+function destroyWarningVi(state, itemId) {
+  const id = Number(itemId);
+  const notes = [];
+  if (RELIC_WARN_IDS.has(id) && state.player?.craftEvo?.appraisals?.[id]?.stage !== 'understood') notes.push('di vật chưa giám định, mất manh mối danh phổ');
+  if (state.player?.gearMemory && hasUpgradedStowedGear(state, id)) notes.push('bản đã tế luyện hoặc lưu danh trong túi có thể bị hủy');
+  return notes.length ? ` Cảnh báo: ${notes.join('; ')}.` : '';
+}
 
 const chain = (code, nameVi, essences, reqItems, outputItemId, fee, descVi) => Object.freeze({
   code, nameVi, essences: Object.freeze(essences), reqItems: Object.freeze(reqItems),
@@ -65,22 +84,14 @@ export const APPRAISAL_RELICS = Object.freeze([
 const APPRAISAL_BY_ID = new Map(APPRAISAL_RELICS.map((item) => [item.itemId, item]));
 const SLOT_BY_KEY = new Map(EQUIP_SLOTS.map((slot) => [slot.key, slot]));
 
-function fail(code, message) { const error = new Error(message); error.code = code; throw error; }
+function fail(code, message) { throw new SimError(code, message); }
 function cityIdOf(state) { return state?.player?.currentCityId ?? 1; }
-function bagOf(state) { return state.bag?.[cityIdOf(state)] ?? {}; }
-function bagQty(state, itemId) { const bag = bagOf(state); return Number(bag[itemId] ?? bag[String(itemId)] ?? 0) || 0; }
-function setBagQty(state, itemId, qty) {
-  const cid = cityIdOf(state);
-  if (!state.bag) state.bag = {};
-  if (!state.bag[cid]) state.bag[cid] = {};
-  const bag = state.bag[cid];
-  delete bag[itemId]; delete bag[String(itemId)];
-  if (qty > 0) bag[itemId] = qty;
-}
+function bagQty(state, itemId) { return InventoryBag.qty(state, cityIdOf(state), itemId); }
 function consumeBag(state, itemId, qty) {
-  const have = bagQty(state, itemId);
-  if (have < qty) fail('evo.item_insufficient', `Trong túi không đủ ${findItem(itemId)?.nameVi ?? `vật phẩm #${itemId}`}.`);
-  setBagQty(state, itemId, have - qty);
+  InventoryBag.take(state, cityIdOf(state), itemId, qty, {
+    code: 'evo.item_insufficient',
+    message: `Trong túi không đủ ${findItem(itemId)?.nameVi ?? `vật phẩm #${itemId}`}.`,
+  });
 }
 function spendEssences(state, costs) {
   const evo = ensureWorkshopEvoState(state);
@@ -104,6 +115,8 @@ export function deconstructItem(state, itemId, qty = 1) {
   if (!reward) fail('evo.item_unknown', 'Vật phẩm này không thể phân giải.');
   if (!Number.isInteger(count) || count < 1) fail('evo.qty', 'Số lượng phân giải phải là số nguyên dương.');
   consumeBag(state, id, count);
+  // Breaking down plain copies first: trim stowed gear memory and crafted provenance to the copies still owned.
+  afterGearRemoved(state, id, { preferFresh: true });
   const evo = ensureWorkshopEvoState(state);
   for (const [type, amount] of Object.entries(reward)) evo.essences[type] = (evo.essences[type] ?? 0) + amount * count;
   evo.deconstructedCount += count;
@@ -120,7 +133,7 @@ export function transmuteChain(state, chainCode) {
   spendEssences(state, recipe.essences);
   for (const [id, qty] of Object.entries(recipe.reqItems)) consumeBag(state, id, qty);
   chargeLiquid(state, recipe.fee, 'WORKSHOP.EVO.TRANSMUTE', `Chuyển hóa ${recipe.nameVi}`, 'workshop-evolution');
-  setBagQty(state, recipe.outputItemId, bagQty(state, recipe.outputItemId) + recipe.outputQty);
+  InventoryBag.add(state, cityIdOf(state), recipe.outputItemId, recipe.outputQty);
   evo.transmutedCount += 1;
   return { ...recipe, outputQty: recipe.outputQty };
 }
@@ -129,7 +142,12 @@ export function forgeNamedBlueprint(state, blueprintCode) {
   const blueprint = NAMED_BLUEPRINTS[String(blueprintCode)];
   if (!blueprint) fail('evo.blueprint_unknown', 'Danh phổ này không tồn tại.');
   const evo = ensureWorkshopEvoState(state);
-  if (state.player?.equipment?.[blueprint.slot] == null) fail('evo.slot_empty', 'Ô trang bị tương ứng đang trống.');
+  const worn = state.player?.equipment?.[blueprint.slot];
+  if (worn == null) fail('evo.slot_empty', 'Ô trang bị tương ứng đang trống.');
+  if (blueprint.baseItemId != null && Number(worn) !== Number(blueprint.baseItemId)) {
+    const baseName = findItem(blueprint.baseItemId)?.nameVi ?? `vật phẩm #${blueprint.baseItemId}`;
+    fail('evo.blueprint_base', `${blueprint.nameVi} chỉ đúc được trên ${baseName}; hãy trang bị ${baseName} vào ô ${slotLabelVi(blueprint.slot)}.`);
+  }
   if (evo.appraisals[blueprint.reqRelicId]?.stage !== 'understood' && evo.deconstructedCount + evo.transmutedCount < 3) fail('evo.blueprint_locked', 'Danh phổ chưa được khai mở.');
   for (const [key, qty] of Object.entries(blueprint.essences)) if ((evo.essences[key] ?? 0) < qty) fail('evo.essence_insufficient', `Không đủ ${ESSENCE_TYPES[key] ?? key}.`);
   if ((state.ledger?.liquid ?? 0) < blueprint.fee) fail('ledger.insufficient', 'Không đủ linh thạch.');
@@ -138,7 +156,8 @@ export function forgeNamedBlueprint(state, blueprintCode) {
   evo.slotBlueprints[blueprint.slot] = { blueprintCode: blueprint.code, nameVi: blueprint.nameVi, creatorMark: state.player?.name || 'Đạo Hữu', forgedDay: state.clock?.dayIndex ?? 0 };
   state.player.fame = (Number(state.player.fame) || 0) + 12;
   logChronicle(state, `Rèn danh khí: ${blueprint.nameVi}`, `${state.player.name || 'Đạo Hữu'} đã rèn ${blueprint.nameVi}.`);
-  return { blueprintCode: blueprint.code, slot: blueprint.slot, fameGained: 12 };
+  const deed = recordGearDeed(state, blueprint.slot, { kind: 'blueprint', summary: `Đúc thành danh phổ ${blueprint.nameVi}`, fameDelta: 25 });
+  return { blueprintCode: blueprint.code, slot: blueprint.slot, fameGained: 12, essencesSpent: { ...blueprint.essences }, fee: blueprint.fee, gearFameGained: 25, gearFame: deed?.record?.fameScore ?? null };
 }
 
 export function recordGearCombatUse(state, uses = 1) {
@@ -155,7 +174,9 @@ export function chooseGearFork(state, slotKey, branch) {
   if ((evo.slotUses[slotKey] ?? 0) < 10) fail('evo.fork_not_ready', 'Cần ít nhất 10 lần giao chiến với pháp khí này.');
   if (evo.slotForks[slotKey]) fail('evo.fork_exists', 'Ô này đã chọn nhánh khí hồn; hãy đặt lại trước.');
   evo.slotForks[slotKey] = String(branch);
-  return { slotKey, branch: String(branch), nameVi: GEAR_GROWTH_FORKS[branch].nameVi };
+  const fork = GEAR_GROWTH_FORKS[branch];
+  const deed = recordGearDeed(state, slotKey, { kind: 'fork', summary: `Định hình thần vận: ${fork.nameVi}`, fameDelta: 15 });
+  return { slotKey, branch: String(branch), nameVi: fork.nameVi, gearFameGained: 15, gearFame: deed?.record?.fameScore ?? null };
 }
 
 export function resetGearFork(state, slotKey) {
@@ -217,11 +238,21 @@ export function previewCraftEvoCommand(state, commandId) {
   const parts = String(commandId ?? '').split(':');
   if (parts[0] !== 'craft_evo') fail('evo.command', 'Lệnh tiến hóa xưởng không hợp lệ.');
   const [verb, arg, extra] = parts.slice(1);
-  if (verb === 'deconstruct') { const item = findItem(arg); if (!DECONSTRUCT_TABLE[Number(arg)]) fail('evo.item_unknown', 'Vật phẩm này không thể phân giải.'); return `Phân giải ${item?.nameVi ?? `vật phẩm #${arg}`} × ${extra ?? 1}.`; }
-  if (verb === 'transmute') { const recipe = TRANSMUTE_CHAINS[arg]; if (!recipe) fail('evo.chain_unknown', 'Cổ phương chuyển hóa không tồn tại.'); return `Chuyển hóa ${recipe.nameVi}, phí ${recipe.fee} linh thạch.`; }
-  if (verb === 'forge_bp') { const blueprint = NAMED_BLUEPRINTS[arg]; if (!blueprint) fail('evo.blueprint_unknown', 'Danh phổ không tồn tại.'); return `Rèn ${blueprint.nameVi} vào ô ${blueprint.slot}.`; }
-  if (verb === 'fork') { const fork = GEAR_GROWTH_FORKS[extra]; if (!fork) fail('evo.fork_unknown', 'Nhánh khí hồn không hợp lệ.'); return `Chọn ${fork.nameVi} cho ô ${arg}.`; }
-  if (verb === 'reset_fork') return `Đặt lại nhánh khí hồn ô ${arg}, phí 200 linh thạch.`;
+  if (verb === 'deconstruct') {
+    const item = findItem(arg); const reward = DECONSTRUCT_TABLE[Number(arg)];
+    if (!reward) fail('evo.item_unknown', 'Vật phẩm này không thể phân giải.');
+    const count = Math.max(1, Math.trunc(Number(extra ?? 1)) || 1);
+    const gain = Object.fromEntries(Object.entries(reward).map(([key, amount]) => [key, amount * count]));
+    return `Phân giải ${item?.nameVi ?? `vật phẩm #${arg}`} × ${count}, thu ${essenceListVi(gain)}.${destroyWarningVi(state, arg)}`;
+  }
+  if (verb === 'transmute') { const recipe = TRANSMUTE_CHAINS[arg]; if (!recipe) fail('evo.chain_unknown', 'Cổ phương chuyển hóa không tồn tại.'); return `Chuyển hóa ${recipe.nameVi}, tốn ${essenceListVi(recipe.essences)}, phí ${recipe.fee} linh thạch.`; }
+  if (verb === 'forge_bp') {
+    const blueprint = NAMED_BLUEPRINTS[arg]; if (!blueprint) fail('evo.blueprint_unknown', 'Danh phổ không tồn tại.');
+    const baseName = blueprint.baseItemId != null ? findItem(blueprint.baseItemId)?.nameVi : null;
+    return `Rèn ${blueprint.nameVi} vào ô ${slotLabelVi(blueprint.slot)}${baseName ? ` (cần đang mang ${baseName})` : ''}: tốn ${essenceListVi(blueprint.essences)}, phí ${blueprint.fee} linh thạch.`;
+  }
+  if (verb === 'fork') { const fork = GEAR_GROWTH_FORKS[extra]; if (!fork) fail('evo.fork_unknown', 'Nhánh khí hồn không hợp lệ.'); return `Chọn ${fork.nameVi} cho ô ${slotLabelVi(arg)}.`; }
+  if (verb === 'reset_fork') return `Đặt lại nhánh khí hồn ô ${slotLabelVi(arg)}, phí 200 linh thạch.`;
   if (verb === 'appraise') { const relic = APPRAISAL_BY_ID.get(Number(arg)); if (!relic) fail('evo.relic_unknown', 'Di vật này không có hồ sơ giám định.'); return `Giám định ${relic.nameVi}.`; }
   fail('evo.command', 'Lệnh tiến hóa xưởng không hợp lệ.');
 }
@@ -236,7 +267,30 @@ export function executeCraftEvoCommand(state, commandId) {
   else if (verb === 'reset_fork') result = resetGearFork(state, arg);
   else if (verb === 'appraise') result = appraiseRelic(state, arg);
   else fail('evo.command', 'Lệnh tiến hóa xưởng không hợp lệ.');
-  return { ...result, message: previewCraftEvoCommand(state, commandId), daysAdvanced: 0 };
+  return { ...result, message: craftEvoResultVi(state, verb, result), daysAdvanced: 0 };
+}
+
+/** The concrete outcome of an executed craft_evo command (not the preview sentence). */
+function craftEvoResultVi(state, verb, result) {
+  const evo = ensureWorkshopEvoState(state);
+  const gearFameVi = result.gearFameGained ? ` Danh vọng khí +${result.gearFameGained}${result.gearFame != null ? ` (tổng ${result.gearFame})` : ''}.` : '';
+  if (verb === 'deconstruct') {
+    const name = findItem(result.itemId)?.nameVi ?? `vật phẩm #${result.itemId}`;
+    const held = Object.keys(result.essences).map((key) => `${ESSENCE_TYPES[key] ?? key} ${evo.essences[key] ?? 0}`).join(', ');
+    return `Đã phân giải ${result.qty} ${name}, thu ${essenceListVi(result.essences)} (đang có: ${held}).`;
+  }
+  if (verb === 'transmute') return `Đã chuyển hóa ra ${result.outputQty} ${findItem(result.outputItemId)?.nameVi ?? result.nameVi}, tốn ${essenceListVi(result.essences)} và ${result.fee} linh thạch.`;
+  if (verb === 'forge_bp') {
+    const bp = NAMED_BLUEPRINTS[result.blueprintCode];
+    return `Đã đúc ${bp?.nameVi ?? result.blueprintCode} vào ô ${slotLabelVi(result.slot)}, tốn ${essenceListVi(result.essencesSpent ?? bp?.essences ?? {})} và ${result.fee ?? bp?.fee ?? 0} linh thạch. Danh vọng +${result.fameGained}.${gearFameVi}`;
+  }
+  if (verb === 'fork') return `Ô ${slotLabelVi(result.slotKey)} định hình ${result.nameVi}.${gearFameVi}`;
+  if (verb === 'reset_fork') return `Đã đặt lại nhánh khí hồn ô ${slotLabelVi(result.slotKey)}, trừ ${result.fee} linh thạch.`;
+  if (verb === 'appraise') {
+    const relic = APPRAISAL_BY_ID.get(Number(result.itemId));
+    return `Giám định ${relic?.nameVi ?? `di vật #${result.itemId}`}: ${result.stage === 'understood' ? 'đã lĩnh hội, khai mở danh phổ' : 'đã khảo sát'}.`;
+  }
+  return 'Hoàn tất.';
 }
 
 export function renderWorkshopEvolutionSection(state) {

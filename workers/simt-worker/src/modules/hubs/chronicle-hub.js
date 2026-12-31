@@ -1,5 +1,6 @@
 /** World chronicle hub screen: Đại Hội, Dị Văn Lục, Kỳ quan, Hang Ổ, Bách Khoa Quái, Xếp hạng & Biên niên. */
 import { formatInt } from '@kzxl/zerojs/text';
+import { renderWeaponLegendsSection } from '../gear-provenance.js';
 import { payLiquid } from '../../core/ledger.js';
 import { SimError, ensureCultivationState, ensureGuildAndFavorState, ensureWorldSimState, getEffectiveLifespan } from '../../core/state.js';
 import {
@@ -278,6 +279,7 @@ export function renderChronicleHub(state) {
       ...(rankings.sections || []).map((s) => tagRows(s, 'ranking')),
       ...(chronicle.sections || []).map((s) => tagRows(s, 'chronicle')),
       ...lore.sections,
+      ...(state.player?.gearProvenance?.legends?.length ? [tagRows(renderWeaponLegendsSection(state), 'chronicle')] : []),
       wonders.section,
       tagRows(renderSketchbookSection(state), 'wonder'),
     ],

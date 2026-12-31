@@ -42,6 +42,7 @@ import {
   relicHolders,
 } from '../stroll-lore/index.js';
 import { buildMethodSlots, buildNatalView } from '../gear-loadout.js';
+import { getSlotProvenance, formatProvenanceBrief } from '../gear-provenance.js';
 import { constitutionForHero, npcConstitutionDetails, npcConstitutionLabel, playerConstitutionView } from '../constitutions.js';
 import { activeMeal } from '../cooking-data.js';
 import { CATEGORY_VI, ITEMS, RARITY_VI, itemGroup } from '../economy-data.js';
@@ -201,7 +202,7 @@ function buildCharacterSheet(state, ctx) {
   if ((c.heartDemon ?? 0) >= 35) notices.push({ text: `Tâm ma ${c.heartDemon}. Tẩy tủy hoặc tĩnh tâm trước khi độ kiếp.`, tone: 'warn' });
   if ((c.pillToxicity ?? 0) >= 40) notices.push({ text: `Đan độc ${c.pillToxicity}. Cơ thể đang đầy tạp chất.`, tone: 'warn' });
   if (life.remainingYears <= 5) notices.push({ text: `Thọ nguyên còn ${life.remainingYears} năm.`, tone: 'warn' });
-  if ((c.experiencePoints ?? 100) <= 0) notices.push({ text: 'Lịch luyện đã cạn. Bế quan lúc này kém hiệu quả.', tone: 'warn' });
+  if ((c.experiencePoints ?? 100) <= 0) notices.push({ text: 'Lịch luyện đã cạn. Bế tĩnh lúc này kém hiệu quả.', tone: 'warn' });
   if (canBreakthrough) notices.push({ text: `Tu vi đã viên mãn. Dự kiến độ kiếp ${forecast.projectedQuality}.`, tone: 'info' });
 
   return {
@@ -278,7 +279,7 @@ function buildCharacterSheet(state, ctx) {
     notices,
     primary: canBreakthrough
       ? { id: 'tribulation:start:steady', label: 'Độ Kiếp 3 Đợt', cost: '3 đợt' }
-      : { id: 'mystic:seclude:7', label: 'Bế Quan 7 ngày', cost: 'Lịch luyện' },
+      : { id: 'mystic:seclude:7', label: 'Bế Tĩnh 7 ngày', cost: 'Lịch luyện' },
     secondary: canBreakthrough ? [] : [
       { id: 'mystic:seclude:15', label: '15 ngày', cost: 'Lịch luyện' },
       { id: 'mystic:seclude:30', label: '30 ngày', cost: 'Lịch luyện' },
@@ -352,9 +353,9 @@ export function renderCultivationHub(state) {
   const cityId = state.player?.currentCityId ?? 1;
 
   const commands = [
-    { id: 'mystic:seclude:7', label: 'Bế Quan 7 ngày', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: 'Lịch luyện', tags: ['tu'] },
-    { id: 'mystic:seclude:15', label: 'Bế Quan 15 ngày', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: 'Lịch luyện', tags: ['tu'] },
-    { id: 'mystic:seclude:30', label: 'Bế Quan 30 ngày', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: 'Lịch luyện', tags: ['tu'] },
+    { id: 'mystic:seclude:7', label: 'Bế Tĩnh 7 ngày', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: 'Lịch luyện', tags: ['tu'] },
+    { id: 'mystic:seclude:15', label: 'Bế Tĩnh 15 ngày', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: 'Lịch luyện', tags: ['tu'] },
+    { id: 'mystic:seclude:30', label: 'Bế Tĩnh 30 ngày', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: 'Lịch luyện', tags: ['tu'] },
   ];
   if (canBreakthrough) {
     commands.push({ id: 'tribulation:start:steady', label: 'Độ Kiếp 3 Đợt (Thiên Kiếp)', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '3 đợt', tags: ['tu'] });
@@ -630,7 +631,7 @@ export function renderInventoryHub(state) {
       }
       const gem = findSocketGem(item.id);
       if (gem) {
-        for (const compat of compatibleEquippedSlotsForGem(state, item.id).slice(0, 2)) {
+        for (const compat of compatibleEquippedSlotsForGem(state, item.id)) {
           commands.push({
             id: `socket:${compat.slotKey}:${item.id}`,
             label: `Khảm ${compat.labelVi}`,
@@ -684,7 +685,23 @@ export function renderInventoryHub(state) {
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',
-    equipment: { ...equipment, natal: buildNatalView(state), methods: buildMethodSlots(state) },
+    equipment: {
+      ...equipment,
+      slots: (equipment.slots || []).map((slot) => {
+        if (!slot.equipped) return slot;
+        const raw = getSlotProvenance(state, slot.key);
+        if (!raw) return slot;
+        const provenance = {
+          lotCode: raw.lotCode, creatorName: raw.creatorName, masterSeal: raw.masterSeal,
+          masterSealLabel: raw.masterSealLabel, qualityNameVi: raw.qualityNameVi,
+          flameNameVi: raw.flameNameVi, customName: raw.customName, fameScore: raw.fameScore,
+          killCount: raw.killCount, battleCount: raw.battleCount, legendTierName: raw.legendTierName,
+          forgedCityName: raw.forgedCityName, history: Array.isArray(raw.history) ? raw.history.slice(-5) : [],
+        };
+        return { ...slot, provenance, provenanceBrief: formatProvenanceBrief(state, slot.key) };
+      }),
+      natal: buildNatalView(state), methods: buildMethodSlots(state),
+    },
     bagGrid: {
       emptySlots: Math.max(0, equipment.capacity - equipment.load),
       overflowSlots: Math.max(0, equipment.load - equipment.capacity),

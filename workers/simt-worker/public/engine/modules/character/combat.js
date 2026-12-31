@@ -50,6 +50,8 @@ import { computeMethodBonuses } from '../cultivation-methods.js';
 import { WORKSHOP_CAPS, computeWorkshopArtifactBonuses } from '../crafting-workshop.js';
 import { computeFlameCombatBonus } from '../flame-tribulation.js';
 import { computeWorkshopEvolutionBonuses, recordGearCombatUse } from '../workshop-evolution.js';
+import { computeProvenanceBonuses } from '../gear-provenance.js';
+import { recordGearDeed } from '../gear-memory.js';
 import { ensureSocialDynamicsState, propagateFavorRipple, redeemExtendedFavor, swornBondWithNpc } from '../social-dynamics.js';
 import { resolveBeastThreatCut } from '../skills/combat.js';
 import {
@@ -160,6 +162,8 @@ export function computeCombatBreakdown(state, { withParty = false } = {}) {
   // Read-only for saves that never touched workshop evolution.
   const workshopEvoBonus = state?.player?.craftEvo ? (computeWorkshopEvolutionBonuses(state).combatBonus || 0) : 0;
   const workshopBonus = Math.min(WORKSHOP_CAPS.totalCombatBonus, (computeWorkshopArtifactBonuses(state).combatBonus || 0) + workshopEvoBonus);
+  // Renowned / master-sealed worn pieces (Thần Binh Phổ). Read-only: absent provenance gives zero.
+  const provenanceBonus = computeProvenanceBonuses(state).combat || 0;
   const comboBonus = computeEquippedSkillCombos(state).combatBonus || 0;
   const tb = computeTitleBonuses(state);
   const resBonuses = computeResistanceBonuses(state);
@@ -169,7 +173,8 @@ export function computeCombatBreakdown(state, { withParty = false } = {}) {
   const woundInfo = computeWoundPenalties(state, {
     mitigationPct: (boardBonuses.woundMitigationPct || 0) + (resBonuses.woundMitigationPct || 0) + (tb.woundMitigationPct || 0),
   });
-  const preWoundTotal = rawTotal + swordBonus + bodyBonus + constitutionBonus + puppetBonus + boardBonus + methodBonus + workshopBonus + comboBonus + beastBonus + titleBonus;
+  // Flaw affixes may push the workshop line negative; the player's own total never drops below 1.
+  const preWoundTotal = Math.max(1, rawTotal + swordBonus + bodyBonus + constitutionBonus + puppetBonus + boardBonus + methodBonus + workshopBonus + provenanceBonus + comboBonus + beastBonus + titleBonus);
   const partyBonus = withParty ? partyPower(state) : 0;
   const total = partyBonus + (woundInfo.combatPenaltyPct > 0
     ? Math.max(1, Math.round(preWoundTotal * (1 - woundInfo.combatPenaltyPct / 100)))
@@ -188,6 +193,7 @@ export function computeCombatBreakdown(state, { withParty = false } = {}) {
     methodBonus,
     workshopBonus,
     workshopEvoBonus,
+    provenanceBonus,
     comboBonus,
     beastBonus,
     beastDuoSynergy: beastInfo.duoSynergy || 0,
@@ -376,7 +382,7 @@ export function scaleDaoCombatFatigue(base, effect, won) {
 const BREAKDOWN_PARTS_VI = [
   ['war', 'Võ'], ['realmBonus', 'Cảnh'], ['retainerBonus', 'Môn đồ'], ['skillBonus', 'Kỹ'], ['gearBonus', 'Pháp bảo'],
   ['swordBonus', 'Kiếm đạo'], ['bodyBonus', 'Thể đạo'], ['constitutionBonus', 'Thể chất'], ['puppetBonus', 'Khôi lỗi'],
-  ['boardBonus', 'Thiên bảng'], ['methodBonus', 'Công pháp'], ['workshopBonus', 'Xưởng'], ['comboBonus', 'Tổ hợp chiêu'],
+  ['boardBonus', 'Thiên bảng'], ['methodBonus', 'Công pháp'], ['workshopBonus', 'Xưởng'], ['provenanceBonus', 'Thần binh'], ['comboBonus', 'Tổ hợp chiêu'],
   ['beastBonus', 'Linh thú'], ['titleBonus', 'Danh hiệu'], ['partyBonus', 'Đồng hành'],
 ];
 
@@ -721,7 +727,7 @@ export function fightFoe(state, foe, stance = 'steady') {
     addFatigue(state, fatigue); spendStamina(state, 6);
     const underdog = preFight.total < prep.threat ? recordTitleProgress(state, 'underdogWins', 1) : [];
     awardBeastBattleXp(state, { won: true });
-    titleNote = formatUnlockedTitlesNote([...underdog, ...evaluateAndUnlockTitles(state)]);
+    titleNote = formatUnlockedTitlesNote([...underdog, ...evaluateAndUnlockTitles(state)]) + recordVictoryDeed(state, foe);
   }
   const head = won ? `[${label}] Hạ ${foe.nameVi}!` : `[${label}] ${foe.nameVi} áp đảo.`;
   const summaryVi = won
@@ -731,6 +737,34 @@ export function fightFoe(state, foe, stance = 'steady') {
     extraCashMult: daoEffect?.extraCashMult ?? 1,
     noteVi: `${daoNote}${skillExtraNote}${beastNote}${titleNote}`,
     summaryVi };
+}
+
+/** Elite, boss, named-hero and arena-champion foes weigh more in a weapon's renown. */
+function isEliteFoe(foe) {
+  return Boolean(foe?.isMajor || foe?.isBoss || foe?.isElite || foe?.isHero || foe?.isChampion);
+}
+
+/**
+ * A confirmed victory is written into the worn weapon's provenance (armor when no weapon is worn).
+ * Only called on a win: defeats and retreats never count kills.
+ */
+export function recordVictoryDeed(state, foe) {
+  const eq = state.player?.equipment ?? {};
+  const slotKey = eq.sword != null ? 'sword' : eq.armor != null ? 'armor' : null;
+  if (!slotKey) return '';
+  const elite = isEliteFoe(foe);
+  const name = foe?.nameVi ?? 'đối thủ';
+  const { record, crossedTier } = recordGearDeed(state, slotKey, {
+    kind: elite ? 'elite_kill' : 'kill',
+    summary: elite ? `Trảm cường địch ${name}` : `Hạ ${name}`,
+    killDelta: 1,
+    battleDelta: 1,
+    fameDelta: elite ? 15 : 4,
+    opponentName: elite ? name : null,
+  });
+  if (!record) return '';
+  const itemName = record.customName ? `「${record.customName}」` : (findItem(record.itemId)?.nameVi ?? 'Pháp khí');
+  return crossedTier ? ` · ${itemName} vang danh Thần Binh Phổ (danh vọng khí ${record.fameScore})` : '';
 }
 
 export function fightChallenge(state, rawArg) {

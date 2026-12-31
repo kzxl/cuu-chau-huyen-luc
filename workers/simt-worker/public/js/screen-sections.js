@@ -59,11 +59,72 @@ const SKILL_GLYPHS = {
   lead: ['M12 3.6l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z'],
 };
 
+/** Row icons under `crafting/` live beside the item art; everything else is an item icon. */
+export function rowIconUrl(icon) {
+  const code = String(icon || '');
+  return code.startsWith('crafting/')
+    ? siteUrl(`assets/icons/${code}.webp`)
+    : siteUrl(`assets/icons/items/${code}.webp`);
+}
+
+/** Canonical crafting headings carry a small emblem; a section may also name its own `icon`. */
+const SECTION_EMBLEMS = [
+  { prefix: 'Thần Binh Phổ', icon: 'crafting/weapon_legends_emblem' },
+  { prefix: 'Khách Cầu Nghệ', icon: 'crafting/craft_patron_badge' },
+];
+
+export function sectionEmblemIcon(sec) {
+  if (sec?.icon) return String(sec.icon);
+  const heading = String(sec?.heading || '');
+  return SECTION_EMBLEMS.find((entry) => heading.startsWith(entry.prefix))?.icon || '';
+}
+
+/** A crisp decorative emblem; it removes itself if the art is missing. */
+export function craftEmblem(icon, size = 20, className = 'craft-emblem-icon') {
+  const img = document.createElement('img');
+  img.className = className;
+  img.src = rowIconUrl(icon);
+  img.alt = '';
+  img.width = size;
+  img.height = size;
+  img.decoding = 'async';
+  img.setAttribute('aria-hidden', 'true');
+  img.addEventListener('error', () => img.remove(), { once: true });
+  return img;
+}
+
+/** Section heading with its optional emblem; the heading text stays the plain section heading. */
+export function sectionHeading(sec) {
+  const heading = el('h3', 'section-heading');
+  const icon = sectionEmblemIcon(sec);
+  if (icon) heading.appendChild(craftEmblem(icon, 20));
+  heading.appendChild(document.createTextNode(String(sec?.heading ?? '')));
+  return heading;
+}
+
+/** Patron requests hold the client's material in escrow; such rows show the escrow chest. */
+export function isEscrowRow(row) {
+  if (!row) return false;
+  if (String(row.key || '').startsWith('craft_req:')) return true;
+  const text = [row.title, row.subtitle, row.text, row.note, ...(row.cells || [])].filter(Boolean).join(' ');
+  return /Ký gửi|Escrow/i.test(text);
+}
+
+function appendRowEmblems(title, row) {
+  if (String(row.icon || '').startsWith('crafting/')) title.prepend(craftEmblem(row.icon, 16));
+  if (isEscrowRow(row)) {
+    const badge = el('span', 'craft-escrow-badge');
+    badge.title = 'Vật ký gửi (Escrow)';
+    badge.appendChild(craftEmblem('crafting/escrow_chest', 16));
+    title.appendChild(badge);
+  }
+}
+
 export function bagIcon(row) {
   if (!row.icon) return bagGlyph(row.glyph || row.iconHint);
   const img = document.createElement('img');
   img.className = 'inv-item-icon';
-  img.src = siteUrl(`assets/icons/items/${row.icon}.webp`);
+  img.src = rowIconUrl(row.icon);
   img.alt = '';
   img.loading = 'lazy';
   img.decoding = 'async';
@@ -462,6 +523,7 @@ export function renderRowsSection(sec, items, sIdx) {
     const title = el('span', 'row-title', row.title || row.cells[0] || '—');
     const flag = rowFlag(row);
     if (flag) title.appendChild(flag);
+    appendRowEmblems(title, row);
     if (row.art) open.appendChild(creatureArt(row.art, row.title || row.cells[0]));
     open.appendChild(title);
     const facts = cellFacts(sec, row);
@@ -586,6 +648,7 @@ export function renderCardsSection(sec, items, sIdx) {
     const title = el('div', 'paper-card-title', row.title || row.cells[0] || '—');
     const flag = rowFlag(row);
     if (flag) title.appendChild(flag);
+    appendRowEmblems(title, row);
     // Rows with a subtitle or text read as a short note instead of a list of columns.
     const isNote = row.subtitle !== undefined || row.text !== undefined;
     const head = el('div', 'paper-card-head');

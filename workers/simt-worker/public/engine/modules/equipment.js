@@ -1,11 +1,15 @@
 /** Personal equipment slots, storage gear, sockets, and carry capacity. */
 import { SimError } from '../core/state.js';
+import { addBagItem, bagQty } from '../core/inventory-bag.js';
 import { findItem } from './economy-data.js';
 import { computeSocketBonuses, ensureSockets, getSlotSocketView } from './talisman-socketing.js';
 import { ARTIFACT_GRADES, computeArtifactBonuses, ensureArtifactState } from './artifact-abode-wards.js';
 import { computeWorkshopArtifactBonuses, syncWorkshopCachedBonuses } from './crafting-workshop.js';
 import { executeTreasureCommand, isTreasureCommand, previewTreasureCommand, treasureStat, treasureView } from './treasures.js';
-import { ensureGearMemory, restoreGear, stowGear, stowedGrade } from './gear-memory.js';
+import { ensureGearMemory, purgeStowedGear, restoreGear, stowGear, stowedGrade } from './gear-memory.js';
+import { consumeBagProvenance, ensureSlotProvenance, registerCraftedProvenance, resaleMultiplierFor, setLegendStatus } from './gear-provenance.js';
+import { FLAME_FUSIONS, WILD_FLAMES } from './flame-tribulation.js';
+import { getGuildRank } from './guilds.js';
 
 export const BASE_CARRY = 40;
 export const RING_CARRY = 20;
@@ -81,24 +85,8 @@ function emptyEquipment() {
   return Object.fromEntries(EQUIP_SLOTS.map((slot) => [slot.key, null]));
 }
 
-function bagQty(state, cityId, itemId) {
-  const bag = state.bag?.[cityId];
-  if (!bag) return 0;
-  const qty = bag[itemId] ?? bag[String(itemId)] ?? 0;
-  return qty > 0 ? qty : 0;
-}
-
 function addBag(state, cityId, itemId, delta) {
-  if (!state.bag) state.bag = {};
-  if (!state.bag[cityId]) state.bag[cityId] = {};
-  const next = bagQty(state, cityId, itemId) + delta;
-  if (next < 0) throw new SimError('bag.insufficient', 'Trong túi không đủ món này.');
-  if (next <= 0) {
-    delete state.bag[cityId][itemId];
-    delete state.bag[cityId][String(itemId)];
-    return;
-  }
-  state.bag[cityId][itemId] = next;
+  addBagItem(state, cityId, itemId, delta, 'Trong túi không đủ món này.');
 }
 
 function wearFromBag(state, slot, cityId) {
@@ -122,6 +110,7 @@ export function ensureEquipment(state) {
     for (const slot of EQUIP_SLOTS) wearFromBag(state, slot, cityId);
   }
   ensureGearMemory(state, EQUIP_SLOTS);
+  reconcileGearCopies(state);
   return state.player.equipment;
 }
 
@@ -241,8 +230,124 @@ function takeOff(state, slotKey, cityId) {
   const worn = state.player.equipment[slotKey];
   if (!worn) return;
   addBag(state, cityId, worn, 1);
+  const provenance = state.player.gearProvenance?.slots?.[slotKey];
+  if (provenance?.instanceId) setLegendStatus(state, provenance.instanceId, 'bag');
   stowGear(state, slotKey, worn);
   state.player.equipment[slotKey] = null;
+}
+
+/**
+ * The one cleanup call for copies of an item leaving the bag (salvage, deconstruct, sell):
+ * drops stowed upgrades and crafted provenance beyond the copies that remain.
+ */
+export function discardGearCopies(state, itemId, remainingBagQty, opts = {}) {
+  const droppedStowed = purgeStowedGear(state, itemId, remainingBagQty, opts);
+  const droppedProvenance = consumeBagProvenance(state, itemId, remainingBagQty, opts);
+  return { droppedStowed, droppedProvenance };
+}
+
+/**
+ * One-line hook for any path that just took copies of `itemId` out of the player's possession
+ * (market sell, salvage, deconstruct): trims stowed upgrades and crafted provenance to the copies still owned.
+ */
+export function afterGearRemoved(state, itemId, opts = {}) {
+  if (!findGear(itemId)) return { droppedStowed: [], droppedProvenance: [] };
+  return discardGearCopies(state, itemId, ownedUnwornCopies(state, itemId), { preferFresh: true, ...opts });
+}
+
+function activeFlameNameVi(state) {
+  const code = state.player?.flameTrib?.activeWildFlame;
+  if (!code) return null;
+  return [...WILD_FLAMES, ...FLAME_FUSIONS].find((flame) => flame.code === code)?.nameVi ?? null;
+}
+
+/**
+ * One-line hook for the forge completion path: queues maker provenance for each forged wearable copy,
+ * reading forge tier, forger guild rank and the active Heavenly Flame from state (which decide the master seal).
+ */
+export function registerForgedGear(state, itemId, qty = 1, { isMasterwork = false, initialGrade = 0 } = {}) {
+  if (!findGear(itemId)) return [];
+  const count = Math.max(0, Math.trunc(Number(qty) || 0));
+  const cityId = state.player?.currentCityId ?? null;
+  const shared = {
+    itemId: Number(itemId),
+    qualityCode: isMasterwork ? 'masterwork' : 'standard',
+    forgeTier: Math.trunc(Number(state.player?.workshop?.forgeTier) || 0),
+    guildRank: getGuildRank(state, 'forger_guild'),
+    flameNameVi: activeFlameNameVi(state),
+    cityId,
+    makerName: state.player?.name ?? null,
+    initialGrade,
+  };
+  return Array.from({ length: count }, () => registerCraftedProvenance(state, shared));
+}
+
+const qtyIn = (store, itemId) => Math.max(0, Number(store?.[itemId] ?? store?.[String(itemId)] ?? 0) || 0);
+
+/** Unworn copies the player still owns anywhere: every city bag, every warehouse, and caravan cargo in transit. */
+export function ownedUnwornCopies(state, itemId) {
+  const id = Number(itemId);
+  let total = 0;
+  for (const bag of Object.values(state.bag ?? {})) total += qtyIn(bag, id);
+  for (const warehouse of Object.values(state.warehouses ?? {})) total += qtyIn(warehouse?.items, id);
+  for (const caravan of Array.isArray(state.caravans) ? state.caravans : []) {
+    if (Number(caravan?.cargoItemId) === id) total += Math.max(0, Number(caravan.cargoQty) || 0);
+  }
+  return total;
+}
+
+/**
+ * Safety net for removal paths that do not call `discardGearCopies` themselves (market sell, salvage, deconstruct):
+ * stowed upgrades and crafted provenance never exceed the unworn copies still owned.
+ */
+export function reconcileGearCopies(state) {
+  const player = state?.player;
+  if (!player) return [];
+  const ids = new Set([
+    ...Object.keys(player.gearMemory?.stowed ?? {}),
+    ...Object.keys(player.gearMemory?.items ?? {}),
+    ...Object.keys(player.gearProvenance?.bagQueue ?? {}),
+  ]);
+  const touched = [];
+  for (const key of ids) {
+    const id = Number(key);
+    if (!Number.isInteger(id) || id <= 0) continue;
+    const stowed = player.gearMemory?.stowed?.[key];
+    const stowedN = Array.isArray(stowed) ? stowed.length : (player.gearMemory?.items?.[key] ? 1 : 0);
+    const queued = player.gearProvenance?.bagQueue?.[key];
+    const queuedN = Array.isArray(queued) ? queued.length : 0;
+    const owned = ownedUnwornCopies(state, id);
+    if (stowedN + queuedN <= owned) continue;
+    discardGearCopies(state, id, owned, { preferFresh: true });
+    touched.push(id);
+  }
+  return touched;
+}
+
+/**
+ * Sale proceeds for `qty` copies at `unitPrice`. Plain copies go first (matching `discardGearCopies` with
+ * `preferFresh`); only when the sale reaches into upgraded or renowned copies are their resale multipliers paid.
+ * Returns `{ total, bonus, upgradedSold, warnVi }` so the market can quote and warn before destroying an upgraded piece.
+ */
+export function gearSaleQuote(state, itemId, qty, unitPrice) {
+  const id = Number(itemId);
+  const count = Math.max(0, Math.trunc(Number(qty) || 0));
+  const unit = Math.max(0, Number(unitPrice) || 0);
+  const base = Math.round(unit * count);
+  if (!findGear(id) || count === 0) return { total: base, bonus: 0, upgradedSold: 0, warnVi: '' };
+  const memory = state.player?.gearMemory;
+  const stowed = Array.isArray(memory?.stowed?.[id]) ? memory.stowed[id] : [];
+  const queued = state.player?.gearProvenance?.bagQueue?.[id] ?? [];
+  const multipliers = [
+    ...stowed.map((record) => resaleMultiplierFor(record?.provenance, record?.grade)),
+    ...queued.map((record) => resaleMultiplierFor(record, record?.initialGrade)),
+  ].sort((a, b) => a - b);
+  const plain = Math.max(0, ownedUnwornCopies(state, id) - multipliers.length);
+  const reached = multipliers.slice(0, Math.max(0, count - plain));
+  const bonus = reached.reduce((sum, mult) => sum + Math.round(unit * (mult - 1)), 0);
+  const upgradedSold = reached.filter((mult) => mult > 1).length;
+  const warnVi = upgradedSold > 0 ? ` Cảnh báo: bán cả ${upgradedSold} món đã tế luyện hoặc lưu danh (+${bonus} linh thạch giá trị).` : '';
+  return { total: base + bonus, bonus, upgradedSold, warnVi };
 }
 
 export function previewEquipmentCommand(state, commandId) {
@@ -282,6 +387,7 @@ export function executeEquipmentCommand(state, commandId) {
     addBag(state, cityId, slot.itemId, -1);
     state.player.equipment[slot.key] = slot.itemId;
     restoreGear(state, slot.key, slot.itemId);
+    ensureSlotProvenance(state, slot.key, slot.itemId);
     syncWorkshopCachedBonuses(state);
     return { message: `Đã trang bị ${item.nameVi}. ${slot.effect}.`, daysAdvanced: 0 };
   }
