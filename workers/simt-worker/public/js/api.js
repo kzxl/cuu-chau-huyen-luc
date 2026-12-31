@@ -267,10 +267,13 @@ let localApiInstance = null;
 function getLocalApi() {
   if (!localApiInstance) {
     let storage = null;
+    let idb = null;
     try { storage = window.localStorage; } catch { storage = null; }
+    try { idb = window.indexedDB || null; } catch { idb = null; }
     localApiInstance = createLocalApi({
       loadEngine: () => engineModuleLazy.get(),
-      storage
+      storage,
+      idb
     });
   }
   return localApiInstance;
@@ -304,6 +307,6 @@ export const Api = {
   rest: (options = {}) => call('rest', options),
   stroll: (options = {}) => call('stroll', options),
   resolveStrollChoice: (choiceKey, param = null, options = {}) => call('resolveStrollChoice', choiceKey, param, options),
-  exportSave: (campaignId = null) => call('exportSave', campaignId),
+  exportSave: (campaignId = null, options = {}) => call('exportSave', campaignId, options),
   importSave: (rawText) => call('importSave', rawText)
 };

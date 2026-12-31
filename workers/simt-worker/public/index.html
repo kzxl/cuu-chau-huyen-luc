@@ -7,20 +7,22 @@
   <script type="importmap">
   {
     "imports": {
-      "/js/dom-utils.js": "/js/dom-utils.js?v=47",
-      "/js/api.js": "/js/api.js?v=47",
-      "/js/local-store.js": "/js/local-store.js?v=47",
-      "/js/settings.js": "/js/settings.js?v=47",
-      "/js/map-canvas.js": "/js/map-canvas.js?v=47",
-      "/js/map-engine.js": "/js/map-engine.js?v=47",
-      "/js/map-geography.js": "/js/map-geography.js?v=47",
-      "/js/map-events.js": "/js/map-events.js?v=47",
-      "/js/map-world-layers.js": "/js/map-world-layers.js?v=47",
-      "/js/map-screen-layers.js": "/js/map-screen-layers.js?v=47",
-      "/js/map-inspectors.js": "/js/map-inspectors.js?v=47",
-      "/js/screen-renderer.js": "/js/screen-renderer.js?v=47",
-      "/js/screen-sections.js": "/js/screen-sections.js?v=47",
-      "/js/app-modals.js": "/js/app-modals.js?v=47",
+      "/js/dom-utils.js": "/js/dom-utils.js?v=48",
+      "/js/api.js": "/js/api.js?v=48",
+      "/js/local-store.js": "/js/local-store.js?v=48",
+      "/js/idb-store.js": "/js/idb-store.js?v=48",
+      "/js/settings.js": "/js/settings.js?v=48",
+      "/js/map-canvas.js": "/js/map-canvas.js?v=48",
+      "/js/map-engine.js": "/js/map-engine.js?v=48",
+      "/js/map-geography.js": "/js/map-geography.js?v=48",
+      "/js/map-events.js": "/js/map-events.js?v=48",
+      "/js/map-world-layers.js": "/js/map-world-layers.js?v=48",
+      "/js/map-screen-layers.js": "/js/map-screen-layers.js?v=48",
+      "/js/map-inspectors.js": "/js/map-inspectors.js?v=48",
+      "/js/screen-renderer.js": "/js/screen-renderer.js?v=48",
+      "/js/screen-sections.js": "/js/screen-sections.js?v=48",
+      "/js/app-modals.js": "/js/app-modals.js?v=48",
+      "/js/legal-content.js": "/js/legal-content.js?v=48",
       "@kzxl/zerojs/math": "/engine/vendor/zerojs/math.js",
       "@kzxl/zerojs/text": "/engine/vendor/zerojs/text.js",
       "@kzxl/zerojs/rng": "/engine/vendor/zerojs/rng.js",
@@ -36,15 +38,15 @@
     }
   }
   </script>
-  <link rel="modulepreload" href="/js/app.js?v=47" />
-  <link rel="modulepreload" href="/js/dom-utils.js?v=47" />
-  <link rel="modulepreload" href="/js/api.js?v=47" />
-  <link rel="modulepreload" href="/js/local-store.js?v=47" />
-  <link rel="modulepreload" href="/js/settings.js?v=47" />
+  <link rel="modulepreload" href="/js/app.js?v=48" />
+  <link rel="modulepreload" href="/js/dom-utils.js?v=48" />
+  <link rel="modulepreload" href="/js/api.js?v=48" />
+  <link rel="modulepreload" href="/js/local-store.js?v=48" />
+  <link rel="modulepreload" href="/js/settings.js?v=48" />
   <link rel="modulepreload" href="/engine/vendor/zerojs/lazy.js" />
-  <link rel="stylesheet" href="/styles/tokens.css?v=47" />
-  <link rel="stylesheet" href="/styles/app.css?v=47" />
-  <link rel="stylesheet" href="/styles/mobile.css?v=47" media="(max-width: 900px), (max-height: 480px)" />
+  <link rel="stylesheet" href="/styles/tokens.css?v=48" />
+  <link rel="stylesheet" href="/styles/app.css?v=48" />
+  <link rel="stylesheet" href="/styles/mobile.css?v=48" media="(max-width: 900px), (max-height: 480px)" />
 </head>
 <body>
   <main id="app-shell" class="app-shell" aria-label="Cửu Châu Huyền Lục">
@@ -118,7 +120,7 @@
             <aside id="starter-hint-card" class="starter-hint-card seal-frame" aria-label="Gợi ý tu hành">
               <div class="hint-card-head">
                 <span class="hint-tag">Gợi ý</span>
-                <span id="hint-explore-badge" class="hint-explore tabular">1/113 vùng</span>
+                <span id="hint-explore-badge" class="hint-explore tabular">1/132 vùng</span>
               </div>
               <p id="starter-hint-text" class="hint-text">Chọn thành trên bản đồ để mở tuyến đường và bắt đầu hành trình.</p>
               <div class="hint-actions">
@@ -280,15 +282,15 @@
           <div class="seal-stamp seal-stamp-lg" aria-hidden="true">道</div>
           <h1 class="title-name">Cửu Châu Huyền Lục</h1>
           <p class="title-verse">
-            Linh khí hồi sinh khắp Cửu Châu &amp; Bát Hoang. Khởi bước từ một trong sáu thôn tân thủ, tu đạo, luyện đan, thông thương 128 thành trấn, rồi vượt biển du ngoạn mười một đại lục và 27 kỳ quan thiên hạ.
+            Linh khí hồi sinh khắp Cửu Châu &amp; Bát Hoang. Khởi bước từ một trong sáu thôn tân thủ, tu đạo, luyện đan, thông thương 132 thành trấn, rồi vượt biển du ngoạn mười một đại lục và 28 kỳ quan thiên hạ.
           </p>
         </div>
 
         <div class="title-tools-row">
           <span id="local-mode-badge" class="local-mode-badge">Local-First · Lưu trên máy</span>
           <div class="action-btn-group">
-            <button type="button" id="btn-import-save" class="btn btn-sm">Nhập .simt.json</button>
-            <input id="input-import-save" type="file" accept=".json,.simt.json" class="hidden" aria-label="Chọn file lưu .simt.json" />
+            <button type="button" id="btn-import-save" class="btn btn-sm">Nhập file lưu</button>
+            <input id="input-import-save" type="file" accept=".json,.simt.json,.simz" class="hidden" aria-label="Chọn file lưu .simt.json hoặc .simz" />
           </div>
         </div>
 
@@ -321,6 +323,6 @@
   <!-- Toast Notifications -->
   <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
-  <script type="module" src="/js/app.js?v=47"></script>
+  <script type="module" src="/js/app.js?v=48"></script>
 </body>
 </html>

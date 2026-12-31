@@ -1,5 +1,5 @@
 /** Split from npc-interactions.js — proposals. */
-import { CITIES, findCity } from '../../core/world-data.js';
+import { CITIES, citiesNear, findCity } from '../../core/world-data.js';
 import { HERO_NPCS, getNpcPersona } from '../character-data.js';
 import { findItem } from '../economy-data.js';
 import { ensureNpcStates } from '../world-sim.js';
@@ -72,7 +72,9 @@ function spawnProposal(state, sim, preferredKind = null) {
   }
 
   if (kind === 'rescue_sos') {
-    const trapCity = CITIES[roll(state, 0, Math.min(25, CITIES.length - 1))];
+    const near = citiesNear(state.player?.currentCityId ?? npcLoc).filter((c) => c.id !== (state.player?.currentCityId ?? npcLoc));
+    const pool = near.length ? near : CITIES.slice(0, Math.min(25, CITIES.length));
+    const trapCity = pool[roll(state, 0, pool.length - 1)];
     return {
       id: allocProposalId(sim),
       kind: 'rescue_sos',

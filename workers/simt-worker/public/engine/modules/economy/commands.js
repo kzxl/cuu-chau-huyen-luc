@@ -322,7 +322,11 @@ function commandPlan(state, screenId, commandId, quantity) {
       } };
     }
     if (verb === 'borrow') {
-      const room = Math.max(0, (bank.creditLimit ?? 1500) - (bank.debt ?? 0));
+      const creditLimit = bank.creditLimit ?? 1500;
+      if ((bank.debt ?? 0) > creditLimit) {
+        throw new SimError('bank.delinquent', 'Nợ quá hạn mức Vạn Bảo Lâu, hãy trả bớt trước khi vay thêm.');
+      }
+      const room = Math.max(0, creditLimit - (bank.debt ?? 0));
       const amount = Math.min(resolveMoney(quantity, 100), room);
       if (amount < 1) throw new SimError('bank.credit', 'Vạn Bảo Lâu không cho mượn thêm.');
       return { text: `Mượn Vạn Bảo Lâu ${amount} linh thạch, thành nợ ${(bank.debt ?? 0) + amount}. Mỗi đầu tháng cộng thêm 2% lãi.`, apply: () => {
@@ -648,14 +652,25 @@ function compoundInterest(state, start, end) {
     if (dayIndex <= (state.bank.lastInterestDayIndex ?? -1)) continue;
     state.bank.lastInterestDayIndex = dayIndex;
     const debt = Math.max(0, Math.round(state.bank.debt || 0));
+    const creditLimit = Math.max(1, Math.round(state.bank.creditLimit || 1500));
     if (debt > 0 && debt < DEBT_CEILING) {
       const interest = Math.min(INTEREST_CAP, Math.max(1, Math.floor(debt * 2 / 100)));
       state.bank.debt = Math.min(DEBT_CEILING, debt + interest);
       if (interest >= 20) logChronicle(state, 'Lãi Vạn Bảo Lâu', `Nợ cộng thêm ${interest} linh thạch lãi, thành ${state.bank.debt}.`);
     }
     const safe = Math.max(0, Math.round(state.ledger?.safe || 0));
-    const bonus = Math.min(SAFE_INTEREST_CAP, Math.floor(safe * 5 / 1000));
-    if (bonus > 0) source(state, bonus, 'bank.interest', 'Linh khố dưỡng linh');
+    if (state.bank.debt > creditLimit) {
+      const garnish = Math.min(safe, Math.round(safe * 0.15));
+      if (garnish > 0 && state.ledger) {
+        state.ledger.safe = safe - garnish;
+        state.bank.debt = Math.max(0, state.bank.debt - garnish);
+        logChronicle(state, 'Vạn Bảo Lâu xiết nợ', `Trích ${garnish} linh thạch từ Linh Khố trả nợ quá hạn (còn ${state.bank.debt}).`);
+      }
+      if (state.player) state.player.fame = Math.max(0, Math.trunc(state.player.fame || 0) - 2);
+    } else if (state.bank.debt <= 0) {
+      const bonus = Math.min(SAFE_INTEREST_CAP, Math.floor(safe * 5 / 1000));
+      if (bonus > 0) source(state, bonus, 'bank.interest', 'Linh khố dưỡng linh');
+    }
   }
 }
 

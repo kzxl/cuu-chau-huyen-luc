@@ -242,9 +242,16 @@ export function executeCraftEvoCommand(state, commandId) {
 export function renderWorkshopEvolutionSection(state) {
   const evo = ensureWorkshopEvoState(state); const rows = [];
   for (const [type, label] of Object.entries(ESSENCE_TYPES)) if ((evo.essences[type] ?? 0) > 0) rows.push({ category: 'Tinh chất', detail: label, status: String(evo.essences[type]) });
-  for (const [id, record] of Object.entries(evo.appraisals)) if (record?.stage) rows.push({ category: 'Di vật', detail: APPRAISAL_BY_ID.get(Number(id))?.nameVi ?? `Di vật #${id}`, status: record.stage });
-  for (const [slot, stamp] of Object.entries(evo.slotBlueprints)) if (stamp?.blueprintCode) rows.push({ category: 'Danh phổ', detail: stamp.nameVi, status: slot });
-  for (const [slot, branch] of Object.entries(evo.slotForks)) if (branch) rows.push({ category: 'Khí hồn', detail: GEAR_GROWTH_FORKS[branch]?.nameVi ?? branch, status: slot });
-  for (const slot of EQUIP_SLOTS) if (state.player?.equipment?.[slot.key] != null && (evo.slotUses[slot.key] ?? 0) >= 10 && !evo.slotForks[slot.key]) rows.push({ category: 'Khí hồn', detail: slot.label, status: 'Có thể chọn nhánh' });
+  const seenRelics = new Set();
+  for (const [id, record] of Object.entries(evo.appraisals)) if (record?.stage) { seenRelics.add(Number(id)); rows.push({ category: 'Di vật', detail: APPRAISAL_BY_ID.get(Number(id))?.nameVi ?? `Di vật #${id}`, status: record.stage, relicId: Number(id) }); }
+  const cityBag = state.bag?.[state.player?.currentCityId ?? 1] ?? {};
+  for (const relic of APPRAISAL_RELICS) {
+    if (seenRelics.has(relic.itemId)) continue;
+    const qty = Number(cityBag[relic.itemId] ?? cityBag[String(relic.itemId)] ?? 0);
+    if (qty > 0) rows.push({ category: 'Di vật', detail: relic.nameVi, status: 'unknown', relicId: relic.itemId });
+  }
+  for (const [slot, stamp] of Object.entries(evo.slotBlueprints)) if (stamp?.blueprintCode) rows.push({ category: 'Danh phổ', detail: stamp.nameVi, status: slot, slotKey: slot });
+  for (const [slot, branch] of Object.entries(evo.slotForks)) if (branch) rows.push({ category: 'Khí hồn', detail: GEAR_GROWTH_FORKS[branch]?.nameVi ?? branch, status: slot, slotKey: slot });
+  for (const slot of EQUIP_SLOTS) if (state.player?.equipment?.[slot.key] != null && (evo.slotUses[slot.key] ?? 0) >= 10 && !evo.slotForks[slot.key]) rows.push({ category: 'Khí hồn', detail: slot.label, status: 'Có thể chọn nhánh', slotKey: slot.key });
   return { heading: 'Phân Giải, Cổ Phương & Giám Định', columns: ['Hạng mục', 'Chi tiết', 'Trạng thái'], rows, viewMode: 'DefaultTable', isHiddenWhenEmpty: true };
 }

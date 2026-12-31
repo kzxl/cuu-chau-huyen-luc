@@ -486,7 +486,7 @@ function claimAllLetters(state, world) {
   return { message: `Đã nhận quà từ ${unclaimed.length} bức thư (${totalGift} linh thạch).`, daysAdvanced: 0 };
 }
 
-export function executeEspionageCommand(state, commandId, quantity = 1) {
+export function executeEspionageCommand(state, commandId, quantity = 1, options = {}) {
   const world = ensureCollections(state);
   const qty = assertQuantity(quantity);
   const { name, arg } = parseCommand(commandId);
@@ -498,7 +498,7 @@ export function executeEspionageCommand(state, commandId, quantity = 1) {
   if (name === 'claim_letter') return claimLetter(state, world, arg);
   if (name === 'claim_all_letters') return claimAllLetters(state, world);
   if (name === 'help_npc_bt') return helpNpcBreakthrough(state, arg);
-  if (name === 'calamity') return supportGrandCalamity(state, arg.replace(/^support:/, ''));
+  if (name === 'calamity') return supportGrandCalamity(state, arg.replace(/^support:/, ''), options);
   throw new SimError('espionage.unknown', 'Lệnh này không có trong sổ tình báo.');
 }
 

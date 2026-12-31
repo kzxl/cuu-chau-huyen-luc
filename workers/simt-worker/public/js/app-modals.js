@@ -6,6 +6,7 @@ import { formatInt } from '@kzxl/zerojs/text';
 import { Api } from './api.js';
 import { artFigure, el, portrait } from './dom-utils.js';
 import { saveSettings, visibleAlerts } from './settings.js';
+import { LEGAL_META, LEGAL_TABS } from './legal-content.js';
 
 export function downloadJsonFile(filename, jsonText) {
   const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
@@ -13,6 +14,18 @@ export function downloadJsonFile(filename, jsonText) {
   const link = document.createElement('a');
   link.href = url;
   link.download = filename || 'simt-save.simt.json';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function downloadBinaryFile(filename, bytes) {
+  const blob = new Blob([bytes], { type: 'application/octet-stream' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename || 'simt-save.simz';
   document.body.appendChild(link);
   link.click();
   link.remove();
@@ -29,7 +42,7 @@ export function createAppModals(ctx) {
     openScreen,
     showModal,
     closeModal,
-    renderVkttFeed,
+    renderBeatFeed,
     waitMs,
     prefersReducedMotion,
     playClashScene,
@@ -47,10 +60,10 @@ export function createAppModals(ctx) {
     if (!completed) return;
     const nodes = [];
     if (dom.modalCard) dom.modalCard.dataset.sessionKind = completed.kind || 'event';
-    const feed = renderVkttFeed(completed.beats, []);
+    const feed = renderBeatFeed(completed.beats, []);
     if (feed) nodes.push(feed);
     const verdictCls = completed.tone === 'warn' ? ' is-warn' : completed.tone === 'danger' ? ' is-danger' : '';
-    nodes.push(el('div', `vktt-verdict${verdictCls}`, completed.verdictVi || 'Diễn biến đã khép lại.'));
+    nodes.push(el('div', `beat-verdict${verdictCls}`, completed.verdictVi || 'Diễn biến đã khép lại.'));
     const doneBtn = el('button', 'btn btn-seal', 'Khép lại diễn biến');
     doneBtn.type = 'button';
     doneBtn.addEventListener('click', closeModal);
@@ -94,7 +107,7 @@ export function createAppModals(ctx) {
       nodes.push(el('p', 'session-narrative', session.narrativeVi));
     }
 
-    const feed = renderVkttFeed(session.beats, session.log);
+    const feed = renderBeatFeed(session.beats, session.log);
     if (feed) nodes.push(feed);
 
     const choiceWrap = el('div', 'session-choices');
@@ -152,7 +165,7 @@ export function createAppModals(ctx) {
   function showStrollModal(outcome) {
     const nodes = [];
     if (outcome.art) nodes.push(artFigure(outcome.art));
-    const feed = renderVkttFeed(outcome.beats, []);
+    const feed = renderBeatFeed(outcome.beats, []);
     if (feed) nodes.push(feed);
     else nodes.push(el('p', '', outcome.narrative));
     if (outcome.rewardSummary) {
@@ -410,8 +423,136 @@ export function createAppModals(ctx) {
     return settingsChoice(label, key, [[true, 'Bật'], [false, 'Tắt']]);
   }
 
+  function showLegalModal(initialTab = 'terms', { returnToSettings = true } = {}) {
+    if (dom.modalCard) {
+      delete dom.modalCard.dataset.sessionKind;
+      dom.modalCard.classList.remove('is-settings');
+      dom.modalCard.classList.add('is-legal');
+    }
+
+    let activeTab = LEGAL_TABS.some((t) => t.id === initialTab) ? initialTab : 'terms';
+
+    const tabs = el('div', 'legal-tabs');
+    tabs.setAttribute('role', 'tablist');
+    tabs.setAttribute('aria-label', 'Điều khoản và chính sách');
+
+    const listWrap = el('div', 'legal-list');
+    listWrap.setAttribute('role', 'tabpanel');
+
+    const footer = el('div', 'legal-footer');
+    const note = el('p', 'legal-footer-note', LEGAL_META.footerNoteVi);
+    const ackBtn = el('button', 'btn legal-ack-btn', LEGAL_META.ackLabelVi);
+    ackBtn.type = 'button';
+    ackBtn.id = 'btn-legal-ack';
+    ackBtn.addEventListener('click', () => {
+      if (returnToSettings) {
+        showSettingsModal();
+      } else {
+        closeModal();
+      }
+    });
+    footer.append(note, ackBtn);
+
+    const tabButtons = new Map();
+
+    function renderActiveTab() {
+      const current = LEGAL_TABS.find((t) => t.id === activeTab) || LEGAL_TABS[0];
+      for (const [id, btn] of tabButtons.entries()) {
+        const isActive = id === current.id;
+        btn.classList.toggle('is-active', isActive);
+        btn.setAttribute('aria-selected', String(isActive));
+        btn.tabIndex = isActive ? 0 : -1;
+      }
+
+      note.textContent = current.footerNoteVi || LEGAL_META.footerNoteVi;
+      listWrap.setAttribute('aria-labelledby', `legal-tab-${current.id}`);
+      listWrap.innerHTML = '';
+
+      if (current.kind === 'credits') {
+        const ul = el('ul', 'legal-credits-list');
+        for (const item of current.items) {
+          const li = el('li', 'legal-credit-item');
+          const link = document.createElement('a');
+          link.className = 'legal-credit-link';
+          link.href = item.url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = item.name;
+          const metaParts = [item.author, item.license, item.roleVi].filter(Boolean);
+          const meta = el('span', 'legal-credit-meta', ` · ${metaParts.join(' · ')}`);
+          li.append(link, meta);
+          ul.appendChild(li);
+        }
+        listWrap.appendChild(ul);
+
+        if (Array.isArray(current.originalAssets) && current.originalAssets.length > 0) {
+          const box = el('div', 'legal-original-box');
+          box.appendChild(el('h3', 'legal-original-title', 'Tài nguyên tự sinh (không dùng bản ghi bên thứ ba)'));
+          const oList = el('ul', 'legal-original-list');
+          for (const asset of current.originalAssets) {
+            const li = el('li', '');
+            li.append(el('strong', '', `${asset.labelVi}: `), document.createTextNode(asset.detailVi));
+            oList.appendChild(li);
+          }
+          box.appendChild(oList);
+          listWrap.appendChild(box);
+        }
+
+        if (Array.isArray(current.licenseNotes) && current.licenseNotes.length > 0) {
+          const details = el('details', 'legal-license-details');
+          details.appendChild(el('summary', '', 'Tóm tắt điều kiện giấy phép (SIL OFL 1.1 · MIT / ISC · Apache-2.0)'));
+          const lList = el('ul', 'legal-license-list');
+          for (const entry of current.licenseNotes) {
+            const li = el('li', '');
+            li.append(el('strong', '', `${entry.license}: `), document.createTextNode(entry.summaryVi));
+            lList.appendChild(li);
+          }
+          details.appendChild(lList);
+          listWrap.appendChild(details);
+        }
+      } else {
+        const list = el('ol', 'legal-clauses');
+        for (const item of current.items) {
+          const li = el('li', 'legal-clause');
+          const num = el('span', 'legal-num', String(item.number));
+          num.setAttribute('aria-hidden', 'true');
+          const content = el('div', 'legal-clause-body');
+          content.append(
+            el('h3', 'legal-clause-title', item.headingVi),
+            el('p', 'legal-clause-text', item.bodyVi),
+          );
+          li.append(num, content);
+          list.appendChild(li);
+        }
+        listWrap.appendChild(list);
+      }
+      listWrap.scrollTop = 0;
+    }
+
+    for (const tab of LEGAL_TABS) {
+      const btn = el('button', 'legal-tab', tab.labelVi);
+      btn.type = 'button';
+      btn.id = `legal-tab-${tab.id}`;
+      btn.dataset.legalTab = tab.id;
+      btn.setAttribute('role', 'tab');
+      btn.addEventListener('click', () => {
+        if (activeTab === tab.id) return;
+        activeTab = tab.id;
+        renderActiveTab();
+      });
+      tabButtons.set(tab.id, btn);
+      tabs.appendChild(btn);
+    }
+
+    renderActiveTab();
+    showModal(LEGAL_META.titleVi, LEGAL_META.subtitleVi, [tabs, listWrap, footer]);
+  }
+
   function showSettingsModal() {
-    if (dom.modalCard) dom.modalCard.classList.add('is-settings');
+    if (dom.modalCard) {
+      dom.modalCard.classList.remove('is-legal');
+      dom.modalCard.classList.add('is-settings');
+    }
     const tabs = el('div', 'settings-tabs');
     tabs.setAttribute('role', 'tablist');
     for (const [id, label] of [['general', 'Chung'], ['display', 'Hiển thị'], ['play', 'Trò chơi']]) {
@@ -439,6 +580,7 @@ export function createAppModals(ctx) {
         settingsToggle('Thư và lời mời hộ pháp', 'letters'),
         settingsToggle('Mở khung chat khi đàm đạo', 'chatDialog'),
         settingsToggle('Tự động tung tuyệt kỹ khi giao chiến', 'autoSkill'),
+        settingsToggle('Âm thanh thiền thủy mặc (cổ cầm & mưa gió)', 'ambienceAudio'),
         settingsToggle('Hành giả trên bản đồ', 'travellers'),
         settingsToggle('Hiện đường đi', 'routes')
       );
@@ -473,19 +615,59 @@ export function createAppModals(ctx) {
       exportCurrentSave().catch((err) => toast(err.message, 'error'));
     });
 
+    const simzBtn = el('button', 'btn btn-sm', 'Xuất .simz');
+    simzBtn.type = 'button';
+    simzBtn.title = 'Tải bản lưu nén .simz nhỏ gọn (có CRC32)';
+    simzBtn.addEventListener('click', async () => {
+      try {
+        const res = await Api.exportSave(state.hud?.campaignId || null, { format: 'simz' });
+        downloadBinaryFile(res.filename, res.bytes);
+      } catch (err) { toast(err.message, 'error'); }
+    });
+
     const importBtn = el('button', 'btn', 'Nhập');
     importBtn.type = 'button';
     importBtn.id = 'btn-import-settings';
-    importBtn.title = 'Nhập file .simt.json';
+    importBtn.title = 'Nhập file .simt.json hoặc .simz';
     importBtn.addEventListener('click', () => dom.importSaveInput?.click());
 
     const closeBtn = el('button', 'btn btn-ghost', 'Đóng');
     closeBtn.type = 'button';
     closeBtn.addEventListener('click', closeModal);
 
+    const legalRow = el('div', 'settings-row settings-legal-row');
+    legalRow.appendChild(el('span', 'settings-label', 'Pháp lý & ghi công'));
+    const legalChoices = el('div', 'settings-choices');
+    legalChoices.setAttribute('role', 'group');
+    legalChoices.setAttribute('aria-label', 'Pháp lý & ghi công');
+
+    const termsBtn = el('button', 'btn btn-sm', 'Điều khoản sử dụng');
+    termsBtn.type = 'button';
+    termsBtn.id = 'btn-legal-terms';
+    termsBtn.addEventListener('click', () => {
+      showLegalModal('terms', { returnToSettings: true });
+    });
+
+    const privacyBtn = el('button', 'btn btn-sm', 'Quyền riêng tư');
+    privacyBtn.type = 'button';
+    privacyBtn.id = 'btn-legal-privacy';
+    privacyBtn.addEventListener('click', () => {
+      showLegalModal('privacy', { returnToSettings: true });
+    });
+
+    const ossBtn = el('button', 'btn btn-sm', 'Mã nguồn mở');
+    ossBtn.type = 'button';
+    ossBtn.id = 'btn-legal-oss';
+    ossBtn.addEventListener('click', () => {
+      showLegalModal('oss', { returnToSettings: true });
+    });
+
+    legalChoices.append(termsBtn, privacyBtn, ossBtn);
+    legalRow.appendChild(legalChoices);
+
     const actions = el('div', 'settings-actions');
-    actions.append(saveBtn, loadBtn, exportBtn, importBtn, closeBtn);
-    showModal('Cài đặt', 'Tùy chọn nằm trên máy này. Bản lưu vẫn tách riêng.', [tabs, body, actions]);
+    actions.append(saveBtn, loadBtn, exportBtn, simzBtn, importBtn, closeBtn);
+    showModal('Cài đặt', 'Tùy chọn nằm trên máy này. Bản lưu vẫn tách riêng.', [tabs, body, legalRow, actions]);
   }
 
   function showAlertsModal() {
@@ -655,6 +837,7 @@ export function createAppModals(ctx) {
     showStrollModal,
     showNpcChatModal,
     showSettingsModal,
+    showLegalModal,
     showAlertsModal,
     showLifeSummaryModal,
     showReincarnationModal,

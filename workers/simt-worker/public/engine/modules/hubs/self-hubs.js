@@ -1,4 +1,5 @@
 /** Self-pillar hub screens: Đạo Thân (cultivation), Hành Trang (inventory), and Nhật Trình (journal). */
+import { renderLeisureJournalSection } from '../leisure.js';
 import { formatInt } from '@kzxl/zerojs/text';
 import { payLiquid } from '../../core/ledger.js';
 import { SimError, ensureCultivationState, ensureGuildAndFavorState, ensureWorldSimState, getEffectiveLifespan } from '../../core/state.js';
@@ -763,6 +764,7 @@ export function renderJournalHub(state) {
         rows: karmaRows,
         viewMode: 'DefaultTable',
       },
+      renderLeisureJournalSection(state),
       ...(rep.sections || []),
     ],
   };

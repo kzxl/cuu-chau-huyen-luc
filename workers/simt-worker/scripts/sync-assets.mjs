@@ -15,11 +15,13 @@ const REQUIRED_PUBLIC_FILES = [
   'js/api.js',
   'js/dom-utils.js',
   'js/local-store.js',
+  'js/idb-store.js',
   'js/map-canvas.js',
   'js/map-engine.js',
   'js/map-geography.js',
   'js/map-events.js',
   'js/screen-renderer.js',
+  'js/legal-content.js',
   'styles/app.css',
   'styles/mobile.css',
   'styles/tokens.css'
@@ -117,16 +119,24 @@ if (vendorMirrorPath) {
   }
 }
 
-// 2. Mirror pure-JS core and modules into public/engine/
+// 2. Mirror pure-JS core and modules into public/engine/ and prune stale .js files
 let syncedEngine = 0;
+let prunedEngine = 0;
 for (const sub of ['core', 'modules']) {
   const srcDir = path.join(workerRoot, 'src', sub);
   const dstDir = path.join(publicDir, 'engine', sub);
   await fs.mkdir(dstDir, { recursive: true });
+  const expected = new Set();
   for (const name of await fs.readdir(srcDir, { recursive: true })) {
     if (!name.endsWith('.js')) continue;
+    expected.add(name);
     const changed = await copyIfChanged(path.join(srcDir, name), path.join(dstDir, name));
     if (changed) syncedEngine += 1;
+  }
+  for (const name of await fs.readdir(dstDir, { recursive: true })) {
+    if (!name.endsWith('.js') || expected.has(name)) continue;
+    await fs.unlink(path.join(dstDir, name));
+    prunedEngine += 1;
   }
 }
 

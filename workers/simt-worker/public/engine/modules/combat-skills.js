@@ -39,6 +39,8 @@ export {
 } from './skills/mastery.js';
 export {
   resolveBiomeElement,
+  buildMatchupOptions,
+  applyLoseFatigueCut,
   computeElementalMatchup,
   computeElementalThresholdCut,
   selectCombatSkill,
@@ -47,3 +49,11 @@ export {
   resolveTargetingHits,
   buildCombatClash,
 } from './skills/combat.js';
+export {
+  COMBAT_ELEMENTS,
+  armorDamageReduction,
+  buildEnemyDefenseProfile,
+  buildPlayerDefenseProfile,
+  resolveCombatMitigation,
+  formatEnemyDefenseVi,
+} from './skills/mitigation.js';

@@ -3,6 +3,7 @@ import { createRng } from './rng.js';
 import { createDate, formatDateShort, getEraTitle, toDayIndex } from './clock.js';
 import { CITIES, FACTIONS, SCENARIOS, STARTER_VILLAGE_IDS, findCity, getConnectedCityIds } from './world-data.js';
 import { ensurePlayerConstitution } from '../modules/constitutions.js';
+import { CURRENT_SAVE_SCHEMA } from './code-migrate.js';
 
 export function seedInitialDiscoveredCities(startCityId) {
   const start = Number(startCityId) || 1;
@@ -405,6 +406,7 @@ export function createCampaignState({ campaignId, name = 'Lữ Khách', scenario
       createdUtc: new Date().toISOString(),
       lastPlayedUtc: new Date().toISOString(),
       version: 2,
+      saveSchema: CURRENT_SAVE_SCHEMA,
       gender: normGender,
       startCityId: cityId,
       startCityNameVi: startCity.nameVi

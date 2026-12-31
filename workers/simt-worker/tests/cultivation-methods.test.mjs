@@ -53,7 +53,7 @@ test('Cultivation Methods: hidden when none learned; strictly shows only learned
   assert.match(renderer, /renderDaoMethods/);
 });
 
-test('VKTT multi-slot equip: 1 Primary (100%) + 0..4 Aux (50%) by realm tier, swap, resonances, and stats', () => {
+test('Multi-slot equip: 1 Primary (100%) + 0..4 Aux (50%) by realm tier, swap, resonances, and stats', () => {
   const e = createGame(702);
   assert.equal(maxAuxMethodSlots(e.state), 0); // Mortal
   e.state.cultivation.realmTier = 1;
@@ -131,7 +131,7 @@ test('Layer 1..9 training scales method power and deterministic discovery never 
   assert.equal(CULTIVATION_METHODS.length, 12);
 });
 
-test('VLTK 2 Comprehension tiers (35..100%) determine 1..4 affix slots deterministically without mutating rngState', () => {
+test('Comprehension tiers (35..100%) determine 1..4 affix slots deterministically without mutating rngState', () => {
   assert.equal(comprehensionMeta(40).slots, 1);
   assert.equal(comprehensionMeta(54).slots, 1);
   assert.equal(comprehensionMeta(55).slots, 2);

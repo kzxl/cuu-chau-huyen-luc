@@ -952,7 +952,7 @@ export function openNpcChatDialogue(state, npcId) {
   return { message: `Trò chuyện nhanh cùng ${resolved.npc.nameVi}.`, daysAdvanced: 0, dialogue };
 }
 
-export function askNpcChatTopic(state, npcId, topicKey) {
+export function askNpcChatTopic(state, npcId, topicKey, options = {}) {
   const resolved = resolveNpc(npcId);
   if (!resolved) throw new SimError('npc.not_found', 'Không tìm thấy nhân vật này.');
   const cleanTopic = String(topicKey ?? '').trim();
@@ -974,6 +974,8 @@ export function askNpcChatTopic(state, npcId, topicKey) {
   const sceneVi = isHero ? personaVoice.scene(ctx) : roleVoice.scene(ctx);
   const newMessages = buildTopicMessages(state, resolved, cleanTopic, 1);
 
+  const prevAsked = Array.isArray(options?.prevAskedTopics) ? options.prevAskedTopics.filter((t) => VALID_TOPICS.includes(t)) : [];
+  const askedTopics = Array.from(new Set([...prevAsked, cleanTopic]));
   const updatedDialogue = normalizeLogToDialogue(state, resolved, {
     dateShort: ctx.dateShort,
     tone: ctx.tone,
@@ -982,7 +984,7 @@ export function askNpcChatTopic(state, npcId, topicKey) {
     staminaCost: 0,
     sceneVi,
     summaryVi: `${TOPIC_LABELS[cleanTopic]} (không tốn thể lực, không đổi giao tình)`,
-    askedTopics: [cleanTopic],
+    askedTopics,
     messages: newMessages,
   }, { isReplay: true });
 

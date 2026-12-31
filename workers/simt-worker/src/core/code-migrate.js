@@ -355,9 +355,17 @@ function rewrite(node) {
   return node;
 }
 
-/** Rewrite known old codes in a loaded save. Unknown codes stay as they are. */
-export function migrateSaveCodes(state) {
+/** Saves stamped with this schema already use the current codes, so loading them skips the rewrite. */
+export const CURRENT_SAVE_SCHEMA = 2;
+
+/**
+ * Rewrite known old codes in a loaded save. Unknown codes stay as they are.
+ * A save whose `meta.saveSchema` is current returns in O(1); pass `force` to rewrite anyway.
+ */
+export function migrateSaveCodes(state, { force = false } = {}) {
   if (!state || typeof state !== 'object') return state;
+  if (!force && Number(state?.meta?.saveSchema || 0) >= CURRENT_SAVE_SCHEMA) return state;
   rewrite(state);
+  if (state.meta && typeof state.meta === 'object') state.meta.saveSchema = CURRENT_SAVE_SCHEMA;
   return state;
 }

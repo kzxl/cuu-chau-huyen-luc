@@ -14,10 +14,14 @@ import { findItem } from '../economy-data.js';
 import {
   applySupportSkillEffect,
   buildCombatClash,
+  buildEnemyDefenseProfile,
+  buildMatchupOptions,
+  buildPlayerDefenseProfile,
   computeElementalMatchup,
   computeElementalThresholdCut,
   computeTacticalThresholdCut,
   recordSkillUse,
+  resolveCombatMitigation,
   selectCombatSkill,
 } from '../combat-skills.js';
 
@@ -364,7 +368,7 @@ function tickGrandCalamity(state, world, rng, dayIndex) {
 }
 
 
-export function supportGrandCalamity(state, modeRaw) {
+export function supportGrandCalamity(state, modeRaw, options = {}) {
   const world = ensureCollections(state);
   const cal = world.grandCalamity;
   if (!cal || cal.resolved) throw new SimError('calamity.none', 'Hiện không có Đại Kiếp nào đang đe dọa Cửu Châu.');
@@ -386,11 +390,23 @@ export function supportGrandCalamity(state, modeRaw) {
       const autoSkill = selectCombatSkill(state, { contextKey: `tide:${cal.id}`, floor: 1, enemies });
       const autoSkillBonus = autoSkill?.source === 'equipped_skill' ? (autoSkill.powerBonus ?? 0) : 0;
       const tacticalCut = computeTacticalThresholdCut(enemies, { targetingMode: autoSkill?.targeting || 'none', effectMult: autoSkill?.effectMult ?? 1.0, guardCutRatio: autoSkill?.supportEffect?.guardCutRatio ?? 0 });
-      const elemental = autoSkill?.element ? computeElementalMatchup(autoSkill.element, biome.element, autoSkill.mastery?.rank ?? 1) : null;
+      const elemental = autoSkill?.element ? computeElementalMatchup(autoSkill.element, biome.element, autoSkill.mastery?.rank ?? 1, buildMatchupOptions(autoSkill)) : null;
       const elCut = computeElementalThresholdCut(baseThreshold, elemental);
       const threshold = Math.max(1, baseThreshold - tacticalCut.cut - elCut.cut);
-      const playerPower = (state.player?.attributes?.war ?? 50) + ((state.cultivation?.realmTier ?? 0) * 14) + ((state.social?.learnedSkills?.length ?? 0) * 6) + autoSkillBonus;
-      const win = playerPower >= threshold;
+      const baseCombatPower = typeof options.combatPower === 'number'
+        ? options.combatPower
+        : ((state.player?.attributes?.war ?? 50) + ((state.cultivation?.realmTier ?? 0) * 14) + (Math.min(5, state.social?.learnedSkills?.length ?? 0) * 6));
+      const flameBonus = typeof options.flameBonusFn === 'function' ? (options.flameBonusFn(autoSkill?.element ?? null) || 0) : 0;
+      const playerPower = baseCombatPower + autoSkillBonus + flameBonus;
+      const mitigation = resolveCombatMitigation({
+        rawPlayerPower: playerPower,
+        rawEnemyThreat: threshold,
+        enemyDefense: buildEnemyDefenseProfile({ danger: Math.max(2, cal.severity || 2), element: biome.element || 'thổ', isBoss: true }),
+        playerDefense: buildPlayerDefenseProfile(state, { targetElement: biome.element || 'thổ', autoSkill, elemental, flameBonus, armorGrade: state?.player?.artifacts?.grades?.armor ?? 0, isBoss: true }),
+        skillElement: autoSkill?.element ?? null,
+        secondaryElement: autoSkill?.secondaryElement ?? null,
+      });
+      const win = mitigation.win;
       const supportResult = autoSkill?.source === 'equipped_skill' ? applySupportSkillEffect(state, autoSkill) : null;
       const masteryUpdate = autoSkill?.source === 'equipped_skill' ? recordSkillUse(state, autoSkill.code, win ? 12 : 6) : null;
       const lead = enemies.find((e) => e.isBoss) || enemies[0];
@@ -404,7 +420,7 @@ export function supportGrandCalamity(state, modeRaw) {
         enemyName: lead?.nameVi || 'Tiên phong Thú Triều',
         enemyGlyph: lead?.glyph || '獸',
         playerPower,
-        enemyPower: threshold,
+        enemyPower: mitigation.effectiveEnemyThreat,
         baseEnemyPower: baseThreshold,
         win,
         autoSkill,
@@ -413,6 +429,7 @@ export function supportGrandCalamity(state, modeRaw) {
         elemental,
         supportResult,
         masteryUpdate,
+        mitigation,
       });
       if (win) {
         contrib += 10;

@@ -74,7 +74,7 @@ test('Local-First createLocalApi supports full save lifecycle, reload persistenc
   assert.equal((await api2.listSaves()).length, 2);
 });
 
-test('Living NPC 2.0: personas, relations, ripple, 2-way proposals, VKTT multi-beat coop/rescue/spar, stalls & encounters', () => {
+test('Living NPC 2.0: personas, relations, ripple, 2-way proposals, multi-beat coop/rescue/spar, stalls & encounters', () => {
   const engine = SimEngine.createNew({ campaignId: 'npc_v2', name: 'Thanh Vân', scenarioCode: '184', seed: 90125 });
   const state = engine.state;
 
@@ -106,7 +106,7 @@ test('Living NPC 2.0: personas, relations, ripple, 2-way proposals, VKTT multi-b
   assert.ok((state.worldSim.npcStates[rivalId]?.grudge || 0) >= 5);
   assert.ok((state.worldSim.npcStates[1]?.memories?.length || 0) >= 1);
 
-  // Force all 3 interactive proposal types and play through VKTT multi-beat sessions
+  // Force all 3 interactive proposal types and play through multi-beat sessions
   const gate = state.worldSim.gates[0];
   state.social.affinity[1] = 12;
   state.social.affinity[2] = 12;
@@ -180,7 +180,7 @@ test('Living NPC 2.0: personas, relations, ripple, 2-way proposals, VKTT multi-b
   const buyRes = engine.executeCommand('trade.bazaar', `npc_stall:buy:1:${itemId}`, 1);
   assert.equal(buyRes.ok, true, buyRes.message);
 
-  // Explicit city encounter (VKTT 2-beat)
+  // Explicit city encounter (Event 2-beat)
   const encStart = engine.executeCommand('social.heroes', 'npc_enc:meet:1');
   assert.equal(encStart.ok, true, encStart.message);
   assert.equal(encStart.session?.kind, 'npc_encounter');
@@ -214,8 +214,8 @@ test('Living NPC 2.0: personas, relations, ripple, 2-way proposals, VKTT multi-b
   assert.ok(state.worldSim.npcProposals.length <= 4);
 });
 
-test('VKTT beats populate across Gate, Tribulation, Delve, Auction, Tournament, and Stroll', () => {
-  const e = SimEngine.createNew({ campaignId: 'vktt_all', name: 'Mạc Trần', scenarioCode: '184', seed: 5566 });
+test('Event beats populate across Gate, Tribulation, Delve, Auction, Tournament, and Stroll', () => {
+  const e = SimEngine.createNew({ campaignId: 'beats_all', name: 'Mạc Trần', scenarioCode: '184', seed: 5566 });
 
   // Stroll beats
   const stroll = e.stroll();

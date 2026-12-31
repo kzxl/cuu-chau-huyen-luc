@@ -452,6 +452,9 @@ export function executeExpansionCommand(state, screenId, commandId, quantity = 1
     }
     if (commandId === 'invest') {
       if (!bank.founded) throw new SimError('bank.none', 'Hãy khai linh mạch trước.');
+      if ((state.bank?.debt ?? 0) > (state.bank?.creditLimit ?? 1500)) {
+        throw new SimError('bank.delinquent', 'Nợ quá hạn mức Vạn Bảo Lâu, hãy trả bớt trước khi bồi linh mạch.');
+      }
       const amount = qty * VEIN_FEED_UNIT;
       chargeLiquid(state, amount, 'BANK.INVEST', 'Bồi linh mạch', 'economy');
       bank.capital += amount;

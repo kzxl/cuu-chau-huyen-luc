@@ -23,7 +23,21 @@ import {
 } from '../character-data.js';
 import { chatWithLocal, playerPortrait, portraitForHero, previewLocalChat } from '../local-npcs.js';
 import { buildNpcChatDialogue, saveNpcChatLog } from '../npc-dialogue.js';
-import { applySupportSkillEffect, autoEquipIfSlotFree, buildCombatClash, computeEquippedSkillCombos, recordSkillUse, selectCombatSkill } from '../combat-skills.js';
+import {
+  applyLoseFatigueCut,
+  applySupportSkillEffect,
+  autoEquipIfSlotFree,
+  buildCombatClash,
+  buildEnemyDefenseProfile,
+  buildMatchupOptions,
+  buildPlayerDefenseProfile,
+  computeElementalMatchup,
+  computeEquippedSkillCombos,
+  formatEnemyDefenseVi,
+  recordSkillUse,
+  resolveCombatMitigation,
+  selectCombatSkill,
+} from '../combat-skills.js';
 import { constitutionEffects, constitutionExpMult, ensurePlayerConstitution, scaleFatigueGain } from '../constitutions.js';
 import { ensureEquipment, isEquipped } from '../equipment.js';
 import { computeSocketBonuses } from '../talisman-socketing.js';
@@ -127,15 +141,17 @@ export function computeCombatBreakdown(state) {
   const war = state?.player?.attributes?.war ?? 0;
   const tier = state?.cultivation?.realmTier ?? 0;
   const realmBonus = tier * 14;
-  let retainerBonus = 0;
+  const retainerScores = [];
   for (const r of state?.social?.retainers || []) {
     const hero = findHero(r.npcId);
     const hWar = hero?.stats?.war ?? 50;
     const hLdr = hero?.stats?.ldr ?? 50;
     const loyaltyScale = Math.max(0.5, (r.loyalty ?? 70) / 70);
-    retainerBonus += Math.max(4, Math.round((hWar * 0.14 + hLdr * 0.06) * loyaltyScale));
+    retainerScores.push(Math.max(4, Math.round((hWar * 0.14 + hLdr * 0.06) * loyaltyScale)));
   }
-  const skillBonus = (state?.social?.learnedSkills?.length ?? 0) * 6;
+  retainerScores.sort((a, b) => b - a);
+  const retainerBonus = retainerScores.slice(0, 3).reduce((sum, n) => sum + n, 0);
+  const skillBonus = Math.min(5, state?.social?.learnedSkills?.length ?? 0) * 6;
   const gear = computeActiveGear(state);
   const rawTotal = war + realmBonus + retainerBonus + skillBonus + gear.combatBonus;
   const daoPath = state?.cultivation?.daoPath;
@@ -381,6 +397,7 @@ export function renderArenaScreen(state) {
         ...(technique ? [command(`fight:${challenge.id}:path`, technique.nameVi, 'Primary', technique.costVi)] : []),
       ];
     const threat = threatOf(challenge);
+    const enemyDef = buildEnemyDefenseProfile({ danger: challenge.dangerLevel, element: challenge.element || 'thổ', isBoss: true });
     const estWinPct = (bonus) => {
       // Combat rolls 1..20 for player vs 1..15 for foe (deterministic midpoint approximation)
       const diff = (power + bonus) - threat;
@@ -400,6 +417,7 @@ export function renderArenaScreen(state) {
       isMuted: cdLeft > 0,
       details: [
         detail('Tích', challenge.loreVi),
+        detail('Phòng ngự địch', formatEnemyDefenseVi(enemyDef)),
         detail('Tỷ lệ ước tính', oddsLine),
         detail('Thưởng', `${linhThach(challenge.rewardCash)} · ${challenge.rewardExp} tu vi · ${challenge.rewardFame} danh · ${challenge.rewardQi} linh khí`),
         detail('Chiến thuật', technique
@@ -519,14 +537,39 @@ export function fightChallenge(state, rawArg) {
   const preFight = computeCombatBreakdown(state);
   const preFightBase = preFight.total;
   const rawThreat = Math.max(1, threatOf(challenge) + (daoEffect?.threatDelta ?? 0));
-  const beastSupport = computeBeastTacticalSupport(state, { skillElement: autoSkill?.element ?? null, baseThreshold: rawThreat });
+  const enemyElement = challenge.element || 'thổ';
+  const beastSupport = computeBeastTacticalSupport(state, { skillElement: autoSkill?.element ?? null, targetElement: enemyElement, baseThreshold: rawThreat });
   const beastCut = resolveBeastThreatCut(beastSupport, rawThreat, { isBoss: true });
   beastSupport.cutAmount = beastCut;
   // Wild flame (Dị Hỏa) only empowers fire-element clashes; read-only when no flame was ever tamed.
   const flameBonus = state.player?.flameTrib ? (computeFlameCombatBonus(state, autoSkill?.element ?? null).combatBonus || 0) : 0;
   const power = preFightBase + stanceBonus + roll + (daoEffect?.powerDelta ?? 0) + autoSkillBonus + (beastSupport.synergyPower || 0) + flameBonus;
   const threat = Math.max(1, rawThreat - beastCut);
-  const won = power >= threat;
+  const elemental = autoSkill?.element
+    ? computeElementalMatchup(autoSkill.element, enemyElement, autoSkill.mastery?.rank ?? 1, buildMatchupOptions(autoSkill))
+    : null;
+  const enemyDefense = buildEnemyDefenseProfile({ danger: challenge.dangerLevel, element: enemyElement, isBoss: true });
+  const armorGrade = state?.player?.artifacts?.grades?.armor ?? 0;
+  const playerDefense = buildPlayerDefenseProfile(state, {
+    targetElement: enemyElement,
+    autoSkill,
+    elemental,
+    flameBonus,
+    beastSupport,
+    gear,
+    armorGrade,
+    isBoss: true,
+    primaryMethodElement: computeMethodBonuses(state).primaryDef?.element ?? null,
+  });
+  const mitigation = resolveCombatMitigation({
+    rawPlayerPower: power,
+    rawEnemyThreat: threat,
+    enemyDefense,
+    playerDefense,
+    skillElement: autoSkill?.element ?? null,
+    secondaryElement: autoSkill?.secondaryElement ?? null,
+  });
+  const won = mitigation.win;
   recordGearCombatUse(state, 1);
   const heartDemonGain = applyFightHeartDemon(state, tb);
   const beastNote = (preFight.beastDuoSynergy > 0 ? ` · ${SONG_THU_LABEL_VI} (+${preFight.beastDuoSynergy} lực)` : '')
@@ -535,7 +578,9 @@ export function fightChallenge(state, rawArg) {
     + (heartDemonGain > 0 ? ` · Sát nghiệp +${heartDemonGain} tâm ma` : '');
   const daoNote = formatDaoCombatNote(daoEffect);
   const autoSkillNote = (autoSkillBonus > 0 ? ` · Tự tung ${autoSkill.nameVi} (+${autoSkillBonus} lực)` : '')
-    + (flameBonus > 0 ? ` · Dị hỏa trợ chiêu (+${flameBonus} lực)` : '');
+    + (flameBonus > 0 ? ` · Dị hỏa trợ chiêu (+${flameBonus} lực)` : '')
+    + (elemental?.labelVi ? ` · ${elemental.labelVi}` : '');
+  const mitigationNote = ` · [${mitigation.summaryVi}]`;
   const supportResult = autoSkill?.source === 'equipped_skill' ? applySupportSkillEffect(state, autoSkill) : null;
   const masteryUpdate = autoSkill?.source === 'equipped_skill' ? recordSkillUse(state, autoSkill.code, won ? 10 : 6) : null;
   const skillExtraNote = (supportResult?.summaryVi ? ` · Hộ thể: ${supportResult.summaryVi}` : '')
@@ -550,13 +595,16 @@ export function fightChallenge(state, rawArg) {
     enemyName: challenge.nameVi,
     enemyGlyph: arenaEnemyGlyph(challenge),
     playerPower: power,
-    enemyPower: threat,
+    enemyPower: mitigation.effectiveEnemyThreat,
+    baseEnemyPower: rawThreat,
     win: won,
     daoEffect,
     autoSkill,
+    elemental,
     supportResult,
     masteryUpdate,
     beastSupport,
+    mitigation,
   });
   state.arena.lastChallengeDay = today;
   state.arena.challengeCooldowns[challenge.id] = today + 3;
@@ -566,6 +614,7 @@ export function fightChallenge(state, rawArg) {
     // The body path already eases fatigue; the path technique replaces that cut instead of stacking on it.
     if (!daoEffect && state.cultivation?.daoPath === 'body') failFatigue = Math.max(3, Math.round(failFatigue * 0.65));
     failFatigue = scaleDaoCombatFatigue(failFatigue, daoEffect, false);
+    failFatigue = applyLoseFatigueCut(failFatigue, autoSkill);
     if (resBonuses.defeatFatigueCut > 0) failFatigue = Math.max(1, failFatigue - resBonuses.defeatFatigueCut);
     addFatigue(state, failFatigue);
     spendStamina(state, 18);
@@ -576,7 +625,7 @@ export function fightChallenge(state, rawArg) {
     awardBeastBattleXp(state, { won: false });
     const titleNote = formatUnlockedTitlesNote([...(painXp?.newlyUnlockedTitles ?? []), ...endured]);
     return {
-      message: `[${stanceLabel}] ${challenge.nameVi} áp đảo. Chiến lực ${power} không qua ngưỡng ${threat} (quẻ +${roll}). Mệt +${failFatigue}, rút lui 1 ngày. ${woundRes.messageVi}${daoNote}${autoSkillNote}${skillExtraNote}${beastNote}${titleNote}`,
+      message: `[${stanceLabel}] ${challenge.nameVi} áp đảo. Chiến lực ${power} không qua ngưỡng ${mitigation.effectiveEnemyThreat} (quẻ +${roll}). Mệt +${failFatigue}, rút lui 1 ngày. ${woundRes.messageVi}${mitigationNote}${daoNote}${autoSkillNote}${skillExtraNote}${beastNote}${titleNote}`,
       daysAdvanced: 1,
       clash,
     };
@@ -626,7 +675,7 @@ export function fightChallenge(state, rawArg) {
   awardBeastBattleXp(state, { won: true });
   const winTitleNote = formatUnlockedTitlesNote([...underdogTitles, ...evaluateAndUnlockTitles(state)]);
   return {
-    message: `[${stanceLabel}] Hạ ${challenge.nameVi}! Chiến lực ${power}/${threat} (quẻ +${roll}). +${linhThach(cash)}, +${exp} tu vi, +${qi} linh khí, +${fame} danh${destinyNote}${swordNote}.${daoNote}${autoSkillNote}${skillExtraNote}${beastNote}${winTitleNote} Danh hiệu: ${title.titleVi}.`,
+    message: `[${stanceLabel}] Hạ ${challenge.nameVi}! Chiến lực ${power}/${mitigation.effectiveEnemyThreat} (quẻ +${roll}). +${linhThach(cash)}, +${exp} tu vi, +${qi} linh khí, +${fame} danh${destinyNote}${swordNote}.${mitigationNote}${daoNote}${autoSkillNote}${skillExtraNote}${beastNote}${winTitleNote} Danh hiệu: ${title.titleVi}.`,
     daysAdvanced: 1,
     clash,
   };

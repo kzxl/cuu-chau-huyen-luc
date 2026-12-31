@@ -361,7 +361,11 @@ function resetLifeState(state, lifeNumber, newName) {
   if (!isPlainObject(state.player)) state.player = {};
   const p = state.player;
   const maxStamina = Math.max(1, int(p.maxStamina) || 120);
-  Object.assign(p, { maxStamina, stamina: maxStamina, fatigue: 0, stress: 0, fame: 0, wounds: [] });
+  Object.assign(p, {
+    maxStamina, stamina: maxStamina, fatigue: 0, stress: 0, fame: 0, wounds: [],
+    equipment: {}, artifacts: null, puppets: null, tactics: null, flameTrib: null, craftEvo: null, workshop: null, alchemy: null,
+  });
+  p.attributes = { war: 50, int: 50, wil: 50, con: 50, cha: 50, lck: 50, ldr: 50 };
   p.spiritRoot = getSpiritRootTier(1).nameVi;
   p.beasts = { roster: [], pendingEncounter: null, eggs: [], nextId: 1 };
   const name = String(newName ?? '').trim();
@@ -374,11 +378,33 @@ function resetLifeState(state, lifeNumber, newName) {
   state.social.learnedSkills = [];
   state.social.equippedSkills = [];
   state.social.skillMastery = {};
+  state.social.retainers = [];
+  state.social.affinity = {};
+  state.social.favors = {};
+  state.social.swornIds = [];
 
   if (!isPlainObject(state.ledger)) state.ledger = { liquid: 0, safe: 0, nextId: 1, entries: [] };
   state.ledger.liquid = REBIRTH_LIQUID;
+  state.ledger.safe = 0;
+  state.bank = { debt: 0, creditLimit: 1500 };
+  state.bag = {};
+  state.warehouses = {};
+  state.farms = [];
+  state.caravans = [];
+  state.abode = null;
+  state.guilds = null;
+  state.court = null;
+  c.heavenlyBoard = null;
+  if (isPlainObject(state.worldSim)) {
+    state.worldSim.playerBank = null;
+    state.worldSim.playerStalls = [];
+    state.worldSim.lineage = null;
+    state.worldSim.spies = [];
+  }
   if (!isPlainObject(state.arena)) state.arena = {};
   state.arena.challengeCooldowns = {};
+  state.arena.wins = 0;
+  state.arena.clearedIds = [];
   state.activeSession = null;
 }
 

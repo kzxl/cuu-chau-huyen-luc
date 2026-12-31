@@ -36,6 +36,7 @@ import { computeHeavenlyBoardBonuses } from '../heavenly-board.js';
 import { computeWoundPenalties } from '../soul-puppets-wounds.js';
 import { advanceEquippedMethodsXp, computeMethodBonuses, tryDiscoverCultivationMethod } from '../cultivation-methods.js';
 import { computeWorkshopArtifactBonuses } from '../crafting-workshop.js';
+import { getLeisureBlessingBonuses } from '../leisure.js';
 import { constitutionEffects, constitutionExpMult, scaleFatigueGain, scaleHeartDemonGain, scalePillToxicity } from '../constitutions.js';
 import { ITEMS, findItem } from '../economy-data.js';
 import { buildCityBestTradeHintsMap, getCityItemPrice, tickEconomyDays } from '../economy.js';
@@ -257,6 +258,7 @@ function doExplore(state, codeOrId) {
   exp = Math.round(exp * rootMult);
   c.foundation = clamp((c.foundation ?? 80) + 4, 0, 100);
   c.daoInsights = clamp((c.daoInsights ?? 0) + 1, 0, 99);
+  c.experiencePoints = Math.min(100, Math.trunc(c.experiencePoints ?? 100) + 12);
   addExp(state, exp);
   addQi(state, qi);
   addFame(state, fame);
@@ -286,8 +288,11 @@ function doMeditate(state, codeOrId) {
   if (tier < realm.minRealmTier) throw new SimError('mystic.tier', `Tĩnh tọa ${realm.nameVi} cần cảnh giới ${realmTierName(realm)}.`);
   const isAtAnchor = realm.anchorCitadelId === state.player.currentCityId;
   const celestial = getCelestialPhenomenon(state.clock.dayIndex);
-  let exp = isAtAnchor ? 38 : 26;
+  const expPoolBefore = Math.max(0, Math.min(100, Math.trunc(c.experiencePoints ?? 100)));
+  let exp = isAtAnchor ? 26 : 18;
   if (celestial.code === 'nine_stars') exp = Math.floor(exp * 3 / 2);
+  if (expPoolBefore <= 0) exp = Math.max(4, Math.round(exp * 0.45));
+  c.experiencePoints = Math.max(0, expPoolBefore - 4);
   const socketBonuses = computeSocketBonuses(state);
   const boardBonuses = computeHeavenlyBoardBonuses(state);
   const methodBonuses = computeMethodBonuses(state);
@@ -520,8 +525,9 @@ function doSeclude(state, daysRaw) {
   const spiritDisk = getActiveSpiritDiskBonus(state);
   const woundPenalty = computeWoundPenalties(state, { mitigationPct: boardBonuses.woundMitigationPct }).expPenaltyPct;
   const abodeWardExpPct = Math.round((abodeWard.expMultBonus || 0) * 100);
+  const leisureExpPct = getLeisureBlessingBonuses(state).expBonusPct;
   const spiritOrWardExpPct = Math.max(spiritDisk.expBonusPct, abodeWardExpPct);
-  const expScale = Math.max(0.5, 1 + (socketBonuses.expBonusPct + boardBonuses.expBonusPct + methodBonuses.expBonusPct + workshopBonuses.expBonusPct + spiritOrWardExpPct - woundPenalty) / 100);
+  const expScale = Math.max(0.5, 1 + (socketBonuses.expBonusPct + boardBonuses.expBonusPct + methodBonuses.expBonusPct + workshopBonuses.expBonusPct + spiritOrWardExpPct + leisureExpPct - woundPenalty) / 100);
   const rootMult = getSpiritRootTier(c.rootGrade).expMult * constitutionExpMult(state) * expScale;
   const abodeBonus = state.abode?.founded ? 1 + (state.abode.facilities?.spiritArray || 1) * 0.12 : 1;
   let pool = Math.max(0, Math.min(100, Math.trunc(c.experiencePoints ?? 100)));
@@ -530,11 +536,11 @@ function doSeclude(state, daysRaw) {
   let lowDays = 0;
 
   for (let d = 0; d < days; d += 1) {
-    let eff = 0.35;
+    let eff = 0.30;
     if (pool >= 20) eff = 1.0;
-    else if (pool > 0) eff = 0.65;
+    else if (pool > 0) eff = 0.60;
     else lowDays += 1;
-    totalExp += 3.2 * rootMult * abodeBonus * eff;
+    totalExp += 9.5 * rootMult * abodeBonus * eff;
     totalQi += (2.2 * abodeBonus + socketBonuses.qiRegenBonus * 0.25) * eff;
     pool = Math.max(0, pool - 3);
   }

@@ -14,11 +14,16 @@ import { clampFinite as clamp, logChronicle } from '../core/state-utils.js';
 import { HERO_NPCS } from './character-data.js';
 import { findItem } from './economy-data.js';
 import { awardGuildXp, getGuildRank } from './guilds.js';
+import { bookmarkWildNode, evaluateHarvestReadiness, forceHarvestNode } from './wild-harvest-marks.js';
 import { applyDaoCombatTechnique, computeCombatBreakdown, daoCombatTechnique, formatDaoCombatNote, scaleDaoCombatFatigue } from './character-power.js';
 import {
   ELEMENT_LABELS_VI,
+  applyLoseFatigueCut,
   applySupportSkillEffect,
   buildCombatClash,
+  buildEnemyDefenseProfile,
+  buildMatchupOptions,
+  buildPlayerDefenseProfile,
   computeElementalMatchup,
   computeElementalThresholdCut,
   computeTacticalThresholdCut,
@@ -26,11 +31,13 @@ import {
   learnBasicSkill,
   pickGateSkillDrop,
   recordSkillUse,
+  resolveCombatMitigation,
   selectCombatSkill,
   skillTargeting,
 } from './combat-skills.js';
 import { scaleFatigueGain } from './constitutions.js';
-import { applyFightHeartDemon, formatUnlockedTitlesNote } from './character/combat.js';
+import { applyFightHeartDemon, formatUnlockedTitlesNote, resolveDefeatWound } from './character/combat.js';
+import { computeFlameCombatBonus } from './flame-tribulation.js';
 import { resolveBeastThreatCut } from './skills/combat.js';
 import { awardBeastBattleXp, computeBeastTacticalSupport, recordTameableBeast } from './spirit-beasts.js';
 import { computeResistanceBonuses, computeTitleBonuses, evaluateAndUnlockTitles, recordResistanceXp, recordTitleProgress } from './resistances-titles.js';
@@ -230,7 +237,13 @@ function buildStepEncounter(state, session) {
     };
   }
   if (kind === 'node') {
-    const pool = (lair ? biome.nodeDropIds : biomeOfCity(session.anchorCityId).nodeDropIds) || [5, 13];
+    const basePool = (lair ? biome.nodeDropIds : biomeOfCity(session.anchorCityId).nodeDropIds) || [5, 13];
+    // Rare/epic/legendary treasures appear at higher danger or deeper steps, keeping danger 1 step 1 beginner-friendly.
+    const rarePool = session.danger >= 4 ? [19, 36, 44, 55, 18, 9]
+      : session.danger >= 3 ? [18, 9, 44, 55, 14, 15, 33]
+        : (session.danger >= 2 || session.step >= 2) ? [14, 15, 33, 21, 51, 52, 53, 54]
+          : [];
+    const pool = (rarePool.length && (h % 100) < 40) ? rarePool : basePool;
     const itemId = pool[h % pool.length];
     return {
       kind: 'node',
@@ -320,10 +333,21 @@ function refreshWildView(state, session) {
       { commandId: 'wild:act:retreat', label: 'Rút Lui An Toàn', desc: 'Giữ toàn bộ chiến lợi phẩm đã gom trước đó.', tone: 'Secondary', screenId: 'world.chronicle' }
     );
   } else if (enc.kind === 'node') {
-    choices.push(
-      { commandId: 'wild:act:gather_node', label: `Thu thập ${enc.itemNameVi}`, desc: 'Lấy tài nguyên vùng (có thể đánh thức thú hộ mỏ).', tone: 'Primary', screenId: 'world.chronicle' },
-      { commandId: 'wild:act:retreat', label: 'Rút Lui', desc: 'Trở về thành với chiến lợi phẩm hiện tại.', tone: 'Secondary', screenId: 'world.chronicle' }
-    );
+    const readiness = evaluateHarvestReadiness(state, enc.itemId);
+    if (readiness.ready) {
+      choices.push(
+        { commandId: 'wild:act:gather_node', label: `Thu hái hoàn mỹ ${enc.itemNameVi}`, desc: 'Đủ dụng cụ & hộp ngọc: lấy nguyên vẹn 100%.', tone: 'Primary', screenId: 'world.chronicle' },
+        { commandId: 'wild:act:bookmark_node', label: 'Đánh dấu mật tọa (30 ngày)', desc: 'Lưu vị trí để quay lại hoặc rao bán tin tức đấu giá.', tone: 'Secondary', screenId: 'world.chronicle' },
+        { commandId: 'wild:act:retreat', label: 'Rút Lui', desc: 'Trở về thành với chiến lợi phẩm hiện tại.', tone: 'Secondary', screenId: 'world.chronicle' }
+      );
+    } else {
+      session.narrativeVi = `Gặp ${enc.itemNameVi}! ${readiness.summaryVi} Có thể đánh dấu mật tọa quay lại sau hoặc rao bán tin tức đấu giá.`;
+      choices.push(
+        { commandId: 'wild:act:bookmark_node', label: 'Đánh dấu mật tọa (30 ngày)', desc: 'Khắc ngọc giản lưu vị trí; có thể rao bán tin đấu giá cho NPC!', tone: 'Primary', screenId: 'world.chronicle' },
+        { commandId: 'wild:act:force_gather', label: 'Cưỡng ép hái tay không', desc: '35% giữ nguyên (+10 mệt), còn lại hao tổn thành mảnh vụn.', tone: 'Danger', screenId: 'world.chronicle' },
+        { commandId: 'wild:act:retreat', label: 'Rút Lui', desc: 'Trở về thành chuẩn bị dao ngọc & hộp ngọc.', tone: 'Secondary', screenId: 'world.chronicle' }
+      );
+    }
   } else if (enc.kind === 'npc_passing') {
     choices.push(
       { commandId: 'wild:act:npc_chat', label: `Đàm đạo với ${enc.heroNameVi}`, desc: 'Tăng +6 giao tình, giảm mệt và tâm ma.', tone: 'Primary', screenId: 'world.chronicle' },
@@ -397,7 +421,7 @@ export function enterWild(state, targetRaw = '') {
   }
 
   const danger = lair ? lair.danger : Math.max(1, city.dangerLevel ?? 1);
-  const baseThreat = 22 + danger * 15;
+  const baseThreat = 24 + danger * 21;
   const session = {
     kind: 'wild',
     targetKey,
@@ -482,7 +506,7 @@ function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutR
     guardCutRatio: autoSkill?.supportEffect?.guardCutRatio ?? 0,
   });
   const elemental = autoSkill?.element
-    ? computeElementalMatchup(autoSkill.element, session.biomeElement, autoSkill.mastery?.rank ?? 1)
+    ? computeElementalMatchup(autoSkill.element, session.biomeElement, autoSkill.mastery?.rank ?? 1, buildMatchupOptions(autoSkill))
     : null;
   const elCut = computeElementalThresholdCut(baseThreshold, elemental);
 
@@ -502,9 +526,28 @@ function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutR
   const formationThreshold = fieldFormation.active ? Math.max(1, Math.round(baseThreshold * (1 - fieldFormation.thresholdCutPct / 100))) : baseThreshold;
   const formationCut = baseThreshold - formationThreshold;
   const finalThreshold = Math.max(1, formationThreshold - tacticalCut.cut - elCut.cut - beastCut - resElementCut - appraisalCut);
+  const flameBonus = state.player?.flameTrib ? (computeFlameCombatBonus(state, autoSkill?.element ?? null).combatBonus || 0) : 0;
   const preFightBase = computeCombatBreakdown(state).total;
-  const myPower = preFightBase + bonusPower + (fieldFormation.active ? fieldFormation.combatBonus : 0) + (daoEffect?.powerDelta ?? 0) + autoSkillBonus + (beastSupport.synergyPower || 0) + roll(state, 1, 20);
-  const win = myPower >= finalThreshold;
+  const myPower = preFightBase + bonusPower + (fieldFormation.active ? fieldFormation.combatBonus : 0) + (daoEffect?.powerDelta ?? 0) + autoSkillBonus + (beastSupport.synergyPower || 0) + flameBonus + roll(state, 1, 20);
+  const mitigation = resolveCombatMitigation({
+    rawPlayerPower: myPower,
+    rawEnemyThreat: finalThreshold,
+    enemyDefense: buildEnemyDefenseProfile({ danger: session.danger, element: session.biomeElement || 'thổ', isBoss: Boolean(lead?.isBoss) }),
+    playerDefense: buildPlayerDefenseProfile(state, {
+      targetElement: session.biomeElement || 'thổ',
+      autoSkill,
+      elemental,
+      flameBonus,
+      beastSupport,
+      fieldFormation,
+      armorGrade: state?.player?.artifacts?.grades?.armor ?? 0,
+      isBoss: Boolean(lead?.isBoss),
+    }),
+    skillElement: autoSkill?.element ?? null,
+    secondaryElement: autoSkill?.secondaryElement ?? null,
+  });
+  const win = mitigation.win;
+  const effectiveThreshold = mitigation.effectiveEnemyThreat;
   const heartDemonGain = applyFightHeartDemon(state, tb);
 
   const supportResult = autoSkill?.source === 'equipped_skill' ? applySupportSkillEffect(state, autoSkill) : null;
@@ -523,6 +566,8 @@ function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutR
     appraisalCut > 0 ? `Thiên Nhãn khám phá nhược điểm (-${appraisalCut} ngưỡng)` : '',
     formationCut > 0 ? `${fieldFormation.nameVi} (-${formationCut} ngưỡng)` : '',
     fieldFormation.combatBonus > 0 ? `${fieldFormation.nameVi} (+${fieldFormation.combatBonus} lực)` : '',
+    flameBonus > 0 ? `Dị hỏa (+${flameBonus} lực)` : '',
+    `[${mitigation.summaryVi}]`,
     heartDemonGain > 0 ? `Sát nghiệp +${heartDemonGain} tâm ma` : '',
   ].filter(Boolean).join(' · ');
 
@@ -536,7 +581,7 @@ function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutR
     enemyName: lead?.nameVi || 'Bầy yêu thú',
     enemyGlyph: lead?.glyph || '妖',
     playerPower: myPower,
-    enemyPower: finalThreshold,
+    enemyPower: effectiveThreshold,
     baseEnemyPower: baseThreshold,
     win,
     daoEffect,
@@ -547,14 +592,19 @@ function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutR
     supportResult,
     masteryUpdate,
     beastSupport,
+    mitigation,
   });
 
   if (!win) {
     let failFatigue = scaleDaoCombatFatigue(14, daoEffect, false);
+    failFatigue = applyLoseFatigueCut(failFatigue, autoSkill);
     if (resBonuses.defeatFatigueCut > 0) failFatigue = Math.max(1, failFatigue - resBonuses.defeatFatigueCut);
     if (fieldFormation.active) failFatigue = Math.max(0, failFatigue - fieldFormation.defeatFatigueCut);
     state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + scaleFatigueGain(state, failFatigue));
     state.player.stamina = Math.max(0, (state.player.stamina || 0) - 14);
+    if (session.danger >= 3 && !fieldFormation.woundDowngrade) {
+      resolveDefeatWound(state, 'minor', `bại trận tại ${session.titleVi}`);
+    }
     recordResistanceXp(state, 'pain', 10);
     awardBeastBattleXp(state, { won: false });
     if (!fieldFormation.losslessRetreat) session.loot.cash = Math.round(session.loot.cash * 0.6);
@@ -705,8 +755,46 @@ export function actWild(state, choiceKeyRaw) {
     return resolveWildPackCombat(state, session, { isSkillStrike: key === 'skill_strike' });
   }
 
+  if (key === 'bookmark_node') {
+    if (enc.resolved || enc.kind !== 'node') throw new SimError('wild.invalid_choice', 'Không có mỏ linh liệu nào để đánh dấu.');
+    const bm = bookmarkWildNode(state, { cityId: session.anchorCityId, biomeCode: session.biomeCode, itemId: enc.itemId });
+    enc.resolved = true;
+    pushSessionBeat(session, {
+      step: session.step,
+      phaseVi: 'Khắc Mật Tọa',
+      actorVi: 'Ngươi',
+      tone: 'positive',
+      textVi: bm.message,
+      deltaVi: 'Hạn 30 ngày',
+    });
+    if (session.step >= session.totalSteps) return settleWildRewards(state, session, bm.message);
+    refreshWildView(state, session);
+    return { message: bm.message, daysAdvanced: 0 };
+  }
+
+  if (key === 'force_gather') {
+    if (enc.resolved || enc.kind !== 'node') throw new SimError('wild.invalid_choice', 'Không có mỏ linh liệu nào để hái.');
+    const res = forceHarvestNode(state, enc.itemId);
+    enc.resolved = true;
+    pushSessionBeat(session, {
+      step: session.step,
+      phaseVi: 'Cưỡng Ép Hái',
+      actorVi: 'Ngươi',
+      tone: res.intact ? 'positive' : 'warn',
+      textVi: res.message,
+      deltaVi: res.intact ? 'May mắn!' : 'Hao tổn',
+    });
+    if (session.step >= session.totalSteps) return settleWildRewards(state, session, res.message);
+    refreshWildView(state, session);
+    return { message: res.message, daysAdvanced: 0 };
+  }
+
   if (key === 'gather_node') {
     if (enc.resolved || enc.kind !== 'node') throw new SimError('wild.invalid_choice', 'Không có mỏ linh liệu nào để thu thập.');
+    const readiness = evaluateHarvestReadiness(state, enc.itemId);
+    if (!readiness.ready) {
+      throw new SimError('wild.tools_missing', `${readiness.summaryVi} Hãy đánh dấu mật tọa hoặc cưỡng ép hái tay không.`);
+    }
     const gRank = getGuildRank(state, 'gatherer_guild');
     const bonus = (state.cultivation?.daoPath === 'beast' || gRank >= 2) ? 1 : 0;
     const qty = 1 + bonus;

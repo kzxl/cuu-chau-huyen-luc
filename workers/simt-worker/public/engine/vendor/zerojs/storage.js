@@ -10,18 +10,12 @@ function isQuotaError(err) {
 }
 
 function wrapStorageError(err, message = 'Storage quota exceeded') {
-  if (isQuotaError(err)) {
-    const wrapped = new ZeroError('storage.quota', message);
-    /** @type {any} */ (wrapped).status = 507;
-    return wrapped;
-  }
+  if (isQuotaError(err)) return new ZeroError('storage.quota', message, { status: 507, detail: null });
   return err;
 }
 
 function makeStorageError(code, message, status = 400) {
-  const err = new ZeroError(code, message);
-  /** @type {any} */ (err).status = status;
-  return err;
+  return new ZeroError(code, message, { status, detail: null });
 }
 
 /**
@@ -117,6 +111,224 @@ export function createKvBackend(kv) {
       await kv.delete(key);
     },
   };
+}
+
+/**
+ * IndexedDB string key-value backend over an explicitly injected IDBFactory.
+ * Opens lazily, creates `storeName` on upgrade, and drops the cached open promise on
+ * error/blocked so later calls retry. Quota failures map to ZeroError('storage.quota', 507).
+ * @param {{ indexedDB?: any, dbName?: string, storeName?: string, version?: number, quotaMessage?: string }} [options]
+ */
+export function createIndexedDbBackend({
+  indexedDB = null,
+  dbName = 'zerojs_kv',
+  storeName = 'kv',
+  version = 1,
+  quotaMessage = 'Storage quota exceeded',
+} = {}) {
+  const factory = indexedDB && typeof indexedDB.open === 'function' ? indexedDB : null;
+  /** @type {Promise<any> | null} */
+  let dbPromise = null;
+  /** @type {any} */
+  let db = null;
+
+  function dropConnection(conn) {
+    if (db === conn) {
+      db = null;
+      dbPromise = null;
+    }
+  }
+
+  function open() {
+    if (!factory) return Promise.reject(new Error('createIndexedDbBackend requires an injected indexedDB factory with open()'));
+    if (dbPromise) return dbPromise;
+    const pending = new Promise((resolve, reject) => {
+      let settled = false;
+      const fail = (error) => {
+        if (settled) return;
+        settled = true;
+        reject(error);
+      };
+      let req;
+      try {
+        req = factory.open(dbName, version);
+      } catch (error) {
+        fail(error);
+        return;
+      }
+      req.onupgradeneeded = () => {
+        const conn = req.result;
+        if (!conn.objectStoreNames.contains(storeName)) conn.createObjectStore(storeName);
+      };
+      req.onsuccess = () => {
+        const conn = req.result;
+        if (settled) {
+          // Open completed after we already gave up (e.g. blocked): release it so it cannot leak.
+          try { conn.close(); } catch { /* ignore */ }
+          return;
+        }
+        settled = true;
+        conn.onversionchange = () => {
+          try { conn.close(); } catch { /* ignore */ }
+          dropConnection(conn);
+        };
+        db = conn;
+        resolve(conn);
+      };
+      req.onerror = () => fail(req.error || new Error(`IndexedDB open failed for "${dbName}"`));
+      req.onblocked = () => fail(new Error(`IndexedDB open blocked for "${dbName}"`));
+    });
+    dbPromise = pending;
+    pending.catch(() => {
+      if (dbPromise === pending) dbPromise = null;
+    });
+    return pending;
+  }
+
+  /**
+   * Runs one request in its own transaction and resolves after the transaction commits.
+   * @param {'readonly' | 'readwrite'} mode
+   * @param {(store: any) => any} makeRequest
+   */
+  async function run(mode, makeRequest) {
+    const conn = await open();
+    return new Promise((resolve, reject) => {
+      let result;
+      let tx;
+      try {
+        tx = conn.transaction(storeName, mode);
+        const req = makeRequest(tx.objectStore(storeName));
+        req.onsuccess = () => { result = req.result; };
+      } catch (error) {
+        if (error && error.name === 'InvalidStateError') dropConnection(conn);
+        reject(wrapStorageError(error, quotaMessage));
+        return;
+      }
+      tx.oncomplete = () => resolve(result);
+      tx.onerror = () => reject(wrapStorageError(tx.error || new Error('IndexedDB transaction failed'), quotaMessage));
+      tx.onabort = () => reject(wrapStorageError(tx.error || new Error('IndexedDB transaction aborted'), quotaMessage));
+    });
+  }
+
+  return {
+    mode: 'indexeddb',
+    async ready() {
+      await open();
+    },
+    async get(key) {
+      const value = await run('readonly', (store) => store.get(key));
+      return value === undefined || value === null ? null : value;
+    },
+    async put(key, value) {
+      await run('readwrite', (store) => store.put(String(value), key));
+    },
+    async delete(key) {
+      await run('readwrite', (store) => store.delete(key));
+    },
+    close() {
+      const conn = db;
+      db = null;
+      dbPromise = null;
+      if (conn) {
+        try { conn.close(); } catch { /* ignore */ }
+      }
+    },
+  };
+}
+
+/**
+ * Ordered backend chain: probes each backend's optional `ready()` once, in order, and locks onto
+ * the first one that succeeds. A failed probe falls through; if every probe fails, `resolve()`
+ * rejects and the next call probes again.
+ * @param {Array<{ mode: string, ready?: () => Promise<unknown>, get(key: string): Promise<string | null>, put(key: string, value: string): Promise<void>, delete(key: string): Promise<void> }>} backends
+ */
+export function createFallbackBackend(backends) {
+  if (!Array.isArray(backends) || backends.length === 0) {
+    throw new TypeError('createFallbackBackend requires a non-empty array of backends');
+  }
+  for (const b of backends) {
+    if (!b || typeof b.get !== 'function' || typeof b.put !== 'function' || typeof b.delete !== 'function') {
+      throw new TypeError('every fallback backend must implement get, put, and delete');
+    }
+  }
+  const chain = backends.slice();
+  let active = null;
+  /** @type {Promise<any> | null} */
+  let resolving = null;
+
+  async function probe() {
+    let lastError = null;
+    for (const backend of chain) {
+      try {
+        if (typeof backend.ready === 'function') await backend.ready();
+        return backend;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError || new Error('no storage backend is available');
+  }
+
+  function resolve() {
+    if (active) return Promise.resolve(active);
+    if (!resolving) {
+      resolving = probe().then(
+        (backend) => {
+          active = backend;
+          return backend;
+        },
+        (error) => {
+          resolving = null;
+          throw error;
+        },
+      );
+    }
+    return resolving;
+  }
+
+  return {
+    get mode() {
+      return active ? active.mode : 'pending';
+    },
+    resolve,
+    async get(key) {
+      return (await resolve()).get(key);
+    },
+    async put(key, value) {
+      return (await resolve()).put(key, value);
+    },
+    async delete(key) {
+      return (await resolve()).delete(key);
+    },
+  };
+}
+
+/**
+ * Idempotent one-time key migration between backends (e.g. localStorage -> IndexedDB).
+ * @param {{
+ *   from: { get(key: string): Promise<string | null>, delete(key: string): Promise<void> },
+ *   to: { get(key: string): Promise<string | null>, put(key: string, value: string): Promise<void> },
+ *   keys: Iterable<string>,
+ *   markerKey?: string | null,
+ *   deleteSource?: boolean
+ * }} options
+ */
+export async function migrateBackend({ from, to, keys, markerKey = null, deleteSource = false }) {
+  if (!from || typeof from.get !== 'function') throw new TypeError('migrateBackend requires a source backend');
+  if (!to || typeof to.get !== 'function' || typeof to.put !== 'function') throw new TypeError('migrateBackend requires a target backend');
+  if (!keys || typeof keys[Symbol.iterator] !== 'function') throw new TypeError('migrateBackend requires an iterable of keys');
+  if (markerKey != null && (await to.get(markerKey))) return { migrated: 0, skipped: true };
+
+  let migrated = 0;
+  for (const key of keys) {
+    const value = await from.get(key);
+    if (value == null) continue;
+    await to.put(key, value);
+    if (deleteSource) await from.delete(key);
+    migrated += 1;
+  }
+  if (markerKey != null) await to.put(markerKey, '1');
+  return { migrated, skipped: false };
 }
 
 /**

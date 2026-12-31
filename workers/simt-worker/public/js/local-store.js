@@ -9,6 +9,9 @@ import {
   writeEnvelope
 } from '@kzxl/zerojs/storage';
 import { slugify } from '@kzxl/zerojs/text';
+import { encodeSimz, decodeSimz, isSimzBytes } from '../engine/core/save-codec.js';
+import { buildSaveSummary } from '../engine/core/save-summary.js';
+import { createIdbSaveStore } from './idb-store.js';
 
 export const SAVE_FILE_FORMAT = 'simt-save';
 export const SAVE_FILE_VERSION = 1;
@@ -41,12 +44,6 @@ function slugifyName(name) {
   return slugify(name || 'save').slice(0, 32) || 'simt';
 }
 
-function realmNameForTier(tier) {
-  const names = ['Phàm Nhân', 'Luyện Khí', 'Trúc Cơ', 'Kim Đan', 'Nguyên Anh', 'Hóa Thần'];
-  const idx = Math.max(0, Math.min(names.length - 1, Math.trunc(Number(tier) || 0)));
-  return names[idx];
-}
-
 function makeHttpLikeError(code, message, status = 400) {
   const err = new Error(message);
   err.code = code;
@@ -65,27 +62,10 @@ function summaryEqual(prev, next) {
 }
 
 function snapshotMeta(campaignId, snapshot, fallback = {}) {
-  const meta = snapshot?.meta || {};
-  const player = snapshot?.player || {};
-  const clock = snapshot?.clock || {};
-  const year = clock.year ?? 184;
-  const month = String(clock.month ?? 1).padStart(2, '0');
-  const day = String(clock.day ?? 1).padStart(2, '0');
-  return {
-    campaignId,
-    name: String(meta.name || fallback.name || player.name || 'Lữ Khách').slice(0, 48),
-    gender: meta.gender || player.gender || fallback.gender || 'male',
-    startCityNameVi: meta.startCityNameVi || fallback.startCityNameVi || '',
-    realmNameVi: realmNameForTier(snapshot?.cultivation?.realmTier),
-    generation: Math.max(1, Math.trunc(Number(snapshot?.cultivation?.generation) || 1)),
-    liquidCash: Math.trunc(Number(snapshot?.ledger?.liquid) || 0),
-    gameDate: `${year}-${month}-${day}`,
-    lastPlayedUtc: meta.lastPlayedUtc || new Date().toISOString(),
-    modules: ['local-first-xuanhuan']
-  };
+  return buildSaveSummary(campaignId, snapshot, { dateFormat: 'iso', fallback, modules: ['local-first-xuanhuan'] });
 }
 
-export function createLocalApi({ SimEngine = null, getScenariosDto = null, loadEngine = null, storage = null } = {}) {
+export function createLocalApi({ SimEngine = null, getScenariosDto = null, loadEngine = null, storage = null, idb = null } = {}) {
   if (!SimEngine && typeof loadEngine !== 'function') {
     throw new Error('SimEngine or loadEngine is required for createLocalApi.');
   }
@@ -101,6 +81,26 @@ export function createLocalApi({ SimEngine = null, getScenariosDto = null, loadE
     coalesceMs: 60_000,
     summaryEqual
   });
+  const idbCandidate = idb ? createIdbSaveStore({ indexedDB: idb, legacyStorage: storage, quotaMessage: QUOTA_MESSAGE }) : null;
+  let resolvedStorePromise = null;
+  function resolveStore() {
+    if (!idbCandidate) return Promise.resolve(docStore);
+    if (!resolvedStorePromise) {
+      resolvedStorePromise = idbCandidate.ensureReady().then(() => idbCandidate).catch(() => docStore);
+    }
+    return resolvedStorePromise;
+  }
+
+  async function hydrateFromStore(store, campaignId) {
+    let raw = typeof store.getRaw === 'function' ? await store.getRaw(campaignId) : await store.get(campaignId);
+    if (!raw) return null;
+    const { SimEngine: Engine } = await ensureEngineMod();
+    if (typeof raw === 'string' && typeof Engine.fromJson === 'function') return Engine.fromJson(raw);
+    if (typeof raw === 'string') {
+      try { raw = JSON.parse(raw); } catch { return null; }
+    }
+    return Engine.fromSnapshot(raw);
+  }
 
   let engineMod = SimEngine ? { SimEngine, getScenariosDto } : null;
   let activeEngine = null;
@@ -116,8 +116,9 @@ export function createLocalApi({ SimEngine = null, getScenariosDto = null, loadE
 
   async function persistActive() {
     if (!activeEngine || !activeId) return;
+    const store = await resolveStore();
     if (typeof activeEngine.toJson === 'function' && activeEngine.state) {
-      await docStore.put(
+      await store.put(
         activeId,
         activeEngine.toJson(),
         snapshotMeta(activeId, activeEngine.state),
@@ -126,18 +127,18 @@ export function createLocalApi({ SimEngine = null, getScenariosDto = null, loadE
       return;
     }
     const snap = activeEngine.serialize();
-    await docStore.put(activeId, snap, snapshotMeta(activeId, snap), { setActive: true });
+    await store.put(activeId, snap, snapshotMeta(activeId, snap), { setActive: true });
   }
 
   async function requireActive() {
     if (activeEngine) return activeEngine;
-    const savedActiveId = await docStore.getActiveId();
+    const store = await resolveStore();
+    const savedActiveId = await store.getActiveId();
     if (savedActiveId) {
-      const snap = await docStore.get(savedActiveId);
-      if (snap) {
-        const { SimEngine: Engine } = await ensureEngineMod();
+      const engine = await hydrateFromStore(store, savedActiveId);
+      if (engine) {
         activeId = savedActiveId;
-        activeEngine = Engine.fromSnapshot(snap);
+        activeEngine = engine;
         return activeEngine;
       }
     }
@@ -148,7 +149,8 @@ export function createLocalApi({ SimEngine = null, getScenariosDto = null, loadE
     mode: 'local',
 
     async health() {
-      return { ok: true, mode: 'local', runtime: 'browser-es2022', storage: backend.mode === 'web-storage' ? 'localStorage' : 'memory' };
+      const store = await resolveStore();
+      return { ok: true, mode: 'local', runtime: 'browser-es2022', storage: store.mode === 'indexeddb' ? 'indexeddb' : (store.mode === 'web-storage' ? 'localStorage' : 'memory') };
     },
 
     async getScenarios() {
@@ -157,7 +159,7 @@ export function createLocalApi({ SimEngine = null, getScenariosDto = null, loadE
     },
 
     async listSaves() {
-      return docStore.list();
+      return (await resolveStore()).list();
     },
 
     async createSave(name, scenarioCode = '184', gender = 'male') {
@@ -179,24 +181,26 @@ export function createLocalApi({ SimEngine = null, getScenariosDto = null, loadE
     },
 
     async openSave(campaignId) {
-      const snap = await docStore.get(campaignId);
-      if (!snap) throw makeHttpLikeError('save_not_found', 'Không tìm thấy bản lưu trên máy.', 404);
-      const { SimEngine: Engine } = await ensureEngineMod();
+      const store = await resolveStore();
+      const engine = await hydrateFromStore(store, campaignId);
+      if (!engine) throw makeHttpLikeError('save_not_found', 'Không tìm thấy bản lưu trên máy.', 404);
       activeId = campaignId;
-      activeEngine = Engine.fromSnapshot(snap);
-      await docStore.setActiveId(campaignId);
+      activeEngine = engine;
+      await store.setActiveId(campaignId);
       return activeEngine.getHudState();
     },
 
     async closeSave() {
       activeId = null;
       activeEngine = null;
-      await docStore.setActiveId(null);
+      await (await resolveStore()).setActiveId(null);
       return { ok: true };
     },
 
     async duplicateSave(campaignId) {
-      const snap = await docStore.get(campaignId);
+      const store = await resolveStore();
+      const engine = await hydrateFromStore(store, campaignId);
+      const snap = engine?.serialize();
       if (!snap) throw makeHttpLikeError('save_not_found', 'Không tìm thấy bản lưu để nhân bản.', 404);
       const newId = makeId('cmp');
       const cloned = JSON.parse(JSON.stringify(snap));
@@ -204,11 +208,11 @@ export function createLocalApi({ SimEngine = null, getScenariosDto = null, loadE
       cloned.meta.campaignId = newId;
       cloned.meta.name = `${cloned.meta.name || 'Lữ Khách'} (Bản sao)`.slice(0, 40);
       cloned.meta.lastPlayedUtc = new Date().toISOString();
-      return docStore.put(newId, cloned, snapshotMeta(newId, cloned));
+      return store.put(newId, cloned, snapshotMeta(newId, cloned));
     },
 
     async deleteSave(campaignId) {
-      await docStore.delete(campaignId);
+      await (await resolveStore()).delete(campaignId);
       if (activeId === campaignId) {
         activeId = null;
         activeEngine = null;
@@ -218,13 +222,13 @@ export function createLocalApi({ SimEngine = null, getScenariosDto = null, loadE
 
     async getState() {
       if (!activeEngine) {
-        const savedActiveId = await docStore.getActiveId();
+        const store = await resolveStore();
+        const savedActiveId = await store.getActiveId();
         if (savedActiveId) {
-          const snap = await docStore.get(savedActiveId);
-          if (snap) {
-            const { SimEngine: Engine } = await ensureEngineMod();
+          const engine = await hydrateFromStore(store, savedActiveId);
+          if (engine) {
             activeId = savedActiveId;
-            activeEngine = Engine.fromSnapshot(snap);
+            activeEngine = engine;
           }
         }
       }
@@ -275,12 +279,23 @@ export function createLocalApi({ SimEngine = null, getScenariosDto = null, loadE
       return res;
     },
 
-    async exportSave(campaignId = null) {
-      const targetId = campaignId || activeId || (await docStore.getActiveId());
+    async exportSave(campaignId = null, { format = 'json' } = {}) {
+      const store = await resolveStore();
+      const targetId = campaignId || activeId || (await store.getActiveId());
       if (!targetId) throw makeHttpLikeError('save_not_found', 'Không có bản lưu nào để xuất.', 404);
-      const snap = targetId === activeId && activeEngine ? activeEngine.serialize() : await docStore.get(targetId);
+      const snap = targetId === activeId && activeEngine ? activeEngine.serialize() : await (async () => {
+        const engine = await hydrateFromStore(store, targetId);
+        return engine?.serialize() || null;
+      })();
       if (!snap) throw makeHttpLikeError('save_not_found', 'Không tìm thấy dữ liệu bản lưu.', 404);
       const meta = snapshotMeta(targetId, snap);
+      if (format === 'simz') {
+        const jsonText = targetId === activeId && activeEngine && typeof activeEngine.toJson === 'function'
+          ? activeEngine.toJson() : JSON.stringify(snap);
+        const rawBytes = new TextEncoder().encode(jsonText).length;
+        const bytes = await encodeSimz(jsonText, { compress: true });
+        return { filename: `${slugifyName(meta.name)}-${meta.gameDate}.simz`, bytes, format: 'simz', rawBytes, compressedBytes: bytes.length };
+      }
       const payload = writeEnvelope(snap, {
         format: SAVE_FILE_FORMAT,
         version: SAVE_FILE_VERSION,
@@ -295,18 +310,25 @@ export function createLocalApi({ SimEngine = null, getScenariosDto = null, loadE
     },
 
     async importSave(rawTextOrObj) {
+      const store = await resolveStore();
       let decoded;
-      try {
-        decoded = readEnvelope(rawTextOrObj, {
-          format: SAVE_FILE_FORMAT,
-          targetVersion: SAVE_FILE_VERSION,
-          allowRaw: true
-        });
-      } catch (err) {
-        if (err?.code === 'storage.invalid_json') {
-          throw makeHttpLikeError('save_invalid_json', 'File nhập không phải JSON hợp lệ.', 400);
+      if (isSimzBytes(rawTextOrObj)) {
+        try { decoded = await decodeSimz(rawTextOrObj); } catch {
+          throw makeHttpLikeError('save_invalid_format', 'File .simz bị hỏng hoặc sai định dạng.', 400);
         }
-        throw makeHttpLikeError('save_invalid_format', 'Cấu trúc file lưu không hợp lệ.', 400);
+      } else {
+        try {
+          decoded = readEnvelope(rawTextOrObj, {
+            format: SAVE_FILE_FORMAT,
+            targetVersion: SAVE_FILE_VERSION,
+            allowRaw: true
+          });
+        } catch (err) {
+          if (err?.code === 'storage.invalid_json') {
+            throw makeHttpLikeError('save_invalid_json', 'File nhập không phải JSON hợp lệ.', 400);
+          }
+          throw makeHttpLikeError('save_invalid_format', 'Cấu trúc file lưu không hợp lệ.', 400);
+        }
       }
 
       const candidate = decoded.state;
@@ -322,9 +344,10 @@ export function createLocalApi({ SimEngine = null, getScenariosDto = null, loadE
 
       // Hydrate through SimEngine to verify integrity
       const { SimEngine: Engine } = await ensureEngineMod();
-      const hydrated = Engine.fromSnapshot(cloned);
+      const hydrated = typeof Engine.fromJson === 'function'
+        ? Engine.fromJson(JSON.stringify(cloned)) : Engine.fromSnapshot(cloned);
       const verifiedSnap = hydrated.serialize();
-      return docStore.put(newId, verifiedSnap, snapshotMeta(newId, verifiedSnap, decoded.meta || {}));
+      return store.put(newId, verifiedSnap, snapshotMeta(newId, verifiedSnap, decoded.meta || {}));
     }
   };
 }

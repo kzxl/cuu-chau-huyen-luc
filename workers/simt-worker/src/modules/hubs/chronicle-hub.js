@@ -111,21 +111,29 @@ import {
   renderPlayerStallScreen,
   renderSpiritVeinSection,
 } from '../expansion-screens.js';
+import { readLeisureState, renderSketchbookSection } from '../leisure.js';
 import { readSpiritVein } from '../spirit-vein.js';
 
 
 function renderWonderSection(state) {
+  const stamped = readLeisureState(state).stampedWonders;
   const rows = WONDERS.map((wonder) => {
     const city = findCity(wonder.cityId);
     const seenDay = readWonderDay(state, wonder.code);
+    const seal = stamped[wonder.code] ?? null;
+    const cmds = seenDay && !seal
+      ? [{ id: `leisure:stamp:${wonder.code}`, label: 'Đóng triện lưu bút', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: '0 ngày' }]
+      : [];
+    const details = [
+      { label: 'Truyền thuyết', value: wonder.loreVi },
+      { label: 'Cách tới', value: `Tới ${city.nameVi} rồi bấm Du ngoạn.` },
+      ...(seal ? [{ label: seal.sealVi, value: seal.verseVi }] : []),
+    ];
     return {
-      cells: [wonder.nameVi, city.nameVi, findContinent(city.continent).nameVi, seenDay ? 'Đã chiêm ngưỡng' : 'Chưa tới'],
-      commands: [],
+      cells: [wonder.nameVi, city.nameVi, findContinent(city.continent).nameVi, seal ? `Đã đóng triện` : seenDay ? 'Đã chiêm ngưỡng' : 'Chưa tới'],
+      commands: cmds,
       title: wonder.nameVi,
-      details: [
-        { label: 'Truyền thuyết', value: wonder.loreVi },
-        { label: 'Cách tới', value: `Tới ${city.nameVi} rồi bấm Du ngoạn.` }
-      ],
+      details,
       rarityHint: seenDay ? 'legendary' : 'common',
       isMuted: !seenDay,
       focusCityId: city.id,
@@ -246,6 +254,7 @@ export function renderChronicleHub(state) {
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',
+    defaultChip: 'ranking',
     filterChips: [
       { key: 'all', label: 'Tất cả' },
       { key: 'bestiary', label: `Dã ngoại (${bestiary.discoveredCount}/${bestiary.totalLairs})` },
@@ -272,6 +281,7 @@ export function renderChronicleHub(state) {
       ...(chronicle.sections || []).map((s) => tagRows(s, 'chronicle')),
       ...lore.sections,
       wonders.section,
+      tagRows(renderSketchbookSection(state), 'wonder'),
     ],
   };
 }

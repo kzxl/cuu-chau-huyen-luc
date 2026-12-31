@@ -1,5 +1,5 @@
 /**
- * Cultivation Methods (Tâm Pháp Chủ Tu & Phụ Tu — Vạn Kiếp Tu Tiên multi-slot style).
+ * Cultivation Methods (Tâm Pháp Chủ Tu & Phụ Tu — multi-slot progression).
  * - 1 Primary slot (100% stats + Primary Passive) + 0..4 Auxiliary slots unlocked by realm tier (50% stats).
  * - Automatic resonance synergies when equipping matching or diverse multi-element sets.
  * - Deterministic comprehension from Seclusion, Meditation, Realm Exploration, Gates, and Stroll wonders (never mutates rngState).
@@ -354,7 +354,7 @@ export function findCultivationMethod(code) {
   return METHOD_BY_CODE.get(String(code ?? '').trim()) ?? null;
 }
 
-/** Max auxiliary method slots unlocked by realm tier (Vạn Kiếp Tu Tiên multi-gongfa progression). */
+/** Max auxiliary method slots unlocked by realm tier (multi-slot cultivation method progression). */
 export function maxAuxMethodSlots(state) {
   const tier = Math.max(0, Math.trunc(Number(state?.cultivation?.realmTier) || 0));
   return Math.min(4, tier); // 0 at Mortal, 1 at Luyện Khí, 2 at Trúc Cơ, 3 at Kim Đan, 4 at Nguyên Anh+
