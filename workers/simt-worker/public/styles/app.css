@@ -967,6 +967,12 @@
   gap: 7px;
 }
 
+/* Long rewards wrap instead of running off a phone screen. */
+.global-cmd-bar .btn {
+  max-width: 100%;
+  white-space: normal;
+}
+
 /* Section wrapper */
 .section-block {
   display: flex;
