@@ -845,7 +845,7 @@ export function renderWorkshopRecipesSection(state) {
       ],
       iconHint: recipe.category,
       rarityHint: out?.rarity ?? 'common',
-      flag: !known ? { text: 'Chưa học', tone: 'warning' } : isReady ? { text: 'Đủ nguyên liệu', tone: 'good' } : null,
+      flag: !known ? { text: 'Chưa học', tone: 'warn' } : isReady ? { text: 'Đủ nguyên liệu', tone: 'good' } : null,
       tags: ['craft'],
       isMuted: !known || !isReady,
       isMore: false,

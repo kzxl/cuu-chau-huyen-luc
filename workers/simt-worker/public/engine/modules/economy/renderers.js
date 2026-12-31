@@ -308,7 +308,7 @@ export function renderProfessionsScreen(state) {
         tags: [recipe.category]
       }),
       key: `recipe:${recipe.id}`,
-      flag: !known ? { text: 'Chưa học', tone: 'warning' } : isReady ? { text: 'Đủ nguyên liệu', tone: 'good' } : null,
+      flag: !known ? { text: 'Chưa học', tone: 'warn' } : isReady ? { text: 'Đủ nguyên liệu', tone: 'good' } : null,
       isMore: false,
       order: known && isReady ? 0 : 1
     };

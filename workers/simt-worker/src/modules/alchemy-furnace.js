@@ -772,7 +772,7 @@ export function renderAlchemyFurnaceSection(state) {
         kind: 'Primary',
         requiresQuantity: false,
         hasPreview: true,
-        cost: qi >= qiCost ? `${qiCost} linh khí` : `${fee} linh thạch`,
+        cost: `${qi >= qiCost ? `${qiCost} khí` : `${fee} LT`} · 1 ngày`,
       });
     } else if (hasIngredients) {
       const gentle = computeBrewOdds(state, recipe, 'gentle');
