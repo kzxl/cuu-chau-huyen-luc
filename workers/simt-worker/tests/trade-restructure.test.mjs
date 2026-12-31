@@ -148,7 +148,7 @@ test('Bazaar lists each item once and puts carried goods first', () => {
   assert.ok(!rest.some((s) => s.rows.some((r) => r.commands.some((c) => c.id.startsWith('list:')))));
 });
 
-test('Spirit rice and tea can be used', () => {
+test('Spirit rice and tea can be used raw, at the price of their side effects', () => {
   const e = newGame('trade_use');
   const cityId = e.state.player.currentCityId;
   e.state.player.stamina = 50;
@@ -156,6 +156,6 @@ test('Spirit rice and tea can be used', () => {
   e.state.bag[cityId][2] = 1;
   run(e, 'trade.bazaar', 'use:1', 1);
   run(e, 'trade.bazaar', 'use:2', 1);
-  assert.equal(e.state.player.stamina, 60);
-  assert.equal(e.state.player.fatigue, 14);
+  assert.equal(e.state.player.stamina, 56, '+10 from rice, -4 from chewing dry leaves');
+  assert.equal(e.state.player.fatigue, 18, '+4 from raw rice, -6 from tea');
 });

@@ -13,9 +13,9 @@ test('E2E: Bookmark rare node -> Intel Auction hype & hammer -> NPC wallet debit
   assert.ok(Array.isArray(map.bookmarks));
   assert.equal(map.bookmarks.length, 1);
 
-  // trade.crafts keeps exact 6 filter chips and shows bookmark actions
+  // trade.crafts keeps exact 7 filter chips and shows bookmark actions
   const crafts = e.getScreen('trade.crafts');
-  assert.equal(crafts.filterChips.length, 6);
+  assert.equal(crafts.filterChips.length, 7);
   const bmSec = crafts.sections.find((s) => s.heading === 'Mật Tọa & Hộp Ngọc Bảo Quản');
   assert.ok(bmSec);
   assert.ok(bmSec.rows.flatMap((r) => r.commands || []).some((c) => c.id === `intel_auc:open:${bm.id}`));

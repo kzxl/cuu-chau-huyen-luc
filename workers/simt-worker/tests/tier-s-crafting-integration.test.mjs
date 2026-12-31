@@ -311,11 +311,11 @@ test('S4 realm suppression bonus on startTribulation, sacrifice on wave 2, reset
   assert.equal(computeRealmSuppressionBonus(e.state).suppressionDays, 0);
 });
 
-test('Declutter: trade.crafts keeps exactly 5 chips; fresh mortal hides both new sections without creating state', () => {
+test('Declutter: trade.crafts keeps exactly 6 chips; fresh mortal hides both new sections without creating state', () => {
   const e = fresh(306, 46);
   const crafts = e.getScreen('trade.crafts');
-  assert.deepEqual(crafts.filterChips.map((ch) => ch.key), ['all', 'alchemy', 'craft', 'commission', 'gather', 'guild']);
-  assert.equal(crafts.filterChips.filter((ch) => ch.key !== 'all').length, 5);
+  assert.deepEqual(crafts.filterChips.map((ch) => ch.key), ['all', 'alchemy', 'craft', 'cook', 'commission', 'gather', 'guild']);
+  assert.equal(crafts.filterChips.filter((ch) => ch.key !== 'all').length, 6);
   const flame = crafts.sections.find((s) => s.heading === FLAME_HEADING);
   const evo = crafts.sections.find((s) => s.heading === EVO_HEADING);
   for (const sec of [flame, evo]) {
@@ -336,7 +336,7 @@ test('Declutter: trade.crafts keeps exactly 5 chips; fresh mortal hides both new
   addBag(e, 16, 1);
   ok(e.executeCommand('trade.crafts', 'craft_evo:deconstruct:16:1'));
   const crafts2 = e.getScreen('trade.crafts');
-  assert.equal(crafts2.filterChips.length, 6);
+  assert.equal(crafts2.filterChips.length, 7);
   const flame2 = crafts2.sections.find((s) => s.heading === FLAME_HEADING);
   const evo2 = crafts2.sections.find((s) => s.heading === EVO_HEADING);
   assert.ok(flame2.rows.length > 0 && flame2.rows.every((r) => r.tags?.[0] === 'alchemy'));

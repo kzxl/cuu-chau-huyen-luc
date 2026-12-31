@@ -41,6 +41,7 @@ import {
   relicHolders,
 } from '../stroll-lore/index.js';
 import { constitutionForHero, npcConstitutionDetails, npcConstitutionLabel, playerConstitutionView } from '../constitutions.js';
+import { activeMeal } from '../cooking-data.js';
 import { CATEGORY_VI, ITEMS, RARITY_VI, itemGroup } from '../economy-data.js';
 import {
   EQUIP_SLOTS,
@@ -126,6 +127,7 @@ import { buildSpiritBeastsView } from '../spirit-beasts.js';
 import { buildResistancesTitlesView, computeTitleBonuses, renderResistancesTitlesSection } from '../resistances-titles.js';
 
 import { REALM_TIER_NAMES, cityBagQty, effectLabel, tagRows } from './shared.js';
+import { itemSideRows } from '../economy/shared.js';
 
 const ATTRIBUTE_LABELS = [
   ['war', 'Chiến'],
@@ -511,6 +513,7 @@ export function renderCultivationHub(state) {
         { label: 'Chiến lực', value: `${combat.total} = Võ ${combat.war} + Cảnh ${combat.realmBonus} + Môn đồ ${combat.retainerBonus} + Kỹ ${combat.skillBonus} + Pháp bảo ${combat.gearBonus}` },
         { label: 'Thể lực', value: `${state.player?.stamina ?? 0}/${state.player?.maxStamina ?? 0}` },
         { label: 'Mệt / Tâm ma', value: `${state.player?.fatigue ?? 0} / ${state.player?.stress ?? 0}` },
+        ...(activeMeal(state) ? [{ label: 'Dư vị', value: `${activeMeal(state).nameVi}, còn ${activeMeal(state).daysLeft} ngày` }] : []),
         { label: 'Pháp bảo', value: gear.activeNames.length > 0 ? gear.activeNames.join(' · ') : 'Chưa mang pháp bảo' },
       ],
       rarityHint: 'rare',
@@ -639,6 +642,7 @@ export function renderInventoryHub(state) {
         details: [
           { label: 'Loại', value: `${CATEGORY_VI[item.category] || 'Vật phẩm'} · ${RARITY_VI[item.rarity] || ''}` },
           { label: 'Công hiệu', value: effect },
+          ...itemSideRows(item),
           { label: 'Giá thu mua tại thành', value: `${pricing.sellPrice} linh thạch/đv` },
           { label: 'Mô tả', value: item.descVi || '—' },
         ],

@@ -7,7 +7,8 @@ import { SimError, ensureCultivationState, ensureWorldSimState, syncSubStage } f
 import { clampFinite as clamp, logChronicle } from '../../core/state-utils.js';
 import { CITIES, CULTIVATION_TIERS, ROUTES, findCity, findShortestPath, getCelestialPhenomenon, getConnectedCityIds } from '../../core/world-data.js';
 import { findHero } from '../character-data.js';
-import { CATEGORY_VI, ITEMS, RARITY_VI, RECIPES, SEEDS, findItem, isSoldAt, itemGroup } from '../economy-data.js';
+import { CATEGORY_VI, ITEMS, RARITY_VI, RECIPES, REFINE_HINT_VI, SEEDS, findItem, isSoldAt, itemGroup } from '../economy-data.js';
+import { findDish } from '../cooking-data.js';
 import { awardGuildXp, getGuildRank } from '../guilds.js';
 import { scaleFatigueGain, scalePillToxicity } from '../constitutions.js';
 
@@ -187,6 +188,8 @@ export function effectHint(item) {
   if (item.effect.qi) parts.push(`+${item.effect.qi} linh khí`);
   if (item.effect.stamina) parts.push(`+${item.effect.stamina} thể lực`);
   if (item.effect.fatigueRelief) parts.push(`-${item.effect.fatigueRelief} mệt`);
+  if (item.effect.heartDemonRelief) parts.push(`-${item.effect.heartDemonRelief} tâm ma`);
+  if (item.effect.toxicityRelief) parts.push(`-${item.effect.toxicityRelief} đan độc`);
   return parts.join(', ');
 }
 
@@ -194,11 +197,39 @@ export function kindOf(item) {
   return `${CATEGORY_VI[item.category]} · ${RARITY_VI[item.rarity]}`;
 }
 
+const SIDE_VI = { stamina: 'thể lực', fatigue: 'mệt', heartDemon: 'tâm ma', toxicity: 'đan độc' };
+const BUFF_VI = { fatigue: 'mệt tích lũy', toxicity: 'đan độc tích lũy', demon: 'tâm ma tích lũy' };
+
+/** Amounts of a side effect in words; stamina is the only one that goes down. */
+export function sideText(amounts) {
+  return Object.keys(SIDE_VI).filter((key) => amounts?.[key] > 0)
+    .map((key) => `${key === 'stamina' ? '-' : '+'}${amounts[key]} ${SIDE_VI[key]}`).join(', ');
+}
+
+export function mealBuffText(buff) {
+  const effects = Object.keys(BUFF_VI).filter((key) => buff[key] < 1)
+    .map((key) => `giảm ${Math.round((1 - buff[key]) * 100)}% ${BUFF_VI[key]}`);
+  return `${buff.nameVi}, ${buff.days} ngày: ${effects.join(', ')}`;
+}
+
+/** What a raw item costs the body, how to avoid it, and what a dish leaves behind. */
+export function itemSideRows(item) {
+  const rows = [];
+  if (item.sideEffect) {
+    rows.push({ label: 'Tác dụng phụ', value: `${sideText(item.sideEffect)} (${item.sideVi})` });
+    rows.push({ label: 'Chế biến', value: REFINE_HINT_VI[item.refineBy] });
+  }
+  const buff = findDish(item.id)?.buff;
+  if (buff) rows.push({ label: 'Dư vị', value: mealBuffText(buff) });
+  return rows;
+}
+
 export function itemDetails(item, extra = []) {
   return [
     { label: 'Mô tả', value: item.descVi },
     { label: 'Loại', value: kindOf(item) },
     { label: 'Công hiệu', value: effectHint(item) },
+    ...itemSideRows(item),
     ...extra
   ];
 }

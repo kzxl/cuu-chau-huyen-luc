@@ -140,6 +140,9 @@ export function biomeOfCity(cityOrId) {
   };
 }
 
+/** Trees, ghosts, and shelled insects leave no meat behind. */
+export const MEATLESS_FAMILIES = new Set(['ancient_treant', 'miasma_wraith', 'white_tiger_shade', 'venom_spider', 'sand_scorpion', 'gold_beetle']);
+
 export const MONSTER_FAMILIES = [
   // Forest (3)
   {

@@ -1,4 +1,5 @@
 /** Innate cultivator constitutions. Linh căn governs qi intake; thể chất is the body itself. */
+import { mealMultiplier } from './cooking-data.js';
 
 const TIER_LABEL = {
   mortal: 'Phàm phẩm',
@@ -325,14 +326,14 @@ export function constitutionExpMult(state) {
 }
 
 export function scalePillToxicity(state, gain) {
-  const mult = constitutionEffects(state).toxicity ?? 1;
+  const mult = (constitutionEffects(state).toxicity ?? 1) * mealMultiplier(state, 'toxicity');
   return Math.max(0, Math.round(Number(gain || 0) * mult));
 }
 
 export function scaleFatigueGain(state, delta) {
   const amount = Number(delta || 0);
   if (!(amount > 0)) return amount;
-  const scale = constitutionEffects(state).fatigue ?? 1;
+  const scale = (constitutionEffects(state).fatigue ?? 1) * mealMultiplier(state, 'fatigue');
   if (scale === 1) return amount;
   return Math.max(1, Math.round(amount * scale));
 }
@@ -340,7 +341,7 @@ export function scaleFatigueGain(state, delta) {
 export function scaleHeartDemonGain(state, gain) {
   const amount = Number(gain || 0);
   if (!(amount > 0)) return amount;
-  const scale = constitutionEffects(state).demon ?? 1;
+  const scale = (constitutionEffects(state).demon ?? 1) * mealMultiplier(state, 'demon');
   if (scale === 1) return amount;
   return Math.max(1, Math.round(amount * scale));
 }

@@ -10,7 +10,8 @@ import { findHero } from '../character-data.js';
 import { CATEGORY_VI, ITEMS, RARITY_VI, RECIPES, SEEDS, findItem, isSoldAt, itemGroup } from '../economy-data.js';
 import { awardGuildXp, getGuildRank } from '../guilds.js';
 import { computeHeavenlyBoardBonuses } from '../heavenly-board.js';
-import { scaleFatigueGain, scalePillToxicity } from '../constitutions.js';
+import { scaleFatigueGain, scaleHeartDemonGain, scalePillToxicity } from '../constitutions.js';
+import { findDish } from '../cooking-data.js';
 import { NON_PILL_ALCHEMY_IDS, consumePillQualityBonus } from '../alchemy-furnace.js';
 
 import {
@@ -34,12 +35,14 @@ import {
   findSeed,
   ingredientText,
   isVaultOpen,
+  mealBuffText,
   measurePlot,
   requireItem,
   resolveMoney,
   resolveQty,
   setQty,
   shipFee,
+  sideText,
   sink,
   source,
   storedQty,
@@ -101,6 +104,11 @@ function roomSum(room) {
   return room.exp + room.qi + room.stamina + room.fatigueRelief + room.heartDemonRelief + room.toxicityRelief;
 }
 
+/** Foundation recovers with the poison actually cleared, one point per 4 and at most 6 per item. */
+function foundationFromRelief(relieved) {
+  return Math.min(6, Math.ceil(relieved / 4));
+}
+
 function applyRoom(state, room, item = null, toxMult = 1) {
   const c = ensureCultivationState(state);
   c.cultivationExp = clamp(c.cultivationExp + room.exp, 0, 2500);
@@ -110,7 +118,7 @@ function applyRoom(state, room, item = null, toxMult = 1) {
   c.heartDemon = clamp((c.heartDemon || 0) - room.heartDemonRelief, 0, 100);
   if (room.toxicityRelief > 0) {
     c.pillToxicity = clamp((c.pillToxicity || 0) - room.toxicityRelief, 0, 100);
-    c.foundation = clamp((c.foundation || 80) + 6, 0, 100);
+    c.foundation = clamp((c.foundation || 80) + foundationFromRelief(room.toxicityRelief), 0, 100);
   }
   let toxAdded = 0;
   if (item && item.category === 'pill' && item.effect?.exp) {
@@ -132,7 +140,7 @@ function describeRoom(room) {
   if (room.stamina) parts.push(`+${room.stamina} thể lực`);
   if (room.fatigueRelief) parts.push(`-${room.fatigueRelief} mệt`);
   if (room.heartDemonRelief) parts.push(`-${room.heartDemonRelief} tâm ma`);
-  if (room.toxicityRelief) parts.push(`-${room.toxicityRelief} đan độc, +6 căn cơ`);
+  if (room.toxicityRelief) parts.push(`-${room.toxicityRelief} đan độc`);
   return parts.join(', ');
 }
 
@@ -141,29 +149,68 @@ function useItems(state, item, qty) {
   let toxTotal = 0;
   let perfectUsed = 0;
   let superiorUsed = 0;
+  let mealBuff = null;
+  const sideTotal = { stamina: 0, fatigue: 0, heartDemon: 0, toxicity: 0 };
+  const dish = findDish(item.id);
   const total = { exp: 0, qi: 0, stamina: 0, fatigueRelief: 0, heartDemonRelief: 0, toxicityRelief: 0 };
+  const foundationBefore = ensureCultivationState(state).foundation || 80;
   for (let i = 0; i < qty; i += 1) {
     const roomCheck = effectRoom(state, item.effect);
-    if (roomSum(roomCheck) <= 0) break;
+    const hasRoom = roomSum(roomCheck) > 0;
+    // A dish with nothing left to restore is still worth one serving for its lasting effect.
+    const buffOnly = !hasRoom && used === 0 && Boolean(dish?.buff);
+    if (!hasRoom && !buffOnly) break;
     const q = item.category === 'pill'
       ? consumePillQualityBonus(state, item.id)
       : { tier: 'standard', effectMult: 1, toxMult: 1 };
     const room = effectRoom(state, scaledEffect(item.effect, q.effectMult));
-    if (roomSum(room) <= 0) break;
-    if (q.tier === 'perfect') perfectUsed += 1;
-    else if (q.tier === 'superior') superiorUsed += 1;
-    toxTotal += applyRoom(state, room, item, q.toxMult);
-    total.exp += room.exp;
-    total.qi += room.qi;
-    total.stamina += room.stamina;
-    total.fatigueRelief += room.fatigueRelief;
-    total.heartDemonRelief += room.heartDemonRelief;
-    total.toxicityRelief += room.toxicityRelief;
+    if (hasRoom && roomSum(room) <= 0) break;
+    if (hasRoom && q.tier === 'perfect') perfectUsed += 1;
+    else if (hasRoom && q.tier === 'superior') superiorUsed += 1;
+    if (hasRoom) {
+      toxTotal += applyRoom(state, room, item, q.toxMult);
+      total.exp += room.exp;
+      total.qi += room.qi;
+      total.stamina += room.stamina;
+      total.fatigueRelief += room.fatigueRelief;
+      total.heartDemonRelief += room.heartDemonRelief;
+      total.toxicityRelief += room.toxicityRelief;
+    }
+    const side = item.sideEffect || {};
+    if (side.stamina) {
+      const lost = Math.min(state.player.stamina || 0, Math.max(0, Math.round(side.stamina)));
+      state.player.stamina = Math.max(0, (state.player.stamina || 0) - lost);
+      sideTotal.stamina += lost;
+    }
+    if (side.fatigue) {
+      const before = state.player.fatigue || 0;
+      state.player.fatigue = clamp(before + scaleFatigueGain(state, side.fatigue), 0, 100);
+      sideTotal.fatigue += state.player.fatigue - before;
+    }
+    if (side.heartDemon) {
+      const c = ensureCultivationState(state);
+      const before = c.heartDemon || 0;
+      c.heartDemon = clamp(before + scaleHeartDemonGain(state, side.heartDemon), 0, 100);
+      sideTotal.heartDemon += c.heartDemon - before;
+    }
+    if (side.toxicity) {
+      const c = ensureCultivationState(state);
+      const before = c.pillToxicity || 0;
+      c.pillToxicity = clamp(before + scalePillToxicity(state, side.toxicity), 0, 100);
+      sideTotal.toxicity += c.pillToxicity - before;
+    }
+    if (dish?.buff) {
+      state.player.meal = { dishId: dish.itemId, untilDay: Number(state.clock?.dayIndex ?? 0) + dish.buff.days };
+      mealBuff = dish.buff;
+    }
     used += 1;
+    if (buffOnly) break;
   }
   if (used <= 0) throw new SimError('economy.cannot_use', `${item.nameVi} không còn chỗ để ngấm thêm.`);
   addQty(state, state.player.currentCityId, item.id, -used);
   let summary = describeRoom(total);
+  const foundationGain = (state.cultivation.foundation || 80) - foundationBefore;
+  if (foundationGain > 0) summary += `, +${foundationGain} căn cơ`;
   if (perfectUsed > 0 || superiorUsed > 0) {
     const qParts = [];
     if (perfectUsed > 0) qParts.push(`${perfectUsed} Cực Phẩm`);
@@ -176,6 +223,9 @@ function useItems(state, item, qty) {
       summary += ' (Cảnh báo: đan độc tích tụ, cần Tẩy Tủy hoặc Thanh Tâm Đan!)';
     }
   }
+  const suffered = sideText(sideTotal);
+  if (suffered) summary += `; tác dụng phụ ${suffered} (${item.sideVi})`;
+  if (mealBuff) summary += `${summary ? '; ' : ''}${mealBuffText(mealBuff)}`;
   return { used, summary };
 }
 
@@ -254,7 +304,10 @@ function commandPlan(state, screenId, commandId, quantity) {
       const owned = cityItemQty(state, city.id, item.id);
       if (owned < 1) throw new SimError('bag.insufficient', `Trong túi ${city.nameVi} không có ${item.nameVi}.`);
       const take = Math.min(qty, owned);
-      return { text: `Dùng tối đa ${take} ${item.nameVi}. ${effectHint(item)} Phần dư nếu đã đầy sẽ không bị nuốt.`, apply: () => {
+      const side = item.sideEffect ? ` Tác dụng phụ: ${sideText(item.sideEffect)} (${item.sideVi}).` : '';
+      const buff = findDish(item.id)?.buff;
+      const after = buff ? ` Dư vị: ${mealBuffText(buff)}.` : '';
+      return { text: `Dùng tối đa ${take} ${item.nameVi}. ${effectHint(item)}.${side}${after} Phần dư nếu đã đầy sẽ không bị nuốt.`, apply: () => {
         const used = useItems(state, item, take);
         return { message: `Đã dùng ${used.used} ${item.nameVi}: ${used.summary}.`, daysAdvanced: 0 };
       } };

@@ -235,7 +235,7 @@ test('Soul puppet reinforce & abode ward reinforce work with caps and decluttere
   const crafts0 = e.getScreen('trade.crafts');
   assert.deepEqual(
     crafts0.filterChips.map((c) => c.key),
-    ['all', 'alchemy', 'craft', 'commission', 'gather', 'guild']
+    ['all', 'alchemy', 'craft', 'cook', 'commission', 'gather', 'guild']
   );
   assert.equal(crafts0.sections.find((s) => /Khí Văn & Khí Linh/.test(s.heading)).rows.length, 0);
   assert.equal(crafts0.sections.find((s) => /Tế Luyện Hồn Khôi/.test(s.heading)).rows.length, 0);

@@ -46,6 +46,7 @@ import { pushSessionBeat } from './event-beats.js';
 import { recordKarmaAction } from './world-sim.js';
 import { applyNpcRipple, recordNpcMemory } from './npc-interactions.js';
 import {
+  MEATLESS_FAMILIES,
   BIOMES,
   MONSTER_FAMILIES,
   WILD_LAIRS,
@@ -668,6 +669,11 @@ function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutR
   const dropItemId = dropPool[roll(state, 0, dropPool.length - 1)];
   addLootItem(session.loot, dropItemId, dropItemId === 55 ? 1 : (session.step >= 3 ? 2 : 1));
   const droppedNames = [findItem(dropItemId)?.nameVi || `#${dropItemId}`];
+  const familyCode = lair?.familyCode ?? String(enemies[0]?.code).replace(/_(minion|elite|boss)$/, '');
+  if (!MEATLESS_FAMILIES.has(familyCode)) {
+    addLootItem(session.loot, 56, session.step >= 3 ? 2 : 1);
+    droppedNames.push(findItem(56).nameVi);
+  }
 
   if (lair && session.step >= 3) {
     addLootItem(session.loot, 55, 1); // King Beast Blood guaranteed from lair boss!

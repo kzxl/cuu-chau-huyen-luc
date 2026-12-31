@@ -38,6 +38,7 @@ import {
   relicHolders,
 } from '../stroll-lore/index.js';
 import { constitutionForHero, npcConstitutionDetails, npcConstitutionLabel, playerConstitutionView } from '../constitutions.js';
+import { renderCookingSection } from '../cooking.js';
 import { CATEGORY_VI, ITEMS, RARITY_VI, findItem, itemGroup } from '../economy-data.js';
 import {
   EQUIP_SLOTS,
@@ -442,6 +443,7 @@ export function renderCraftsHub(state) {
       { key: 'all', label: 'Tất cả' },
       { key: 'alchemy', label: 'Luyện đan' },
       { key: 'craft', label: 'Rèn & Phù' },
+      { key: 'cook', label: 'Nấu nướng' },
       { key: 'commission', label: 'Ủy thác' },
       { key: 'gather', label: 'Thu thập' },
       { key: 'guild', label: 'Công hội' },
@@ -461,6 +463,7 @@ export function renderCraftsHub(state) {
       tagRows(renderArtifactCraftSection(state), 'craft'),
       tagRows(renderRunewordCodexSection(state), 'craft'),
       tagRows(renderPuppetForgeSection(state), 'craft'),
+      renderCookingSection(state),
       tagRows(renderCommissionSection(state), 'commission'),
       tagRows(gathering, 'gather'),
       tagRows(renderBookmarksSection(state), 'gather'),

@@ -61,6 +61,7 @@ import { executeSkillEquipCommand, previewSkillEquipCommand } from './combat-ski
 import { currentWildSite, executeWildCommand, leaveWildSite, previewWildCommand } from './wilderness.js';
 import { executeTacticsCommand, previewTacticsCommand, tickTacticsAvatarQueueDays } from './tactics-avatar-queue.js';
 import { executeAppraisalCommand, previewAppraisalCommand } from './appraisal.js';
+import { executeCookingCommand, previewCookingCommand } from './cooking.js';
 import { executeLeisureCommand, previewLeisureCommand } from './leisure.js';
 import { executeWildMarkCommand, previewWildMarkCommand, readWildBookmarks, tickWildBookmarksDays } from './wild-harvest-marks.js';
 import { executeIntelAuctionCommand, previewIntelAuctionCommand, tickNpcWealthDays } from './intel-auction.js';
@@ -646,6 +647,7 @@ export class SimEngine {
     const verb = String(commandId ?? '').split(':')[0];
     if (verb === 'tactics') return previewTacticsCommand(this.state, commandId);
     if (verb === 'leisure') return previewLeisureCommand(this.state, commandId);
+    if (verb === 'cook') return previewCookingCommand(this.state, commandId, quantity);
     if (verb === 'appraise') return previewAppraisalCommand(this.state, commandId, { isFree: hasTitle(this.state, 'dao_insight_sage') });
     if (verb === 'wild_mark') return previewWildMarkCommand(this.state, commandId)?.messageVi || 'Lệnh mật tọa.';
     if (verb === 'intel_auc') return previewIntelAuctionCommand(this.state, commandId)?.message || 'Lệnh đấu giá tin tức.';
@@ -837,6 +839,7 @@ export class SimEngine {
     }
     if (verb === 'tactics') return executeTacticsCommand(this.state, commandId);
     if (verb === 'leisure') return executeLeisureCommand(this.state, commandId);
+    if (verb === 'cook') return executeCookingCommand(this.state, commandId, quantity);
     if (verb === 'appraise') return executeAppraisalCommand(this.state, commandId, { isFree: hasTitle(this.state, 'dao_insight_sage') });
     if (verb === 'wild_mark') {
       const res = executeWildMarkCommand(this.state, commandId);
