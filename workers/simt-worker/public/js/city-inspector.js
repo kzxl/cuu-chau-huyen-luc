@@ -120,6 +120,7 @@ function governorRow(map, city) {
   if (!governor) return null;
   const text = el('span', 'governor-text');
   text.append(`${governor.titleVi}: `, el('strong', '', governor.nameVi));
+  if (governor.aliasVi) text.append(el('span', 'governor-alias', governor.aliasVi));
   const face = portrait(governor.portrait, governor.nameVi);
   return button('city-governor', () => map.onOpenPerson?.(governor.id), face, text, el('span', 'governor-view', 'Xem'));
 }

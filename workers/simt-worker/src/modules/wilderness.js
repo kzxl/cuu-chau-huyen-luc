@@ -1087,6 +1087,7 @@ export function renderWildernessBestiarySections(state) {
       ],
       commands: cmds,
       title: l.nameVi,
+      art: l.familyCode,
       subtitle: `${l.bossNameVi} · ${anchor?.nameVi ?? ''}`,
       flag: discovered ? { text: 'Đã lộ', tone: 'good' } : { text: 'Trong sương', tone: 'warn' },
       details: [
@@ -1118,6 +1119,7 @@ export function renderWildernessBestiarySections(state) {
       ],
       commands: [],
       title: `${f.minion.nameVi} → ${f.elite.nameVi} → ${f.boss.nameVi}`,
+      art: f.code,
       details: [
         { label: 'Yêu tài', value: f.dropIds.map((id) => findItem(id)?.nameVi).filter(Boolean).join(', ') },
         { label: 'Số lần tiêu diệt', value: `Lính ${kMin} · Tinh anh ${kEl} · Vương ${kBoss}` },

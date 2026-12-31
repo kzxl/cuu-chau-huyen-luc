@@ -4,7 +4,7 @@ import { createRng } from '../../core/rng.js';
 import { formatDateShort, fromDayIndex, getSeason, getSolarTerm } from '../../core/clock.js';
 import { buildFinancialReport, chargeLiquid, payLiquid, recentEntries } from '../../core/ledger.js';
 import { SimError, ensureCultivationState, ensureGuildAndFavorState, ensureWorldSimState, syncSubStage } from '../../core/state.js';
-import { CULTIVATION_TIERS, FACTIONS, findCity, findFaction, getCelestialPhenomenon } from '../../core/world-data.js';
+import { CITIES, CULTIVATION_TIERS, FACTIONS, findCity, findFaction, getCelestialPhenomenon } from '../../core/world-data.js';
 import { CATEGORY_VI, findItem } from '../economy-data.js';
 import { getGuildRank } from '../guilds.js';
 import { getNpcDynamicState, recordKarmaAction } from '../world-sim.js';
@@ -21,7 +21,7 @@ import {
   getReputationTitle,
   getSpiritRootTier,
 } from '../character-data.js';
-import { chatWithLocal, playerPortrait, portraitForHero, previewLocalChat } from '../local-npcs.js';
+import { chatWithLocal, playerPortrait, portraitForHero, previewLocalChat, rivalPortrait } from '../local-npcs.js';
 import { buildNpcChatDialogue, saveNpcChatLog } from '../npc-dialogue.js';
 import { applySupportSkillEffect, autoEquipIfSlotFree, buildCombatClash, recordSkillUse, selectCombatSkill } from '../combat-skills.js';
 import { constitutionEffects, constitutionExpMult, ensurePlayerConstitution, scaleFatigueGain } from '../constitutions.js';
@@ -50,7 +50,10 @@ import {
   ensureCharacter,
   findOffice,
   findPerk,
+  foundedSectOf,
+  founderStipend,
   officeOf,
+  resolvePlayerSect,
   isRetained,
   knowsSkill,
   linhThach,
@@ -68,7 +71,7 @@ import {
   syncReputation,
 } from './shared.js';
 import { basePower, computeActiveGear, computeCombatBreakdown, daoCombatTechnique, fightChallenge, findChallenge, rollInt, threatOf } from './combat.js';
-import { alignSect, callNpcFavor, chatWith, favorOf, giftHero, grantNpcFavor, learnSkill, promoteOffice, recruitHero, serveSect } from './social-court.js';
+import { alignSect, callNpcFavor, chatWith, contributeToSect, enlistDisciple, favorOf, foundSect, giftHero, grantNpcFavor, learnSkill, promoteOffice, recruitHero, sendDiscipleHunting, sendDiscipleToGate, serveSect, teachDisciple, tickSectDisciples, tickSectDuties, tickSectUpkeep, upgradeSect, withdrawFromSect } from './social-court.js';
 
 /** The board opens on the leaders and on whoever stands near the player. */
 const SHOWN_RANKS = 10;
@@ -89,7 +92,7 @@ export function renderCityHubScreen(state) {
   const fatigue = state.player.fatigue ?? 0;
   const heartDemon = state.cultivation.heartDemon ?? 0;
   const root = getSpiritRootTier(state.cultivation.rootGrade);
-  const sect = findFaction(state.court.sectId);
+  const sect = resolvePlayerSect(state);
   const alerts = [];
   if (fatigue >= 70) alerts.push({ message: 'Mệt mỏi đã cao. Nghỉ ngơi trước khi trừ yêu hay lên đường.', level: 'Warning', screenId: 'city.hub' });
   if ((state.player.stamina ?? 0) <= 35) alerts.push({ message: 'Thể lực mỏng. Một ngày tĩnh tọa sẽ trả lại kinh mạch.', level: 'Warning', screenId: 'city.hub' });
@@ -256,8 +259,8 @@ export function renderRankingsScreen(state) {
     return {
       name: hero.nameVi,
       portrait: portraitForHero(hero),
-      note: dyn?.realmNameVi ?? hero.titleVi,
-      title: dyn ? `${dyn.realmNameVi} · ${hero.titleVi}` : hero.titleVi,
+      note: [hero.aliasVi, dyn?.realmNameVi ?? hero.titleVi].filter(Boolean).join(' · '),
+      title: dyn ? `${dyn.realmNameVi} · ${hero.aliasVi}` : hero.aliasVi,
       faction: findFaction(hero.factionId)?.nameVi ?? '',
       score: hero.stats.war + hero.stats.ldr + hero.stats.int + hero.stats.pol + hero.stats.com + tierBonus,
       self: false,
@@ -269,7 +272,7 @@ export function renderRankingsScreen(state) {
     portrait: playerPortrait(state.player.gender),
     note: `${selfTier} · ${SUB_STAGE_NAMES[state.cultivation.subStage] ?? SUB_STAGE_NAMES[0]}`,
     title: syncReputation(state).titleVi,
-    faction: findFaction(state.court.sectId)?.nameVi ?? '',
+    faction: resolvePlayerSect(state)?.nameVi ?? '',
     score: selfScore,
     self: true,
     element: 'hư',
@@ -277,8 +280,8 @@ export function renderRankingsScreen(state) {
   for (const rival of (ensureWorldSimState(state).rivals || [])) {
     board.push({
       name: rival.nameVi,
-      portrait: null,
-      note: 'Thương thủ',
+      portrait: rivalPortrait(rival),
+      note: rival.aliasVi || 'Thương thủ',
       title: `Thương thủ · ${formatInt(Math.round(Number(rival.cash) || 0))} linh thạch`,
       faction: rival.guildVi,
       score: Math.round(rival.fame + rival.cash / 30),
@@ -313,14 +316,100 @@ export function renderRankingsScreen(state) {
     isSelf: entry.self,
     isMore: index >= SHOWN_RANKS && Math.abs(index - selfIndex) > 2,
   }));
+  const sectBoard = sectRanking(state);
+  const mine = sectBoard.find((entry) => entry.self);
   return screenDto({
     screenId: 'society.rankings',
     title: 'Phong Vân',
-    statusLine: 'Bảng cộng chiến, thống, trí, chính và mị.',
+    statusLine: mine
+      ? `Bảng cộng chiến, thống, trí, chính và mị. ${mine.name} hạng ${mine.rank}/${sectBoard.length}, quy mô ${mine.scale}.`
+      : 'Bảng cộng chiến, thống, trí, chính và mị.',
     recommendation: 'Bảng này là danh, không phải trận. Trừ yêu vẫn tính chiến, cảnh giới và môn đồ.',
-    metrics: [metric('Điểm của ngươi', selfScore, state.player.name || 'Lữ khách', 'Positive')],
-    sections: [{ ...section('Phong vân bảng', ['Hạng', 'Danh', 'Danh hiệu', 'Phe', 'Điểm'], rows, 'RankingBoard'), moreLabel: 'Các hạng khác', keepsFold: true, lead: rankLead }],
+    metrics: [
+      metric('Điểm của ngươi', selfScore, state.player.name || 'Lữ khách', 'Positive'),
+      ...(mine ? [metric('Hạng tông', `${mine.rank}/${sectBoard.length}`, `${mine.name} · quy mô ${mine.scale}`, 'Positive')] : []),
+    ],
+    sections: [
+      { ...section('Phong vân bảng', ['Hạng', 'Danh', 'Danh hiệu', 'Phe', 'Điểm'], rows, 'RankingBoard'), moreLabel: 'Các hạng khác', keepsFold: true, lead: rankLead },
+      {
+        ...section('Bảng tông môn', ['Hạng', 'Tông', 'Quy mô', 'Thành', 'Binh'], sectBoard.map((entry) => ({
+          ...row([
+            String(entry.rank),
+            entry.name,
+            String(entry.scale),
+            entry.citiesLabel,
+            entry.troopsLabel,
+          ], [], {
+            title: entry.name,
+            rarityHint: entry.self ? 'legendary' : entry.rank <= 3 ? 'epic' : null,
+            details: [
+              detail('Thứ hạng', `${entry.rank}/${sectBoard.length}`),
+              detail('Quy mô', String(entry.scale)),
+              detail('Thành trì', entry.citiesLabel),
+              detail('Binh lực', entry.troopsLabel),
+              detail('Linh khố', entry.treasuryLabel),
+              detail('Sĩ khí', entry.moraleLabel),
+              detail('Quy mô gồm', entry.scaleNote),
+            ],
+          }),
+          key: `sect-rank:${entry.id}`,
+          isSelf: entry.self,
+          flag: entry.self ? { text: 'Tông của ngươi', tone: 'good' } : null,
+        }))),
+        lead: mine
+          ? `${mine.name} đứng hạng ${mine.rank}/${sectBoard.length}, quy mô ${mine.scale}.`
+          : 'Quy mô đại tông tính thành trì, binh lực, linh khố và sĩ khí.',
+      },
+    ],
   });
+}
+
+function sectRanking(state) {
+  const sim = ensureWorldSimState(state);
+  const owners = sim.cityOwners ?? {};
+  const cityCount = (factionId) => CITIES.filter((city) => Number(owners[city.id] ?? owners[String(city.id)] ?? city.factionId) === factionId).length;
+  const heroCount = (factionId) => HERO_NPCS.filter((hero) => hero.factionId === factionId).length;
+  const entries = FACTIONS.map((faction) => {
+    const stats = sim.factionStats?.[faction.id] ?? sim.factionStats?.[String(faction.id)] ?? {};
+    const cities = cityCount(faction.id);
+    const troops = Math.max(0, Math.trunc(stats.troops ?? 0));
+    const treasury = Math.max(0, Math.trunc(stats.treasury ?? 0));
+    const morale = Math.max(0, Math.trunc(stats.morale ?? 0));
+    const heroes = heroCount(faction.id);
+    const scale = cities * 1200 + Math.round(troops / 8) + Math.round(treasury / 15) + morale * 6 + heroes * 40;
+    return {
+      id: faction.id,
+      name: faction.nameVi,
+      scale,
+      citiesLabel: `${cities} thành`,
+      troopsLabel: formatInt(troops),
+      treasuryLabel: linhThach(treasury),
+      moraleLabel: String(morale),
+      scaleNote: 'Thành trì, binh lực, linh khố, sĩ khí và danh sĩ',
+      self: !foundedSectOf(state) && faction.id === state.court?.sectId,
+    };
+  });
+  const founded = foundedSectOf(state);
+  if (founded) {
+    const disciples = Array.isArray(founded.disciples) ? founded.disciples.length : 0;
+    const level = Math.max(1, Math.trunc(founded.level ?? 1));
+    const contribution = Math.max(0, Math.trunc(founded.contribution ?? 0));
+    const seat = findCity(founded.cityId)?.nameVi ?? 'Sơn môn';
+    const scale = level * 180 + disciples * 90 + contribution * 2 + Math.round((state.player?.fame ?? 0) / 2) + 200;
+    entries.push({
+      id: 0,
+      name: founded.nameVi,
+      scale,
+      citiesLabel: `1 sơn môn · ${seat}`,
+      troopsLabel: `${disciples} đệ tử`,
+      treasuryLabel: `${contribution} cống hiến`,
+      moraleLabel: `Cấp ${level}`,
+      scaleNote: 'Cấp tông, đệ tử, cống hiến và danh tiếng tông chủ',
+      self: true,
+    });
+  }
+  entries.sort((left, right) => right.scale - left.scale || left.name.localeCompare(right.name, 'vi'));
+  return entries.map((entry, index) => ({ ...entry, rank: index + 1 }));
 }
 
 export function renderChronicleScreen(state) {
@@ -454,6 +543,14 @@ export function executeCharacterPowerCommand(state, screenId, commandId, quantit
     if (name === 'align') return alignSect(state, arg);
     if (name === 'serve') return serveSect(state);
     if (name === 'promote') return promoteOffice(state, arg);
+    if (name === 'found') return foundSect(state, arg);
+    if (name === 'enlist') return enlistDisciple(state, arg);
+    if (name === 'teach') return teachDisciple(state, arg);
+    if (name === 'upgrade') return upgradeSect(state);
+    if (name === 'farm') return sendDiscipleToGate(state, arg);
+    if (name === 'forage') return sendDiscipleHunting(state, arg);
+    if (name === 'contribute') return contributeToSect(state, arg);
+    if (name === 'withdraw') return withdrawFromSect(state, arg);
   } else if (screen === 'military.arena') {
     if (name === 'fight') return fightChallenge(state, arg);
   } else if (!['city.hub', 'player.reputation', 'core.ledger', 'society.rankings', 'society.chronicle', 'player.destiny', 'social.network', 'npc.directory', 'politics.court', 'military.arena'].includes(screen)) {
@@ -526,9 +623,55 @@ export function previewCharacterPowerCommand(state, screenId, commandId, quantit
   }
   if (screen === 'politics.court' && name === 'align') {
     const faction = findFaction(Number(arg)) ?? FACTIONS.find((item) => item.code === arg);
-    return faction ? `Quy ${faction.nameVi}. Phẩm về ngoại môn, công đức giữ nguyên.` : 'Không có tông này.';
+    if (!faction) return 'Không có tông này.';
+    return state.court?.founded?.nameVi
+      ? `Giải tán ${state.court.founded.nameVi} và quy ${faction.nameVi}. Phẩm về ngoại môn, công đức giữ nguyên.`
+      : `Quy ${faction.nameVi}. Phẩm về ngoại môn, công đức giữ nguyên.`;
   }
-  if (screen === 'politics.court' && name === 'serve') return 'Hầu việc 2 ngày: +12 công đức, +6 danh tiếng, thêm chút tu vi.';
+  if (screen === 'politics.court' && name === 'found') {
+    const split = String(arg ?? '').indexOf(':');
+    const city = split > 0 ? findCity(Number(String(arg).slice(0, split))) : findCity(state.player?.currentCityId);
+    const nameVi = split > 0 ? String(arg).slice(split + 1).trim() : '';
+    const where = city?.nameVi ?? 'thành đang đứng';
+    return nameVi
+      ? `Khai lập ${nameVi} tại ${where}, tốn ${linhThach(2000)}. Cần Kim Đan, 450 danh, và phải đang đứng tại thành đó.`
+      : `Khai lập tông môn tốn ${linhThach(2000)}. Cần Kim Đan và 450 danh. Sơn môn đặt tại ${where}.`;
+  }
+  if (screen === 'politics.court' && name === 'serve') {
+    return state.court?.founded?.nameVi
+      ? 'Lo việc sơn môn 2 ngày: +12 công đức, +6 danh tiếng, thêm chút tu vi.'
+      : 'Hầu việc 2 ngày: +12 công đức, +6 danh tiếng, thêm chút tu vi.';
+  }
+  if (screen === 'politics.court' && name === 'upgrade') {
+    const founded = state.court?.founded;
+    if (!founded?.nameVi) return 'Hãy khai sơn trước khi nâng cấp.';
+    const level = Math.max(1, Math.trunc(founded.level ?? 1));
+    if (level >= 5) return `${founded.nameVi} đã đạt cấp tối đa.`;
+    const next = level + 1;
+    return `Nâng ${founded.nameVi} lên cấp ${next}: ${linhThach(250 * next)} và ${15 * next} cống hiến. Phải đang ở sơn môn.`;
+  }
+  if (screen === 'politics.court' && name === 'farm') {
+    const [idText, gateId] = String(arg ?? '').split(':');
+    const disciple = (state.court?.founded?.disciples ?? []).find((item) => String(item.id) === String(idText));
+    const gate = (state.worldSim?.gates ?? []).find((item) => String(item.id) === String(gateId));
+    if (!disciple || !gate) return 'Không thấy đệ tử hoặc liệt phùng ấy.';
+    const days = 2 + (gate.danger ?? 1);
+    return `${disciple.nameVi} đi farm ${gate.titleVi} trong ${days} ngày, mang yêu hạch và cống hiến về kho tông.`;
+  }
+  if (screen === 'politics.court' && name === 'forage') {
+    const disciple = (state.court?.founded?.disciples ?? []).find((item) => String(item.id) === String(arg));
+    return disciple ? `${disciple.nameVi} săn vật phẩm 2 ngày rồi cống về kho tông.` : 'Không có đệ tử ấy.';
+  }
+  if (screen === 'politics.court' && name === 'contribute') {
+    const item = findItem(Number(arg));
+    if (!item) return 'Không có vật phẩm ấy.';
+    const gain = Math.max(2, Math.round((item.basePrice ?? 10) / 10));
+    return `Cống 1 ${item.nameVi} từ túi thành này. Cống hiến +${gain}.`;
+  }
+  if (screen === 'politics.court' && name === 'withdraw') {
+    const item = findItem(Number(arg));
+    return item ? `Lấy 1 ${item.nameVi} từ kho tông về túi sơn môn.` : 'Không có vật phẩm ấy.';
+  }
   if (screen === 'politics.court' && name === 'promote') {
     const office = findOffice(Math.trunc(Number(arg)));
     return office ? `Thăng ${office.titleVi} cần ${office.fameRequired} danh, ${office.meritRequired} công và cảnh giới bậc ${office.minRealmTier ?? 0}. Bổng tháng ${linhThach(office.monthlyStipend)}.` : 'Không có phẩm này.';
@@ -562,19 +705,27 @@ export function tickWorldEvents(state, days) {
   const start = Math.max(0, end - span);
   for (let dayIndex = start + 1; dayIndex <= end; dayIndex += 1) {
     const date = fromDayIndex(dayIndex);
+    tickSectDuties(state, dayIndex);
     if (date.day === 1) {
       const monthKey = `${date.year}-${String(date.month).padStart(2, '0')}`;
       if (state.court.lastStipendMonthKey !== monthKey) {
         state.court.lastStipendMonthKey = monthKey;
+        const founded = foundedSectOf(state);
         const office = officeOf(state);
-        if (office.monthlyStipend > 0) {
-          earnLinhThach(state, office.monthlyStipend, 'court.stipend', `Bổng lộc ${office.titleVi}`);
+        const stipend = founded ? founderStipend(state) : office.monthlyStipend;
+        const titleVi = founded ? 'Tông Chủ Khai Sơn' : office.titleVi;
+        if (founded) {
+          tickSectDisciples(state);
+          tickSectUpkeep(state, monthKey);
+        }
+        if (stipend > 0) {
+          earnLinhThach(state, stipend, 'court.stipend', `Bổng lộc ${titleVi}`);
           pushChronicle(state, {
             id: `stipend:${monthKey}`,
             dayIndex,
             dateShort: formatDateShort(date),
             title: 'Bổng lộc tông môn',
-            narrative: `${office.titleVi} nhận ${linhThach(office.monthlyStipend)} bổng đầu tháng.`,
+            narrative: `${titleVi} nhận ${linhThach(stipend)} bổng đầu tháng.`,
             cityId: state.player.currentCityId,
             nameVi: findCity(state.player.currentCityId)?.nameVi ?? '',
           });

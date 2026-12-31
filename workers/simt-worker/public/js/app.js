@@ -4,6 +4,7 @@ import { formatInt } from '@kzxl/zerojs/text';
 import { Api } from './api.js';
 import { createBootLoader, nextPaint } from './boot-loader.js';
 import { artFigure, COMPACT_LAYOUT_QUERY, el, isCompactLayout, portrait } from './dom-utils.js';
+import { siteUrl } from './site-url.js';
 import {
   applySettings,
   loadSettings,
@@ -846,13 +847,32 @@ function playClashScene(clash) {
       return { card, fill, ghost, label, unitFloaters };
     };
 
+    const enemySeal = (className, enemy) => {
+      const seal = el('div', className);
+      if (!enemy?.art) {
+        seal.textContent = enemy?.glyph || '妖';
+        return seal;
+      }
+      const img = document.createElement('img');
+      img.alt = '';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.addEventListener('error', () => {
+        seal.replaceChildren();
+        seal.textContent = enemy.glyph || '妖';
+      });
+      img.src = siteUrl(`assets/creatures/${encodeURIComponent(enemy.art)}.webp`);
+      seal.appendChild(img);
+      return seal;
+    };
+
     const player = makePlayer();
     const enemyUnits = new Map();
 
     const makeSingleEnemy = (e) => {
       const card = el('div', 'clash-fighter is-enemy');
       const medallion = el('div', 'clash-medallion');
-      medallion.appendChild(el('div', 'clash-seal', e.glyph || '妖'));
+      medallion.appendChild(enemySeal('clash-seal', e));
       const unitFloaters = el('div', 'clash-unit-floaters');
       unitFloaters.setAttribute('aria-hidden', 'true');
       medallion.appendChild(unitFloaters);
@@ -874,7 +894,7 @@ function playClashScene(clash) {
       for (const e of enemies) {
         const unit = el('div', `clash-enemy-unit${e.isBoss ? ' is-boss' : ''}`);
         unit.dataset.enemyId = e.id;
-        const seal = el('div', 'clash-unit-seal', e.glyph || '妖');
+        const seal = enemySeal('clash-unit-seal', e);
         const info = el('div', 'clash-unit-info');
         const head = el('div', 'clash-unit-head');
         head.appendChild(el('strong', 'clash-unit-name', e.nameVi));

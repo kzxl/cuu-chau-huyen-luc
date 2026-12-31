@@ -11,6 +11,7 @@ import {
 } from '../../core/world-data.js';
 import { DAO_PATHS, DESTINY_PERKS, HERO_NPCS, SUB_STAGE_NAMES, findDaoPath, findHero, getNpcPersona, getNpcRelations, getReputationTitle, getSpiritRootTier } from '../character-data.js';
 import { allLocalNpcs, walksWithPlayer, localCityOf, localNpcsForCity, playerPortrait, portraitForHero } from '../local-npcs.js';
+import { shownNpcName } from '../npc-names.js';
 import { companionFact, inviteCommand } from '../party.js';
 import { sparCommand, sparFact } from '../sparring.js';
 import { jobPartsOf } from '../town-jobs.js';
@@ -275,7 +276,7 @@ export function renderHeroesHub(state, { personId = null } = {}) {
       ],
       commands,
       title: hero.nameVi,
-      subtitle: hero.titleVi,
+      subtitle: hero.aliasVi,
       place: isHere ? 'Ở ngay đây' : locName,
       isHere,
       portrait: portraitForHero(hero),
@@ -284,6 +285,8 @@ export function renderHeroesHub(state, { personId = null } = {}) {
       groupKeys: { relation: relation.key, faction: `faction:${hero.factionId}` },
       progress: friendship,
       details: [
+        { label: 'Biệt hiệu', value: hero.aliasVi },
+        { label: 'Danh hiệu', value: hero.titleVi },
         { label: 'Đang ở', value: isHere ? `${locName} · cùng thành với bạn` : locName },
         { label: 'Thế lực', value: faction?.nameVi ?? '—' },
         { label: 'Tính cách', value: persona.labelVi, help: { lines: [persona.voiceVi], command: null } },
@@ -339,7 +342,7 @@ export function renderHeroesHub(state, { personId = null } = {}) {
         ? [{ id: `local_chat:${person.id}`, label: 'Đàm đạo', kind: 'Primary', isMain: true, requiresQuantity: false, hasPreview: true, cost: hasChatted ? 'mai gặp lại' : '1 lần/ngày' }, ...job.commands, inviteCommand(state, person.id), sparCommand(state, person.id)].filter(Boolean)
         : [],
       title: person.nameVi,
-      subtitle: person.titleVi,
+      subtitle: person.aliasVi || person.titleVi,
       place: isHere ? 'Ở ngay đây' : locName,
       isHere,
       portrait: person.portrait,
@@ -348,6 +351,7 @@ export function renderHeroesHub(state, { personId = null } = {}) {
       groupKeys: { relation: relation.key, faction: `faction:${person.factionId}` },
       progress: friendship,
       details: [
+        ...(person.aliasVi ? [{ label: 'Biệt hiệu', value: person.aliasVi }, { label: 'Chức vụ', value: person.titleVi }] : []),
         { label: 'Đang ở', value: isHere ? `${locName} · cùng thành với bạn` : locName },
         { label: 'Thế lực', value: faction?.nameVi ?? '—' },
         ...constitutionDetails(person.id, person.constitutionCode, aff > 0 || favor > 0, isHere),
@@ -441,7 +445,7 @@ export function renderLettersHub(state) {
     }
     const age = Math.max(0, dayNow - Number(letter.dayIndex ?? dayNow));
     const ageText = age === 0 ? 'Hôm nay' : `${age} ngày trước`;
-    const sender = letter.senderNameVi || 'Cố nhân';
+    const sender = shownNpcName(letter.senderNpcId, letter.senderNameVi) || 'Cố nhân';
     return {
       key: `letter:${letter.id}`,
       portrait: portraitForHero(findHero(letter.senderNpcId)),

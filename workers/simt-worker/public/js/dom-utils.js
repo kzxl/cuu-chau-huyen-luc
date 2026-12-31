@@ -75,6 +75,27 @@ export function bustPortrait(code, name) {
   return node;
 }
 
+/** Square creature, flame, or species picture. Falls back to the first letter if the file is missing. */
+export function creatureArt(code, name, className = '') {
+  const node = el('span', `creature-art ${className}`.trim());
+  const initial = String(name || '?').trim().charAt(0).toUpperCase();
+  if (!code) {
+    node.textContent = initial;
+    node.setAttribute('aria-hidden', 'true');
+    return node;
+  }
+  const img = document.createElement('img');
+  img.alt = '';
+  img.width = 256;
+  img.height = 256;
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  img.addEventListener('error', () => { node.textContent = initial; });
+  img.src = siteUrl(`assets/creatures/${encodeURIComponent(code)}.webp`);
+  node.appendChild(img);
+  return node;
+}
+
 /** Scenic picture by art code; it removes itself if the file cannot be loaded, e.g. offline. */
 export function artFigure(code, captionText = '') {
   const figure = el('figure', 'art-figure');

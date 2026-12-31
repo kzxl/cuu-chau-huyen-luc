@@ -344,6 +344,7 @@ function normalizeEnemies(enemies, { enemyName, enemyGlyph, enemyPower }) {
       power: p,
       maxHp: Math.max(1, p || 100),
       isBoss: false,
+      art: '',
     }];
   }
   return enemies.slice(0, 4).map((e, idx) => {
@@ -351,6 +352,8 @@ function normalizeEnemies(enemies, { enemyName, enemyGlyph, enemyPower }) {
     const isBoss = Boolean(e?.isBoss);
     return {
       id: String(e?.id || `e${idx}`),
+      code: e?.code ? String(e.code) : '',
+      art: String(e?.art || ''),
       nameVi: String(e?.nameVi || enemyName || 'Yêu vật'),
       glyph: String(e?.glyph || (isBoss ? '王' : (enemyGlyph || '妖'))),
       role: String(e?.role || (isBoss ? 'boss' : 'minion')),

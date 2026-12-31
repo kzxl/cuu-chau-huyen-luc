@@ -110,6 +110,7 @@ export function row(cells, commands = [], extra = {}) {
     iconHint: extra.iconHint ?? null,
     rarityHint: rarity,
     isMuted: extra.isMuted ?? false,
+    ...(extra.art ? { art: extra.art } : {}),
   };
 }
 
@@ -132,7 +133,8 @@ export function ensureCharacter(state) {
   state.social.affinity ??= {};
   state.social.retainers ??= [];
   state.social.learnedSkills ??= [];
-  state.court ??= { sectId: 1, officeRank: 0, merit: 0, lastStipendMonthKey: '' };
+  state.court ??= { sectId: 1, officeRank: 0, merit: 0, lastStipendMonthKey: '', founded: null };
+  if (state.court.founded === undefined) state.court.founded = null;
   state.arena ??= { clearedIds: [], wins: 0, lastChallengeDay: -999 };
   state.chronicle ??= [];
   state.clock ??= { year: 1, month: 1, day: 1, dayIndex: 0, turn: 1 };
@@ -304,6 +306,7 @@ export function heroDetails(state, hero) {
   const city = findCity(hero.cityId);
   const stats = hero.stats;
   return [
+    detail('Biệt hiệu', hero.aliasVi),
     detail('Danh hiệu', hero.titleVi),
     detail('Cảnh giới', hero.realmNameVi),
     detail('Tông', faction?.nameVi ?? 'Tán tu'),
@@ -320,6 +323,38 @@ export function heroDetails(state, hero) {
 
 export function findPerk(code) {
   return DESTINY_PERKS.find((perk) => perk.code === String(code ?? '').trim()) ?? null;
+}
+
+export const PLAYER_SECT_ID = 0;
+
+export function foundedSectOf(state) {
+  const founded = state?.court?.founded;
+  if (!founded || typeof founded !== 'object') return null;
+  const nameVi = String(founded.nameVi ?? '').trim();
+  return nameVi ? founded : null;
+}
+
+/** Player affiliation: a sect they founded, otherwise the great sect in `court.sectId`. */
+export function resolvePlayerSect(state) {
+  const founded = foundedSectOf(state);
+  if (founded) {
+    const city = findCity(founded.cityId);
+    return {
+      id: PLAYER_SECT_ID,
+      code: 'player_sect',
+      nameVi: founded.nameVi,
+      color: '#8e6720',
+      element: founded.element || 'hư',
+      descVi: founded.descVi || `Sơn môn do ngươi khai lập${city ? ` tại ${city.nameVi}` : ''}.`,
+    };
+  }
+  return findFaction(state?.court?.sectId);
+}
+
+export function founderStipend(state) {
+  const retainers = Array.isArray(state?.social?.retainers) ? state.social.retainers.length : 0;
+  const disciples = Array.isArray(state?.court?.founded?.disciples) ? state.court.founded.disciples.length : 0;
+  return 80 + Math.max(0, retainers + disciples) * 40;
 }
 
 export function findOffice(rank) {

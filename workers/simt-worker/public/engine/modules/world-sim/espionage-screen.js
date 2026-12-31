@@ -10,6 +10,7 @@ import { scaleFatigueGain } from '../constitutions.js';
 import { propagateGrudgeRipple } from '../social-dynamics.js';
 import { enrichRumorIntel, previewVerifyIntel, verifyIntelRumor } from '../black-market-intel.js';
 import { biomeOfCity, buildWildPack } from '../bestiary-data.js';
+import { rivalPortrait } from '../local-npcs.js';
 import { findItem } from '../economy-data.js';
 import {
   applySupportSkillEffect,
@@ -299,7 +300,12 @@ export function renderRivalGuildSection(state) {
     [command(`sabotage_rival:${rival.id}`, 'Cắt linh lộ', 'Secondary', `${sabotageUnitCost(world, rival)} linh thạch`)],
     {
       title: rival.nameVi,
-      details: [detail('Đang ở', cityName(rival.cityId)), detail('Hướng', cityName(rival.targetCityId))],
+      portrait: rivalPortrait(rival),
+      details: [
+        ...(rival.aliasVi ? [detail('Biệt hiệu', rival.aliasVi)] : []),
+        detail('Đang ở', cityName(rival.cityId)),
+        detail('Hướng', cityName(rival.targetCityId)),
+      ],
       focusCityId: isCityId(rival.cityId) ? int(rival.cityId, 0) : null
     }
   )));

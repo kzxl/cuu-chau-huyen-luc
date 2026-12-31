@@ -90,6 +90,6 @@ test('SimT frontend enforces true lazy loading across index.html, app.js, api.js
   assert.doesNotMatch(api, /flight\.run\(/);
 
   // 4. All dynamic images set loading = 'lazy'
-  assert.equal((domUtils.match(/img\.loading\s*=\s*'lazy'/g) || []).length, 3);
+  assert.equal((domUtils.match(/img\.loading\s*=\s*'lazy'/g) || []).length, 4);
   assert.match(sections, /img\.loading\s*=\s*'lazy'/);
 });

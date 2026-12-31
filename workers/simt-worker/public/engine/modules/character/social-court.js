@@ -4,8 +4,9 @@ import { createRng } from '../../core/rng.js';
 import { formatDateShort, fromDayIndex, getSeason, getSolarTerm } from '../../core/clock.js';
 import { buildFinancialReport, chargeLiquid, payLiquid, recentEntries } from '../../core/ledger.js';
 import { SimError, ensureCultivationState, ensureGuildAndFavorState, ensureWorldSimState, syncSubStage } from '../../core/state.js';
-import { CULTIVATION_TIERS, FACTIONS, findCity, findFaction, getCelestialPhenomenon } from '../../core/world-data.js';
+import { CITIES, CULTIVATION_TIERS, FACTIONS, GATE_RANKS, findCity, findFaction } from '../../core/world-data.js';
 import { CATEGORY_VI, findItem } from '../economy-data.js';
+import { ensureInitialGates, gateGrade } from '../gates.js';
 import { getGuildRank } from '../guilds.js';
 import { getNpcDynamicState, recordKarmaAction } from '../world-sim.js';
 import {
@@ -21,7 +22,7 @@ import {
   getReputationTitle,
   getSpiritRootTier,
 } from '../character-data.js';
-import { chatWithLocal, playerPortrait, portraitForHero, previewLocalChat } from '../local-npcs.js';
+import { chatWithLocal, findLocalNpc, localNpcsForCity, playerPortrait, portraitForHero, previewLocalChat } from '../local-npcs.js';
 import { buildNpcChatDialogue, saveNpcChatLog } from '../npc-dialogue.js';
 import { applySupportSkillEffect, autoEquipIfSlotFree, buildCombatClash, recordSkillUse, selectCombatSkill } from '../combat-skills.js';
 import { constitutionEffects, constitutionExpMult, ensurePlayerConstitution, scaleFatigueGain } from '../constitutions.js';
@@ -62,6 +63,10 @@ import {
   syncReputation,
   findOffice,
   officeOf,
+  foundedSectOf,
+  founderStipend,
+  resolvePlayerSect,
+  PLAYER_SECT_ID,
 } from './shared.js';
 
 export function renderNpcDirectoryScreen(state) {
@@ -70,12 +75,12 @@ export function renderNpcDirectoryScreen(state) {
     const city = findCity(hero.cityId);
     return row([
       hero.nameVi,
-      hero.titleVi,
+      hero.aliasVi,
       city?.nameVi ?? '',
       elementLabel(hero.element),
       `${affinityOf(state, hero.id)}`,
     ], heroCommands(state, hero), {
-      title: `${hero.nameVi} · ${hero.titleVi}`,
+      title: hero.nameVi,
       iconHint: hero.element,
       rarityHint: heroRarity(hero),
       details: heroDetails(state, hero),
@@ -90,19 +95,19 @@ export function renderNpcDirectoryScreen(state) {
       metric('Đã chiêu mộ', state.social.retainers.length, 'Cộng vào chiến lực trừ yêu', 'Positive'),
       metric('Tuyệt kỹ', state.social.learnedSkills.length, 'Học từ danh sĩ', 'Neutral'),
     ],
-    sections: [section('Anh hùng huyền huyễn', ['Danh', 'Danh hiệu', 'Thành', 'Hành', 'Giao tình'], rows, 'PortraitGrid')],
+    sections: [section('Anh hùng huyền huyễn', ['Danh', 'Biệt hiệu', 'Thành', 'Hành', 'Giao tình'], rows, 'PortraitGrid')],
   });
 }
 
 export function renderSocialNetworkScreen(state) {
   ensureCharacter(state);
   const retainerRows = state.social.retainers.map((retainer) => row([
-    retainer.nameVi ?? findHero(retainer.npcId)?.nameVi ?? 'Môn đồ',
+    findHero(retainer.npcId)?.nameVi ?? retainer.nameVi ?? 'Môn đồ',
     retainer.titleVi ?? '',
     `Ngày ${retainer.recruitedDay ?? '—'}`,
     String(retainer.loyalty ?? 70),
   ], [], {
-    title: retainer.nameVi ?? 'Môn đồ',
+    title: findHero(retainer.npcId)?.nameVi ?? retainer.nameVi ?? 'Môn đồ',
     rarityHint: 'epic',
     details: [detail('Trung thành', retainer.loyalty ?? 70), detail('Tuyệt kỹ', retainer.skillCode ?? '')],
   }));
@@ -151,14 +156,411 @@ export function renderSocialNetworkScreen(state) {
 }
 
 
+const FOUND_FEE = 2000;
+const FOUND_FAME = 450;
+const FOUND_REALM = 3;
+const ENLIST_FEE = 80;
+const SECT_MAX_LEVEL = 5;
+const HUNT_ITEM_ID = 5;
+const PATH_SECT_NAMES = Object.freeze({
+  sword: 'Kiếm Tâm Tông',
+  alchemy: 'Đan Hà Các',
+  merchant: 'Vạn Bảo Minh',
+  formation: 'Kỳ Môn Trận Tông',
+  forging: 'Thần Binh Các',
+  talisman: 'Linh Phù Môn',
+  beast: 'Vạn Thú Cốc',
+  body: 'Kim Cang Môn',
+});
+
+function cleanSectName(value) {
+  return String(value ?? '').replace(/[:\s]+/g, ' ').trim().slice(0, 16);
+}
+
+function sectNameTaken(nameVi) {
+  const key = nameVi.toLocaleLowerCase('vi');
+  return FACTIONS.some((faction) => faction.nameVi.toLocaleLowerCase('vi') === key);
+}
+
+function discoveredCityIds(state) {
+  const sim = ensureWorldSimState(state);
+  const ids = new Set((sim.discoveredCityIds || []).map(Number));
+  if (state.player?.currentCityId) ids.add(Number(state.player.currentCityId));
+  return ids;
+}
+
+function sectLevel(founded) {
+  return Math.max(1, Math.min(SECT_MAX_LEVEL, Math.trunc(founded?.level ?? 1)));
+}
+
+function discipleCap(founded) {
+  return 3 + sectLevel(founded);
+}
+
+export function sectUpkeepCost(founded) {
+  const disciples = Array.isArray(founded?.disciples) ? founded.disciples.length : 0;
+  return 30 * sectLevel(founded) + 20 * disciples;
+}
+
+function upgradeBill(founded) {
+  const next = sectLevel(founded) + 1;
+  return { level: next, stones: 250 * next, contribution: 15 * next };
+}
+
+function ensureFoundedBooks(founded) {
+  if (!founded) return founded;
+  founded.level = sectLevel(founded);
+  founded.contribution = Math.max(0, Math.trunc(founded.contribution ?? 0));
+  founded.unpaidMonths = Math.max(0, Math.trunc(founded.unpaidMonths ?? 0));
+  if (!founded.store || typeof founded.store !== 'object') founded.store = {};
+  if (!Array.isArray(founded.disciples)) founded.disciples = [];
+  for (const disciple of founded.disciples) {
+    disciple.loyalty = Math.max(0, Math.min(100, Math.trunc(disciple.loyalty ?? 60)));
+    if (disciple.duty != null && typeof disciple.duty !== 'object') disciple.duty = null;
+  }
+  return founded;
+}
+
+function storeQty(founded, itemId) {
+  return Math.max(0, Math.trunc(founded.store?.[itemId] ?? founded.store?.[String(itemId)] ?? 0));
+}
+
+function addStore(founded, itemId, delta) {
+  const next = storeQty(founded, itemId) + Math.trunc(delta);
+  if (next <= 0) {
+    delete founded.store[itemId];
+    delete founded.store[String(itemId)];
+  } else {
+    founded.store[itemId] = next;
+  }
+}
+
+function bagQty(state, cityId, itemId) {
+  const bag = state.bag?.[cityId] ?? {};
+  return Math.max(0, Math.trunc(bag[itemId] ?? bag[String(itemId)] ?? 0));
+}
+
+function addBag(state, cityId, itemId, delta) {
+  if (!state.bag) state.bag = {};
+  if (!state.bag[cityId]) state.bag[cityId] = {};
+  const next = bagQty(state, cityId, itemId) + Math.trunc(delta);
+  if (next < 0) throw new SimError('bag.insufficient', 'Túi tại thành này không đủ vật phẩm.');
+  if (next === 0) {
+    delete state.bag[cityId][itemId];
+    delete state.bag[cityId][String(itemId)];
+  } else {
+    state.bag[cityId][itemId] = next;
+  }
+}
+
+function disciplesOf(state) {
+  const founded = ensureFoundedBooks(foundedSectOf(state));
+  if (!founded) return [];
+  return founded.disciples;
+}
+
+function idleDisciples(state) {
+  return disciplesOf(state).filter((disciple) => !disciple.duty);
+}
+
+function openGates(state) {
+  ensureInitialGates(state);
+  const dayNow = state.clock?.dayIndex ?? 0;
+  return (state.worldSim?.gates ?? []).filter((gate) => !gate.cleared && dayNow < (gate.expiresDay ?? dayNow + 1));
+}
+
+function discipleReady(disciple, gate) {
+  const realm = disciple.realmTier ?? 0;
+  const need = gate.minRealmTier ?? gateGrade(gate.rank).realmTier;
+  return realm >= need || ((disciple.taught?.length ?? 0) > 0 && realm + 1 >= need);
+}
+
+function settleDuty(state, founded, disciple, duty) {
+  disciple.duty = null;
+  if (duty.kind === 'hunt') {
+    founded.contribution += 6;
+    addStore(founded, HUNT_ITEM_ID, 1);
+    disciple.progress = Math.trunc(disciple.progress ?? 0) + 4;
+    disciple.loyalty = Math.min(100, (disciple.loyalty ?? 60) + 1);
+    chronicleNow(state, `hunt:${disciple.id}:${duty.returnDay}`, 'Đệ tử săn đồ', `${disciple.nameVi} mang về ${findItem(HUNT_ITEM_ID)?.nameVi ?? 'vật phẩm'} cho ${founded.nameVi}. Cống hiến +6.`);
+    return;
+  }
+  const gate = (state.worldSim?.gates ?? []).find((item) => String(item.id) === String(duty.gateId) && !item.cleared);
+  if (!gate) {
+    disciple.loyalty = Math.max(0, (disciple.loyalty ?? 60) - 5);
+    chronicleNow(state, `farm:${disciple.id}:${duty.returnDay}`, 'Liệt phùng đã tắt', `${disciple.nameVi} về tay không vì ${duty.titleVi ?? 'liệt phùng'} không còn.`);
+    return;
+  }
+  const meta = GATE_RANKS[gate.rank] ?? GATE_RANKS.E;
+  const ready = discipleReady(disciple, gate);
+  const gain = ready ? 8 + (meta.danger ?? 1) * 3 : 3;
+  founded.contribution += gain;
+  disciple.progress = Math.trunc(disciple.progress ?? 0) + (ready ? 8 : 3);
+  if (ready) {
+    addStore(founded, meta.coreItemId, 1);
+    disciple.loyalty = Math.min(100, (disciple.loyalty ?? 60) + 2);
+    chronicleNow(state, `farm:${disciple.id}:${duty.returnDay}`, 'Đệ tử farm liệt phùng', `${disciple.nameVi} farm ${gate.titleVi}, mang về ${findItem(meta.coreItemId)?.nameVi ?? 'yêu hạch'}. Cống hiến +${gain}.`);
+  } else {
+    disciple.loyalty = Math.max(0, (disciple.loyalty ?? 60) - 6);
+    chronicleNow(state, `farm:${disciple.id}:${duty.returnDay}`, 'Đệ tử về tay không đủ', `${disciple.nameVi} chưa kham ${gate.titleVi}. Cống hiến +${gain}, trung thành giảm.`);
+  }
+}
+
+export function tickSectDuties(state, dayIndex) {
+  const founded = ensureFoundedBooks(foundedSectOf(state));
+  if (!founded) return;
+  const day = Math.trunc(dayIndex ?? state.clock?.dayIndex ?? 0);
+  for (const disciple of [...founded.disciples]) {
+    if (disciple.duty && day >= Math.trunc(disciple.duty.returnDay ?? 0)) settleDuty(state, founded, disciple, disciple.duty);
+  }
+}
+
+export function tickSectUpkeep(state, monthKey) {
+  const founded = ensureFoundedBooks(foundedSectOf(state));
+  if (!founded || founded.lastUpkeepMonthKey === monthKey) return;
+  founded.lastUpkeepMonthKey = monthKey;
+  const cost = sectUpkeepCost(founded);
+  if ((state.ledger?.liquid ?? 0) >= cost) {
+    spendLinhThach(state, cost, 'court.upkeep', `Duy trì ${founded.nameVi}`);
+    founded.unpaidMonths = 0;
+    chronicleNow(state, `upkeep:${monthKey}`, 'Duy trì sơn môn', `${founded.nameVi} chi ${cost} linh thạch nuôi sơn môn tháng này.`);
+    return;
+  }
+  founded.unpaidMonths += 1;
+  for (const disciple of founded.disciples) disciple.loyalty = Math.max(0, (disciple.loyalty ?? 60) - 12);
+  const left = founded.disciples.filter((disciple) => disciple.loyalty <= 0).map((disciple) => disciple.nameVi);
+  founded.disciples = founded.disciples.filter((disciple) => disciple.loyalty > 0);
+  chronicleNow(
+    state,
+    `upkeep-miss:${monthKey}`,
+    'Sơn môn thiếu duy trì',
+    `${founded.nameVi} không đủ ${cost} linh thạch. Đệ tử giảm trung thành${left.length ? `, ${left.join(', ')} rời sơn môn` : ''}.`,
+  );
+}
+
+export function tickSectDisciples(state) {
+  const founded = foundedSectOf(state);
+  if (!founded) return;
+  const cap = Math.max(0, (state.cultivation?.realmTier ?? 0) - 1);
+  for (const disciple of disciplesOf(state)) {
+    disciple.progress = Math.trunc(disciple.progress ?? 0) + 6 + (disciple.taught?.length ?? 0) * 2;
+    if (disciple.progress >= 24 && (disciple.realmTier ?? 0) < cap) {
+      disciple.progress -= 24;
+      disciple.realmTier = (disciple.realmTier ?? 0) + 1;
+    }
+  }
+}
+
+export function foundedSectChoices(state) {
+  const player = cleanSectName(state.player?.name) || 'Vô Danh';
+  const path = findDaoPath(state.cultivation?.daoPath);
+  const city = findCity(state.player?.currentCityId);
+  return [
+    { code: 'name', nameVi: cleanSectName(`${player} Tông`) },
+    { code: 'path', nameVi: cleanSectName(PATH_SECT_NAMES[path?.code] || `${player} Đạo Tông`) },
+    { code: 'seat', nameVi: cleanSectName(city ? `${city.nameVi} Sơn Môn` : 'Sơn Môn Vô Danh') },
+  ];
+}
+
+function foundingGaps(state) {
+  const fame = state.player?.fame ?? 0;
+  const realm = state.cultivation?.realmTier ?? 0;
+  const liquid = state.ledger?.liquid ?? 0;
+  const realmName = CULTIVATION_TIERS.find((tier) => tier.tier === FOUND_REALM)?.nameVi ?? 'Kim Đan';
+  return [
+    realm < FOUND_REALM && `cảnh giới ${realmName}`,
+    fame < FOUND_FAME && `${FOUND_FAME - fame} danh`,
+    liquid < FOUND_FEE && `${FOUND_FEE - Math.max(0, Math.trunc(liquid))} linh thạch`,
+  ].filter(Boolean);
+}
+
+function foundingView(state) {
+  const here = Number(state.player?.currentCityId ?? 1);
+  const known = discoveredCityIds(state);
+  const cities = CITIES.filter((city) => known.has(city.id)).map((city) => ({
+    id: city.id,
+    nameVi: city.nameVi,
+    here: city.id === here,
+  }));
+  cities.sort((a, b) => Number(b.here) - Number(a.here) || a.nameVi.localeCompare(b.nameVi, 'vi'));
+  return {
+    fee: FOUND_FEE,
+    seatCityId: here,
+    suggestions: foundedSectChoices(state).map((choice) => choice.nameVi),
+    cities,
+  };
+}
+
+function courtTitle(state) {
+  return foundedSectOf(state) ? 'Tông Chủ Khai Sơn' : officeOf(state).titleVi;
+}
+
+function foundingSection(state) {
+  const here = Number(state.player?.currentCityId ?? 1);
+  const city = findCity(here);
+  const rows = foundedSectChoices(state).map((choice) => ({
+    ...row(
+      [choice.nameVi, city?.nameVi ?? 'Thành này', linhThach(FOUND_FEE)],
+      [command(`found:${here}:${choice.nameVi}`, 'Khai lập tông môn', 'Primary', linhThach(FOUND_FEE))],
+      {
+        title: choice.nameVi,
+        rarityHint: 'epic',
+        focusCityId: here,
+        details: [
+          detail('Sơn môn', city?.nameVi ?? ''),
+          detail('Phí khai sơn', linhThach(FOUND_FEE)),
+          detail('Sau khi lập', 'Rời đại tông. Đệ tử sẽ được thu tại sơn môn.'),
+        ],
+      },
+    ),
+  }));
+  return section('Khai sơn lập tông', ['Tên', 'Sơn môn', 'Phí'], rows);
+}
+
+function mountainSection(state) {
+  const founded = ensureFoundedBooks(foundedSectOf(state));
+  const city = findCity(founded.cityId);
+  const atSeat = Number(state.player?.currentCityId) === Number(founded.cityId);
+  const skills = state.social?.learnedSkills ?? [];
+  const dayNow = state.clock?.dayIndex ?? 0;
+  const bill = sectLevel(founded) < SECT_MAX_LEVEL ? upgradeBill(founded) : null;
+  const upgrade = bill && atSeat
+    ? [command('upgrade', `Nâng cấp ${bill.level}`, 'Primary', `${linhThach(bill.stones)} · ${bill.contribution} cống`)]
+    : [];
+  const discipleRows = disciplesOf(state).map((disciple) => {
+    const away = disciple.duty;
+    const left = away ? Math.max(0, Math.trunc(away.returnDay ?? dayNow) - dayNow) : 0;
+    const teach = atSeat && !away
+      ? skills.filter((skill) => !(disciple.taught || []).includes(skill.code)).slice(0, 2)
+        .map((skill) => command(`teach:${disciple.id}:${skill.code}`, `Dạy ${skill.nameVi}`, 'Secondary', '1 ngày'))
+      : [];
+    const hunt = !away ? [command(`forage:${disciple.id}`, 'Săn đồ cống', 'Secondary', '2 ngày')] : [];
+    const realm = CULTIVATION_TIERS.find((tier) => tier.tier === (disciple.realmTier ?? 0))?.nameVi ?? 'Phàm Nhân';
+    const dutyVi = away
+      ? (away.kind === 'hunt' ? `Đang săn, còn ${left} ngày` : `Đang farm ${away.titleVi ?? 'liệt phùng'}, còn ${left} ngày`)
+      : 'Đang ở sơn môn';
+    return row([
+      disciple.nameVi,
+      realm,
+      String(disciple.loyalty ?? 60),
+    ], [...hunt, ...teach], {
+      title: disciple.nameVi,
+      details: [
+        detail('Việc', dutyVi),
+        detail('Đã học', (disciple.taught || []).length ? `${disciple.taught.length} khẩu quyết` : 'Chưa được dạy'),
+        detail('Trung thành', String(disciple.loyalty ?? 60)),
+      ],
+      flag: away ? { text: dutyVi, tone: 'warn' } : null,
+    });
+  });
+  return section('Sơn môn', ['Người', 'Cảnh giới', 'Trung thành'], [
+    row([founded.nameVi, `Cấp ${sectLevel(founded)}`, city?.nameVi ?? 'Chưa rõ'], upgrade, {
+      title: founded.nameVi,
+      rarityHint: 'legendary',
+      focusCityId: founded.cityId,
+      details: [
+        detail('Lai lịch', resolvePlayerSect(state)?.descVi ?? ''),
+        detail('Cống hiến', String(founded.contribution ?? 0)),
+        detail('Duy trì tháng', linhThach(sectUpkeepCost(founded))),
+        detail('Chỗ đệ tử', `${disciplesOf(state).length}/${discipleCap(founded)}`),
+      ],
+      flag: founded.unpaidMonths > 0
+        ? { text: 'Thiếu duy trì', tone: 'danger' }
+        : { text: atSeat ? 'Đang ở sơn môn' : 'Sơn môn', tone: 'good' },
+    }),
+    ...discipleRows,
+  ]);
+}
+
+function gateDutySection(state) {
+  const idle = idleDisciples(state);
+  const rows = openGates(state).map((gate) => {
+    const grade = gateGrade(gate.rank);
+    const days = 2 + (gate.danger ?? GATE_RANKS[gate.rank]?.danger ?? 1);
+    const commands = idle.map((disciple) => command(
+      `farm:${disciple.id}:${gate.id}`,
+      `Cho ${disciple.nameVi} đi`,
+      discipleReady(disciple, gate) ? 'Primary' : 'Secondary',
+      `${days} ngày`,
+    ));
+    return row([
+      gate.titleVi,
+      grade.titleVi,
+      gate.anchorCityNameVi,
+      `${Math.max(0, (gate.expiresDay ?? 0) - (state.clock?.dayIndex ?? 0))} ngày`,
+    ], commands, {
+      title: gate.titleVi,
+      details: [
+        detail('Hợp cảnh', grade.realmVi),
+        detail('Đệ tử rảnh', idle.length ? idle.map((disciple) => disciple.nameVi).join(', ') : 'Không còn ai rảnh'),
+      ],
+    });
+  });
+  return { ...section('Liệt phùng cho đệ tử', ['Liệt phùng', 'Giai', 'Gần thành', 'Còn'], rows), isHiddenWhenEmpty: true };
+}
+
+function storeSection(state) {
+  const founded = ensureFoundedBooks(foundedSectOf(state));
+  const atSeat = Number(state.player?.currentCityId) === Number(founded.cityId);
+  const rows = Object.entries(founded.store ?? {}).flatMap(([itemId, quantity]) => {
+    const count = Math.trunc(Number(quantity) || 0);
+    if (count <= 0) return [];
+    const item = findItem(Number(itemId));
+    return [row(
+      [item?.nameVi ?? `Vật phẩm ${itemId}`, String(count)],
+      atSeat ? [command(`withdraw:${itemId}`, 'Lấy về túi', 'Secondary')] : [],
+      { title: item?.nameVi ?? `Vật phẩm ${itemId}`, details: [detail('Trong kho', String(count))] },
+    )];
+  });
+  return { ...section('Kho tông', ['Vật phẩm', 'Số'], rows), isHiddenWhenEmpty: true };
+}
+
+function contributeSection(state) {
+  const founded = foundedSectOf(state);
+  if (!founded) return { ...section('Cống hiến', ['Vật phẩm', 'Số', 'Cống'], []), isHiddenWhenEmpty: true };
+  const cityId = state.player?.currentCityId ?? 1;
+  const rows = Object.entries(state.bag?.[cityId] ?? {}).flatMap(([itemId, quantity]) => {
+    const count = Math.trunc(Number(quantity) || 0);
+    if (count <= 0) return [];
+    const item = findItem(Number(itemId));
+    const gain = Math.max(2, Math.round((item?.basePrice ?? 10) / 10));
+    return [row(
+      [item?.nameVi ?? `Vật phẩm ${itemId}`, String(count), String(gain)],
+      [command(`contribute:${itemId}`, 'Cống 1', 'Secondary', `+${gain} cống`)],
+      { title: item?.nameVi ?? `Vật phẩm ${itemId}`, details: [detail('Cống một món', `+${gain}`)] },
+    )];
+  });
+  return { ...section('Cống hiến', ['Vật phẩm', 'Trong túi', 'Cống'], rows), isHiddenWhenEmpty: true };
+}
+
+function recruitSection(state) {
+  const founded = foundedSectOf(state);
+  const atSeat = Number(state.player?.currentCityId) === Number(founded.cityId);
+  const taken = new Set(disciplesOf(state).map((disciple) => Number(disciple.id)));
+  const full = disciplesOf(state).length >= discipleCap(founded);
+  const rows = !atSeat || full
+    ? []
+    : localNpcsForCity(founded.cityId)
+      .filter((person) => !person.isGovernor && !taken.has(person.id))
+      .map((person) => row(
+        [person.nameVi, person.titleVi, linhThach(ENLIST_FEE)],
+        [command(`enlist:${person.id}`, 'Thu làm đệ tử', 'Primary', linhThach(ENLIST_FEE))],
+        { title: person.nameVi, details: [detail('Lai lịch', person.bioVi ?? person.titleVi)] },
+      ));
+  return { ...section('Thu đệ tử', ['Người', 'Thân phận', 'Lễ nhập môn'], rows), isHiddenWhenEmpty: true };
+}
+
 export function renderCourtScreen(state) {
   ensureCharacter(state);
-  const sect = findFaction(state.court.sectId);
+  const founded = ensureFoundedBooks(foundedSectOf(state));
+  const sect = resolvePlayerSect(state);
   const office = officeOf(state);
-  const next = findOffice((state.court.officeRank ?? 0) + 1);
-  const commands = [command('serve', 'Hầu việc tông môn', 'Primary', '2 ngày')];
+  const next = founded ? null : findOffice((state.court.officeRank ?? 0) + 1);
+  const commands = [command('serve', founded ? 'Lo việc sơn môn' : 'Hầu việc tông môn', 'Primary', '2 ngày')];
   const fame = state.player.fame ?? 0;
   const merit = state.court.merit ?? 0;
+  const stipend = founded ? founderStipend(state) : office.monthlyStipend;
+  const canFound = !founded && foundingGaps(state).length === 0;
   const nextRealm = CULTIVATION_TIERS.find((t) => t.tier === (next?.minRealmTier ?? 0))?.nameVi ?? 'Phàm Nhân';
   const missing = next ? [
     fame < next.fameRequired && `${next.fameRequired - fame} danh`,
@@ -183,7 +585,7 @@ export function renderCourtScreen(state) {
   flag: item.rank !== next?.rank ? null : missing.length > 0 ? { text: `Thiếu ${missing.join(', ')}`, tone: 'warn' } : { text: 'Đủ điều kiện', tone: 'good' },
   isMore: item.rank !== next?.rank || missing.length > 0,
   }));
-  const isMine = (faction) => faction.id === state.court.sectId;
+  const isMine = (faction) => !founded && faction.id === state.court.sectId;
   const factionRows = [...FACTIONS].sort((a, b) => Number(isMine(b)) - Number(isMine(a))).map((faction) => ({ ...row([
     faction.nameVi,
     elementLabel(faction.element),
@@ -196,36 +598,48 @@ export function renderCourtScreen(state) {
   flag: isMine(faction) ? { text: 'Đang theo', tone: 'good' } : null,
   isMore: Boolean(sect) && !isMine(faction),
   }));
-  return screenDto({
+  const rankSection = {
+    ...section('Phẩm trật', ['Bậc', 'Chức', 'Danh', 'Công', 'Bổng'], rows),
+    moreLabel: 'Các phẩm khác',
+    ladder: {
+      steps: COURT_OFFICES.map((item) => item.titleVi),
+      current: state.court.officeRank ?? 0,
+      needs: next ? [
+        { label: 'Danh tiếng', value: Math.min(fame, next.fameRequired), max: next.fameRequired },
+        { label: 'Công đức', value: Math.min(merit, next.meritRequired), max: next.meritRequired },
+      ] : [],
+      note: next ? `Bổng ${linhThach(next.monthlyStipend)} mỗi tháng${missing.length > 0 ? ` · Thiếu ${missing.join(', ')}` : ''}` : 'Đã lên phẩm cao nhất.',
+    },
+  };
+  const screen = screenDto({
     screenId: 'politics.court',
     title: 'Tông Môn',
-    statusLine: `${sect?.nameVi ?? 'Chưa quy tông'} · ${office.titleVi}`,
-    recommendation: next
-      ? ''
-      : 'Ngươi đã đứng ở đại điện. Bổng lộc sẽ về túi vào ngày mùng một.',
+    statusLine: `${sect?.nameVi ?? 'Chưa quy tông'} · ${courtTitle(state)}`,
+    recommendation: founded
+      ? 'Nuôi sơn môn mỗi tháng. Cho đệ tử farm liệt phùng hoặc săn đồ, rồi lấy cống hiến để nâng cấp. Quy một đại tông sẽ giải tán sơn môn.'
+      : next
+        ? ''
+        : 'Ngươi đã đứng ở đại điện. Bổng lộc sẽ về túi vào ngày mùng một.',
     metrics: [
-      metric('Chức', office.titleVi, sect?.nameVi ?? '', 'Positive'),
-      metric('Công đức', state.court.merit ?? 0, 'Hầu việc +12', 'Neutral'),
-      metric('Bổng tháng', linhThach(office.monthlyStipend), 'Phát ngày mùng một', office.monthlyStipend ? 'Positive' : 'Neutral'),
+      metric('Chức', courtTitle(state), sect?.nameVi ?? '', 'Positive'),
+      metric('Công đức', state.court.merit ?? 0, founded ? 'Lo việc +12' : 'Hầu việc +12', 'Neutral'),
+      metric('Bổng tháng', linhThach(stipend), 'Phát ngày mùng một', stipend ? 'Positive' : 'Neutral'),
+      ...(founded ? [
+        metric('Cấp tông', sectLevel(founded), `Duy trì ${linhThach(sectUpkeepCost(founded))}`, founded.unpaidMonths > 0 ? 'Negative' : 'Positive'),
+        metric('Cống hiến', founded.contribution ?? 0, 'Dùng để nâng cấp', 'Neutral'),
+        metric('Đệ tử', disciplesOf(state).length, `${discipleCap(founded)} chỗ trong sơn môn`, 'Positive'),
+      ] : []),
     ],
     commands,
     sections: [
-      {
-        ...section('Phẩm trật', ['Bậc', 'Chức', 'Danh', 'Công', 'Bổng'], rows),
-        moreLabel: 'Các phẩm khác',
-        ladder: {
-          steps: COURT_OFFICES.map((item) => item.titleVi),
-          current: state.court.officeRank ?? 0,
-          needs: next ? [
-            { label: 'Danh tiếng', value: Math.min(fame, next.fameRequired), max: next.fameRequired },
-            { label: 'Công đức', value: Math.min(merit, next.meritRequired), max: next.meritRequired },
-          ] : [],
-          note: next ? `Bổng ${linhThach(next.monthlyStipend)} mỗi tháng${missing.length > 0 ? ` · Thiếu ${missing.join(', ')}` : ''}` : 'Đã lên phẩm cao nhất.',
-        },
-      },
+      ...(founded
+        ? [mountainSection(state), recruitSection(state), gateDutySection(state), storeSection(state), contributeSection(state)]
+        : [rankSection, ...(canFound ? [foundingSection(state)] : [])]),
       { ...section('Tông môn bát hoang', ['Tông', 'Hành', 'Khí'], factionRows), moreLabel: 'Tông môn khác' },
     ],
   });
+  if (canFound) screen.founding = foundingView(state);
+  return screen;
 }
 
 
@@ -475,22 +889,220 @@ export function learnSkill(state, npcId) {
   return { message: `${hero.nameVi} truyền ${hero.skillNameVi}. ${hero.skillDescVi}`, daysAdvanced: 1 };
 }
 
+function resolveFoundingChoice(state, raw) {
+  const text = String(raw ?? '').trim();
+  const preset = foundedSectChoices(state).find((item) => item.code === text);
+  if (preset) return { nameVi: preset.nameVi, cityId: Number(state.player?.currentCityId ?? 1) };
+  const split = text.indexOf(':');
+  if (split < 0) return null;
+  return { cityId: Number(text.slice(0, split)), nameVi: cleanSectName(text.slice(split + 1)) };
+}
+
+export function foundSect(state, choiceCode) {
+  ensureCharacter(state);
+  if (foundedSectOf(state)) {
+    throw new SimError('court.sect_exists', `Ngươi đã khai ${state.court.founded.nameVi}.`);
+  }
+  const gaps = foundingGaps(state);
+  if (gaps.length > 0) {
+    throw new SimError('court.found_denied', `Chưa đủ để khai sơn: thiếu ${gaps.join(', ')}.`);
+  }
+  const choice = resolveFoundingChoice(state, choiceCode);
+  const nameVi = cleanSectName(choice?.nameVi);
+  if (!choice || nameVi.length < 2) throw new SimError('court.unknown_name', 'Tên tông môn cần từ 2 đến 16 chữ.');
+  if (sectNameTaken(nameVi)) throw new SimError('court.name_taken', `${nameVi} đã là tên một đại tông.`);
+  const city = findCity(choice.cityId);
+  if (!city || !discoveredCityIds(state).has(city.id)) {
+    throw new SimError('court.unknown_seat', 'Chưa rõ thành để đặt sơn môn.');
+  }
+  if (Number(state.player?.currentCityId) !== city.id) {
+    throw new SimError('court.seat_away', `Hãy tới ${city.nameVi} để khai sơn.`);
+  }
+  const previous = resolvePlayerSect(state);
+  spendLinhThach(state, FOUND_FEE, 'court.found', `Khai sơn ${nameVi}`);
+  state.court.founded = {
+    nameVi,
+    cityId: city.id,
+    foundedDay: state.clock?.dayIndex ?? 0,
+    element: 'hư',
+    disciples: [],
+    level: 1,
+    contribution: 0,
+    store: {},
+    unpaidMonths: 0,
+    lastUpkeepMonthKey: '',
+    descVi: `Sơn môn do ngươi khai lập tại ${city.nameVi}.`,
+  };
+  state.court.sectId = PLAYER_SECT_ID;
+  state.court.officeRank = 6;
+  addFame(state, 20);
+  chronicleNow(state, `found:${city.id}:${state.clock.dayIndex}`, 'Khai sơn', `Rời ${previous?.nameVi ?? 'chỗ cũ'}, lập ${nameVi} tại ${city.nameVi}.`);
+  return { message: `Ngươi khai sơn, lập ${nameVi} tại ${city.nameVi}. Rời ${previous?.nameVi ?? 'đại tông'}.`, daysAdvanced: 0 };
+}
+
+export function enlistDisciple(state, npcId) {
+  ensureCharacter(state);
+  const founded = foundedSectOf(state);
+  if (!founded) throw new SimError('court.no_sect', 'Hãy khai sơn trước khi thu đệ tử.');
+  if (Number(state.player?.currentCityId) !== Number(founded.cityId)) {
+    throw new SimError('court.seat_away', 'Hãy về sơn môn để thu đệ tử.');
+  }
+  const person = findLocalNpc(npcId);
+  if (!person || person.cityId !== founded.cityId || person.isGovernor) {
+    throw new SimError('court.unknown_disciple', 'Người này không thể nhập sơn môn.');
+  }
+  const disciples = disciplesOf(state);
+  if (disciples.some((disciple) => Number(disciple.id) === person.id)) {
+    throw new SimError('court.already_disciple', `${person.nameVi} đã là đệ tử.`);
+  }
+  if (disciples.length >= discipleCap(founded)) {
+    throw new SimError('court.disciple_full', `Sơn môn chỉ nhận ${discipleCap(founded)} đệ tử.`);
+  }
+  spendLinhThach(state, ENLIST_FEE, 'court.enlist', `Thu ${person.nameVi} làm đệ tử`);
+  disciples.push({
+    id: person.id,
+    nameVi: person.nameVi,
+    titleVi: person.titleVi,
+    loyalty: 60,
+    realmTier: 0,
+    progress: 0,
+    taught: [],
+    joinedDay: state.clock?.dayIndex ?? 0,
+  });
+  chronicleNow(state, `enlist:${person.id}:${state.clock.dayIndex}`, 'Thu đệ tử', `${person.nameVi} nhập ${founded.nameVi}.`);
+  return { message: `${person.nameVi} nhập ${founded.nameVi}.`, daysAdvanced: 0 };
+}
+
+export function teachDisciple(state, raw) {
+  ensureCharacter(state);
+  const founded = foundedSectOf(state);
+  if (!founded) throw new SimError('court.no_sect', 'Hãy khai sơn trước khi dạy đệ tử.');
+  if (Number(state.player?.currentCityId) !== Number(founded.cityId)) {
+    throw new SimError('court.seat_away', 'Hãy về sơn môn để dạy đệ tử.');
+  }
+  const [idText, skillCode] = String(raw ?? '').split(':');
+  const disciple = disciplesOf(state).find((item) => String(item.id) === String(idText));
+  if (!disciple) throw new SimError('court.unknown_disciple', 'Không có đệ tử ấy trong sơn môn.');
+  if (disciple.duty) throw new SimError('court.disciple_away', `${disciple.nameVi} đang đi việc, chưa về sơn môn.`);
+  const skill = (state.social?.learnedSkills ?? []).find((item) => String(item.code) === String(skillCode));
+  if (!skill) throw new SimError('court.unknown_skill', 'Ngươi chưa học khẩu quyết ấy.');
+  disciple.taught ??= [];
+  if (disciple.taught.includes(skill.code)) {
+    throw new SimError('court.skill_taught', `${disciple.nameVi} đã học ${skill.nameVi}.`);
+  }
+  assertCanExert(state);
+  disciple.taught.push(skill.code);
+  disciple.loyalty = Math.min(100, (disciple.loyalty ?? 60) + 4);
+  disciple.progress = Math.trunc(disciple.progress ?? 0) + 8;
+  addFatigue(state, 3);
+  return { message: `Ngươi truyền ${skill.nameVi} cho ${disciple.nameVi}.`, daysAdvanced: 1 };
+}
+
+function requireFounded(state) {
+  ensureCharacter(state);
+  const founded = ensureFoundedBooks(foundedSectOf(state));
+  if (!founded) throw new SimError('court.no_sect', 'Hãy khai sơn trước.');
+  return founded;
+}
+
+function requireIdleDisciple(state, npcId) {
+  const disciple = disciplesOf(state).find((item) => String(item.id) === String(npcId));
+  if (!disciple) throw new SimError('court.unknown_disciple', 'Không có đệ tử ấy trong sơn môn.');
+  if (disciple.duty) throw new SimError('court.disciple_away', `${disciple.nameVi} đang đi việc, chưa về sơn môn.`);
+  return disciple;
+}
+
+export function upgradeSect(state) {
+  const founded = requireFounded(state);
+  if (Number(state.player?.currentCityId) !== Number(founded.cityId)) {
+    throw new SimError('court.seat_away', 'Hãy về sơn môn để nâng cấp.');
+  }
+  if (sectLevel(founded) >= SECT_MAX_LEVEL) throw new SimError('court.sect_max', `${founded.nameVi} đã đạt cấp ${SECT_MAX_LEVEL}.`);
+  const bill = upgradeBill(founded);
+  if ((founded.contribution ?? 0) < bill.contribution) {
+    throw new SimError('court.contribution', `Cần ${bill.contribution} cống hiến, hiện có ${founded.contribution ?? 0}.`);
+  }
+  spendLinhThach(state, bill.stones, 'court.upgrade', `Nâng ${founded.nameVi} lên cấp ${bill.level}`);
+  founded.contribution -= bill.contribution;
+  founded.level = bill.level;
+  chronicleNow(state, `upgrade:${bill.level}:${state.clock?.dayIndex ?? 0}`, 'Nâng cấp sơn môn', `${founded.nameVi} lên cấp ${bill.level}, nhận thêm chỗ đệ tử.`);
+  return { message: `${founded.nameVi} lên cấp ${bill.level}. Chỗ đệ tử ${discipleCap(founded)}.`, daysAdvanced: 0 };
+}
+
+export function sendDiscipleToGate(state, raw) {
+  const founded = requireFounded(state);
+  const [idText, gateId] = String(raw ?? '').split(':');
+  const disciple = requireIdleDisciple(state, idText);
+  const gate = openGates(state).find((item) => String(item.id) === String(gateId));
+  if (!gate) throw new SimError('court.gate_gone', 'Liệt phùng ấy không còn mở.');
+  const days = 2 + (gate.danger ?? GATE_RANKS[gate.rank]?.danger ?? 1);
+  disciple.duty = {
+    kind: 'gate',
+    gateId: gate.id,
+    titleVi: gate.titleVi,
+    returnDay: (state.clock?.dayIndex ?? 0) + days,
+  };
+  return { message: `${disciple.nameVi} đi farm ${gate.titleVi}, về sau ${days} ngày.`, daysAdvanced: 0 };
+}
+
+export function sendDiscipleHunting(state, npcId) {
+  requireFounded(state);
+  const disciple = requireIdleDisciple(state, npcId);
+  disciple.duty = { kind: 'hunt', returnDay: (state.clock?.dayIndex ?? 0) + 2 };
+  return { message: `${disciple.nameVi} đi săn vật phẩm cống hiến, về sau 2 ngày.`, daysAdvanced: 0 };
+}
+
+export function contributeToSect(state, itemId) {
+  const founded = requireFounded(state);
+  const id = Math.trunc(Number(itemId));
+  const item = findItem(id);
+  if (!item) throw new SimError('court.unknown_item', 'Không có vật phẩm ấy.');
+  const cityId = state.player?.currentCityId ?? 1;
+  addBag(state, cityId, id, -1);
+  addStore(founded, id, 1);
+  const gain = Math.max(2, Math.round((item.basePrice ?? 10) / 10));
+  founded.contribution += gain;
+  return { message: `Cống 1 ${item.nameVi} cho ${founded.nameVi}. Cống hiến +${gain}.`, daysAdvanced: 0 };
+}
+
+export function withdrawFromSect(state, itemId) {
+  const founded = requireFounded(state);
+  if (Number(state.player?.currentCityId) !== Number(founded.cityId)) {
+    throw new SimError('court.seat_away', 'Hãy về sơn môn để lấy đồ trong kho.');
+  }
+  const id = Math.trunc(Number(itemId));
+  const item = findItem(id);
+  if (!item || storeQty(founded, id) < 1) throw new SimError('court.store_empty', 'Kho tông không còn món ấy.');
+  addStore(founded, id, -1);
+  addBag(state, founded.cityId, id, 1);
+  return { message: `Lấy 1 ${item.nameVi} từ kho ${founded.nameVi}.`, daysAdvanced: 0 };
+}
+
 export function alignSect(state, factionId) {
+  ensureCharacter(state);
   const key = String(factionId ?? '').trim();
   const faction = findFaction(Number(key)) ?? FACTIONS.find((item) => item.code === key) ?? null;
   if (!faction) throw new SimError('court.unknown_faction', 'Không có tông môn nào mang tên ấy.');
-  if (state.court.sectId === faction.id) {
+  const founded = foundedSectOf(state);
+  if (!founded && state.court.sectId === faction.id) {
     throw new SimError('court.same_sect', `Ngươi đã thuộc ${faction.nameVi}.`);
   }
-  const previous = findFaction(state.court.sectId);
+  const previous = resolvePlayerSect(state);
+  state.court.founded = null;
   state.court.sectId = faction.id;
   state.court.officeRank = 0;
   chronicleNow(state, `align:${faction.id}:${state.clock.dayIndex}`, 'Quy tông', `Rời ${previous?.nameVi ?? 'chỗ cũ'}, ghi danh ngoại môn ${faction.nameVi}.`);
-  return { message: `Ngươi quy ${faction.nameVi}. Phẩm trật về Tán Tu Ngoại Môn, công đức vẫn giữ.`, daysAdvanced: 0 };
+  return {
+    message: founded
+      ? `Ngươi giải tán ${founded.nameVi} và quy ${faction.nameVi}. Phẩm trật về Tán Tu Ngoại Môn, công đức vẫn giữ.`
+      : `Ngươi quy ${faction.nameVi}. Phẩm trật về Tán Tu Ngoại Môn, công đức vẫn giữ.`,
+    daysAdvanced: 0,
+  };
 }
 
 export function serveSect(state) {
   assertCanExert(state);
+  const founded = foundedSectOf(state);
   const office = officeOf(state);
   const pol = state.player.attributes?.pol ?? 50;
   let bestRetainerPol = 0;
@@ -500,22 +1112,29 @@ export function serveSect(state) {
   }
   const meritGain = 12 + Math.floor(Math.max(0, pol - 50) / 5) + Math.floor(bestRetainerPol / 25);
   state.court.merit = Math.trunc((state.court.merit ?? 0) + meritGain);
-  const sim = ensureWorldSimState(state);
-  const fStats = sim.factionStats?.[state.court.sectId];
-  if (fStats) {
-    fStats.troops = Math.min(52000, (fStats.troops ?? 12000) + 120);
-    fStats.morale = Math.min(100, (fStats.morale ?? 75) + 2);
+  if (!founded) {
+    const sim = ensureWorldSimState(state);
+    const fStats = sim.factionStats?.[state.court.sectId];
+    if (fStats) {
+      fStats.troops = Math.min(52000, (fStats.troops ?? 12000) + 120);
+      fStats.morale = Math.min(100, (fStats.morale ?? 75) + 2);
+    }
   }
   const title = addFame(state, 6);
   addProgress(state, 10, 0);
   addFatigue(state, 6);
   return {
-    message: `Hai ngày hầu ${office.titleVi}. Công đức +${meritGain}, danh tiếng +6, binh lực tông môn +120, nay là ${title.titleVi}.`,
+    message: founded
+      ? `Lo việc sơn môn ${founded.nameVi} hai ngày. Công đức +${meritGain}, danh tiếng +6, nay là ${title.titleVi}.`
+      : `Hai ngày hầu ${office.titleVi}. Công đức +${meritGain}, danh tiếng +6, binh lực tông môn +120, nay là ${title.titleVi}.`,
     daysAdvanced: 2,
   };
 }
 
 export function promoteOffice(state, rankId) {
+  if (foundedSectOf(state)) {
+    throw new SimError('court.promote_denied', 'Ngươi đã là tông chủ sơn môn, không thụ phong từ đại tông.');
+  }
   const rank = Math.trunc(Number(rankId));
   const office = findOffice(rank);
   if (!office) throw new SimError('court.unknown_office', 'Không có phẩm trật ấy.');

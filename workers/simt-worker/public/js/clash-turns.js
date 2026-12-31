@@ -17,6 +17,7 @@ export function normalizeClashEnemies(clash) {
       id: String(e?.id || `e${idx}`),
       nameVi: String(e?.nameVi || clash.enemyName || 'Yêu vật'),
       glyph: String(e?.glyph || (e?.isBoss ? '王' : (clash.enemyGlyph || '妖'))),
+      art: String(e?.art || ''),
       role: String(e?.role || (e?.isBoss ? 'boss' : 'minion')),
       power: Math.max(1, Math.trunc(Number(e?.power) || 1)),
       maxHp: Math.max(1, Math.trunc(Number(e?.maxHp) || Number(e?.power) || 100)),

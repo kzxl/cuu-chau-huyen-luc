@@ -419,6 +419,7 @@ export function renderArenaScreen(state) {
       cdLeft > 0 ? `Hồi ${cdLeft} ngày` : done ? 'Đã trừ, thưởng nửa' : 'Còn động',
     ], commands, {
       title: challenge.nameVi,
+      art: challenge.code,
       rarityHint: challenge.dangerLevel >= 5 ? 'legendary' : challenge.dangerLevel >= 3 ? 'epic' : 'rare',
       isMuted: cdLeft > 0,
       details: [
@@ -691,6 +692,7 @@ export function fightFoe(state, foe, stance = 'steady') {
   const clash = buildCombatClash(state, { kind: 'arena', action: stance,
     isSkillAction: stance === 'qi' || stance === 'path', floor: 1, titleVi: foe.nameVi,
     stanceLabelVi: label, enemyName: foe.nameVi, enemyGlyph: foe.glyph ?? arenaEnemyGlyph(foe),
+    enemies: [{ id: 'e0', code: foe.code, art: foe.art || foe.code, nameVi: foe.nameVi, glyph: foe.glyph ?? arenaEnemyGlyph(foe), isBoss: true }],
     playerPower: power, enemyPower: mitigation.effectiveEnemyThreat, baseEnemyPower: rawThreat,
     win: won, daoEffect, autoSkill, elemental, supportResult, masteryUpdate, beastSupport, mitigation });
   let fatigue;

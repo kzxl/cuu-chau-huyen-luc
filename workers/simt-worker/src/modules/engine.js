@@ -27,6 +27,7 @@ import { CITIES, CULTIVATION_TIERS, SCENARIOS, findCity, getCelestialPhenomenon,
 import { readVisit } from './world/shared.js';
 import { assertCommandFitsSession, assertFreeToPassTime, isHeldByEvent } from './session-guard.js';
 import { SUB_STAGE_NAMES, findDaoPath } from './character-data.js';
+import { refreshStoredNpcNames } from './npc-names.js';
 import { SEEDS } from './economy-data.js';
 import {
   executeEconomyCommand,
@@ -513,6 +514,7 @@ export class SimEngine {
     const state = createCampaignState({ campaignId, name, scenarioCode, seed, gender, startCityId });
     state.meta.seed = seed;
     ensurePlayerConstitution(state);
+    refreshStoredNpcNames(state);
     ensureInitialGates(state);
     ensureInitialProposal(state);
     tickHunts(state);
@@ -524,6 +526,7 @@ export class SimEngine {
     const state = JSON.parse(JSON.stringify(snapshot));
     // In-memory snapshots may be edited after stamping (tests, tools), so always rewrite here.
     migrateSaveCodes(state, { force: true });
+    refreshStoredNpcNames(state);
     return new SimEngine(state);
   }
 
@@ -538,6 +541,7 @@ export class SimEngine {
     }
     if (!state || typeof state !== 'object') throw new SimError('state.invalid', 'Ảnh chiến dịch không hợp lệ.');
     migrateSaveCodes(state);
+    refreshStoredNpcNames(state);
     return new SimEngine(state);
   }
 

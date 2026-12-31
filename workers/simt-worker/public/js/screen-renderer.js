@@ -1,5 +1,5 @@
 import { stripDiacritics } from '@kzxl/zerojs/text';
-import { bustPortrait, el, isCompactLayout, leaderRow, portrait } from './dom-utils.js';
+import { bustPortrait, creatureArt, el, isCompactLayout, leaderRow, portrait } from './dom-utils.js';
 import { siteUrl } from './site-url.js';
 import { previewEnabled } from './settings.js';
 import { cmdClass, planCommands, plannedCmdClass, progressBar, tagChip, rowFlag, pips, familyTree, splitDetails, attachTip, helpButton, hideTip, renderStatusIcons, skillTagIcon, renderLadder, renderActionChips, renderDestinyWheel, bagIcon, renderBagGrid as renderBagGridImpl, renderRowsSection as renderRowsSectionImpl, renderRelationSection as renderRelationSectionImpl, personCard as personCardImpl, renderCardsSection as renderCardsSectionImpl, renderPlannedCardActions as renderPlannedCardActionsImpl } from './screen-sections.js';
@@ -38,8 +38,24 @@ const SKILL_ROLE_TIPS = {
 
 /** A skill's seal: its glyph, bordered by grade and tinted by element. Hover or tap for the full sheet. */
 function skillEmblem(sk) {
-  const btn = el('button', 'skill-emblem', sk.glyph || '掌');
+  const btn = el('button', 'skill-emblem');
   btn.type = 'button';
+  if (sk.code) {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.width = 44;
+    img.height = 44;
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.addEventListener('error', () => {
+      btn.replaceChildren();
+      btn.textContent = sk.glyph || '掌';
+    });
+    img.src = siteUrl(`assets/skills/${encodeURIComponent(sk.code)}.webp`);
+    btn.appendChild(img);
+  } else {
+    btn.textContent = sk.glyph || '掌';
+  }
   btn.dataset.element = sk.element || 'hư';
   btn.dataset.grade = sk.grade || 'pham';
   btn.setAttribute('aria-label', `${sk.nameVi}, ${sk.gradeVi || 'Cơ bản'}`);
@@ -324,6 +340,8 @@ export class ScreenRenderer {
       if (screen.adviceNotes?.length > 0) advice.appendChild(helpButton('chi tiết', screen.adviceNotes));
       this.bodyEl.appendChild(advice);
     }
+
+    if (screen.founding) this.bodyEl.appendChild(this.renderFoundingForm(screen.founding));
 
     if (screen.layout === 'inventory' && screen.equipment) {
       this.bodyEl.appendChild(this.renderEquipmentFrame(screen.equipment));
@@ -634,6 +652,7 @@ export class ScreenRenderer {
     bar.appendChild(close);
     const head = el('div', 'appraisal-head');
     if (row.portrait !== undefined) head.appendChild(bustPortrait(row.portrait, row.title));
+    else if (row.art) head.appendChild(creatureArt(row.art, row.title, 'is-detail'));
     const names = el('div', 'rel-text');
     names.appendChild(title);
     if (row.subtitle) names.appendChild(el('div', 'appraisal-sub', row.subtitle));
@@ -873,6 +892,37 @@ export class ScreenRenderer {
     if (!this.screen) return;
     const qty = cmd.requiresQuantity ? this.qty : null;
     this.onCommand(this.screen.screenId, cmd.id, qty);
+  }
+
+  renderFoundingForm(founding) {
+    const wrap = el('section', 'sect-founding');
+    wrap.appendChild(el('h3', 'section-heading', 'Đặt tên và chọn sơn môn'));
+    const name = el('input', 'search-input');
+    name.type = 'text';
+    name.maxLength = 16;
+    name.placeholder = 'Tên tông môn';
+    name.setAttribute('aria-label', 'Tên tông môn');
+    const city = el('select', 'search-input');
+    city.setAttribute('aria-label', 'Thành đặt sơn môn');
+    for (const item of founding.cities || []) {
+      const option = document.createElement('option');
+      option.value = String(item.id);
+      option.textContent = item.here ? `${item.nameVi} · đang đứng` : item.nameVi;
+      if (item.id === founding.seatCityId) option.selected = true;
+      city.appendChild(option);
+    }
+    const submit = el('button', 'btn btn-primary', `Khai lập tông môn (${founding.fee} linh thạch)`);
+    submit.type = 'button';
+    submit.addEventListener('click', () => {
+      const nameVi = name.value.replace(/[:\s]+/g, ' ').trim();
+      if (nameVi.length < 2) {
+        name.focus();
+        return;
+      }
+      this.triggerCommand({ id: `found:${city.value}:${nameVi}`, label: 'Khai lập tông môn', kind: 'Primary' });
+    });
+    wrap.append(name, city, submit);
+    return wrap;
   }
 
   /** Equipment slots, socketed talismans/runewords, and carry load sit above the bag on Hành Trang. */
@@ -1342,7 +1392,9 @@ export class ScreenRenderer {
       const card = el('div', `dao-skill-slot is-filled dao-beast-card${b.deployed ? ' is-deployed' : ''}`);
       const top = el('div', 'dao-skill-top');
       const name = el('strong', 'dao-skill-name');
-      name.append(el('span', 'dao-beast-glyph', b.glyph || ''), document.createTextNode(` ${b.nameVi}`));
+      if (b.speciesCode) name.appendChild(creatureArt(`species_${b.speciesCode}`, b.nameVi, 'is-beast'));
+      else name.append(el('span', 'dao-beast-glyph', b.glyph || ''));
+      name.append(document.createTextNode(` ${b.nameVi}`));
       top.appendChild(name);
       const badges = el('div', 'dao-skill-badges');
       badges.append(
