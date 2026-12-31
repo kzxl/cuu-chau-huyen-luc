@@ -13,33 +13,92 @@ function validateRandomLength(length) {
   if (!Number.isSafeInteger(length) || length < 0) throw new RangeError('Length must be a safe non-negative integer');
 }
 
+const UNAVAILABLE_MESSAGE = 'Secure random number generation is unavailable';
+
 /** @returns {any} */
-function getCrypto() {
+function tryGetCrypto() {
   const crypto = globalThis.crypto;
-  if (!crypto || typeof crypto.getRandomValues !== 'function') throw new Error('Secure random number generation is unavailable');
-  return crypto;
+  return crypto && typeof crypto.getRandomValues === 'function' ? crypto : null;
 }
 
-/** @param {number} length @returns {Uint8Array} */
-export function randomBytes(length) {
-  validateRandomLength(length);
+/**
+ * Fills `length` bytes from a caller-supplied fallback. The fallback is called as `fallback(length)`:
+ * a returned Uint8Array of exactly `length` bytes is used as-is (copied); a returned number is treated as a
+ * uint32 generator and the fallback is called repeatedly, expanding each uint32 little-endian into bytes.
+ * @param {(len: number) => Uint8Array | number} fallback
+ * @param {number} length
+ * @returns {Uint8Array}
+ */
+function bytesFromFallback(fallback, length) {
   const result = new Uint8Array(length);
-  const crypto = getCrypto();
+  if (length === 0) return result;
+  let value = fallback(length);
+  if (value instanceof Uint8Array) {
+    if (value.length !== length) throw new RangeError(`fallback returned ${value.length} bytes, expected ${length}`);
+    result.set(value);
+    return result;
+  }
+  for (let offset = 0; offset < length; offset += 4) {
+    if (offset > 0) value = fallback(length);
+    if (typeof value !== 'number' || !Number.isFinite(value)) throw new TypeError('fallback must return a Uint8Array or a finite uint32 number');
+    const word = value >>> 0;
+    for (let k = 0; k < 4 && offset + k < length; k += 1) result[offset + k] = (word >>> (k * 8)) & 0xff;
+  }
+  return result;
+}
+
+/** @param {unknown} fallback */
+function validateFallback(fallback) {
+  if (fallback !== undefined && fallback !== null && typeof fallback !== 'function') throw new TypeError('fallback must be a function');
+}
+
+/**
+ * @param {number} length
+ * @param {{ fallback?: ((len: number) => Uint8Array | number) | null }} [options]
+ * @returns {Uint8Array}
+ */
+export function randomBytes(length, { fallback } = {}) {
+  validateRandomLength(length);
+  validateFallback(fallback);
+  const crypto = tryGetCrypto();
+  if (!crypto) {
+    if (typeof fallback === 'function') return bytesFromFallback(fallback, length);
+    throw new Error(UNAVAILABLE_MESSAGE);
+  }
+  const result = new Uint8Array(length);
   for (let offset = 0; offset < length; offset += 65536) crypto.getRandomValues(result.subarray(offset, Math.min(offset + 65536, length)));
   return result;
 }
 
-/** @param {number} [byteLength] @returns {string} */
-export function randomHex(byteLength = 16) { return toHex(randomBytes(byteLength)); }
+/**
+ * @param {number} [byteLength]
+ * @param {{ fallback?: ((len: number) => Uint8Array | number) | null }} [options]
+ * @returns {string}
+ */
+export function randomHex(byteLength = 16, { fallback } = {}) { return toHex(randomBytes(byteLength, { fallback })); }
 
-/** @returns {number} */
-export function randomUint32() { getCrypto().getRandomValues(randomUint32Scratch); return randomUint32Scratch[0]; }
+/**
+ * @param {{ fallback?: ((len: number) => Uint8Array | number) | null }} [options]
+ * @returns {number}
+ */
+export function randomUint32({ fallback } = {}) {
+  validateFallback(fallback);
+  const crypto = tryGetCrypto();
+  if (crypto) { crypto.getRandomValues(randomUint32Scratch); return randomUint32Scratch[0]; }
+  if (typeof fallback !== 'function') throw new Error(UNAVAILABLE_MESSAGE);
+  const b = bytesFromFallback(fallback, 4);
+  return (b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24)) >>> 0;
+}
 
-/** @param {number} [length] @returns {string} */
-export function randomId(length = 16) {
+/**
+ * @param {number} [length]
+ * @param {{ fallback?: ((len: number) => Uint8Array | number) | null }} [options]
+ * @returns {string}
+ */
+export function randomId(length = 16, { fallback } = {}) {
   validateRandomLength(length);
   if (length === 0) return '';
-  return toBase64Url(randomBytes(Math.ceil(length * 3 / 4))).slice(0, length);
+  return toBase64Url(randomBytes(Math.ceil(length * 3 / 4), { fallback })).slice(0, length);
 }
 
 /** @param {Uint8Array} bytes @returns {string} */

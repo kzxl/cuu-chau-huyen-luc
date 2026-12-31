@@ -18,21 +18,137 @@ function makeStorageError(code, message, status = 400) {
   return new ZeroError(code, message, { status, detail: null });
 }
 
+const KV_LIST_MAX = 1000;
+const PUT_OPTION_KEYS = ['metadata', 'expiration', 'expirationTtl'];
+
+/**
+ * Returns a filtered KV put-options object, or null when no supported option is defined.
+ * @param {any} options
+ */
+function pickPutOptions(options) {
+  if (!options || typeof options !== 'object') return null;
+  let out = null;
+  for (const name of PUT_OPTION_KEYS) {
+    if (options[name] !== undefined) {
+      if (!out) out = {};
+      out[name] = options[name];
+    }
+  }
+  return out;
+}
+
+function cloneMetadata(metadata) {
+  if (metadata === undefined || metadata === null) return null;
+  // KV serializes metadata as JSON; mirror that so callers cannot mutate stored metadata by reference.
+  return JSON.parse(JSON.stringify(metadata));
+}
+
+function normalizeListKey(entry) {
+  return {
+    name: entry.name,
+    metadata: entry.metadata ?? null,
+    expiration: entry.expiration ?? null,
+  };
+}
+
+/**
+ * Paginates `list({ prefix, cursor })` until the listing is complete.
+ * @param {(opts: { prefix: string, cursor?: string }) => Promise<{ keys: any[], listComplete: boolean, cursor: string | null }>} list
+ * @param {string} prefix
+ */
+async function collectAll(list, prefix) {
+  const out = [];
+  /** @type {string | undefined} */
+  let cursor;
+  for (;;) {
+    const page = await list(cursor === undefined ? { prefix } : { prefix, cursor });
+    for (const entry of page.keys) out.push(normalizeListKey(entry));
+    if (page.listComplete || !page.cursor || page.cursor === cursor) break;
+    cursor = page.cursor;
+  }
+  return out;
+}
+
 /**
  * In-memory string key-value backend for tests, local dev, and volatile edge previews.
+ * Mirrors the Cloudflare KV metadata/expiration/list surface. `now` (ms) is injectable and only
+ * consulted for expiration bookkeeping; no timers are scheduled (expired keys are evicted lazily).
+ * @param {{ now?: () => number }} [options]
  */
-export function createMemoryBackend() {
+export function createMemoryBackend({ now = () => Date.now() } = {}) {
+  /** @type {Map<string, { value: string, metadata: any, expiration: number | null }>} */
   const map = new Map();
+
+  function live(key) {
+    const rec = map.get(key);
+    if (!rec) return null;
+    if (rec.expiration !== null && rec.expiration * 1000 <= now()) {
+      map.delete(key);
+      return null;
+    }
+    return rec;
+  }
+
+  async function list({ prefix = '', cursor, limit } = {}) {
+    let offset = 0;
+    if (cursor !== undefined && cursor !== null && cursor !== '') {
+      offset = /^\d+$/.test(String(cursor)) ? Number(cursor) : NaN;
+      if (!Number.isSafeInteger(offset)) throw makeStorageError('storage.invalid_cursor', 'List cursor is invalid.', 400);
+    }
+    let size = KV_LIST_MAX;
+    if (limit !== undefined && limit !== null) {
+      if (!Number.isInteger(limit) || limit < 1) throw new RangeError('limit must be a positive integer');
+      size = Math.min(limit, KV_LIST_MAX);
+    }
+    const names = [];
+    for (const key of map.keys()) {
+      if (key.startsWith(prefix) && live(key)) names.push(key);
+    }
+    names.sort();
+    const slice = names.slice(offset, offset + size);
+    const end = offset + slice.length;
+    const listComplete = end >= names.length;
+    return {
+      keys: slice.map((name) => {
+        const rec = /** @type {{ value: string, metadata: any, expiration: number | null }} */ (map.get(name));
+        return { name, metadata: cloneMetadata(rec.metadata), expiration: rec.expiration };
+      }),
+      listComplete,
+      cursor: listComplete ? null : String(end),
+    };
+  }
+
   return {
     mode: 'memory',
+    hasMetadata: true,
     async get(key) {
-      return map.has(key) ? map.get(key) : null;
+      const rec = live(key);
+      return rec ? rec.value : null;
     },
-    async put(key, value) {
-      map.set(key, String(value));
+    async getWithMetadata(key) {
+      const rec = live(key);
+      return rec ? { value: rec.value, metadata: cloneMetadata(rec.metadata) } : { value: null, metadata: null };
+    },
+    async put(key, value, options) {
+      const opts = pickPutOptions(options);
+      let expiration = null;
+      if (opts && opts.expiration !== undefined) {
+        if (!Number.isFinite(opts.expiration)) throw new RangeError('expiration must be a finite number of epoch seconds');
+        expiration = Math.floor(opts.expiration);
+      } else if (opts && opts.expirationTtl !== undefined) {
+        if (!Number.isFinite(opts.expirationTtl) || opts.expirationTtl <= 0) {
+          throw new RangeError('expirationTtl must be a positive number of seconds');
+        }
+        expiration = Math.floor(now() / 1000) + Math.floor(opts.expirationTtl);
+      }
+      map.set(key, { value: String(value), metadata: cloneMetadata(opts ? opts.metadata : null), expiration });
     },
     async delete(key) {
       map.delete(key);
+    },
+    list,
+    async listAll(prefix = '') {
+      return collectAll(list, prefix);
     },
     clear() {
       map.clear();
@@ -92,23 +208,64 @@ export function createWebStorageBackend(storage, { quotaMessage = 'Storage quota
 
 /**
  * Wraps an injected Cloudflare KV-compatible binding ({ get, put, delete }).
- * @param {{ get(key: string, type?: string): Promise<any>, put(key: string, value: string): Promise<any>, delete(key: string): Promise<any> }} kv
+ * Optional native `list()` / `getWithMetadata()` enable `hasMetadata` (metadata-backed listing).
+ * `put` forwards `metadata` / `expiration` / `expirationTtl` only when at least one is defined, so
+ * minimal 2-arg KV mocks keep working.
+ * @param {{
+ *   get(key: string, type?: string): Promise<any>,
+ *   put(key: string, value: string, options?: any): Promise<any>,
+ *   delete(key: string): Promise<any>,
+ *   list?: (options?: any) => Promise<any>,
+ *   getWithMetadata?: (key: string, type?: string) => Promise<any>
+ * }} kv
  */
 export function createKvBackend(kv) {
   if (!kv || typeof kv.get !== 'function' || typeof kv.put !== 'function' || typeof kv.delete !== 'function') {
     throw new TypeError('kv backend must implement get, put, and delete');
   }
+
+  async function get(key) {
+    const val = await kv.get(key, 'text');
+    return val === undefined ? null : val;
+  }
+
+  async function list({ prefix = '', cursor, limit } = {}) {
+    if (typeof kv.list !== 'function') {
+      throw new ZeroError('storage.unsupported', 'KV binding does not support list()', { status: 501 });
+    }
+    /** @type {Record<string, unknown>} */
+    const opts = {};
+    if (prefix) opts.prefix = prefix;
+    if (cursor !== undefined && cursor !== null) opts.cursor = cursor;
+    if (limit !== undefined && limit !== null) opts.limit = limit;
+    const page = await kv.list(opts);
+    return {
+      keys: page?.keys ?? [],
+      listComplete: page?.list_complete !== false,
+      cursor: page?.cursor ?? null,
+    };
+  }
+
   return {
     mode: 'kv',
-    async get(key) {
-      const val = await kv.get(key, 'text');
-      return val === undefined ? null : val;
+    hasMetadata: typeof kv.list === 'function' && typeof kv.getWithMetadata === 'function',
+    get,
+    async getWithMetadata(key) {
+      if (typeof kv.getWithMetadata !== 'function') return { value: await get(key), metadata: null };
+      const res = await kv.getWithMetadata(key, 'text');
+      return { value: res?.value ?? null, metadata: res?.metadata ?? null };
     },
-    async put(key, value) {
-      await kv.put(key, String(value));
+    async put(key, value, options) {
+      const kvOpts = pickPutOptions(options);
+      if (kvOpts) await kv.put(key, String(value), kvOpts);
+      else await kv.put(key, String(value));
     },
     async delete(key) {
       await kv.delete(key);
+    },
+    list,
+    async listAll(prefix = '') {
+      return collectAll(list, prefix);
     },
   };
 }
@@ -170,6 +327,9 @@ export function createIndexedDbBackend({
         settled = true;
         conn.onversionchange = () => {
           try { conn.close(); } catch { /* ignore */ }
+          dropConnection(conn);
+        };
+        conn.onclose = () => {
           dropConnection(conn);
         };
         db = conn;
@@ -346,8 +506,17 @@ export async function migrateBackend({ from, to, keys, markerKey = null, deleteS
  *   summaryEqual?: ((prev: any, next: any) => boolean) | null,
  *   now?: () => number,
  *   lock?: KeyedMutex | null,
- *   lockKey?: string
+ *   lockKey?: string,
+ *   useBackendMetadata?: boolean,
+ *   keyPrefix?: string,
+ *   toMetadata?: ((entry: any) => any) | null,
+ *   fromMetadata?: ((id: string, metadata: any) => any) | null
  * }} options
+ *
+ * Metadata mode (`useBackendMetadata: true` on a backend with `hasMetadata === true`): each save is a
+ * single PUT carrying the summary entry as native key metadata; `list()` is one paginated `listAll`
+ * over the item key prefix (lexicographic key order); `delete()` is a single delete. The index key
+ * then only holds the active pointer (`setActive` / `setActiveId` read it and write only on change).
  */
 export function createDocumentStore({
   backend,
@@ -361,14 +530,49 @@ export function createDocumentStore({
   now = () => Date.now(),
   lock = null,
   lockKey = 'default',
+  useBackendMetadata = false,
+  keyPrefix = '',
+  toMetadata = null,
+  fromMetadata = null,
 }) {
   if (!backend || typeof backend.get !== 'function' || typeof backend.put !== 'function') {
     throw new TypeError('createDocumentStore requires a storage backend');
   }
   const idxKey = indexKey || `${prefix}:index`;
-  const makeItemKey = typeof itemKey === 'function' ? itemKey : (id) => `${prefix}:item:${id}`;
+  const itemPrefix = keyPrefix || `${prefix}:item:`;
+  const makeItemKey = typeof itemKey === 'function' ? itemKey : (id) => `${itemPrefix}${id}`;
   const mutex = lock || new KeyedMutex();
   const withLock = (fn) => mutex.run(lockKey, fn);
+  const metaMode = Boolean(useBackendMetadata) && backend.hasMetadata === true && typeof backend.listAll === 'function';
+  if (metaMode && typeof itemKey === 'function' && !keyPrefix) {
+    throw new TypeError('useBackendMetadata with a custom itemKey requires an explicit keyPrefix for listing');
+  }
+
+  async function listFromMetadata() {
+    const entries = await backend.listAll(itemPrefix);
+    const items = [];
+    for (const { name, metadata } of entries) {
+      if (typeof name !== 'string' || !name.startsWith(itemPrefix)) continue;
+      const id = name.slice(itemPrefix.length);
+      let item;
+      if (typeof fromMetadata === 'function') {
+        item = fromMetadata(id, metadata ?? null);
+      } else if (metadata && typeof metadata === 'object') {
+        item = metadata[idField] === undefined ? { ...metadata, [idField]: id } : metadata;
+      }
+      if (item !== undefined && item !== null) items.push(item);
+    }
+    return items;
+  }
+
+  async function updateActive(nextActive, onlyIfCurrent = undefined) {
+    const index = await readIndex();
+    const current = index.activeId ?? null;
+    if (onlyIfCurrent !== undefined && current !== onlyIfCurrent) return;
+    if (current === nextActive) return;
+    // Metadata mode keeps only the active pointer in the index key.
+    await writeIndex({ activeId: nextActive, items: metaMode ? [] : index.items });
+  }
 
   async function readIndex() {
     const raw = await backend.get(idxKey);
@@ -392,10 +596,18 @@ export function createDocumentStore({
     get mode() {
       return backend.mode;
     },
+    get usesBackendMetadata() {
+      return metaMode;
+    },
     async readIndex() {
+      if (metaMode) {
+        const [index, items] = await Promise.all([readIndex(), listFromMetadata()]);
+        return { activeId: index.activeId, items };
+      }
       return readIndex();
     },
     async list() {
+      if (metaMode) return listFromMetadata();
       const index = await readIndex();
       return index.items;
     },
@@ -405,6 +617,7 @@ export function createDocumentStore({
     },
     async setActiveId(id) {
       const nextActive = id ?? null;
+      if (metaMode) return withLock(() => updateActive(nextActive));
       return withLock(async () => {
         const index = await readIndex();
         if ((index.activeId ?? null) === nextActive) return;
@@ -428,6 +641,15 @@ export function createDocumentStore({
       const json = typeof docOrJson === 'string' ? docOrJson : JSON.stringify(docOrJson);
       const entry = meta && typeof meta === 'object' ? { ...meta } : { [idField]: id };
       if (entry[idField] === undefined) entry[idField] = id;
+
+      if (metaMode) {
+        return withLock(async () => {
+          const metadata = typeof toMetadata === 'function' ? toMetadata(entry) : entry;
+          await backend.put(makeItemKey(id), json, { metadata });
+          if (setActive) await updateActive(id);
+          return entry;
+        });
+      }
 
       return withLock(async () => {
         await backend.put(makeItemKey(id), json);
@@ -455,6 +677,13 @@ export function createDocumentStore({
       });
     },
     async delete(id) {
+      if (metaMode) {
+        return withLock(async () => {
+          await backend.delete(makeItemKey(id));
+          // Clears the active pointer only when it targets the deleted id (no write otherwise).
+          await updateActive(null, id);
+        });
+      }
       return withLock(async () => {
         await backend.delete(makeItemKey(id));
         const index = await readIndex();

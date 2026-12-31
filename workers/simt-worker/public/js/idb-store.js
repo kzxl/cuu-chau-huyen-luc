@@ -24,9 +24,7 @@ export function createIdbSaveStore({ indexedDB = globalThis.indexedDB, dbName = 
 
   function wrapIdbError(err) {
     if (err?.name === 'QuotaExceededError' || err?.code === 22) {
-      const mapped = new ZeroError('storage.quota', quotaMessage);
-      mapped.status = 507;
-      throw mapped;
+      throw new ZeroError('storage.quota', quotaMessage, { status: 507 });
     }
     throw err;
   }

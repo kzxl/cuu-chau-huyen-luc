@@ -42,7 +42,7 @@ export const LEGAL_CREDITS = Object.freeze([
   }),
   Object.freeze({
     id: 'zerojs',
-    name: '@kzxl/zerojs (v0.5.0)',
+    name: '@kzxl/zerojs (v0.6.0)',
     url: 'https://opensource.org/license/mit',
     author: 'Phong Võ (kzxl)',
     license: 'MIT',
