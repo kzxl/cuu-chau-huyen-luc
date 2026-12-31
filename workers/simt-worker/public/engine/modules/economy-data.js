@@ -165,7 +165,7 @@ export const RECIPES = [
   { id: 38, code: 'recipe_honey_powder', nameVi: 'Mật Luyện Tụ Khí Phương', category: 'alchemy', outputItemId: 20, outputQty: 4, fee: 12, ingredients: [{ itemId: 105, qty: 1 }, { itemId: 5, qty: 1 }], descVi: 'Vo dược thảo với linh mật thành Tụ Khí Tán, cách làm của người mới học.', minRealmTier: 0 },
   { id: 39, code: 'recipe_flower_wine', nameVi: 'Bách Hoa Hồi Nguyên Phương', category: 'alchemy', outputItemId: 11, outputQty: 2, fee: 16, ingredients: [{ itemId: 111, qty: 1 }, { itemId: 5, qty: 1 }], descVi: 'Dẫn thuốc bằng linh tửu, dược lực ngấm nhanh hơn.', minRealmTier: 1 },
   { id: 40, code: 'recipe_bamboo_flute', nameVi: 'Chế Tử Trúc Tiêu', category: 'forging', outputItemId: 71, outputQty: 1, fee: 30, ingredients: [{ itemId: 29, qty: 4 }, { itemId: 104, qty: 1 }], descVi: 'Hơ trúc linh trên lửa hồ ly đến khi ngả tím rồi khoét lỗ.', minRealmTier: 1 },
-  { id: 41, code: 'recipe_star_halberd', nameVi: 'Đúc Tinh Thiết Kích', category: 'forging', outputItemId: 76, outputQty: 1, fee: 80, ingredients: [{ itemId: 108, qty: 2 }, { itemId: 31, qty: 2 }], descVi: 'Nung Vẫn Thiết với huyền thiết ba ngày ba đêm mới thành phôi kích.', minRealmTier: 3 },
+  { id: 41, code: 'recipe_star_halberd', nameVi: 'Đúc Tinh Thiết Kích', category: 'forging', outputItemId: 76, outputQty: 1, fee: 80, craftDays: 3, ingredients: [{ itemId: 108, qty: 2 }, { itemId: 31, qty: 2 }], descVi: 'Nung Vẫn Thiết với huyền thiết ba ngày ba đêm mới thành phôi kích.', minRealmTier: 3 },
   { id: 42, code: 'recipe_tortoise_shield', nameVi: 'Ghép Huyền Quy Thuẫn', category: 'forging', outputItemId: 79, outputQty: 1, fee: 42, ingredients: [{ itemId: 109, qty: 1 }, { itemId: 48, qty: 2 }, { itemId: 6, qty: 1 }], descVi: 'Trám nham giáp vào huyền thiết bằng Ngũ Sắc Thổ, thuẫn nặng mà không giòn.', minRealmTier: 2 },
   { id: 43, code: 'recipe_cloud_boots', nameVi: 'May Đạp Vân Ngoa', category: 'forging', outputItemId: 83, outputQty: 1, fee: 38, ingredients: [{ itemId: 54, qty: 1 }, { itemId: 23, qty: 1 }, { itemId: 45, qty: 4 }], descVi: 'Lót Lôi Vũ vào đế giày da yêu thú, khâu bằng ngân ti.', minRealmTier: 2 },
   { id: 44, code: 'recipe_small_cauldron', nameVi: 'Đúc Thanh Đồng Tiểu Đỉnh', category: 'forging', outputItemId: 89, outputQty: 1, fee: 40, ingredients: [{ itemId: 109, qty: 2 }, { itemId: 14, qty: 1 }], descVi: 'Nặn khuôn bằng Ngũ Sắc Thổ, lấy Hỏa Linh Ngọc làm lửa đúc.', minRealmTier: 2 },
@@ -217,7 +217,10 @@ export function itemGroup(category) {
 export function isSoldAt(item, cityId) {
   if (item.source === 'cooked') return false;
   if (item.source === 'wild') return item.originCityIds.includes(Number(cityId));
-  return !(item.rarity === 'epic' || item.rarity === 'legendary') || item.originCityIds.includes(Number(cityId));
+  if (['rare', 'epic', 'legendary'].includes(item.rarity) && item.originCityIds?.length > 0) {
+    return item.originCityIds.includes(Number(cityId));
+  }
+  return true;
 }
 
 export function findItem(itemId) {

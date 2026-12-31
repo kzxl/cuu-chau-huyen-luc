@@ -469,6 +469,13 @@ export function renderLettersHub(state) {
       isMuted: false,
     };
   });
+  const craftRows = (state.player?.craftRenown?.requests ?? []).filter(r => r.status === 'pending').map(r => ({
+    key: `craft-request:${r.id}`, cells: [r.npcNameVi, 'Khách cầu nghệ', r.discipline, 'Ủy thác mới'],
+    title: `Ủy thác ${r.discipline}`, subtitle: `${r.npcNameVi} · ${r.patronTier}`,
+    text: `${r.npcNameVi} tìm danh sư tại thành.`, tags: ['craft_request', 'letter'], rarityHint: 'rare',
+    commands: [{ id: `craft_req:accept:${r.id}`, label: 'Nhận ủy thác', kind: 'Primary', isMain: true, hasPreview: true }, { id: `craft_req:decline:${r.id}`, label: 'Từ chối', hasPreview: true }],
+  }));
+  letterRows.push(...craftRows);
 
   const retainers = state.social?.retainers ?? [];
   const retainerRows = retainers.map((r) => ({

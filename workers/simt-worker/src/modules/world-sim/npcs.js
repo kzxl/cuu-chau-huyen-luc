@@ -11,6 +11,8 @@ import { propagateGrudgeRipple } from '../social-dynamics.js';
 import { enrichRumorIntel, previewVerifyIntel, verifyIntelRumor } from '../black-market-intel.js';
 import { biomeOfCity, buildWildPack } from '../bestiary-data.js';
 import { findItem } from '../economy-data.js';
+import { spawnCraftRequest } from '../craft-renown.js';
+import { recordNpcWieldedDeed } from '../gear-provenance.js';
 import {
   applySupportSkillEffect,
   buildCombatClash,
@@ -51,6 +53,7 @@ export function affinityOf(state, npcId) {
 
 export function roamHeroes(state, world, rng, dayIndex) {
   for (const npc of HERO_NPCS) {
+    if (world.npcStates?.[npc.id]?.goal === 'seek_craft') continue;
     const home = isCityId(npc.cityId) ? npc.cityId : 1;
     const current = isCityId(world.npcLocations[npc.id]) ? int(world.npcLocations[npc.id], home) : home;
     const neighbors = neighborIds(current);
@@ -266,11 +269,16 @@ export function simulateNpcs(state, world, rng, dayIndex) {
   ensureNpcStates(world);
   const favorBook = state.social?.favors || {};
   for (const npc of HERO_NPCS) {
-    if ((dayIndex + npc.id) % 5 !== 0) continue;
     const st = world.npcStates[npc.id] ?? world.npcStates[String(npc.id)];
     const home = isCityId(npc.cityId) ? npc.cityId : 1;
     const roamable = citiesNear(home);
     const current = isCityId(world.npcLocations[npc.id]) ? int(world.npcLocations[npc.id], home) : home;
+    if (st.goal === 'seek_craft') {
+      if (current !== st.goalTargetId) world.npcLocations[npc.id] = stepTowardCity(current, st.goalTargetId);
+      else { spawnCraftRequest(state, npc.id, st.craftDiscipline || 'forging'); st.goal = 'cultivate'; st.goalTargetId = home; }
+      continue;
+    }
+    if ((dayIndex + npc.id) % 5 !== 0) continue;
 
     // 1. Goal deduction based on world events & Dao path
     const factionWar = world.wars.find((w) => int(w.attackerId, 0) === npc.factionId || int(w.defenderId, 0) === npc.factionId);
@@ -306,6 +314,7 @@ export function simulateNpcs(state, world, rng, dayIndex) {
     const expGain = rng.nextInt(10, 22);
     st.exp = int(st.exp, 0) + expGain;
     st.powerBonus = clampInt(int(st.powerBonus, 0) + (st.goal === 'hunt' ? 1 : 0), 0, 120);
+    if (st.goal === 'hunt' || st.goal === 'war') recordNpcWieldedDeed(state, npc.id, { summary: `${npc.nameVi} lập chiến công`, fameDelta: 3 });
     if (st.exp >= 100) {
       st.exp -= 100;
       st.subStage = int(st.subStage, 0) + 1;

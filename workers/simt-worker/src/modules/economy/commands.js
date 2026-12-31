@@ -13,7 +13,8 @@ import { computeHeavenlyBoardBonuses } from '../heavenly-board.js';
 import { scaleFatigueGain, scaleHeartDemonGain, scalePillToxicity } from '../constitutions.js';
 import { findDish } from '../cooking-data.js';
 import { NON_PILL_ALCHEMY_IDS, consumePillQualityBonus, ensureAlchemyState, isPillRecipe, isRecipeKnown } from '../alchemy-furnace.js';
-import { ensureWorkshopState } from '../crafting-workshop.js';
+import { craftWorkshopRecipe, ensureWorkshopState, previewWorkshopCommand } from '../crafting-workshop.js';
+import { afterGearRemoved, gearSaleQuote } from '../equipment.js';
 
 import {
   CHORE_PAY,
@@ -294,8 +295,31 @@ function bumpFatigue(state, delta) {
 }
 
 /** Pays, puts the goods in the bag, and spends the two days any deal at the market takes. */
+function scarcePurchase(state, item, cityId, qty) {
+  const rarity = item?.rarity;
+  if (rarity !== 'epic' && rarity !== 'legendary') return null;
+  const period = rarity === 'epic' ? 10 : 30;
+  const cap = rarity === 'epic' ? 2 : 1;
+  const cycle = Math.floor(Math.max(0, Number(state?.clock?.dayIndex) || 0) / period);
+  const stock = state.marketStock && typeof state.marketStock === 'object' ? state.marketStock : (state.marketStock = {});
+  for (const key of Object.keys(stock)) {
+    const keyCycle = Number(key.split(':', 1)[0]);
+    if (Number.isFinite(keyCycle) && keyCycle < cycle) delete stock[key];
+  }
+  const key = `${cycle}:${cityId}:${item.id}`;
+  const bought = Math.max(0, Number(stock[key]) || 0);
+  if (bought + qty > cap) {
+    throw new SimError('market.scarce', rarity === 'epic'
+      ? 'Lô Địa tài kỳ này tại thành đã bán hết; hãy tìm ở dã ngoại, săn yêu hoặc chờ kỳ nhập hàng sau.'
+      : 'Thiên tài cực hiếm tại thành đã hết phần; chỉ có thể tìm ở bí cảnh, yêu vương hoặc đấu giá.');
+  }
+  return { key, bought: bought + qty };
+}
+
 export function buyGoods(state, { city, item, qty, total }) {
+  const scarce = scarcePurchase(state, item, city.id, qty);
   sink(state, total, 'market.buy', `Mua ${qty} ${item.nameVi}`);
+  if (scarce) state.marketStock[scarce.key] = scarce.bought;
   addQty(state, city.id, item.id, qty);
   const c = ensureCultivationState(state);
   c.experiencePoints = Math.min(100, (c.experiencePoints ?? 100) + 6);
@@ -316,6 +340,7 @@ function commandPlan(state, screenId, commandId, quantity) {
         const origins = item.originCityIds.slice(0, 3).map((id) => findCity(id)?.nameVi).join(', ');
         throw new SimError('market.not_sold', `${item.nameVi} là trân bảo, chỉ bán ở sản địa (${origins}…).`);
       }
+      scarcePurchase(state, item, city.id, qty);
       const total = price.buyPrice * qty;
       const pressureLine = marketPressureLineVi(state, city);
       return { text: `Mua ${qty} ${item.nameVi} tại ${city.nameVi}, ${price.buyPrice} linh thạch mỗi món, tổng ${total} linh thạch, tốn 2 ngày.${pressureLine ? ` ${pressureLine}` : ''}`, apply: () => buyGoods(state, { city, item, qty, total }) };
@@ -323,9 +348,13 @@ function commandPlan(state, screenId, commandId, quantity) {
     if (verb === 'sell' && screenId === 'market.stall') {
       const owned = cityItemQty(state, city.id, item.id);
       if (owned < qty) throw new SimError('bag.insufficient', `Túi chỉ còn ${owned} ${item.nameVi}.`);
-      const total = price.sellPrice * qty;
-      return { text: `Bán ${qty} ${item.nameVi} ở phường thị ${city.nameVi}, thu ${total} linh thạch, tốn 2 ngày. Cùng quầy này giá bán thấp hơn giá mua.`, apply: () => {
+      // Upgraded, master-sealed or renowned copies sell above the plain price (plain copies go first).
+      const quote = gearSaleQuote(state, item.id, qty, price.sellPrice);
+      const total = quote.total;
+      const bonusVi = quote.bonus > 0 ? ` (gồm +${quote.bonus} linh thạch nhờ tế luyện/lưu danh)` : '';
+      return { text: `Bán ${qty} ${item.nameVi} ở phường thị ${city.nameVi}, thu ${total} linh thạch${bonusVi}, tốn 2 ngày. Cùng quầy này giá bán thấp hơn giá mua.${quote.warnVi}`, apply: () => {
         addQty(state, city.id, item.id, -qty);
+        afterGearRemoved(state, item.id, { preferFresh: true });
         source(state, total, 'market.sell', `Bán ${qty} ${item.nameVi}`);
         const cSell = ensureCultivationState(state);
         cSell.experiencePoints = Math.min(100, (cSell.experiencePoints ?? 100) + 6);
@@ -338,7 +367,7 @@ function commandPlan(state, screenId, commandId, quantity) {
           merchantNote = ` (Tài Đạo +${expGain} Tu Vi)`;
         }
         advanceClock(state, 2);
-        return { message: `Đã bán ${qty} ${item.nameVi}, thu ${total} linh thạch${merchantNote}.`, daysAdvanced: 2 };
+        return { message: `Đã bán ${qty} ${item.nameVi}, thu ${total} linh thạch${bonusVi}${merchantNote}.${quote.warnVi}`, daysAdvanced: 2 };
       } };
     }
     if (verb === 'use') {
@@ -600,8 +629,13 @@ function commandPlan(state, screenId, commandId, quantity) {
     if (verb === 'craft') {
       const recipe = findRecipe(parts[1]);
       if (!recipe) throw new SimError('recipe.missing', 'Không có phương này.');
-      if (isPillRecipe(recipe)) ensureAlchemyState(state);
-      else ensureWorkshopState(state);
+      if (!isPillRecipe(recipe)) {
+        // One canonical forging path: legacy craft:<id> runs the workshop (guild rank, flame, provenance, XP).
+        ensureWorkshopState(state);
+        if (!isRecipeKnown(state, recipe)) throw new SimError('recipe.unknown', `${recipe.nameVi} chưa được học; hãy lĩnh ngộ tại Bách Nghệ.`);
+        return { text: previewWorkshopCommand(state, `workshop:craft:${recipe.id}:steady`), apply: () => craftWorkshopRecipe(state, recipe.id, 'steady') };
+      }
+      ensureAlchemyState(state);
       if (!isRecipeKnown(state, recipe)) throw new SimError('recipe.unknown', `${recipe.nameVi} chưa được học; hãy lĩnh ngộ tại Bách Nghệ.`);
       if ((state.cultivation?.realmTier ?? 0) < recipe.minRealmTier) {
         throw new SimError('recipe.tier', `Cần cảnh giới bậc ${recipe.minRealmTier} mới luyện được.`);

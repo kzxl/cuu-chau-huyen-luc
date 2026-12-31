@@ -107,11 +107,17 @@ export function renderTooltip(entity, clientX, clientY) {
       rival: 'Thương thủ',
       caravan: 'Linh chu',
       npc: 'Danh sĩ',
+      seeker: 'Khách Cầu Nghệ',
     };
     tip.append(
       el('div', 'map-tooltip-title', t.labelVi || 'Lữ khách'),
       el('div', 'map-tooltip-sub', roleMap[t.kind] || 'Hành giả')
     );
+    if (t.kind === 'seeker') {
+      const dest = this.cityById?.get(Number(t.toId))?.nameVi;
+      const purpose = t.purposeVi || 'Tìm danh sư rèn khí, cầu một món thần binh';
+      tip.appendChild(el('div', 'map-tooltip-sub', dest ? `Đến ${dest} · ${purpose}` : purpose));
+    }
   }
 
   const rect = this.viewport.getBoundingClientRect();

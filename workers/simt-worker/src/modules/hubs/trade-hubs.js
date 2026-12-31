@@ -122,6 +122,9 @@ import { getActiveAbodeWard, renderAbodeWardSection, renderArtifactSection } fro
 import { computeHeavenlyBoardBonuses } from '../heavenly-board.js';
 import { getPillRecipes, renderAlchemyFurnaceSection } from '../alchemy-furnace.js';
 import { renderArtifactCraftSection, renderWorkshopRecipesSection } from '../crafting-workshop.js';
+import { renderWeaponLegendsSection } from '../gear-provenance.js';
+import { computeAllCraftRenown, renderCraftPatronageSection } from '../craft-renown.js';
+import { hasUpgradedStowedGear } from '../gear-memory.js';
 import { renderPuppetForgeSection } from '../soul-puppets-wounds.js';
 import { biomeOfCity } from '../bestiary-data.js';
 import { FLAME_FUSIONS, WILD_FLAMES, flameArtCode, renderFlameTribulationSection } from '../flame-tribulation.js';
@@ -418,14 +421,21 @@ function renderFlameTribulationHubSection(state) {
 function renderWorkshopEvolutionHubSection(state) {
   const sec = renderWithoutInit(state, 'craftEvo', renderWorkshopEvolutionSection);
   const evo = state.player?.craftEvo;
+  const evolutionUnlock = Number(evo?.deconstructedCount || 0) + Number(evo?.transmutedCount || 0) >= 3;
+  const emittedBlueprintCodes = new Set();
   const rows = sec.rows.map((r) => {
     const commands = [];
     const relic = r.category === 'Di vật' ? RELIC_BY_NAME.get(r.detail) : null;
     if (relic && r.status === 'unknown') commands.push(hubCmd(`craft_evo:appraise:${relic.itemId}`, 'Khảo sát', 'Primary'));
     else if (relic && r.status === 'examined') commands.push(hubCmd(`craft_evo:appraise:${relic.itemId}`, 'Lĩnh hội', 'Primary'));
-    const bp = relic && r.status === 'understood' ? NAMED_BLUEPRINTS[relic.linkedBlueprintCode] : null;
-    if (bp && state.player?.equipment?.[bp.slot] != null && evo?.slotBlueprints?.[bp.slot]?.blueprintCode !== bp.code) {
-      commands.push(hubCmd(`craft_evo:forge_bp:${bp.code}`, `Rèn ${bp.nameVi}`, 'Primary', `${bp.fee} linh thạch`));
+    const bp = relic && (r.status === 'understood' || evolutionUnlock) ? NAMED_BLUEPRINTS[relic.linkedBlueprintCode] : null;
+    if (bp && state.player?.equipment?.[bp.slot] != null
+      && (bp.baseItemId === undefined || state.player.equipment[bp.slot] === bp.baseItemId)
+      && evo?.slotBlueprints?.[bp.slot]?.blueprintCode !== bp.code
+      && (r.status === 'understood' || evolutionUnlock)) {
+      const missing = Object.entries(bp.essences || {}).filter(([k, q]) => (evo?.essences?.[k] ?? 0) < q);
+      commands.push(hubCmd(`craft_evo:forge_bp:${bp.code}`, `Rèn ${bp.nameVi}`, 'Primary', missing.length ? `Thiếu tinh chất · ${bp.fee} linh thạch` : `${bp.fee} linh thạch`));
+      emittedBlueprintCodes.add(bp.code);
     }
     const forkSlot = r.category === 'Khí hồn' && r.status === 'Có thể chọn nhánh' ? EQUIP_SLOTS.find((s) => s.label === r.detail) : null;
     if (forkSlot) {
@@ -436,22 +446,36 @@ function renderWorkshopEvolutionHubSection(state) {
     const status = APPRAISAL_STAGE_VI[r.status] ?? (r.category === 'Danh phổ' || (r.category === 'Khí hồn' && !forkSlot) ? slotLabelOf(r.status) : r.status);
     return { cells: [r.category, r.detail, status], commands, title: r.detail, details: [] };
   });
-  if (evo) {
-    for (const chain of Object.values(TRANSMUTE_CHAINS)) {
-      if (!Object.entries(chain.essences).every(([k, q]) => (evo.essences?.[k] ?? 0) >= q)) continue;
-      rows.push({ cells: ['Cổ phương', chain.nameVi, chain.descVi], commands: [hubCmd(`craft_evo:transmute:${chain.code}`, 'Chuyển hóa', 'Primary', `${chain.fee} linh thạch`)], title: chain.nameVi, details: [] });
+  if (evolutionUnlock) {
+    for (const bp of Object.values(NAMED_BLUEPRINTS)) {
+      if (emittedBlueprintCodes.has(bp.code) || state.player?.equipment?.[bp.slot] == null
+        || (bp.baseItemId !== undefined && state.player.equipment[bp.slot] !== bp.baseItemId)
+        || evo?.slotBlueprints?.[bp.slot]?.blueprintCode === bp.code) continue;
+      const missing = Object.entries(bp.essences || {}).filter(([k, q]) => (evo?.essences?.[k] ?? 0) < q);
+      rows.push({ cells: ['Danh phổ', bp.nameVi, 'Có thể rèn'], commands: [hubCmd(`craft_evo:forge_bp:${bp.code}`, `Rèn ${bp.nameVi}`, 'Primary', missing.length ? `Thiếu tinh chất · ${bp.fee} linh thạch` : `${bp.fee} linh thạch`)], title: bp.nameVi, details: [] });
+      emittedBlueprintCodes.add(bp.code);
     }
   }
-  // Deconstruction opens once the forge has been upgraded at least once; expose up to 6 distinct bag items.
+  if (evo) {
+    for (const chain of Object.values(TRANSMUTE_CHAINS)) {
+      const missingEssence = Object.entries(chain.essences).some(([k, q]) => (evo.essences?.[k] ?? 0) < q);
+      const missingItem = Object.entries(chain.reqItems || {}).some(([id, q]) => (bagHere(state)[id] ?? 0) < q);
+      const missingFee = (state.ledger?.liquid ?? 0) < chain.fee;
+      const missing = [missingEssence && 'thiếu tinh chất', missingItem && 'thiếu vật phẩm nền', missingFee && 'thiếu linh thạch'].filter(Boolean);
+      rows.push({ cells: ['Cổ phương', chain.nameVi, missing.length ? `${chain.descVi} · ${missing.join(', ')}` : chain.descVi], commands: [hubCmd(`craft_evo:transmute:${chain.code}`, 'Chuyển hóa', missing.length ? 'Disabled' : 'Primary', missing.length ? missing.join(' · ') : `${chain.fee} linh thạch`)], title: chain.nameVi, details: [] });
+    }
+  }
+  // Deconstruction opens once the forge has been upgraded at least once.
   if ((state.player?.workshop?.forgeTier ?? 0) >= 1) {
     const bag = bagHere(state);
     const deconstructIds = Object.keys(bag)
       .map(Number)
       .filter((id) => DECONSTRUCT_TABLE[id] && Number(bag[id]) > 0)
-      .slice(0, 6);
+      ;
     for (const itemId of deconstructIds) {
       const name = findItem(itemId)?.nameVi ?? `Vật phẩm #${itemId}`;
-      rows.push({ cells: ['Phân giải (Tinh chất)', name, `Còn ${bag[itemId]}`], commands: [hubCmd(`craft_evo:deconstruct:${itemId}:1`, 'Phân giải 1')], title: name, details: [] });
+      const dangerous = [36, 55].includes(itemId) || hasUpgradedStowedGear(state, itemId);
+      rows.push({ cells: ['Phân giải (Tinh chất)', `${dangerous ? '⚠ Cẩn trọng · ' : ''}${name}`, `Còn ${bag[itemId]}`], commands: [hubCmd(`craft_evo:deconstruct:${itemId}:1`, dangerous ? 'Phân giải 1 · Cẩn trọng' : 'Phân giải 1')], title: name, details: dangerous ? [{ label: 'Cảnh báo', value: 'Vật phẩm có thể là di vật chưa thẩm định hoặc trang bị đã tôi luyện.' }] : [] });
     }
   }
   return { ...sec, rows };
@@ -485,6 +509,7 @@ export function renderCraftsHub(state) {
       { key: 'guild', label: 'Công hội' },
     ],
     metrics: [
+      { label: 'Danh Nghệ', value: String(Math.max(...Object.values(computeAllCraftRenown(state)).map(x => x.score))), hint: 'Danh vọng cao nhất trong bốn nghề', tone: 'Positive' },
       { label: 'Khai lò đan', value: String(readyAlchemy), hint: 'Đủ dược liệu trong túi', tone: readyAlchemy > 0 ? 'Positive' : 'Neutral' },
       { label: 'Rèn & chế phù', value: String(readyOther), hint: 'Đủ nguyên liệu trong túi', tone: readyOther > 0 ? 'Positive' : 'Neutral' },
     ],
@@ -495,12 +520,14 @@ export function renderCraftsHub(state) {
       tagRows(renderFlameTribulationHubSection(state), 'alchemy'),
       tagRows(workshopSection, 'craft'),
       tagRows(renderWorkshopEvolutionHubSection(state), 'craft'),
+      ...(state.player?.gearProvenance?.legends?.length ? [tagRows(renderWeaponLegendsSection(state), 'craft')] : []),
       tagRows(renderArtifactSection(state), 'craft'),
       tagRows(renderArtifactCraftSection(state), 'craft'),
       tagRows(renderRunewordCodexSection(state), 'craft'),
       tagRows(renderPuppetForgeSection(state), 'craft'),
       renderCookingSection(state),
       tagRows(renderCommissionSection(state), 'commission'),
+      tagRows(renderCraftPatronageSection(state), 'commission'),
       tagRows(gathering, 'gather'),
       tagRows(renderBookmarksSection(state), 'gather'),
       ...(trips ? [tagRows(trips, 'gather')] : []),

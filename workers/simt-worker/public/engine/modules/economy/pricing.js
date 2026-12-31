@@ -125,6 +125,11 @@ function getBestRetainerCom(state) {
   return best;
 }
 
+/** Buy-side scarcity for rare stock; shared by getCityItemPrice and buildCityBestTradeHintsMap so both stay in lockstep. */
+export function rarityScarcityPermille(item) {
+  return item?.rarity === 'legendary' ? 2200 : item?.rarity === 'epic' ? 1600 : 1000;
+}
+
 export function getCityItemPrice(state, cityId, item) {
   const def = item && typeof item === 'object' ? item : findItem(item);
   if (!def || !Number.isFinite(def.basePrice) || def.basePrice <= 0) return { buyPrice: 1, sellPrice: 1 };
@@ -136,6 +141,7 @@ export function getCityItemPrice(state, cityId, item) {
   const dayIndex = Math.trunc(state?.clock?.dayIndex ?? 0);
   const wave = clamp(1000 + ((day % 10) - 5) * 6, 960, 1040);
   const origin = Array.isArray(def.originCityIds) && def.originCityIds.includes(cId) ? 880 : 1000;
+  const rarityScarcity = rarityScarcityPermille(def);
   const jitter = 980 + mulberry32NextInt0To40(((dayIndex * 1000 + cId * 50 + def.id) >>> 0) || 1);
   const scarcity = 920 + ((cId * 13 + def.id * 7 + (dayIndex % 10)) % 17) * 10;
   let buy = def.basePrice;
@@ -143,6 +149,7 @@ export function getCityItemPrice(state, cityId, item) {
   buy = Math.round(buy * seasonPermille(month) / 1000);
   buy = Math.round(buy * wave / 1000);
   buy = Math.round(buy * origin / 1000);
+  buy = Math.round(buy * rarityScarcity / 1000);
   buy = Math.round(buy * shockPermille(state, def.id) / 1000);
   buy = Math.round(buy * cityShockPermille(state, cId) / 1000);
   buy = Math.round(buy * scarcity / 1000);
@@ -311,10 +318,12 @@ export function buildCityBestTradeHintsMap(state) {
   const itemBase = new Int32Array(itemCount);
   const itemCap = new Int32Array(itemCount);
   const itemIdArr = new Int32Array(itemCount);
+  const itemRarityP = new Int32Array(itemCount);
   for (let ii = 0; ii < itemCount; ii += 1) {
     const item = ITEMS[ii];
     const base = item.basePrice;
     itemBase[ii] = base;
+    itemRarityP[ii] = rarityScarcityPermille(item);
     itemCap[ii] = base * PRICE_CAP_MULT;
     itemIdArr[ii] = item.id;
     itemShockP[ii] = shockPermille(state, item.id);
@@ -351,6 +360,7 @@ export function buildCityBestTradeHintsMap(state) {
       buy = Math.round(buy * seasonP / 1000);
       buy = Math.round(buy * waveP / 1000);
       buy = Math.round(buy * origin / 1000);
+      buy = Math.round(buy * itemRarityP[ii] / 1000);
       buy = Math.round(buy * itemShockP[ii] / 1000);
       buy = Math.round(buy * cShock / 1000);
       buy = Math.round(buy * scarcity / 1000);
