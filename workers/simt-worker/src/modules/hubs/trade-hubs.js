@@ -1,4 +1,6 @@
 /** Trade-pillar hub screens: Phường Thị (bazaar), Động Phủ (estate), Bách Nghệ (crafts), and Kho Khố (treasury). */
+import { renderLeisureEstateSection } from '../leisure.js';
+import { renderBookmarksSection } from '../wild-harvest-marks.js';
 import { formatInt } from '@kzxl/zerojs/text';
 import { payLiquid } from '../../core/ledger.js';
 import { SimError, ensureCultivationState, ensureGuildAndFavorState, ensureWorldSimState, getEffectiveLifespan } from '../../core/state.js';
@@ -282,6 +284,7 @@ export function renderEstateHub(state) {
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',
+    defaultChip: 'abode',
     filterChips: [
       { key: 'all', label: 'Tất cả' },
       { key: 'abode', label: 'Động phủ' },
@@ -299,6 +302,7 @@ export function renderEstateHub(state) {
       tagRows(renderAbodeSection(state), 'abode'),
       tagRows(renderAbodeQueueSynergySection(state), 'abode'),
       tagRows(renderAbodeWardSection(state), 'abode'),
+      tagRows(renderLeisureEstateSection(state), 'abode'),
       tagRows(renderSpiritVeinSection(state), 'vein'),
       ...farm.sections.map((s) => tagRows(s, 'farm')),
       tagRows(stones, 'vault'),
@@ -315,7 +319,7 @@ function foldedLedger(ledger) {
 const hubCmd = (id, label, kind = 'Secondary', cost = '') => ({ id, label, kind, requiresQuantity: false, hasPreview: true, cost });
 const FLAME_CODE_BY_NAME = new Map([...WILD_FLAMES, ...FLAME_FUSIONS].map((f) => [f.nameVi, f.code]));
 const RELIC_BY_NAME = new Map(APPRAISAL_RELICS.map((r) => [r.nameVi, r]));
-const APPRAISAL_STAGE_VI = { examined: 'Đã khảo sát', understood: 'Đã lĩnh hội' };
+const APPRAISAL_STAGE_VI = { unknown: 'Chưa khảo sát', examined: 'Đã khảo sát', understood: 'Đã lĩnh hội' };
 const slotLabelOf = (key) => EQUIP_SLOTS.find((s) => s.key === key)?.label ?? key;
 
 /** Renders a lazily-initialised module section without creating its save slot on a character that never used it. */
@@ -378,13 +382,18 @@ function renderWorkshopEvolutionHubSection(state) {
   const rows = sec.rows.map((r) => {
     const commands = [];
     const relic = r.category === 'Di vật' ? RELIC_BY_NAME.get(r.detail) : null;
-    if (relic && r.status === 'examined') commands.push(hubCmd(`craft_evo:appraise:${relic.itemId}`, 'Lĩnh hội', 'Primary'));
+    if (relic && r.status === 'unknown') commands.push(hubCmd(`craft_evo:appraise:${relic.itemId}`, 'Khảo sát', 'Primary'));
+    else if (relic && r.status === 'examined') commands.push(hubCmd(`craft_evo:appraise:${relic.itemId}`, 'Lĩnh hội', 'Primary'));
     const bp = relic && r.status === 'understood' ? NAMED_BLUEPRINTS[relic.linkedBlueprintCode] : null;
     if (bp && state.player?.equipment?.[bp.slot] != null && evo?.slotBlueprints?.[bp.slot]?.blueprintCode !== bp.code) {
       commands.push(hubCmd(`craft_evo:forge_bp:${bp.code}`, `Rèn ${bp.nameVi}`, 'Primary', `${bp.fee} linh thạch`));
     }
     const forkSlot = r.category === 'Khí hồn' && r.status === 'Có thể chọn nhánh' ? EQUIP_SLOTS.find((s) => s.label === r.detail) : null;
-    if (forkSlot) for (const [branch, fork] of Object.entries(GEAR_GROWTH_FORKS)) commands.push(hubCmd(`craft_evo:fork:${forkSlot.key}:${branch}`, fork.nameVi));
+    if (forkSlot) {
+      for (const [branch, fork] of Object.entries(GEAR_GROWTH_FORKS)) commands.push(hubCmd(`craft_evo:fork:${forkSlot.key}:${branch}`, fork.nameVi));
+    } else if (r.category === 'Khí hồn' && r.slotKey) {
+      commands.push(hubCmd(`craft_evo:reset_fork:${r.slotKey}`, 'Tẩy khí hồn', 'Danger', '200 linh thạch'));
+    }
     const status = APPRAISAL_STAGE_VI[r.status] ?? (r.category === 'Danh phổ' || (r.category === 'Khí hồn' && !forkSlot) ? slotLabelOf(r.status) : r.status);
     return { cells: [r.category, r.detail, status], commands, title: r.detail, details: [] };
   });
@@ -394,13 +403,16 @@ function renderWorkshopEvolutionHubSection(state) {
       rows.push({ cells: ['Cổ phương', chain.nameVi, chain.descVi], commands: [hubCmd(`craft_evo:transmute:${chain.code}`, 'Chuyển hóa', 'Primary', `${chain.fee} linh thạch`)], title: chain.nameVi, details: [] });
     }
   }
-  // Deconstruction opens once the forge has been upgraded at least once; one row keeps the hub tidy.
+  // Deconstruction opens once the forge has been upgraded at least once; expose up to 6 distinct bag items.
   if ((state.player?.workshop?.forgeTier ?? 0) >= 1) {
     const bag = bagHere(state);
-    const itemId = Object.keys(bag).map(Number).find((id) => DECONSTRUCT_TABLE[id] && Number(bag[id]) > 0);
-    if (itemId != null) {
+    const deconstructIds = Object.keys(bag)
+      .map(Number)
+      .filter((id) => DECONSTRUCT_TABLE[id] && Number(bag[id]) > 0)
+      .slice(0, 6);
+    for (const itemId of deconstructIds) {
       const name = findItem(itemId)?.nameVi ?? `Vật phẩm #${itemId}`;
-      rows.push({ cells: ['Phân giải', name, `Còn ${bag[itemId]}`], commands: [hubCmd(`craft_evo:deconstruct:${itemId}:1`, 'Phân giải 1')], title: name, details: [] });
+      rows.push({ cells: ['Phân giải (Tinh chất)', name, `Còn ${bag[itemId]}`], commands: [hubCmd(`craft_evo:deconstruct:${itemId}:1`, 'Phân giải 1')], title: name, details: [] });
     }
   }
   return { ...sec, rows };
@@ -419,10 +431,11 @@ export function renderCraftsHub(state) {
     screenId: 'trade.crafts',
     title: 'Bách Nghệ',
     statusLine: `${readyAlchemy} đan phương · ${readyOther} khí/phù luyện được ngay`,
-    recommendation: '',
+    recommendation: 'Hỏa Chủng lò đan tăng phẩm luyện đan; Dị Hỏa hoang cộng chiến lực & phá kháng hỏa. Linh phù #39–43 dùng chung cho Khảm Phù (Hành Trang), Hộ Sơn Trận (Động Phủ) và Trận Bàn.',
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',
+    defaultChip: 'alchemy',
     filterChips: [
       { key: 'all', label: 'Tất cả' },
       { key: 'alchemy', label: 'Luyện đan' },
@@ -448,6 +461,7 @@ export function renderCraftsHub(state) {
       tagRows(renderPuppetForgeSection(state), 'craft'),
       tagRows(renderCommissionSection(state), 'commission'),
       tagRows(gathering, 'gather'),
+      tagRows(renderBookmarksSection(state), 'gather'),
       ...(trips ? [tagRows(trips, 'gather')] : []),
       tagRows(guilds, 'guild'),
       ...(guildExchange ? [tagRows(guildExchange, 'guild')] : []),

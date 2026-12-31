@@ -1,4 +1,4 @@
-/** Pure ES2022 VKTT-style structured event beat logger for interactive sessions and stroll outcomes. */
+/** Pure ES2022 structured multi-beat event chronicle logger for interactive sessions and stroll outcomes. */
 import { pushBounded } from '../core/state-utils.js';
 
 const VALID_TONES = new Set(['info', 'positive', 'warn', 'danger', 'epic']);

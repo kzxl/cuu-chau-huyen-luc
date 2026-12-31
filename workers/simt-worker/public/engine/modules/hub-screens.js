@@ -142,6 +142,11 @@ import {
   executeMethodCommand,
   previewMethodCommand,
 } from './cultivation-methods.js';
+import { computeFlameCombatBonus } from './flame-tribulation.js';
+import { executeLeisureCommand, previewLeisureCommand } from './leisure.js';
+import { executeWildMarkCommand, previewWildMarkCommand } from './wild-harvest-marks.js';
+import { executeIntelAuctionCommand, previewIntelAuctionCommand } from './intel-auction.js';
+import { adjustNpcGrudge, recordKarmaAction } from './world-sim.js';
 
 import { verbOf } from './hubs/shared.js';
 import { renderCultivationHub, renderInventoryHub, renderJournalHub } from './hubs/self-hubs.js';
@@ -240,6 +245,9 @@ export function previewHubCommand(state, screenId, commandId, quantity = 1) {
   if (verb === 'socket' || verb === 'unsocket') {
     return previewSocketCommand(state, commandId);
   }
+  if (verb === 'leisure') return previewLeisureCommand(state, commandId);
+  if (verb === 'wild_mark') return previewWildMarkCommand(state, commandId)?.messageVi || 'Lệnh mật tọa.';
+  if (verb === 'intel_auc') return previewIntelAuctionCommand(state, commandId)?.message || 'Lệnh đấu giá tin tức.';
   if (verb === 'artifact') return previewArtifactCommand(state, commandId);
   if (verb === 'abode_ward') return previewAbodeWardCommand(state, commandId);
   if (verb === 'puppet') return previewPuppetCommand(state, commandId);
@@ -307,6 +315,21 @@ export function executeHubCommand(state, screenId, commandId, quantity = 1) {
   if (verb === 'socket' || verb === 'unsocket') {
     return executeSocketCommand(state, commandId);
   }
+  if (verb === 'leisure') return executeLeisureCommand(state, commandId);
+  if (verb === 'wild_mark') {
+    const res = executeWildMarkCommand(state, commandId);
+    if (!res?.ok) throw new SimError('wild_mark.invalid', res?.messageVi || res?.message || 'Lệnh mật tọa không thành.');
+    if (res.doubleCrossed && res.buyerNpcId) {
+      adjustNpcGrudge(state, res.buyerNpcId, 30, 'bán mật tọa rồi lén hái trước');
+      recordKarmaAction(state, { sinDelta: 8, delayDays: 5, reasonVi: `Lật lọng mật tọa đã bán cho ${res.buyerNameVi}` });
+    }
+    return { ...res, message: res.message || res.messageVi || 'Hoàn tất mật tọa.', daysAdvanced: res.daysAdvanced ?? 0 };
+  }
+  if (verb === 'intel_auc') {
+    const res = executeIntelAuctionCommand(state, commandId);
+    if (!res?.ok) throw new SimError('intel_auc.invalid', res?.message || 'Lệnh đấu giá tin tức không thành.');
+    return res;
+  }
   if (verb === 'artifact') return executeArtifactCommand(state, commandId);
   if (verb === 'abode_ward') return executeAbodeWardCommand(state, commandId);
   if (verb === 'puppet') {
@@ -343,7 +366,12 @@ export function executeHubCommand(state, screenId, commandId, quantity = 1) {
   if (target === 'market.player_stall' || target === 'market.player_bank') {
     return executeExpansionCommand(state, target, commandId, quantity);
   }
-  if (target === 'society.espionage') return executeEspionageCommand(state, commandId, quantity);
+  if (target === 'society.espionage') {
+    return executeEspionageCommand(state, commandId, quantity, {
+      combatPower: computeCombatBreakdown(state).total,
+      flameBonusFn: (el) => (state.player?.flameTrib ? (computeFlameCombatBonus(state, el).combatBonus || 0) : 0),
+    });
+  }
   if (['player.destiny', 'social.network'].includes(target)) {
     return executeCharacterPowerCommand(state, target, commandId, quantity);
   }

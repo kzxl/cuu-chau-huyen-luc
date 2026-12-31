@@ -65,7 +65,7 @@ import {
 
 export const EXP_CAP = 2500;
 export const FAME_CAP = 99999;
-export const EXPLORE_COOLDOWN = 5;
+export const EXPLORE_COOLDOWN = 3;
 export const DROP_POOLS = {
   0: [5, 13, 10, 17, 20, 8],
   1: [10, 11, 14, 15, 22, 16],

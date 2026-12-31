@@ -11,6 +11,9 @@ import {
   visibleAlerts,
   visibleFeed
 } from './settings.js';
+import { createAmbienceController } from './ambience-audio.js';
+
+const ambience = createAmbienceController();
 
 
 const DOCK_ICONS = {
@@ -315,6 +318,7 @@ function updateHud(hud) {
   if (dom.hintExploreBadge && hud.exploration) {
     dom.hintExploreBadge.textContent = `${hud.exploration.discoveredCount}/${hud.exploration.totalCities} vùng`;
   }
+  ambience.setSeason(hud.seasonKey);
 
   dom.hudCash.textContent = `${formatInt(Math.round(Number(hud.liquidCash) || 0))}`;
   dom.hudSafe.textContent = formatInt(Math.round(Number(hud.safeCash) || 0));
@@ -515,6 +519,12 @@ async function executeCommand(screenId, commandId, qty) {
     else if (String(commandId || '') === 'reincarnate:preview_life' && res.reincarnationView) showPastLivesModal(res.reincarnationView);
     else if (String(commandId || '').startsWith('reincarnate:rebirth:') && res.ok && res.reincarnationView) showPastLivesModal(res.reincarnationView);
 
+    if (res.ok && state.settings.ambienceAudio) {
+      const cmdStr = String(commandId || '');
+      if (cmdStr.startsWith('leisure:tea')) ambience.playChime('tea');
+      else if (cmdStr.startsWith('leisure:stamp:') || cmdStr.startsWith('leisure:festival:') || cmdStr === 'leisure:fortune') ambience.playChime('seal');
+      else if (cmdStr.startsWith('mystic:breakthrough') || cmdStr.startsWith('tribulation:act:')) ambience.playChime('breakthrough');
+    }
     toast(res.message || (res.ok ? 'Hoàn tất.' : 'Không thể thực hiện.'), res.ok ? 'ok' : 'error');
     if (res.report && res.daysAdvanced > 0) {
       const sign = res.report.net >= 0 ? '+' : '';
@@ -626,7 +636,7 @@ function closeModal() {
   dom.modalBackdrop.classList.add('hidden');
   if (dom.modalCard) {
     delete dom.modalCard.dataset.sessionKind;
-    dom.modalCard.classList.remove('is-settings', 'is-chat');
+    dom.modalCard.classList.remove('is-settings', 'is-chat', 'is-legal');
   }
   clashAbort?.();
   clashAbort = null;
@@ -635,7 +645,7 @@ function closeModal() {
   syncMapPause();
 }
 
-function renderVkttFeed(beats, fallbackLogs = []) {
+function renderBeatFeed(beats, fallbackLogs = []) {
   const normalized = Array.isArray(beats) && beats.length > 0
     ? beats
     : (Array.isArray(fallbackLogs) ? fallbackLogs : []).map((line, idx) => ({
@@ -647,19 +657,19 @@ function renderVkttFeed(beats, fallbackLogs = []) {
       deltaVi: ''
     }));
   if (normalized.length === 0) return null;
-  const feed = el('div', 'vktt-feed');
+  const feed = el('div', 'beat-feed');
   normalized.forEach((b, idx) => {
     const toneCls = b.tone ? ` is-${String(b.tone).toLowerCase()}` : '';
     const latestCls = idx === normalized.length - 1 ? ' is-latest' : '';
-    const card = el('article', `vktt-beat${toneCls}${latestCls}`);
-    const head = el('div', 'vktt-beat-head');
+    const card = el('article', `beat-card${toneCls}${latestCls}`);
+    const head = el('div', 'beat-head');
     head.append(
-      el('span', 'vktt-phase', b.phaseVi || `Hồi ${b.step || idx + 1}`),
-      el('span', 'vktt-actor', b.actorVi || '')
+      el('span', 'beat-phase', b.phaseVi || `Hồi ${b.step || idx + 1}`),
+      el('span', 'beat-actor', b.actorVi || '')
     );
-    card.append(head, el('p', 'vktt-text', b.textVi || ''));
+    card.append(head, el('p', 'beat-text', b.textVi || ''));
     if (b.deltaVi) {
-      card.append(el('span', 'vktt-delta', b.deltaVi));
+      card.append(el('span', 'beat-delta', b.deltaVi));
     }
     feed.appendChild(card);
   });
@@ -1113,11 +1123,12 @@ function playClashScene(clash) {
       const skillNote = clash.autoSkill?.powerBonus > 0 ? ` · ${clash.autoSkill.nameVi}` : '';
       const cutNote = clash.targeting?.cut > 0 ? ` · ${clash.targeting.labelVi} -${clash.targeting.cut}` : '';
       const elNote = clash.elemental?.labelVi ? ` · ${clash.elemental.labelVi} (${clash.elemental.powerDelta >= 0 ? '+' : ''}${clash.elemental.powerDelta})` : '';
+      const mitNote = clash.mitigation?.summaryVi ? ` · ${clash.mitigation.summaryVi}` : '';
       const supNote = clash.supportResult?.summaryVi ? ` · Hộ thể: ${clash.supportResult.summaryVi}` : '';
       const mastNote = clash.masteryUpdate?.leveledUp ? ` · Thuần thục lên ${clash.masteryUpdate.nameVi}!` : '';
       verdict.textContent = clash.win
-        ? `Thắng · ${clash.playerPower} vs ${clash.enemyPower}${skillNote}${cutNote}${elNote}`
-        : `Bị đẩy lui · ${clash.playerPower} vs ${clash.enemyPower}${cutNote}${elNote}`;
+        ? `Thắng · ${clash.playerPower} vs ${clash.enemyPower}${skillNote}${cutNote}${elNote}${mitNote}`
+        : `Bị đẩy lui · ${clash.playerPower} vs ${clash.enemyPower}${cutNote}${elNote}${mitNote}`;
       log.textContent = (clash.win
         ? (clash.kind === 'arena'
           ? `${clash.enemyName} đã bại dưới tay ${clash.playerName}.`
@@ -1212,7 +1223,7 @@ const lazyModals = createLazy(async () => {
       openScreen,
       showModal,
       closeModal,
-      renderVkttFeed,
+      renderBeatFeed,
       waitMs,
       prefersReducedMotion,
       playClashScene,
@@ -1253,6 +1264,7 @@ async function openSaveList() {
 function commitSettings(patch) {
   state.settings = saveSettings({ ...state.settings, ...patch });
   applySettings(state.settings);
+  ambience.setEnabled(state.settings.ambienceAudio, state.hud?.seasonKey);
   applyHintPreference();
   applyMapLayerPreference();
   if (state.hud) updateHud(state.hud);
@@ -1382,8 +1394,9 @@ function bindUi() {
     e.currentTarget.value = '';
     if (!file) return;
     try {
-      const text = await file.text();
-      const imported = await Api.importSave(text);
+      const isSimz = file.name.toLowerCase().endsWith('.simz');
+      const input = isSimz ? new Uint8Array(await file.arrayBuffer()) : await file.text();
+      const imported = await Api.importSave(input);
       renderSaves(await Api.listSaves());
       toast(`Đã nhập bản lưu "${imported.name}"!`);
       if (state.hud?.hasActiveSave) await openSaveList();

@@ -16,8 +16,12 @@ import { findItem } from './economy-data.js';
 import { awardGuildXp } from './guilds.js';
 import { applyDaoCombatTechnique, computeCombatBreakdown, daoCombatTechnique, formatDaoCombatNote, scaleDaoCombatFatigue } from './character-power.js';
 import {
+  applyLoseFatigueCut,
   applySupportSkillEffect,
   buildCombatClash,
+  buildEnemyDefenseProfile,
+  buildMatchupOptions,
+  buildPlayerDefenseProfile,
   computeElementalMatchup,
   computeTacticalThresholdCut,
   hash32,
@@ -25,6 +29,7 @@ import {
   pickGateSkillDrop,
   recordSkillUse,
   resolveBiomeElement,
+  resolveCombatMitigation,
   selectCombatSkill,
   skillTargeting,
 } from './combat-skills.js';
@@ -34,9 +39,10 @@ import { pushSessionBeat } from './event-beats.js';
 import { computeHeavenlyBoardBonuses } from './heavenly-board.js';
 import { computeSocketBonuses } from './talisman-socketing.js';
 import { computeWorkshopArtifactBonuses } from './crafting-workshop.js';
-import { inflictDaoWound, recordDefeatedBossSoul } from './soul-puppets-wounds.js';
+import { recordDefeatedBossSoul } from './soul-puppets-wounds.js';
 import { tryDiscoverCultivationMethod } from './cultivation-methods.js';
-import { applyFightHeartDemon, formatUnlockedTitlesNote } from './character/combat.js';
+import { applyFightHeartDemon, formatUnlockedTitlesNote, resolveDefeatWound } from './character/combat.js';
+import { computeFlameCombatBonus } from './flame-tribulation.js';
 import { resolveBeastThreatCut } from './skills/combat.js';
 import { awardBeastBattleXp, computeBeastTacticalSupport, recordTameableBeast } from './spirit-beasts.js';
 import { computeResistanceBonuses, computeTitleBonuses, recordResistanceXp, recordTitleProgress } from './resistances-titles.js';
@@ -545,7 +551,7 @@ export function enterGate(state, gateIdRaw) {
     hasDoubleDungeon: Boolean(gate.hasDoubleDungeon),
     element: gate.element || null,
     anchorCityId: gate.anchorCityId,
-    threat: 28 + gate.danger * 18 + (gate.isRedGate ? 14 : 0),
+    threat: 30 + gate.danger * 32 + (gate.isRedGate ? 55 : 0),
     loot: {
       cash: Math.round(meta.baseCash * 0.35 * cashMult),
       exp: Math.round(meta.baseExp * 0.35 * expMult),
@@ -683,11 +689,34 @@ export function actGate(state, choiceKeyRaw) {
   const formationCut = baseThreshold - formationThreshold;
   const threshold = Math.max(1, formationThreshold - tacticalCut.cut - beastCut - resElementCut - appraisalCut);
   const elemental = (isCombatAction && autoSkill?.element)
-    ? computeElementalMatchup(autoSkill.element, biomeElement, autoSkill.mastery?.rank ?? 1)
+    ? computeElementalMatchup(autoSkill.element, biomeElement, autoSkill.mastery?.rank ?? 1, buildMatchupOptions(autoSkill))
     : null;
   const elementalDelta = elemental?.powerDelta ?? 0;
-  const myPower = computeCombatBreakdown(state).total + powerBonus + (fieldFormation?.active ? fieldFormation.combatBonus : 0) + (daoEffect?.powerDelta ?? 0) + autoSkillBonus + elementalDelta + (beastSupport?.synergyPower || 0) + roll(state, 1, 20);
-  const win = guaranteed || myPower >= threshold;
+  const flameBonus = (isCombatAction && state.player?.flameTrib)
+    ? (computeFlameCombatBonus(state, autoSkill?.element ?? null).combatBonus || 0)
+    : 0;
+  const myPower = computeCombatBreakdown(state).total + powerBonus + (fieldFormation?.active ? fieldFormation.combatBonus : 0) + (daoEffect?.powerDelta ?? 0) + autoSkillBonus + elementalDelta + (beastSupport?.synergyPower || 0) + flameBonus + roll(state, 1, 20);
+  const mitigation = isCombatAction
+    ? resolveCombatMitigation({
+      rawPlayerPower: myPower,
+      rawEnemyThreat: threshold,
+      enemyDefense: buildEnemyDefenseProfile({ danger: session.danger, element: biomeElement || 'thổ', isBoss: session.step >= 3, isRedGate: session.isRedGate }),
+      playerDefense: buildPlayerDefenseProfile(state, {
+        targetElement: biomeElement || 'thổ',
+        autoSkill,
+        elemental,
+        flameBonus,
+        beastSupport,
+        fieldFormation,
+        armorGrade: state?.player?.artifacts?.grades?.armor ?? 0,
+        isBoss: session.step >= 3,
+      }),
+      skillElement: autoSkill?.element ?? null,
+      secondaryElement: autoSkill?.secondaryElement ?? null,
+    })
+    : null;
+  const win = guaranteed || (mitigation ? mitigation.win : myPower >= threshold);
+  const effectiveThreshold = mitigation?.effectiveEnemyThreat ?? threshold;
   let beastNote = '';
   if (isCombatAction) {
     const heartDemonGain = applyFightHeartDemon(state, tb);
@@ -713,6 +742,8 @@ export function actGate(state, choiceKeyRaw) {
     + (tacticalCut.cut > 0 ? ` · ${tacticalCut.labelVi} (-${tacticalCut.cut} uy áp)` : '')
     + (elemental?.labelVi ? ` · ${elemental.labelVi} (${elementalDelta >= 0 ? '+' : ''}${elementalDelta} lực)` : '')
     + (supportResult?.summaryVi ? ` · Hộ thể: ${supportResult.summaryVi}` : '')
+    + (flameBonus > 0 ? ` · Dị hỏa (+${flameBonus} lực)` : '')
+    + (mitigation ? ` · [${mitigation.summaryVi}]` : '')
     + (masteryUpdate?.leveledUp ? ` · ${autoSkill.nameVi} lên ${masteryUpdate.nameVi}!` : '')
     + beastNote;
   const clash = key === 'ward' ? null : buildCombatClash(state, {
@@ -725,7 +756,7 @@ export function actGate(state, choiceKeyRaw) {
     enemyName: gateFoeName(session),
     enemyGlyph: session.step >= 3 ? '王' : '妖',
     playerPower: myPower,
-    enemyPower: threshold,
+    enemyPower: effectiveThreshold,
     baseEnemyPower: baseThreshold,
     win,
     daoEffect,
@@ -736,20 +767,22 @@ export function actGate(state, choiceKeyRaw) {
     supportResult,
     masteryUpdate,
     beastSupport,
+    mitigation,
   });
   const withClash = (result) => (clash ? { ...result, clash } : result);
 
   if (!win) {
     let failFatigue = scaleDaoCombatFatigue(18, daoEffect, false);
+    failFatigue = applyLoseFatigueCut(failFatigue, autoSkill);
     if (resBonuses.defeatFatigueCut > 0) failFatigue = Math.max(1, failFatigue - resBonuses.defeatFatigueCut);
     if (fieldFormation?.active) failFatigue = Math.max(0, failFatigue - fieldFormation.defeatFatigueCut);
     state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + scaleFatigueGain(state, failFatigue));
     state.player.stamina = Math.max(0, (state.player.stamina || 0) - 16);
     if (session.step === 3 && !session.isRedGate) {
-      if (!fieldFormation?.woundDowngrade) inflictDaoWound(state, 'minor', `bại trận tại ${session.titleVi}`);
+      if (!fieldFormation?.woundDowngrade) resolveDefeatWound(state, 'minor', `bại trận tại ${session.titleVi}`);
       session.loot.cash = Math.round(session.loot.cash * 0.45);
       session.loot.exp = Math.round(session.loot.exp * 0.45);
-      return withClash(settleGateRewards(state, sim, session, false, `Bị Yêu Vương đẩy lui (${myPower} vs ${threshold}).${daoNote}`));
+      return withClash(settleGateRewards(state, sim, session, false, `Bị Yêu Vương đẩy lui (${myPower} vs ${effectiveThreshold}).${daoNote}`));
     }
     pushSessionBeat(session, {
       step: session.step,
@@ -757,7 +790,7 @@ export function actGate(state, choiceKeyRaw) {
       actorVi: session.step === 3 ? 'Yêu Vương' : 'Yêu Vật',
       tone: 'danger',
       textVi: `Bị sát khí tầng ${session.step} đánh trúng, khí huyết chấn động mạnh.`,
-      deltaVi: `${myPower} vs ${threshold} · +${failFatigue} mệt${daoNote}`
+      deltaVi: `${myPower} vs ${effectiveThreshold} · +${failFatigue} mệt${daoNote}`
     });
     if (session.step < 3) {
       session.step += 1;
@@ -765,7 +798,7 @@ export function actGate(state, choiceKeyRaw) {
       refreshGateView(state, session);
       return withClash({ message: `Chịu phản kích ở tầng ${session.step - 1}, gắng tiến sang tầng ${session.step}!${daoNote}`, daysAdvanced: 0 });
     }
-    inflictDaoWound(state, fieldFormation?.woundDowngrade ? 'minor' : 'major', `thất thủ trong Huyết Môn ${session.titleVi}`);
+    resolveDefeatWound(state, fieldFormation?.woundDowngrade ? 'minor' : 'major', `thất thủ trong Huyết Môn ${session.titleVi}`);
     return withClash(settleGateRewards(state, sim, session, false, `Thất bại trước Yêu Vương Huyết Môn, bị hất văng ra ngoài!${daoNote}`));
   }
 

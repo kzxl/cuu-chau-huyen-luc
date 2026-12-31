@@ -38,6 +38,7 @@ import { buildCityBestTradeHintsMap, getCityItemPrice, tickEconomyDays } from '.
 import { awardGuildXp, getGuildRank } from '../guilds.js';
 import { gateFit, gateGrade } from '../gates.js';
 import { BIOMES, WILD_LAIRS, biomeOfCity, wildLairWorldPosition } from '../bestiary-data.js';
+import { readWildBookmarks } from '../wild-harvest-marks.js';
 import { ELEMENT_LABELS_VI } from '../combat-skills.js';
 import { getWildLairsMapData } from '../wilderness.js';
 import { buildMapTravellers, getActiveRouteHazard, getCityOwnerFaction, recordKarmaAction } from '../world-sim.js';
@@ -447,7 +448,17 @@ export function buildMapScene(state, recommendation = null, options = {}) {
         .map((p) => ({ id: p.id, titleVi: p.titleVi, cityId: p.cityId, daysRemaining: (p.expiresDay ?? dayNow) - dayNow }));
       return { auction, tournament, calamity, abode, escortCityIds, urgentGate, letters, leads: leadSignals(state), proposalCount: (sim.npcProposals || []).length };
     })(),
-    worldFeed: Array.isArray(sim.worldFeed) ? [...sim.worldFeed].slice(-6).reverse() : []
+    worldFeed: Array.isArray(sim.worldFeed) ? [...sim.worldFeed].slice(-6).reverse() : [],
+    bookmarks: readWildBookmarks(state)
+      .filter((b) => b.status === 'active' || b.status === 'auctioned')
+      .map((b) => ({
+        id: b.id,
+        cityId: b.cityId,
+        itemNameVi: b.itemNameVi,
+        rarity: b.rarity,
+        daysLeft: Math.max(0, b.expiresDay - (state.clock?.dayIndex ?? 0)),
+        status: b.status,
+      }))
   };
 
   if (compact) {

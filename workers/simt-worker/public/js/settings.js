@@ -13,7 +13,8 @@ export const DEFAULT_SETTINGS = {
   travellers: true,
   routes: false,
   chatDialog: true,
-  autoSkill: true
+  autoSkill: true,
+  ambienceAudio: false
 };
 
 const FONT = new Set(['md', 'lg', 'xl']);
@@ -45,7 +46,8 @@ export function normalizeSettings(raw, legacyHintDismissed = false) {
     travellers: source.travellers !== false,
     routes: source.routes === true,
     chatDialog: source.chatDialog !== false,
-    autoSkill: source.autoSkill !== false
+    autoSkill: source.autoSkill !== false,
+    ambienceAudio: source.ambienceAudio === true
   };
 }
 

@@ -36,6 +36,65 @@ export function formatInt(value, { sep = '.', sign = false } = {}) {
   return prefix + digits.slice(0, end) + out;
 }
 
+/**
+ * Coerces number | numeric string | bigint into a finite number, or null when unusable.
+ * @param {unknown} value
+ * @returns {number | null}
+ */
+function toFiniteOrNull(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'bigint') { const n = Number(value); return Number.isFinite(n) ? n : null; }
+  if (typeof value === 'string') {
+    if (value.trim() === '') return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+/**
+ * Lenient `formatInt`: rounds via Math.round and returns `fallback` for null/undefined/empty/NaN/
+ * non-finite/non-numeric input or values outside the safe-integer range. Never throws on value input.
+ * @param {unknown} value
+ * @param {{ sep?: string, sign?: boolean, fallback?: string }} [options]
+ * @returns {string}
+ */
+export function formatIntSafe(value, { sep = '.', sign = false, fallback = '0' } = {}) {
+  const n = toFiniteOrNull(value);
+  if (n === null) return fallback;
+  const rounded = Math.round(n);
+  if (!Number.isSafeInteger(rounded)) return fallback;
+  return formatInt(rounded === 0 ? 0 : rounded, { sep, sign });
+}
+
+/**
+ * Compact human number formatting (e.g. 12500 -> '12,5K'). Trailing fractional zeros are trimmed.
+ * @param {unknown} value
+ * @param {{ decimals?: number, sign?: boolean, decimalSep?: string, units?: readonly string[], fallback?: string }} [options]
+ * @returns {string}
+ */
+export function formatCompact(value, { decimals = 1, sign = false, decimalSep = ',', units = ['', 'K', 'M', 'B', 'T'], fallback = '0' } = {}) {
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 20) throw new RangeError('decimals must be an integer from 0 to 20');
+  if (!Array.isArray(units) || units.length === 0) throw new RangeError('units must be a non-empty array');
+  const n = toFiniteOrNull(value);
+  if (n === null) return fallback;
+  let abs = Math.abs(n);
+  let tier = 0;
+  while (abs >= 1000 && tier < units.length - 1) { abs /= 1000; tier += 1; }
+  let fixed = abs.toFixed(decimals);
+  // Rounding may carry into the next tier (e.g. 999950 -> '1000.0K' -> '1M').
+  if (Number(fixed) >= 1000 && tier < units.length - 1) { abs = Number(fixed) / 1000; tier += 1; fixed = abs.toFixed(decimals); }
+  if (fixed.includes('.')) fixed = fixed.replace(/0+$/, '').replace(/\.$/, '');
+  if (fixed === '0') return '0';
+  const prefix = n < 0 ? '-' : sign ? '+' : '';
+  return prefix + fixed.replace('.', decimalSep) + units[tier];
+}
+
+/** Search-key normalization: diacritics stripped, lowercased, trimmed, inner whitespace collapsed. @param {unknown} str @returns {string} */
+export function normalizeSearch(str) {
+  return stripDiacritics(String(str ?? '')).toLowerCase().trim().replace(/\s+/g, ' ');
+}
+
 /** @param {number} bytes @param {{ decimals?: number }} [options] */
 export function formatBytes(bytes, { decimals = 1 } = {}) {
   if (!Number.isFinite(bytes) || bytes < 0) throw new RangeError('bytes must be a finite non-negative number');

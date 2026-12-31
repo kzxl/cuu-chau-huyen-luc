@@ -13,14 +13,17 @@ import {
   withHeaders
 } from '@kzxl/zerojs/http';
 import { safeParse, v } from '@kzxl/zerojs/validate';
-import { formatDateShort } from './core/clock.js';
-import { CULTIVATION_TIERS } from './core/world-data.js';
+import { buildSaveSummary } from './core/save-summary.js';
 import { SimError } from './core/state.js';
 import { SimEngine, getScenariosDto, getStaticWorldAtlas } from './modules/engine.js';
 import { runExclusive } from './client-lock.js';
 import { createSaveStore } from './storage.js';
 
 const CLIENT_COOKIE = 'simt_cid';
+// Active save pointer `<id>.<rev>` for stores with native KV metadata (saves a KV read and write per request).
+const ACTIVE_COOKIE = 'simt_active';
+const ACTIVE_ID_RE = /^[a-zA-Z0-9_-]{4,64}$/;
+const COOKIE_MAX_AGE = 2592000;
 
 const createSaveSchema = v.object({
   name: v.optional(v.string({ trim: true }), 'Lữ Khách'),
@@ -121,54 +124,113 @@ function validateBody(schema, body) {
   return parsed.value;
 }
 
-function snapshotMeta(snapshot) {
-  const dateText = formatDateShort(snapshot.clock);
-  const tierIdx = snapshot.cultivation?.realmTier ?? 0;
-  const tier = CULTIVATION_TIERS.find((t) => t.tier === tierIdx) ?? CULTIVATION_TIERS[0];
-  return {
-    name: snapshot.meta.name,
-    gender: snapshot.player?.gender || snapshot.meta?.gender || 'male',
-    startCityNameVi: snapshot.meta?.startCityNameVi || '',
-    realmNameVi: tier?.nameVi || 'Phàm Nhân',
-    generation: snapshot.cultivation?.generation || 1,
-    liquidCash: snapshot.ledger?.liquid || 0,
-    gameDate: dateText,
-    lastPlayedUtc: snapshot.meta.lastPlayedUtc || new Date().toISOString(),
-    modules: ['pure-js-xuanhuan']
-  };
+function parseActiveCookie(cookieHeader) {
+  if (!cookieHeader) return null;
+  const value = parseCookies(cookieHeader).get(ACTIVE_COOKIE);
+  if (!value) return null;
+  const dot = value.lastIndexOf('.');
+  const id = dot >= 0 ? value.slice(0, dot) : value;
+  if (!ACTIVE_ID_RE.test(id)) return null;
+  const rev = dot >= 0 ? Math.max(0, Math.trunc(Number(value.slice(dot + 1)) || 0)) : 0;
+  return { id, rev };
 }
 
-async function loadActiveEngine(store) {
+function formatActiveCookie(id, rev) {
+  return `${id}.${Math.max(1, Math.trunc(Number(rev) || 1))}`;
+}
+
+function snapshotMeta(campaignId, snapshot) {
+  return buildSaveSummary(campaignId ?? snapshot?.meta?.campaignId ?? null, snapshot, {
+    dateFormat: 'dmy',
+    modules: ['pure-js-xuanhuan']
+  });
+}
+
+async function loadActiveEngine(store, cookieState = {}) {
+  // Reads run outside the client lock, so a missing save is reported, not repaired here.
+  if (store.usesCookieActive) {
+    const cookieId = cookieState.active?.id || null;
+    const activeId = cookieId || (await store.getLegacyActiveId());
+    if (!activeId) return null;
+    const raw = await store.getRaw(activeId);
+    if (!raw) {
+      // The pointed-to save is gone (deleted elsewhere): drop the stale cookie.
+      if (cookieId) cookieState.nextActive = null;
+      return null;
+    }
+    // Migrate a legacy index pointer into the cookie on this response.
+    if (!cookieId) cookieState.nextActive = formatActiveCookie(activeId, raw.metadata?.rev ?? 1);
+    return {
+      activeId,
+      engine: SimEngine.fromJson(raw.text),
+      prevCrc: raw.metadata?.crc ?? null,
+      prevRev: raw.metadata?.rev ?? 0
+    };
+  }
+
   const activeId = await store.getActiveId();
   if (!activeId) return null;
-  const snapshot = await store.get(activeId);
-  // Reads run outside the client lock, so a missing save is reported, not repaired here.
-  if (!snapshot) return null;
-  return { activeId, engine: SimEngine.fromSnapshot(snapshot) };
+  const raw = await store.getRaw(activeId);
+  if (!raw) return null;
+  const engine = typeof raw.text === 'string' ? SimEngine.fromJson(raw.text) : SimEngine.fromSnapshot(raw.text);
+  return { activeId, engine, prevCrc: null, prevRev: 0 };
 }
 
-async function requireActiveEngine(store) {
-  const active = await loadActiveEngine(store);
+async function requireActiveEngine(store, cookieState) {
+  const active = await loadActiveEngine(store, cookieState);
   if (!active) {
     throw new SimError('save.none_open', 'Chưa mở bản lưu nào. Vui lòng chọn hoặc tạo nhân vật trước.');
   }
   return active;
 }
 
-async function saveEngine(store, campaignId, engine) {
+async function saveEngine(store, campaignId, engine, metaCtx = {}) {
   if (engine.state?.meta) {
     engine.state.meta.lastPlayedUtc = new Date().toISOString();
   }
-  await store.put(campaignId, engine.toJson(), snapshotMeta(engine.state), { setActive: true });
+  if (store.usesCookieActive) {
+    const res = await store.put(campaignId, engine.toJson(), snapshotMeta(campaignId, engine.state), {
+      setActive: true,
+      prevCrc: metaCtx.prevCrc,
+      prevRev: metaCtx.prevRev,
+      saveSchema: engine.state?.meta?.saveSchema
+    });
+    if (metaCtx.cookieState) metaCtx.cookieState.nextActive = formatActiveCookie(campaignId, res?.rev);
+    return res;
+  }
+  return store.put(campaignId, engine.toJson(), snapshotMeta(campaignId, engine.state), { setActive: true });
 }
 
-async function listSavesDto(store) {
-  const { activeId, items } = await store.readIndex();
-  // The index is written at most once a minute during play; the saves hold the current values.
-  const current = await Promise.all(items.map(async (item) => {
-    const snapshot = await store.get(item.campaignId);
-    return snapshot ? { ...item, ...snapshotMeta(snapshot) } : item;
-  }));
+// Persist a mutated active save, carrying the loaded revision so metadata KV can skip or bump it.
+function saveActive(store, active, cookieState) {
+  return saveEngine(store, active.activeId, active.engine, {
+    cookieState,
+    prevCrc: active.prevCrc,
+    prevRev: active.prevRev
+  });
+}
+
+async function listSavesDto(store, cookieState = {}) {
+  let activeId;
+  let current;
+  if (store.hasMetadataList) {
+    // One kv.list() call; summaries come from each key's metadata, no save blobs are read.
+    current = await store.list();
+    activeId = cookieState.active?.id || null;
+    if (!activeId) {
+      activeId = await store.getLegacyActiveId();
+      const legacyHit = activeId ? current.find((m) => m.campaignId === activeId) : null;
+      if (legacyHit) cookieState.nextActive = formatActiveCookie(activeId, legacyHit._rev || 1);
+    }
+  } else {
+    const index = await store.readIndex();
+    activeId = index.activeId;
+    // The index is written at most once a minute during play; the saves hold the current values.
+    current = await Promise.all(index.items.map(async (item) => {
+      const snapshot = await store.get(item.campaignId);
+      return snapshot ? { ...item, ...snapshotMeta(item.campaignId, snapshot) } : item;
+    }));
+  }
   return current.map((m) => ({
     campaignId: m.campaignId,
     name: m.name,
@@ -193,8 +255,8 @@ const apiRouter = createRouter()
     modulesReady: true
   }))
   .get('/api/scenarios', async () => jsonResponse(getScenariosDto()))
-  .get('/api/saves', async ({ store }) => jsonResponse(await listSavesDto(store)))
-  .post('/api/saves', async ({ request, store }) => {
+  .get('/api/saves', async ({ store, cookieState }) => jsonResponse(await listSavesDto(store, cookieState)))
+  .post('/api/saves', async ({ request, store, cookieState }) => {
     const body = validateBody(createSaveSchema, await readObjectBody(request));
     const campaignId = randomId(16);
     const seed = randomUint32();
@@ -205,31 +267,37 @@ const apiRouter = createRouter()
       seed,
       gender: body.gender || 'male'
     });
-    await saveEngine(store, campaignId, engine);
+    await saveEngine(store, campaignId, engine, { cookieState, prevRev: 0 });
     return jsonResponse(engine.getHudState());
   })
-  .post('/api/saves/close', async ({ store }) => {
-    await store.setActiveId(null);
+  .post('/api/saves/close', async ({ store, cookieState }) => {
+    if (store.usesCookieActive) cookieState.nextActive = null;
+    else await store.setActiveId(null);
     return jsonResponse(emptyHud());
   })
-  .post('/api/saves/:id/open', async ({ params, store }) => {
+  .post('/api/saves/:id/open', async ({ params, store, cookieState }) => {
     const id = params.id;
-    const snapshot = await store.get(id);
-    if (!snapshot) throw new SimError('save.not_found', `Không tìm thấy bản lưu '${id}'.`);
-    const engine = SimEngine.fromSnapshot(snapshot);
-    await saveEngine(store, id, engine);
+    const raw = await store.getRaw(id);
+    if (!raw) throw new SimError('save.not_found', `Không tìm thấy bản lưu '${id}'.`);
+    const engine = typeof raw.text === 'string' ? SimEngine.fromJson(raw.text) : SimEngine.fromSnapshot(raw.text);
+    if (store.usesCookieActive) {
+      // Opening only moves the cookie pointer: no KV write.
+      cookieState.nextActive = formatActiveCookie(id, raw.metadata?.rev ?? 1);
+    } else {
+      await saveEngine(store, id, engine);
+    }
     return jsonResponse(engine.getHudState());
   })
   .post('/api/saves/:id/duplicate', async ({ params, store }) => {
     const id = params.id;
-    const snapshot = await store.get(id);
-    if (!snapshot) throw new SimError('save.not_found', `Không tìm thấy bản lưu '${id}'.`);
+    const raw = await store.getRaw(id);
+    const copy = raw ? JSON.parse(raw.text) : null;
+    if (!copy || typeof copy !== 'object') throw new SimError('save.not_found', `Không tìm thấy bản lưu '${id}'.`);
     const copyId = randomId(16);
-    const copy = JSON.parse(JSON.stringify(snapshot));
     copy.meta.campaignId = copyId;
     copy.meta.name = `${copy.meta.name} (Bản sao)`;
     copy.meta.lastPlayedUtc = new Date().toISOString();
-    const meta = snapshotMeta(copy);
+    const meta = snapshotMeta(copyId, copy);
     await store.put(copyId, copy, meta);
     return jsonResponse({
       campaignId: copyId,
@@ -240,91 +308,92 @@ const apiRouter = createRouter()
       modules: meta.modules
     });
   })
-  .delete('/api/saves/:id', async ({ params, store }) => {
+  .delete('/api/saves/:id', async ({ params, store, cookieState }) => {
     await store.delete(params.id);
+    if (store.usesCookieActive && cookieState.active?.id === params.id) cookieState.nextActive = null;
     return jsonResponse({ ok: true });
   })
-  .get('/api/state', async ({ store }) => {
-    const active = await loadActiveEngine(store);
+  .get('/api/state', async ({ store, cookieState }) => {
+    const active = await loadActiveEngine(store, cookieState);
     return jsonResponse(active ? active.engine.getHudState() : emptyHud());
   })
   .get('/api/world-atlas', async () => jsonResponse(getStaticWorldAtlas(), { cacheControl: 'public, max-age=3600' }))
-  .get('/api/map', async ({ url, store }) => {
-    const { engine } = await requireActiveEngine(store);
+  .get('/api/map', async ({ url, store, cookieState }) => {
+    const { engine } = await requireActiveEngine(store, cookieState);
     const recommendation = url.searchParams.get('recommendation');
     const compact = url.searchParams.get('compact') === '1';
     const quotesKey = url.searchParams.get('quotesKey') || null;
     return jsonResponse(engine.getMapScene(recommendation, compact ? { compact: true, quotesKey } : {}));
   })
-  .post('/api/screens/:screenId/preview', async ({ request, params, store }) => {
+  .post('/api/screens/:screenId/preview', async ({ request, params, store, cookieState }) => {
     const body = await readObjectBody(request);
-    const { engine } = await requireActiveEngine(store);
+    const { engine } = await requireActiveEngine(store, cookieState);
     const preview = engine.previewCommand(params.screenId, body.commandId, Number(body.quantity ?? 1));
     return jsonResponse({ ok: true, preview });
   })
-  .get('/api/screens/:screenId', async ({ params, store }) => {
-    const { engine } = await requireActiveEngine(store);
+  .get('/api/screens/:screenId', async ({ params, store, cookieState }) => {
+    const { engine } = await requireActiveEngine(store, cookieState);
     return jsonResponse(engine.getScreen(params.screenId));
   })
-  .post('/api/commands', async ({ request, store }) => {
+  .post('/api/commands', async ({ request, store, cookieState }) => {
     const body = validateBody(commandSchema, await readObjectBody(request));
-    const { activeId, engine } = await requireActiveEngine(store);
-    const result = engine.executeCommand(body.screenId, body.commandId, body.quantity ?? null, {
+    const active = await requireActiveEngine(store, cookieState);
+    const result = active.engine.executeCommand(body.screenId, body.commandId, body.quantity ?? null, {
       includeMap: body.includeMap !== false,
       mapMode: body.mapMode || null,
       quotesKey: body.quotesKey || null
     });
     if (result.ok) {
-      await saveEngine(store, activeId, engine);
+      await saveActive(store, active, cookieState);
     }
     return jsonResponse(result);
   })
-  .post('/api/advance', async ({ request, store }) => {
+  .post('/api/advance', async ({ request, store, cookieState }) => {
     const body = validateBody(advanceSchema, await readObjectBody(request));
-    const { activeId, engine } = await requireActiveEngine(store);
-    const result = engine.advanceDays(Number(body.days ?? 1), {
+    const active = await requireActiveEngine(store, cookieState);
+    const result = active.engine.advanceDays(Number(body.days ?? 1), {
       includeMap: body.includeMap !== false,
       activeScreenId: body.activeScreenId || null,
       mapMode: body.mapMode || null,
       quotesKey: body.quotesKey || null
     });
-    await saveEngine(store, activeId, engine);
+    await saveActive(store, active, cookieState);
     return jsonResponse(result);
   })
-  .post('/api/rest', async ({ request, store }) => {
+  .post('/api/rest', async ({ request, store, cookieState }) => {
     const raw = await readObjectBody(request);
     const body = raw && typeof raw === 'object' ? raw : {};
-    const { activeId, engine } = await requireActiveEngine(store);
-    const result = engine.rest({
+    const active = await requireActiveEngine(store, cookieState);
+    const result = active.engine.rest({
       includeMap: body.includeMap !== false,
       activeScreenId: typeof body.activeScreenId === 'string' && body.activeScreenId ? body.activeScreenId : null,
       mapMode: typeof body.mapMode === 'string' ? body.mapMode : null,
       quotesKey: typeof body.quotesKey === 'string' ? body.quotesKey : null
     });
-    await saveEngine(store, activeId, engine);
+    await saveActive(store, active, cookieState);
     return jsonResponse(result);
   })
-  .post('/api/stroll', async ({ request, store }) => {
+  .post('/api/stroll', async ({ request, store, cookieState }) => {
     const raw = await readObjectBody(request);
     const body = raw && typeof raw === 'object' ? raw : {};
-    const { activeId, engine } = await requireActiveEngine(store);
-    const outcome = engine.stroll({
+    const active = await requireActiveEngine(store, cookieState);
+    const outcome = active.engine.stroll({
       includeMap: body.includeMap !== false,
       mapMode: typeof body.mapMode === 'string' ? body.mapMode : null,
       quotesKey: typeof body.quotesKey === 'string' ? body.quotesKey : null
     });
-    await saveEngine(store, activeId, engine);
+    await saveActive(store, active, cookieState);
     return jsonResponse(outcome);
   })
-  .post('/api/stroll/choice', async ({ request, store }) => {
+  .post('/api/stroll/choice', async ({ request, store, cookieState }) => {
     const body = validateBody(strollChoiceSchema, await readObjectBody(request));
-    const { activeId, engine } = await requireActiveEngine(store);
-    const outcome = engine.resolveStrollChoice(body.choiceKey, body.param ?? null, {
+    const active = await requireActiveEngine(store, cookieState);
+    const outcome = active.engine.resolveStrollChoice(body.choiceKey, body.param ?? null, {
       includeMap: body.includeMap !== false,
       mapMode: body.mapMode || null,
       quotesKey: body.quotesKey || null
     });
-    await saveEngine(store, activeId, engine);
+    await saveActive(store, active, cookieState);
     return jsonResponse(outcome);
   });
 
@@ -335,13 +404,15 @@ export default {
     if (url.pathname.startsWith('/api/')) {
       const { clientId, setCookie } = resolveClient(request);
       const store = createSaveStore(env, clientId);
+      // `nextActive`: undefined = leave the cookie alone, null = clear it, string = set it.
+      const cookieState = { active: parseActiveCookie(request.headers.get('Cookie')), nextActive: undefined };
       let response;
       try {
         const match = apiRouter.match(request.method, url.pathname);
         if (!match) {
           response = errorResponse('not_found', `Không tìm thấy API '${url.pathname}'.`, 404);
         } else {
-          const handle = () => match.handler({ request, url, env, store, params: match.params });
+          const handle = () => match.handler({ request, url, env, store, cookieState, params: match.params });
           if (request.method === 'GET') {
             response = await handle();
           } else {
@@ -366,14 +437,29 @@ export default {
       }
 
       if (setCookie) {
-        return withHeaders(
+        response = withHeaders(
           response,
           {
             'Set-Cookie': serializeCookie(CLIENT_COOKIE, clientId, {
               path: '/',
               httpOnly: true,
               sameSite: 'Lax',
-              maxAge: 2592000
+              maxAge: COOKIE_MAX_AGE
+            })
+          },
+          { append: true }
+        );
+      }
+      if (cookieState.nextActive !== undefined) {
+        const clear = cookieState.nextActive === null;
+        response = withHeaders(
+          response,
+          {
+            'Set-Cookie': serializeCookie(ACTIVE_COOKIE, clear ? '' : cookieState.nextActive, {
+              path: '/',
+              httpOnly: true,
+              sameSite: 'Lax',
+              maxAge: clear ? 0 : COOKIE_MAX_AGE
             })
           },
           { append: true }

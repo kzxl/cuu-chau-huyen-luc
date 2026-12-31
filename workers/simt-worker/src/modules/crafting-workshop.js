@@ -64,7 +64,7 @@ export const SALVAGE_ESSENCE_BY_RARITY = Object.freeze({
 export const WORKSHOP_CAPS = Object.freeze({
   affixCombatBonus: 55,
   spiritCombatBonus: 18,
-  totalCombatBonus: 73,
+  totalCombatBonus: 105,
   carryBonus: 35,
   maxQiBonus: 35,
   daoHeartBonus: 18,

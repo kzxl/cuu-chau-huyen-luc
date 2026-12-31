@@ -57,10 +57,16 @@ export function computeBoardPoints(state) {
   const board = ensureHeavenlyBoardState(state);
   const tier = Math.max(0, Math.trunc(Number(state.cultivation?.realmTier) || 0));
   const arenaPoints = Math.floor((Number(state.arena?.wins) || 0) / 2);
-  const gatePoints = Array.isArray(state.worldSim?.gates)
-    ? state.worldSim.gates.filter((gate) => gate?.cleared).length
-    : 0;
-  const wonderPoints = Object.keys(state.wonderVisits || {}).length;
+  const gatePoints = Math.max(
+    Number(state.cultivation?.titleStats?.gatesCleared) || 0,
+    Array.isArray(state.worldSim?.gates)
+      ? state.worldSim.gates.filter((gate) => gate?.cleared).length
+      : 0
+  );
+  const wonderPoints = Math.max(
+    Object.keys(state.wonders || {}).length,
+    Object.keys(state.wonderVisits || {}).length
+  );
   const earned = Math.min(9,
     Math.max(0, tier - 1)
     + arenaPoints

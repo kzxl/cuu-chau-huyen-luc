@@ -119,7 +119,8 @@ test('Gate clash returns 1-vs-N pack with tactical cut while Arena stays solo', 
   assert.equal(sum, hit.clash.baseEnemyPower);
   assert.equal(hit.clash.targeting.mode, 'aoe');
   assert.ok(hit.clash.targeting.cut > 0);
-  assert.equal(hit.clash.enemyPower, hit.clash.baseEnemyPower - hit.clash.targeting.cut);
+  assert.equal(hit.clash.mitigation.rawEnemyThreat, hit.clash.baseEnemyPower - hit.clash.targeting.cut);
+  assert.equal(hit.clash.enemyPower, hit.clash.mitigation.effectiveEnemyThreat);
   assert.equal(e.state.activeSession?.enemies, undefined, 'must not persist enemies in activeSession');
 });
 

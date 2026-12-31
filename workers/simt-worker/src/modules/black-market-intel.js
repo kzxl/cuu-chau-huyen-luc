@@ -1,6 +1,6 @@
 /** Black market trade policies, smuggling runs, and verifiable intel rumors. Pure ES2022 (Web runtime). */
 import { formatInt } from '@kzxl/zerojs/text';
-import { citiesNear, findCity, getConnectedCityIds } from '../core/world-data.js';
+import { citiesNear, findCity, findShortestPath, getConnectedCityIds } from '../core/world-data.js';
 import { createRng } from '../core/rng.js';
 import { chargeLiquid, payLiquid } from '../core/ledger.js';
 import { SimError } from '../core/state.js';
@@ -124,7 +124,13 @@ export function executeSmuggleRun(state, { destCityId, itemId, quantity = 1, bri
   if (owned < qty) invalid('economy.inventory', 'Hành trang tại thành hiện tại không đủ hàng.');
 
   const { unitPrice, tariffEvaded } = getBlackMarketUnitPrice(state, city.id, item, spotPrice, { extraProfitPct });
+  const srcCity = findCity(current);
+  const path = findShortestPath(current, city.id);
+  const hops = Array.isArray(path?.pathNodeIds) && path.pathNodeIds.length > 1 ? path.pathNodeIds.length - 1 : 2;
+  const travelDays = Math.min(5, Math.max(1, hops));
+  const crossContinent = Boolean(srcCity?.continentId && city.continentId && srcCity.continentId !== city.continentId);
   const risk = computeSmuggleRisk(state, city.id, { bribe, extraRiskReductionPct });
+  const effectiveRiskPct = Math.min(90, risk.riskPct + (crossContinent ? 15 : 0));
   const grossRevenue = unitPrice * qty;
   const bribeCost = bribe ? Math.max(10, Math.round(grossRevenue * risk.bribeCostRate)) : 0;
   if (bribeCost) {
@@ -133,7 +139,7 @@ export function executeSmuggleRun(state, { destCityId, itemId, quantity = 1, bri
   setBagQty(state, current, item.id, owned - qty);
 
   const rng = createRng((state.rngState ?? 1) >>> 0 || 1);
-  const intercepted = rng.nextInt(1, 100) <= risk.riskPct;
+  const intercepted = rng.nextInt(1, 100) <= effectiveRiskPct;
   state.rngState = rng.getSeed();
 
   const karma = ensureKarma(state);
@@ -143,10 +149,19 @@ export function executeSmuggleRun(state, { destCityId, itemId, quantity = 1, bri
     const forfeited = Math.ceil(qty / 2);
     const kept = qty - forfeited;
     if (kept > 0) setBagQty(state, current, item.id, bagQty(state, current, item.id) + kept);
-    finePaid = Math.min(Math.max(0, Math.trunc(Number(state.ledger?.liquid) || 0)), Math.round(grossRevenue * 0.25));
-    if (finePaid > 0) {
-      chargeLiquid(state, finePaid, 'BLACK_MARKET.FINE', `Chấp Pháp Đường phạt ám lộ tại ${city.nameVi}`, 'economy');
+    const rawFine = Math.round(grossRevenue * 0.25);
+    const liquidAvail = Math.max(0, Math.trunc(Number(state.ledger?.liquid) || 0));
+    const liquidFine = Math.min(liquidAvail, rawFine);
+    if (liquidFine > 0) {
+      chargeLiquid(state, liquidFine, 'BLACK_MARKET.FINE', `Chấp Pháp Đường phạt ám lộ tại ${city.nameVi}`, 'economy');
     }
+    const shortfall = rawFine - liquidFine;
+    const safeAvail = Math.max(0, Math.trunc(Number(state.ledger?.safe) || 0));
+    const safeFine = Math.min(safeAvail, shortfall);
+    if (safeFine > 0 && state.ledger) {
+      state.ledger.safe = safeAvail - safeFine;
+    }
+    finePaid = liquidFine + safeFine;
     netProfit -= finePaid;
     karma.sin = (Number(karma.sin) || 0) + 3;
     if (state.cultivation && typeof state.cultivation === 'object') {
@@ -168,9 +183,9 @@ export function executeSmuggleRun(state, { destCityId, itemId, quantity = 1, bri
     finePaid,
     tariffEvaded: tariffEvaded * qty,
     message: intercepted
-      ? `Chấp Pháp Đường ${city.nameVi} chặn chuyến ám lộ! Mất ${Math.ceil(qty / 2)} ${item.nameVi}, phạt ${formatInt(finePaid)} linh thạch, Tâm Ma +6.`
-      : `Đưa ${qty} ${item.nameVi} qua ám lộ vào Quỷ Thị ${city.nameVi} trót lọt, thu ${formatInt(grossRevenue)} linh thạch (né linh tiêu ${formatInt(tariffEvaded * qty)}).`,
-    daysAdvanced: 1
+      ? `Chấp Pháp Đường ${city.nameVi} chặn chuyến ám lộ (${travelDays} ngày)! Mất ${Math.ceil(qty / 2)} ${item.nameVi}, phạt ${formatInt(finePaid)} linh thạch, Tâm Ma +6.`
+      : `Đưa ${qty} ${item.nameVi} qua ám lộ vào Quỷ Thị ${city.nameVi} trót lọt (${travelDays} ngày), thu ${formatInt(grossRevenue)} linh thạch (né linh tiêu ${formatInt(tariffEvaded * qty)}).`,
+    daysAdvanced: travelDays
   };
 }
 

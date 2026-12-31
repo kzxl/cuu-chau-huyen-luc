@@ -19,6 +19,7 @@ import {
   tickEconomyDays,
 } from './economy.js';
 import {
+  computeCombatBreakdown,
   executeCharacterPowerCommand,
   previewCharacterPowerCommand,
   renderArenaScreen,
@@ -56,6 +57,10 @@ import { executeNpcChatCommand, previewNpcChatCommand } from './npc-dialogue.js'
 import { executeSkillEquipCommand, previewSkillEquipCommand } from './combat-skills.js';
 import { executeWildCommand, previewWildCommand } from './wilderness.js';
 import { executeTacticsCommand, previewTacticsCommand, tickTacticsAvatarQueueDays } from './tactics-avatar-queue.js';
+import { executeLeisureCommand, previewLeisureCommand } from './leisure.js';
+import { executeWildMarkCommand, previewWildMarkCommand, readWildBookmarks, tickWildBookmarksDays } from './wild-harvest-marks.js';
+import { executeIntelAuctionCommand, previewIntelAuctionCommand, tickNpcWealthDays } from './intel-auction.js';
+import { adjustNpcGrudge, recordKarmaAction } from './world-sim.js';
 import { confirmReincarnation, executeReincarnationCommand, getPastLivesView, previewReincarnationCommand } from './reincarnation.js';
 
 /** Splits `reincarnate:rebirth:<codes>|name=<uri-encoded>` into the bare command and an optional new name. */
@@ -92,6 +97,7 @@ import {
 import { biomeOfCity } from './bestiary-data.js';
 import {
   WILD_FLAMES,
+  computeFlameCombatBonus,
   executeFlameTribCommand,
   previewFlameTribCommand,
   tickFlameTribDays,
@@ -310,6 +316,14 @@ function hudAlerts(state) {
   if ((state.player.stamina ?? 0) <= 35) {
     alerts.push({ message: 'Thể lực sắp cạn.', level: 'Warning', screenId: 'self.journal' });
   }
+  if ((state.bank?.debt ?? 0) > (state.bank?.creditLimit ?? 1500)) {
+    alerts.push({ message: `Nợ Vạn Bảo Lâu quá hạn mức (${state.bank.debt}/${state.bank.creditLimit ?? 1500}), mỗi tháng sẽ xiết 15% Linh Khố!`, level: 'Warning', screenId: 'trade.estate' });
+  }
+  const dayForBm = state.clock?.dayIndex ?? 0;
+  const urgentBm = readWildBookmarks(state).find((b) => b.status === 'active' && b.expiresDay - dayForBm <= 5 && b.expiresDay >= dayForBm);
+  if (urgentBm) {
+    alerts.push({ message: `Mật tọa ${urgentBm.itemNameVi} tại ${urgentBm.cityNameVi} sắp bị tu sĩ khác dò ra (còn ${Math.max(0, urgentBm.expiresDay - dayForBm)} ngày)!`, level: 'Warning', screenId: 'trade.crafts' });
+  }
   const boardBonuses = computeHeavenlyBoardBonuses(state);
   const woundPenalties = computeWoundPenalties(state, { mitigationPct: boardBonuses.woundMitigationPct });
   if (woundPenalties.count > 0) {
@@ -456,6 +470,21 @@ export class SimEngine {
   static fromSnapshot(snapshot) {
     if (!snapshot || typeof snapshot !== 'object') throw new SimError('state.invalid', 'Ảnh chiến dịch không hợp lệ.');
     const state = JSON.parse(JSON.stringify(snapshot));
+    // In-memory snapshots may be edited after stamping (tests, tools), so always rewrite here.
+    migrateSaveCodes(state, { force: true });
+    return new SimEngine(state);
+  }
+
+  /** Hydrate from stored save JSON with a single parse; current-schema saves skip the code rewrite. */
+  static fromJson(jsonText) {
+    if (typeof jsonText !== 'string') throw new SimError('state.invalid', 'Dữ liệu chiến dịch không hợp lệ.');
+    let state;
+    try {
+      state = JSON.parse(jsonText);
+    } catch {
+      throw new SimError('state.invalid', 'Dữ liệu chiến dịch bị hỏng.');
+    }
+    if (!state || typeof state !== 'object') throw new SimError('state.invalid', 'Ảnh chiến dịch không hợp lệ.');
     migrateSaveCodes(state);
     return new SimEngine(state);
   }
@@ -600,6 +629,9 @@ export class SimEngine {
     const id = String(screenId ?? '').trim();
     const verb = String(commandId ?? '').split(':')[0];
     if (verb === 'tactics') return previewTacticsCommand(this.state, commandId);
+    if (verb === 'leisure') return previewLeisureCommand(this.state, commandId);
+    if (verb === 'wild_mark') return previewWildMarkCommand(this.state, commandId)?.messageVi || 'Lệnh mật tọa.';
+    if (verb === 'intel_auc') return previewIntelAuctionCommand(this.state, commandId)?.message || 'Lệnh đấu giá tin tức.';
     if (verb === 'reincarnate') return previewReincarnationCommand(this.state, splitReincarnationCommand(commandId).base)?.message ?? 'Lệnh luân hồi.';
     if (verb === 'gate') return 'Tiến vào Liệt Phùng (3 tầng, trảm Yêu Vương lấy Yêu Hạch, có thể gặp Cảnh Trung Cảnh).';
     if (verb === 'wild') return previewWildCommand(this.state, commandId);
@@ -658,9 +690,12 @@ export class SimEngine {
     const prevSession = this.state.activeSession ? JSON.parse(JSON.stringify(this.state.activeSession)) : null;
     const prevSessionJson = prevSession ? JSON.stringify(prevSession) : null;
     try {
+      const verb = String(commandId ?? '').split(':')[0];
+      if (this.state.reincarnation?.pendingDeath && verb !== 'reincarnate') {
+        throw new SimError('life.ended', 'Thọ nguyên hoặc tính mệnh đã tận, hãy hoàn tất Luân Hồi.');
+      }
       const result = this.#dispatch(screenId, commandId, quantity);
       const settled = this.#applyElapsed(before, result?.daysAdvanced ?? 0, false);
-      const verb = String(commandId ?? '').split(':')[0];
       if (String(screenId ?? '').trim() === 'world.map' && (verb === 'travel' || verb === 'teleport')) {
         checkProactiveCityEncounter(this.state, { trigger: 'travel' });
       }
@@ -770,6 +805,21 @@ export class SimEngine {
     const id = String(screenId ?? '').trim();
     const verb = String(commandId ?? '').split(':')[0];
     if (verb === 'tactics') return executeTacticsCommand(this.state, commandId);
+    if (verb === 'leisure') return executeLeisureCommand(this.state, commandId);
+    if (verb === 'wild_mark') {
+      const res = executeWildMarkCommand(this.state, commandId);
+      if (!res?.ok) throw new SimError('wild_mark.invalid', res?.messageVi || res?.message || 'Lệnh mật tọa không thành.');
+      if (res.doubleCrossed && res.buyerNpcId) {
+        adjustNpcGrudge(this.state, res.buyerNpcId, 30, 'bán mật tọa rồi lén hái trước');
+        recordKarmaAction(this.state, { sinDelta: 8, delayDays: 5, reasonVi: `Lật lọng mật tọa đã bán cho ${res.buyerNameVi}` });
+      }
+      return { ...res, message: res.message || res.messageVi || 'Hoàn tất mật tọa.', daysAdvanced: res.daysAdvanced ?? 0 };
+    }
+    if (verb === 'intel_auc') {
+      const res = executeIntelAuctionCommand(this.state, commandId);
+      if (!res?.ok) throw new SimError('intel_auc.invalid', res?.message || 'Lệnh đấu giá tin tức không thành.');
+      return res;
+    }
     if (verb === 'reincarnate') {
       const { base, newName } = splitReincarnationCommand(commandId);
       const result = base.startsWith('reincarnate:rebirth')
@@ -814,12 +864,22 @@ export class SimEngine {
     if (['tribulation', 'delve', 'succession'].includes(verb)) return executeAdventureCommand(this.state, commandId);
     if (['auction', 'ambush', 'duel_nemesis', 'appease_nemesis'].includes(verb)) return executeAuctionCommand(this.state, commandId);
     if (['abode', 'commission', 'tournament'].includes(verb)) return executeAbodeEventCommand(this.state, commandId);
-    if (verb === 'help_npc_bt' || verb === 'calamity') return executeEspionageCommand(this.state, commandId, quantity ?? 1);
+    if (verb === 'help_npc_bt' || verb === 'calamity') {
+      return executeEspionageCommand(this.state, commandId, quantity ?? 1, {
+        combatPower: computeCombatBreakdown(this.state).total,
+        flameBonusFn: (el) => (this.state.player?.flameTrib ? (computeFlameCombatBonus(this.state, el).combatBonus || 0) : 0),
+      });
+    }
     if (HUB_SCREEN_IDS.has(id)) return executeHubCommand(this.state, id, commandId, quantity ?? 1);
     if (id === 'social.network' && String(commandId || '').startsWith('claim_letter:')) {
       return executeEspionageCommand(this.state, commandId, quantity ?? 1);
     }
-    if (id === 'society.espionage') return executeEspionageCommand(this.state, commandId, quantity ?? 1);
+    if (id === 'society.espionage') {
+      return executeEspionageCommand(this.state, commandId, quantity ?? 1, {
+        combatPower: computeCombatBreakdown(this.state).total,
+        flameBonusFn: (el) => (this.state.player?.flameTrib ? (computeFlameCombatBonus(this.state, el).combatBonus || 0) : 0),
+      });
+    }
     if (id === 'market.player_stall' || id === 'market.player_bank' || id === 'lineage.family') {
       return executeExpansionCommand(this.state, id, commandId, quantity ?? 1);
     }
@@ -869,6 +929,15 @@ export class SimEngine {
       };
     } else if (action === 'fuse') {
       options = { alchemyRank: getAlchemyRank(state).rank, cauldronTier: ensureAlchemyState(state).cauldronTier };
+    } else if (action === 'consume_pill') {
+      const c = ensureCultivationState(state);
+      const tier = CULTIVATION_TIERS.find((t) => t.tier === (c.realmTier ?? 0)) ?? CULTIVATION_TIERS[0];
+      options = {
+        maxQi: (tier.maxQi ?? 30)
+          + Math.max(0, Math.trunc(c.maxQiBonus || 0))
+          + Math.max(0, Math.trunc(c.methodQiBonus || 0))
+          + Math.max(0, Math.trunc(c.workshopQiBonus || 0)),
+      };
     }
     const pendingPill = action === 'guard_pill' ? (state.player?.flameTrib?.pendingPillTrib ?? null) : null;
     const res = withPlayerBagAlias(state, () => executeFlameTribCommand(state, commandId, options));
@@ -938,6 +1007,8 @@ export class SimEngine {
     tickWorldEvents(this.state, elapsed);
     tickLivingWorld(this.state, elapsed);
     tickNpcInteractions(this.state, elapsed);
+    tickWildBookmarksDays(this.state, elapsed);
+    tickNpcWealthDays(this.state, elapsed);
     if (refresh) refreshVitals(this.state, elapsed);
     return {
       daysAdvanced: elapsed,

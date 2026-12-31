@@ -27,12 +27,17 @@ import { computeCombatBreakdown } from './character-power.js';
 import { sacrificeAvatarForTribulation } from './tactics-avatar-queue.js';
 import { triggerLifeEnd } from './reincarnation.js';
 import {
+  applyLoseFatigueCut,
   applySupportSkillEffect,
   buildCombatClash,
+  buildEnemyDefenseProfile,
+  buildMatchupOptions,
+  buildPlayerDefenseProfile,
   computeElementalMatchup,
   computeElementalThresholdCut,
   computeTacticalThresholdCut,
   recordSkillUse,
+  resolveCombatMitigation,
   selectCombatSkill,
 } from './combat-skills.js';
 import { biomeOfCity, buildWildPack } from './bestiary-data.js';
@@ -40,6 +45,7 @@ import { recordBestiaryKill } from './wilderness.js';
 import { evaluateBreakthrough } from './world-mystic.js';
 import { pushSessionBeat } from './event-beats.js';
 import {
+  computeFlameCombatBonus,
   computeRealmSuppressionBonus,
   ensureFlameTribState,
   evaluateTribulationSacrifice,
@@ -266,7 +272,7 @@ export function startTribulation(state, modeRaw = 'steady') {
   } else if (mode === 'force') {
     c.lifespanPenalty = (c.lifespanPenalty || 0) + 8;
     initialScore += 10;
-    log.push('Cưỡng Hành Độ Kiếp: tổn hao 8 năm thọ nguyên đổi +10 Đạo tâm nền.');
+    log.push('Cưỡng Hành Độ Kiếp: tổn hao 8 năm thọ nguyên đổi +10 Đạo tâm nền (Cảnh báo: thất bại khi trọng thương chồng chất hoặc tâm ma ≥90 sẽ thân tử đạo tiêu!).');
   } else {
     log.push('Khởi động Thiên Kiếp Ổn Đạo. Vượt qua 3 đợt kiếp để phá cảnh.');
   }
@@ -486,6 +492,15 @@ export function actTribulation(state, choiceKey) {
     if (session.mode === 'force') {
       const expLoss = Math.round((c.cultivationExp || 0) * 0.1);
       c.cultivationExp = Math.max(tierDef(c.realmTier).minExp, (c.cultivationExp || 0) - expLoss);
+      const woundsCount = Array.isArray(state.player?.wounds) ? state.player.wounds.length : 0;
+      if (woundsCount >= 2 || (c.heartDemon || 0) >= 90) {
+        const sim = ensureWorldSimState(state);
+        if ((sim.lineage?.heirs?.length ?? 0) > 0) {
+          return executeInheritance(state, sim.lineage.heirs[0].id, true);
+        }
+        const life = triggerLifeEnd(state, { cause: 'tribulation', causeVi: 'Cưỡng ép độ kiếp thất bại, thân tử đạo tiêu' });
+        return { message: `Thiên kiếp đánh nát đạo cơ (${score}/${target})! Thân tử đạo tiêu, chuẩn bị bước vào Luân Hồi.`, daysAdvanced: 1, lifeSummary: life };
+      }
     }
     const woundRes = inflictDaoWound(state, 'major', `thất bại độ kiếp ${session.nextNameVi}`);
     logChronicle(state, 'Độ kiếp thất bại', `Không vượt qua 3 đợt kiếp ${session.nextNameVi} (${score}/${target}). Hao ${qiLoss} khí, tâm ma +${demonGain}.`);
@@ -671,16 +686,25 @@ export function actDelve(state, choiceKey) {
     session.step = 2;
     const realm = findMysticRealm(session.realmCode);
     const biome = biomeOfCity(realm?.anchorCitadelId ?? cityId);
-    const baseThreshold = session.dangerLevel * 20 + 38;
+    const baseThreshold = session.dangerLevel * 24 + 40;
     const enemies = guaranteed ? null : buildWildPack(state, { biomeInfo: biome, step: 2, baseThreshold, seedSalt: `delve:${session.realmCode}:2` });
     const autoSkill = guaranteed ? null : selectCombatSkill(state, { contextKey: `delve:${session.realmCode}`, floor: 2, enemies });
     const autoSkillBonus = autoSkill?.source === 'equipped_skill' ? (autoSkill.powerBonus ?? 0) : 0;
+    const flameBonus = (!guaranteed && state.player?.flameTrib) ? (computeFlameCombatBonus(state, autoSkill?.element ?? null).combatBonus || 0) : 0;
     const tacticalCut = enemies ? computeTacticalThresholdCut(enemies, { targetingMode: autoSkill?.targeting || 'none', effectMult: autoSkill?.effectMult ?? 1.0, guardCutRatio: autoSkill?.supportEffect?.guardCutRatio ?? 0 }) : { mode: 'none', cut: 0, labelVi: '' };
-    const elemental = autoSkill?.element ? computeElementalMatchup(autoSkill.element, biome.element, autoSkill.mastery?.rank ?? 1) : null;
+    const elemental = autoSkill?.element ? computeElementalMatchup(autoSkill.element, biome.element, autoSkill.mastery?.rank ?? 1, buildMatchupOptions(autoSkill)) : null;
     const elCut = computeElementalThresholdCut(baseThreshold, elemental);
     const threshold = Math.max(1, baseThreshold - tacticalCut.cut - elCut.cut);
-    const score = combat + Math.floor(lck * 0.4) + pathBonus + autoSkillBonus + roll(state, 1, 20);
-    const wonFloor2 = guaranteed || score >= threshold;
+    const score = combat + Math.floor(lck * 0.4) + pathBonus + autoSkillBonus + flameBonus + roll(state, 1, 20);
+    const mitigation = guaranteed ? null : resolveCombatMitigation({
+      rawPlayerPower: score,
+      rawEnemyThreat: threshold,
+      enemyDefense: buildEnemyDefenseProfile({ danger: session.dangerLevel, element: biome.element || 'thổ', isBoss: false }),
+      playerDefense: buildPlayerDefenseProfile(state, { targetElement: biome.element || 'thổ', autoSkill, elemental, flameBonus, armorGrade: state?.player?.artifacts?.grades?.armor ?? 0, isBoss: false }),
+      skillElement: autoSkill?.element ?? null,
+      secondaryElement: autoSkill?.secondaryElement ?? null,
+    });
+    const wonFloor2 = guaranteed || mitigation.win;
     const supportResult = autoSkill?.source === 'equipped_skill' ? applySupportSkillEffect(state, autoSkill) : null;
     const masteryUpdate = autoSkill?.source === 'equipped_skill' ? recordSkillUse(state, autoSkill.code, wonFloor2 ? 10 : 6) : null;
     const clash = guaranteed ? null : buildCombatClash(state, {
@@ -693,7 +717,7 @@ export function actDelve(state, choiceKey) {
       enemyName: enemies?.[0]?.nameVi || 'Thú hộ trận',
       enemyGlyph: enemies?.[0]?.glyph || '妖',
       playerPower: score,
-      enemyPower: threshold,
+      enemyPower: mitigation?.effectiveEnemyThreat ?? threshold,
       baseEnemyPower: baseThreshold,
       win: wonFloor2,
       autoSkill,
@@ -702,6 +726,7 @@ export function actDelve(state, choiceKey) {
       elemental,
       supportResult,
       masteryUpdate,
+      mitigation,
     });
     if (wonFloor2) {
       if (enemies) for (const u of enemies) recordBestiaryKill(state, { ...u, count: 1 });
@@ -719,7 +744,8 @@ export function actDelve(state, choiceKey) {
     } else {
       const lostCash = Math.round(session.loot.cash * 0.2);
       session.loot.cash = Math.max(0, session.loot.cash - lostCash);
-      state.player.fatigue = clamp((state.player.fatigue || 0) + scaleFatigueGain(state, 14), 0, 100);
+      const delveFailFatigue = applyLoseFatigueCut(14, autoSkill);
+      state.player.fatigue = clamp((state.player.fatigue || 0) + scaleFatigueGain(state, delveFailFatigue), 0, 100);
       state.player.stamina = Math.max(0, (state.player.stamina || 0) - 14);
       session.narrativeVi = `Sập bẫy cổ trận ở Nội Điện! Mệt +14, rơi ${lostCash} linh thạch. Nên rút lui hay mạo hiểm tiến vào Cấm Địa?`;
       pushSessionBeat(session, { step: 2, phaseVi: 'Tầng 2 · Cạm Bẫy', actorVi: 'Cổ Trận', tone: 'danger', textVi: `Vấp phải sát trận ẩn dưới gạch đá, buộc phải xả linh lực thoát thân.`, deltaVi: `-${lostCash} linh thạch · +14 mệt` });
@@ -732,16 +758,25 @@ export function actDelve(state, choiceKey) {
   session.step = 3;
   const realm = findMysticRealm(session.realmCode);
   const biome = biomeOfCity(realm?.anchorCitadelId ?? cityId);
-  const baseBossThreshold = session.dangerLevel * 24 + 55;
+  const baseBossThreshold = session.dangerLevel * 30 + 62;
   const bossEnemies = guaranteed ? null : buildWildPack(state, { biomeInfo: biome, step: 3, baseThreshold: baseBossThreshold, seedSalt: `delve:${session.realmCode}:3` });
   const bossSkill = guaranteed ? null : selectCombatSkill(state, { contextKey: `delve:${session.realmCode}`, floor: 3, enemies: bossEnemies });
   const bossSkillBonus = bossSkill?.source === 'equipped_skill' ? (bossSkill.powerBonus ?? 0) : 0;
+  const bossFlameBonus = (!guaranteed && state.player?.flameTrib) ? (computeFlameCombatBonus(state, bossSkill?.element ?? null).combatBonus || 0) : 0;
   const bossTacticalCut = bossEnemies ? computeTacticalThresholdCut(bossEnemies, { targetingMode: bossSkill?.targeting || 'none', effectMult: bossSkill?.effectMult ?? 1.0, guardCutRatio: bossSkill?.supportEffect?.guardCutRatio ?? 0 }) : { mode: 'none', cut: 0, labelVi: '' };
-  const bossEl = bossSkill?.element ? computeElementalMatchup(bossSkill.element, biome.element, bossSkill.mastery?.rank ?? 1) : null;
+  const bossEl = bossSkill?.element ? computeElementalMatchup(bossSkill.element, biome.element, bossSkill.mastery?.rank ?? 1, buildMatchupOptions(bossSkill)) : null;
   const bossElCut = computeElementalThresholdCut(baseBossThreshold, bossEl);
   const bossThreshold = Math.max(1, baseBossThreshold - bossTacticalCut.cut - bossElCut.cut);
-  const bossScore = combat + Math.floor(lck * 0.5) + pathBonus + bossSkillBonus + roll(state, 1, 25);
-  const wonBoss = guaranteed || bossScore >= bossThreshold;
+  const bossScore = combat + Math.floor(lck * 0.5) + pathBonus + bossSkillBonus + bossFlameBonus + roll(state, 1, 25);
+  const bossMitigation = guaranteed ? null : resolveCombatMitigation({
+    rawPlayerPower: bossScore,
+    rawEnemyThreat: bossThreshold,
+    enemyDefense: buildEnemyDefenseProfile({ danger: session.dangerLevel, element: biome.element || 'thổ', isBoss: true }),
+    playerDefense: buildPlayerDefenseProfile(state, { targetElement: biome.element || 'thổ', autoSkill: bossSkill, elemental: bossEl, flameBonus: bossFlameBonus, armorGrade: state?.player?.artifacts?.grades?.armor ?? 0, isBoss: true }),
+    skillElement: bossSkill?.element ?? null,
+    secondaryElement: bossSkill?.secondaryElement ?? null,
+  });
+  const wonBoss = guaranteed || bossMitigation.win;
   const bossSup = bossSkill?.source === 'equipped_skill' ? applySupportSkillEffect(state, bossSkill) : null;
   const bossMast = bossSkill?.source === 'equipped_skill' ? recordSkillUse(state, bossSkill.code, wonBoss ? 12 : 6) : null;
   const bossLead = bossEnemies?.find((e) => e.isBoss) || bossEnemies?.[0];
@@ -755,7 +790,7 @@ export function actDelve(state, choiceKey) {
     enemyName: bossLead?.nameVi || 'Thủ hộ thú',
     enemyGlyph: bossLead?.glyph || '王',
     playerPower: bossScore,
-    enemyPower: bossThreshold,
+    enemyPower: bossMitigation?.effectiveEnemyThreat ?? bossThreshold,
     baseEnemyPower: baseBossThreshold,
     win: wonBoss,
     autoSkill: bossSkill,
@@ -764,6 +799,7 @@ export function actDelve(state, choiceKey) {
     elemental: bossEl,
     supportResult: bossSup,
     masteryUpdate: bossMast,
+    mitigation: bossMitigation,
   });
   if (wonBoss) {
     if (bossEnemies) for (const u of bossEnemies) recordBestiaryKill(state, { ...u, count: 1 });
@@ -787,7 +823,8 @@ export function actDelve(state, choiceKey) {
   session.loot.qi = Math.round(session.loot.qi * 0.45);
   session.loot.cash = Math.round(session.loot.cash * 0.45);
   session.loot.items = session.loot.items.slice(0, Math.max(1, Math.floor(session.loot.items.length / 2)));
-  state.player.fatigue = clamp((state.player.fatigue || 0) + scaleFatigueGain(state, 22), 0, 100);
+  const bossFailFatigue = applyLoseFatigueCut(22, bossSkill);
+  state.player.fatigue = clamp((state.player.fatigue || 0) + scaleFatigueGain(state, bossFailFatigue), 0, 100);
   state.player.stamina = Math.max(0, (state.player.stamina || 0) - 20);
   const fin = finalizeDelve(state, session, 'Bị thủ hộ thú Cấm Địa đẩy lùi, giữ lại 45% chiến lợi phẩm.');
   return bossClash ? { ...fin, clash: bossClash } : fin;

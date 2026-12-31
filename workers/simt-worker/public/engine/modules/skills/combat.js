@@ -29,6 +29,23 @@ export function resolveBiomeElement(city, gateElement = null) {
   return 'thổ';
 }
 
+/** Extract matchup modifier flags from a selected auto-skill for computeElementalMatchup(). */
+export function buildMatchupOptions(autoSkill) {
+  if (!autoSkill) return {};
+  return {
+    secondaryElement: autoSkill.secondaryElement || null,
+    extraAdvBonus: Number(autoSkill.evolution?.elementalBonus) || 0,
+    negateDisadvantage: Boolean(autoSkill.negateElementalDisadvantage),
+  };
+}
+
+/** Reduce defeat fatigue by combo loseFatigueCutPct when active. */
+export function applyLoseFatigueCut(baseFatigue, autoSkill) {
+  const cutPct = Math.max(0, Math.min(60, Number(autoSkill?.comboExtras?.loseFatigueCutPct) || 0));
+  if (cutPct <= 0) return baseFatigue;
+  return Math.max(1, Math.round(baseFatigue * (1 - cutPct / 100)));
+}
+
 export function computeElementalMatchup(skillElement, targetElement, masteryRank = 1, options = {}) {
   const sEl = String(skillElement || '').toLowerCase();
   const sEl2 = String(options?.secondaryElement || '').toLowerCase();
@@ -173,6 +190,7 @@ export function selectCombatSkill(state, {
       comboExtras: {
         extraStamina: combos.extraStamina,
         extraFatigueRelief: combos.extraFatigueRelief,
+        loseFatigueCutPct: combos.loseFatigueCutPct || 0,
       },
       negateElementalDisadvantage: combos.negateElementalDisadvantage,
     };
@@ -383,6 +401,7 @@ export function buildCombatClash(state, {
   supportResult = null,
   masteryUpdate = null,
   beastSupport = null,
+  mitigation = null,
 } = {}) {
   const cult = ensureCultivationState(state);
   const tier = CULTIVATION_TIERS.find((t) => t.tier === (cult.realmTier ?? 0)) ?? CULTIVATION_TIERS[0];
@@ -413,8 +432,10 @@ export function buildCombatClash(state, {
     enemyName,
     enemyGlyph: enemyGlyph || '妖',
     playerPower,
+    effectivePlayerDamage: mitigation?.effectivePlayerDamage ?? playerPower,
     enemyPower,
     baseEnemyPower: baseEnemyPower ?? enemyPower,
+    mitigation: mitigation || null,
     win: Boolean(win),
     formation,
     enemyCount: normalized.length,

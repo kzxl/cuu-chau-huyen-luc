@@ -126,12 +126,13 @@ export function resolveMiniTribulation(state, { kind, guardMode = 'ignore' }) {
 }
 export function computeThunderTemperedBonus(state) { const slots = Object.keys(ensureFlameTribState(state).thunderTemperedSlots).filter((key) => state.player.flameTrib.thunderTemperedSlots[key]); return { combatBonus: Math.min(24, slots.length * 8), slots }; }
 export function sealLivingPill(state, livingId) { const ft = ensureFlameTribState(state); const pill = ft.livingPills.find((entry) => entry.id === livingId); if (!pill) return failure('Không tìm thấy đan linh.'); if (pill.sealed) return failure('Đan linh đã được phong ấn.'); if (!consumeBagItem(state, 13)) return failure('Thiếu Tụ Linh Ngọc.'); pill.sealed = true; return { ok: true, livingPill: pill, daysAdvanced: 0 }; }
-export function consumeLivingPill(state, livingId) {
+export function consumeLivingPill(state, livingId, options = {}) {
   const ft = ensureFlameTribState(state); const index = ft.livingPills.findIndex((entry) => entry.id === livingId); if (index < 0) return failure('Không tìm thấy đan linh.');
   const [pill] = ft.livingPills.splice(index, 1); const effect = findItem(pill.itemId)?.effect ?? {}; const c = state.cultivation ?? (state.cultivation = {}); const p = state.player;
   const apply = (key, current, cap, negative = false) => { const amount = Math.round((Number(effect[key]) || 0) * 1.5); if (negative) c[current] = Math.max(0, (Number(c[current]) || 0) - amount); else p[current] = Math.min(Number(p[cap]) || 120, (Number(p[current]) || 0) + amount); };
   if (effect.exp) c.cultivationExp = Math.max(0, (Number(c.cultivationExp) || 0) + Math.round(effect.exp * 1.5));
-  if (effect.qi) c.spiritQi = Math.min(Number(c.maxQi) || Number.MAX_SAFE_INTEGER, (Number(c.spiritQi) || 0) + Math.round(effect.qi * 1.5));
+  const qiCap = Number(options.maxQi) || Number(c.maxQi) || Number.MAX_SAFE_INTEGER;
+  if (effect.qi) c.spiritQi = Math.min(qiCap, (Number(c.spiritQi) || 0) + Math.round(effect.qi * 1.5));
   if (effect.stamina) apply('stamina', 'stamina', 'maxStamina');
   if (effect.fatigueRelief) p.fatigue = Math.max(0, (Number(p.fatigue) || 0) - Math.round(effect.fatigueRelief * 1.5));
   if (effect.heartDemonRelief) apply('heartDemonRelief', 'heartDemon', null, true);
@@ -167,7 +168,7 @@ export function executeFlameTribCommand(state, commandId, options = {}) {
   if (action === 'guard_artifact') return resolveMiniTribulation(state, { kind: 'artifact', guardMode: value });
   const id = Number(value);
   if (action === 'seal_pill') return sealLivingPill(state, id);
-  if (action === 'consume_pill') return consumeLivingPill(state, id);
+  if (action === 'consume_pill') return consumeLivingPill(state, id, options);
   if (action === 'sell_pill') return sellLivingPill(state, id);
   return failure('Lệnh dị hỏa không được hỗ trợ.');
 }
