@@ -6,8 +6,8 @@ import { clamp } from '@kzxl/zerojs/math';
 import { createCamera2D, sampleCatmullRom } from '@kzxl/zerojs/geom';
 import { isCompactLayout } from './dom-utils.js';
 import { POINTER_RADIUS, collectMapEvents } from './map-events.js';
-import { HOME_SHIFT, boundsOf, buildGeography, clipRing, isInside, makePatchNoise, mulberry32 } from './map-geography.js';
-import { outlinePath, overlapsBox, parseRgb, tileKey, tracePolyline, withAlpha, drawTerrainMarks as drawTerrainMarksImpl, drawCompassRose as drawCompassRoseImpl, drawMountainsBatch as drawMountainsBatchImpl, drawFactionWashWorld as drawFactionWashWorldImpl, drawFogOfWarWorld as drawFogOfWarWorldImpl, drawFactionBordersWorld as drawFactionBordersWorldImpl, buildFactionBorders as buildFactionBordersImpl, renderFactionWashInto as renderFactionWashIntoImpl, drawLeyLinesWorld as drawLeyLinesWorldImpl, buildActiveHighlight as buildActiveHighlightImpl, drawRoutesWorld as drawRoutesWorldImpl } from './map-world-layers.js';
+import { HOME_SHIFT, boundsOf, buildGeography, clipRing, isInside, mulberry32 } from './map-geography.js';
+import { outlinePath, overlapsBox, tileKey, tracePolyline, withAlpha, drawTerrainMarks as drawTerrainMarksImpl, drawCompassRose as drawCompassRoseImpl, drawMountainsBatch as drawMountainsBatchImpl, drawFactionWashWorld as drawFactionWashWorldImpl, drawFogOfWarWorld as drawFogOfWarWorldImpl, drawFactionBordersWorld as drawFactionBordersWorldImpl, buildFactionBorders as buildFactionBordersImpl, renderFactionWashInto as renderFactionWashIntoImpl, drawLeyLinesWorld as drawLeyLinesWorldImpl, buildActiveHighlight as buildActiveHighlightImpl, drawRoutesWorld as drawRoutesWorldImpl } from './map-world-layers.js';
 import { drawRegionLabelsScreen as drawRegionLabelsScreenImpl, drawRouteDayPills as drawRouteDayPillsImpl, drawTravellersScreen as drawTravellersScreenImpl, drawRealmsScreen as drawRealmsScreenImpl, drawLandmarksScreen as drawLandmarksScreenImpl, drawGatesScreen as drawGatesScreenImpl, drawWildLairsScreen as drawWildLairsScreenImpl, drawEventPointers as drawEventPointersImpl, drawWonderPins as drawWonderPinsImpl, drawCitiesScreen as drawCitiesScreenImpl } from './map-screen-layers.js';
 
 export const DEFAULT_W = 7200;
@@ -47,31 +47,6 @@ const CELESTIAL_WASHES = {
 };
 // Đông Hải, the sea side of the home continent.
 const EAST_SEA_POINT = { x: 2040 + HOME_SHIFT.x, y: 1120 + HOME_SHIFT.y };
-
-/** Soft banks of cloud for unexplored land: dense in places, thin enough elsewhere to hint at the coast below. */
-function buildClouds(color) {
-  const w = 240;
-  const h = 140;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  const image = ctx.createImageData(w, h);
-  const [red, green, blue] = parseRgb(color) ?? [240, 234, 220];
-  const noise = makePatchNoise(515);
-  for (let y = 0; y < h; y += 1) {
-    for (let x = 0; x < w; x += 1) {
-      const n = noise(x / 34, y / 22) * 0.55 + noise(x / 13 + 7, y / 9 + 3) * 0.3 + noise(x / 5 + 2, y / 4) * 0.15;
-      const i = (y * w + x) * 4;
-      image.data[i] = red;
-      image.data[i + 1] = green;
-      image.data[i + 2] = blue;
-      image.data[i + 3] = 255 * clamp(0.3 + (n - 0.38) * 1.7, 0.3, 0.86);
-    }
-  }
-  ctx.putImageData(image, 0, 0);
-  return canvas;
-}
 
 function buildGrainPattern(ctx) {
   const size = 128;
