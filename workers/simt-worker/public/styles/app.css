@@ -4340,6 +4340,12 @@ html[data-motion="reduce"] *::after {
   pointer-events: none;
 }
 
+.help-tip strong {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 13px;
+}
+
 .help-tip p {
   margin: 0;
 }

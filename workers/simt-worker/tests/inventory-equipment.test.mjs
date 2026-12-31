@@ -11,6 +11,7 @@ import {
   bagLoad,
   personalCarryCapacity,
 } from '../src/modules/equipment.js';
+import { itemTipLines } from '../public/js/screen-sections.js';
 
 function newGame(id, seed = 21) {
   return SimEngine.createNew({ campaignId: id, scenarioCode: '184', seed });
@@ -164,6 +165,15 @@ test('inventory bag is a cell grid with quantity, rarity, and remaining capacity
   assert.equal(after.sections[0].rows.some((row) => row.key === 'item:16'), false);
   assert.equal(after.equipment.slots.find((slot) => slot.key === 'sword')?.equipped, true);
   assert.equal(after.bagGrid.emptySlots, after.equipment.capacity - after.equipment.load);
+});
+
+test('an item tooltip lists kind, effect, price, and description once', () => {
+  const rice = newGame('eq_tip').getScreen('self.inventory').sections[0].rows.find((row) => row.key === 'item:1');
+  const lines = itemTipLines(rice);
+  assert.equal(lines[0], rice.subtitle);
+  assert.equal(lines.some((line) => line.startsWith('Loại:') || line.endsWith(': —')), false);
+  assert.ok(lines.some((line) => line.startsWith('Giá thu mua tại thành: ')));
+  assert.ok(lines.some((line) => line.startsWith('Mô tả: ')));
 });
 
 test('an overweight bag shows overflow slots and no empty slots', () => {

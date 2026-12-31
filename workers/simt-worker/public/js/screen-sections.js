@@ -181,10 +181,10 @@ function tooltip() {
   return tipEl;
 }
 
-function showTip(anchor, lines) {
+function showTip(anchor, lines, title) {
   const tip = tooltip();
   hideTip();
-  tip.replaceChildren(...lines.map((text) => el('p', '', text)));
+  tip.replaceChildren(...(title ? [el('strong', '', title)] : []), ...lines.map((text) => el('p', '', text)));
   tip.showPopover();
   const at = anchor.getBoundingClientRect();
   const { width, height } = tip.getBoundingClientRect();
@@ -198,16 +198,17 @@ function showTip(anchor, lines) {
 }
 
 /** Tooltip on hover or keyboard focus; a tap toggles it on touch screens. */
-export function attachTip(anchor, lines) {
+export function attachTip(anchor, lines, title = '') {
   let isMouse = false;
-  anchor.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') showTip(anchor, lines); });
+  const show = () => showTip(anchor, lines, title);
+  anchor.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') show(); });
   anchor.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hideTip(); });
   anchor.addEventListener('pointerdown', (e) => { isMouse = e.pointerType === 'mouse'; });
-  anchor.addEventListener('focus', () => { if (anchor.matches(':focus-visible')) showTip(anchor, lines); });
+  anchor.addEventListener('focus', () => { if (anchor.matches(':focus-visible')) show(); });
   anchor.addEventListener('blur', hideTip);
   anchor.addEventListener('click', () => {
     if (tipAnchor === anchor && !isMouse) hideTip();
-    else showTip(anchor, lines);
+    else show();
   });
   return anchor;
 }
@@ -260,6 +261,12 @@ export function quickCommands(cmds) {
   return direct.filter((c) => c.kind === 'Primary').slice(0, 1);
 }
 
+/** Tooltip lines of a bag item: its kind, then every detail that says more than that. */
+export function itemTipLines(row) {
+  const facts = (row.details || []).filter((d) => d.value && d.value !== '—' && d.value !== row.subtitle);
+  return [row.subtitle, ...facts.map((d) => `${d.label}: ${d.value}`)].filter(Boolean);
+}
+
 export function renderBagGrid(sec, items, sIdx, isFiltering) {
   const wrap = el('div', 'inv-bag');
   const grid = el('div', 'inv-bag-grid');
@@ -271,10 +278,11 @@ export function renderBagGrid(sec, items, sIdx, isFiltering) {
     cell.dataset.ridx = String(origIdx);
     if (row.rarityHint) cell.dataset.rarity = String(row.rarityHint).toLowerCase();
     const qty = Number(row.qty) || 0;
-    cell.title = row.title || '';
     cell.setAttribute('aria-label', `${row.title || 'Vật phẩm'}, ${row.subtitle || ''}, ${qty}`.replace(/,\s*,/g, ','));
     cell.appendChild(bagIcon(row));
     if (qty > 0) cell.appendChild(el('span', 'inv-bag-qty tabular-nums', `×${qty}`));
+    // Selecting an item opens its panel, which closes the tooltip; so a tap goes straight to the panel.
+    attachTip(cell, itemTipLines(row), row.title);
     cell.addEventListener('click', () => this.selectRow(row, sIdx, origIdx));
     grid.appendChild(cell);
   }
