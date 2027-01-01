@@ -1,6 +1,7 @@
 /** Personal equipment slots, storage gear, sockets, and carry capacity. */
 import { SimError } from '../core/state.js';
 import { addBagItem, bagQty } from '../core/inventory-bag.js';
+import { isRecipeScrollItemId } from './recipe-scroll-catalog.js';
 import { findItem } from './economy-data.js';
 import { computeSocketBonuses, ensureSockets, getSlotSocketView } from './talisman-socketing.js';
 import { ARTIFACT_GRADES, ARTIFACT_CHARGE_PER_TARGET_GRADE, MAX_ARTIFACT_GRADE, computeArtifactBonuses, ensureArtifactState } from './artifact-abode-wards.js';
@@ -147,7 +148,8 @@ export function bagLoad(state) {
   const cityId = state?.player?.currentCityId ?? 1;
   const bag = state?.bag?.[cityId] ?? {};
   let total = 0;
-  for (const qty of Object.values(bag)) {
+  for (const [itemId, qty] of Object.entries(bag)) {
+    if (isRecipeScrollItemId(itemId)) continue;
     const n = Number(qty) || 0;
     if (n > 0) total += n;
   }

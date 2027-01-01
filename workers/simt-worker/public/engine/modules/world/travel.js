@@ -3,6 +3,7 @@ import { createRng } from '../../core/rng.js';
 import { addDays, formatDateLong, formatDateShort, getSeason, toDayIndex } from '../../core/clock.js';
 import { chargeLiquid, payLiquid } from '../../core/ledger.js';
 import { SimError } from '../../core/state.js';
+import { carryRecipeScrolls } from '../recipe-scroll-catalog.js';
 import {
   CELESTIAL_PHENOMENA,
   CITIES,
@@ -252,6 +253,7 @@ export function travelQuote(state, fromId, toId, modeKey, hazardMap = null) {
 }
 
 export function moveLuggage(state, fromId, toId, capacity) {
+  carryRecipeScrolls(state, fromId, toId);
   const entries = bagEntries(state, fromId).sort((a, b) => b.basePrice - a.basePrice || a.itemId - b.itemId);
   let room = capacity;
   for (const entry of entries) {

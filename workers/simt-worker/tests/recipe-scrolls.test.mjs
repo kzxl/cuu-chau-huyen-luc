@@ -38,12 +38,17 @@ test('study checks realm and scroll before mutation, then consumes one', () => {
 });
 test('T0 master sells scroll and rejects higher tier', () => {
   const e=fresh(); const s=e.state; s.ledger.liquid=10000;
-  assert.equal(executeRecipeScrollCommand(s,'recipe_scroll:buy:1').ok,true);
+  const t0Other = RECIPES.find((r) => r.minRealmTier === 0 && r.id !== 1);
+  assert.equal(executeRecipeScrollCommand(s,`recipe_scroll:buy:${t0Other.id}`).ok,true);
   const high=RECIPES.find(r=>r.minRealmTier>0);
   assert.throws(()=>executeRecipeScrollCommand(s,`recipe_scroll:buy:${high.id}`),x=>x.code==='recipe_scroll.not_master_tier');
 });
 test('scrolls weigh nothing and travel beyond luggage capacity', () => {
   const e=fresh(); const s=e.state, from=s.player.currentCityId, to=from+1;
-  grantRecipeScroll(s,1,3); const load=bagLoad(s); moveLuggage(s,from,to,0);
-  assert.equal(bagLoad(s),load-1); assert.equal(s.bag[to][1001],3);
+  const before = heldRecipeScrollQty(s, 1);
+  const load = bagLoad(s);
+  grantRecipeScroll(s,1,3);
+  assert.equal(bagLoad(s), load);
+  moveLuggage(s,from,to,0);
+  assert.equal(s.bag[to][1001], before + 3);
 });

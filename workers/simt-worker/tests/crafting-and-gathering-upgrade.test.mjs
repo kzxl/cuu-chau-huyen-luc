@@ -1,3 +1,4 @@
+import { grantRecipeScroll } from '../src/modules/recipe-scrolls.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SimEngine } from '../src/modules/engine.js';
@@ -71,6 +72,7 @@ test('Alchemy upgrades: flames, catalysts, method resonance, real pill quality &
   assert.ok(oddsAfter.qualityPct >= oddsBefore.qualityPct);
 
   // Brew with catalyst consumes catalyst and stays within caps
+  grantRecipeScroll(e.state, 3, 1, 'test');
   assert.equal(e.executeCommand('trade.crafts', 'alchemy:study:3').ok, true);
   addBag(e, 10, 1);
   addBag(e, 14, 1);
