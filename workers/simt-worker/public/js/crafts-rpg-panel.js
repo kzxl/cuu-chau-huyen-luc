@@ -1,5 +1,5 @@
 import { el } from './dom-utils.js';
-import { siteUrl } from './site-url.js';
+import { createCraftStationGlyph } from './craft-station-glyphs.js';
 
 const commandList = (row) => Array.isArray(row?.commands) ? row.commands : [];
 const idOf = (cmd) => String(cmd?.id || '');
@@ -67,8 +67,9 @@ export function renderCraftsRpgSection(sec, triggerCommand = () => {}, onSelectR
       const craftable = Boolean(primary) && !unavailable;
       const rarity = String(row?.rarity || row?.tier || 'common').toLowerCase();
       card.classList.add(`is-${['common','uncommon','rare','epic','legendary'].includes(rarity) ? rarity : 'common'}`);
-      const emblem = el('span', 'cr-emblem', String(row?.sealMark || row?.glyph || row?.title || '?').trim().slice(0, 1));
-      if (row?.icon) { const img = document.createElement('img'); img.alt = ''; img.width = 36; img.height = 36; img.loading = 'lazy'; img.src = siteUrl(`assets/icons/items/${encodeURIComponent(String(row.icon))}.webp`); img.addEventListener('error', () => img.remove(), { once: true }); emblem.replaceChildren(img); }
+      const station = row?.station || (commands.some((cmd) => idOf(cmd).startsWith('alchemy:')) ? 'alchemy' : 'forge');
+      const emblem = el('span', 'cr-emblem');
+      emblem.appendChild(createCraftStationGlyph(({ forge: 'anvil', talisman: 'talisman-brush', alchemy: 'cauldron' })[station] || 'relic'));
       const copy = el('div', 'cr-card-copy');
       copy.append(el('strong', 'cr-title', row?.title || row?.name || 'Công thức'), el('span', `cr-status${craftable ? ' is-ready' : ''}`, row?.learned === false || row?.isLearned === false ? 'Chưa học' : craftable ? 'Sẵn sàng' : (row?.rarityLabel || row?.rarity || 'Công thức')));
       const materialTags = el('div', 'cr-materials');
@@ -76,15 +77,22 @@ export function renderCraftsRpgSection(sec, triggerCommand = () => {}, onSelectR
         const name = typeof material === 'string' ? material : (material?.name || material?.label || 'Nguyên liệu');
         const have = material?.have ?? material?.owned ?? material?.current;
         const need = material?.need ?? material?.required ?? material?.count;
-        materialTags.appendChild(el('span', `cr-material${have != null && need != null && Number(have) >= Number(need) ? ' is-ready' : ''}`, `${name}${have != null && need != null ? ` ${have}/${need}` : ''}`));
+        materialTags.appendChild(el('span', `cr-reagent${have != null && need != null && Number(have) >= Number(need) ? ' is-ready' : ' is-short'}`, `${name}${have != null && need != null ? ` ${have}/${need}` : ''}`));
       }
       copy.appendChild(materialTags);
+      const source = Array.isArray(row?.details) ? row.details.find((detail) => detail?.label === 'Nơi tìm') : null;
+      if (source?.value) copy.appendChild(el('span', 'cr-source-hint', source.value));
       card.append(emblem, copy);
-      const button = el('button', `btn btn-sm ${craftable ? 'btn-seal' : 'cr-secondary'}`, primary?.label || (commands[0]?.label || 'Xem công thức'));
-      button.type = 'button';
-      if (primary) button.addEventListener('click', (event) => { event.stopPropagation(); triggerCommand(primary); });
-      else button.addEventListener('click', (event) => { event.stopPropagation(); if (commands[0]) triggerCommand(commands[0]); else onSelectRow(row); });
-      card.appendChild(button);
+      const actionCommands = commands.filter((cmd) => /^(alchemy:brew:|workshop:craft:)/.test(idOf(cmd)));
+      const actions = el('div', 'cr-recipe-actions');
+      for (const cmd of actionCommands.length ? actionCommands : [primary || commands[0]].filter(Boolean)) {
+        const button = el('button', `btn btn-sm ${craftable ? 'btn-seal' : 'cr-secondary'}`, cmd?.label || 'Xem công thức');
+        button.type = 'button';
+        button.addEventListener('click', (event) => { event.stopPropagation(); triggerCommand(cmd); });
+        actions.appendChild(button);
+      }
+      if (!actions.childElementCount) { const button = el('button', `btn btn-sm ${craftable ? 'btn-seal' : 'cr-secondary'}`, 'Xem công thức'); button.type = 'button'; button.addEventListener('click', (event) => { event.stopPropagation(); onSelectRow(row); }); actions.appendChild(button); }
+      card.appendChild(actions);
       card.addEventListener('click', () => onSelectRow(row));
     }
     section.appendChild(card);
