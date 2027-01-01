@@ -1,0 +1,38 @@
+.companion-sanctuary { display: grid; gap: 1rem; color: var(--ink); }
+.sanctuary-aura { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding: .75rem; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface-sunk); }
+.sanctuary-aura-item { display: grid; gap: .15rem; text-align: center; }
+.sanctuary-aura-label { color: var(--ink-secondary); font-size: .78rem; }
+.sanctuary-aura-value { color: var(--jade); }
+.sanctuary-heading { color: var(--ink); font-family: serif; font-size: 1.15rem; }
+.sanctuary-companion-grid, .sanctuary-keepsake-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+.sanctuary-card { display: grid; align-content: start; gap: .8rem; min-width: 0; padding: 1rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-elevated); }
+.sanctuary-card-header { display: flex; align-items: center; gap: .8rem; }
+.sanctuary-portrait { display: grid; flex: 0 0 4rem; width: 4rem; height: 4rem; place-items: center; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background-color: var(--surface-sunk); background-position: center; background-size: cover; color: var(--mystic-gold); font-family: serif; font-size: 1.5rem; }
+.sanctuary-identity { display: grid; gap: .35rem; min-width: 0; }
+.sanctuary-name, .sanctuary-keepsake-name { overflow-wrap: anywhere; color: var(--ink); font-family: serif; font-size: 1rem; }
+.sanctuary-stage, .sanctuary-resident-seal { justify-self: start; padding: .2rem .55rem; border: 1px solid var(--seal); border-radius: 999px; background: var(--seal-soft); color: var(--seal); font-size: .75rem; }
+.sanctuary-progress { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .5rem; }
+.sanctuary-progress-track { height: .45rem; overflow: hidden; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-sunk); }
+.sanctuary-progress-fill { height: 100%; background: var(--jade); transition: width .2s ease; }
+.sanctuary-progress-label { color: var(--ink-muted); font-size: .72rem; }
+.sanctuary-badges { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.sanctuary-location { padding: .2rem .5rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink-secondary); font-size: .75rem; }
+.sanctuary-resident-seal { border-color: var(--jade); background: var(--jade-soft); color: var(--jade); }
+.sanctuary-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+.sanctuary-action { min-height: 44px; padding: .45rem .55rem; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink-secondary); cursor: pointer; }
+.sanctuary-action:hover { border-color: var(--jade); background: var(--jade-soft); color: var(--jade); }
+.sanctuary-action-primary { border-color: var(--seal); background: var(--seal); color: var(--surface-elevated); }
+.sanctuary-action-primary:hover { border-color: var(--mystic-crimson); background: var(--mystic-crimson); color: var(--surface-elevated); }
+.sanctuary-action:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+.sanctuary-empty { grid-column: 1 / -1; padding: 1rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--ink-muted); text-align: center; }
+.sanctuary-keepsakes { display: grid; gap: .65rem; }
+.sanctuary-keepsake { display: grid; align-content: start; gap: .35rem; padding: .75rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.sanctuary-keepsake-note { color: var(--ink-muted); font-size: .82rem; }
+@media (max-width: 640px) {
+  .sanctuary-companion-grid, .sanctuary-keepsake-grid { grid-template-columns: minmax(0, 1fr); }
+  .sanctuary-card { padding: .8rem; }
+  .sanctuary-action { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sanctuary-progress-fill { transition: none; }
+}
