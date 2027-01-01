@@ -7696,6 +7696,7 @@ button:is(.city-governor, .urgent-row):focus-visible,
 .wk-card.is-compact { padding-top:.5rem; border-color:var(--seal-border); }
 .wk-card.is-compact .wk-head { flex-wrap:nowrap; }
 .wk-card.is-compact .wk-stats { width:auto; }
+.inv-provenance-card.is-compact { width:100%; max-width:none; box-sizing:border-box; }
 .inv-provenance-card.is-compact + .wk-card.is-compact { margin-top:.35rem; }
 .wk-section > .wk-count,.wk-section > .wk-thunder { justify-self:start; }
 .wk-action-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:.4rem; }

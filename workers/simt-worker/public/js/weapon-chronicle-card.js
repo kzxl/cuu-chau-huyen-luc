@@ -32,7 +32,9 @@ export function renderWeaponChronicleCard(slotDto, triggerCommand, options = {})
   header.appendChild(title);
   const stats = el('div', 'wk-stats tabular-nums');
   if (!compact) stats.appendChild(el('span', '', `LOT ${chronicle.lotCode || slotDto.provenance?.lotCode || '—'}`));
-  stats.appendChild(el('span', '', `${slotDto.power ?? slotDto.attack ?? slotDto.combatPower ?? 0} lực`));
+  const rawPower = slotDto.power ?? slotDto.attack ?? slotDto.combatPower;
+  const parsedPower = rawPower != null ? Number(rawPower) : Number(String(slotDto.effect || '').match(/\+(\d+)\s*chiến lực/i)?.[1] ?? 0);
+  if (parsedPower > 0) stats.appendChild(el('span', '', `${parsedPower} lực`));
   header.appendChild(stats);
   card.appendChild(header);
 
