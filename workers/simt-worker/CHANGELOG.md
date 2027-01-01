@@ -2,6 +2,17 @@
 
 All notable changes to Cửu Châu Huyền Lục are documented here. This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses semantic versioning.
 
+## [1.3.0] - 2027-01-01
+
+### Added
+- Consumable deployable formation arrays (`formations.js`): four arrays (*Tụ Linh*, *Hộ Sơn*, *Trừ Tà*, *Phong Ma*) consuming talismans, cores, beast reagents, and Qi, awarding `formation_guild` XP, and routed via `formation:craft/deploy/status`.
+- Spirit-beast breeder reagent loop and city demand signals (`profession-economy.js`): all 8 beast species harvest crafting reagents on a 7-day cooldown with `gatherer_guild` XP, paired with read-only city scarcity/demand readouts.
+- World-First Phase 3–4 foundations: read-only unified `actors.js` facade over static heroes and dynamic NPCs, plus LOD-scoped deterministic `city-economy.js` stock snapshots (zero `rngState` mutation).
+
+### Balanced
+- Capped active formation bonuses (`expBonusPct <= 25`, `abodeDefensePct <= 30`, `heartDemonGuard <= 20`, `combatPower <= 12`).
+- Required beast bond `>= 15`, capped harvests at `3/day`, and granted `2x` yield for Beast Dao or tier-3 beasts.
+
 ## [1.2.0] - 2027-01-01
 
 ### Added

@@ -13,11 +13,11 @@ test('package version matches the browser changelog source', async () => {
 
 test('English changelog documents all supported releases', async () => {
   const text = await read('CHANGELOG.md');
-  for (const version of ['1.2.0', '1.1.0', '1.0.0', '0.5.0']) assert.match(text, new RegExp(version.replaceAll('.', '\\.')));
+  for (const version of ['1.3.0', '1.2.0', '1.1.0', '1.0.0', '0.5.0']) assert.match(text, new RegExp(version.replaceAll('.', '\\.')));
 });
 
 test('browser changelog entries are newest-first and use permitted language', () => {
-  assert.deepEqual(CHANGELOG_ENTRIES.map(({ version }) => version), ['1.2.0', '1.1.0', '1.0.0', '0.5.0']);
+  assert.deepEqual(CHANGELOG_ENTRIES.map(({ version }) => version), ['1.3.0', '1.2.0', '1.1.0', '1.0.0', '0.5.0']);
   const content = JSON.stringify(CHANGELOG_ENTRIES).toLocaleLowerCase('vi');
   assert.doesNotMatch(content, /đồng vàng/);
   assert.doesNotMatch(content, /(?<!bế\s)\bquan\b(?!\s+(?:trọng|hệ))/iu);

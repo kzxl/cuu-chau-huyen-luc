@@ -19,6 +19,7 @@ import { executeTacticsCommand, previewTacticsCommand } from '../tactics-avatar-
 import { appraisalProgress, executeAppraisalCommand, previewAppraisalCommand } from '../appraisal.js';
 import { executeCurioCommand, previewCurioCommand, requireCurioOk } from '../curios.js';
 import { executeItemAppraisalCommand, previewItemAppraisalCommand, requireItemAppraisalOk } from '../item-appraisal.js';
+import { executeFormationCommand, previewFormationCommand, requireFormationOk } from '../formations.js';
 import { executeCookingCommand, previewCookingCommand } from '../cooking.js';
 import { executeLeisureCommand, previewLeisureCommand } from '../leisure.js';
 import { executeWildMarkCommand, previewWildMarkCommand } from '../wild-harvest-marks.js';
@@ -100,6 +101,7 @@ export const COMMAND_ROUTES = Object.freeze([
   { verbs: ['ritual_bt'], handler: 'ritual_bt' },
   { verbs: ['curio'], handler: 'curio' },
   { verbs: ['item_appraise'], handler: 'item_appraise' },
+  { verbs: ['formation'], handler: 'formation' },
 ]);
 
 function verbOf(commandId) {
@@ -527,6 +529,11 @@ export const ENGINE_COMMAND_HANDLERS = Object.freeze({
   item_appraise: {
     preview: (id, { state }) => previewItemAppraisalCommand(state, id),
     execute: (id, { state }) => requireItemAppraisalOk(executeItemAppraisalCommand(state, id, { appraisalLevel: appraisalProgress(state).level })),
+  },
+  // formation:craft:<code> | formation:deploy:<code> | formation:status
+  formation: {
+    preview: (id, { state }) => previewFormationCommand(state, id),
+    execute: (id, { state }) => requireFormationOk(executeFormationCommand(state, id)),
   },
 });
 
