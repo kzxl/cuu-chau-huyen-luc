@@ -84,7 +84,7 @@ export const GUILDS = [
     roleVi: 'Thái Dược & Khai Khoáng',
     joinFee: 100,
     stipendPerRank: 25,
-    matchPaths: ['beast'],
+    matchPaths: ['beast', 'alchemy', 'forging'],
     ranks: [
       '',
       'Nhất Phẩm Thái Dược Đồ',
@@ -124,6 +124,40 @@ export function getGuildRank(state, guildCode) {
   ensureGuildAndFavorState(state);
   const m = state.guilds.memberships[guildCode];
   return m ? Math.max(1, Math.min(6, Math.trunc(m.rank || 1))) : 0;
+}
+
+/** Rank without normalizing state (0 when not a member). */
+function peekGuildRank(state, guildCode) {
+  const m = state?.guilds?.memberships?.[guildCode];
+  return m ? Math.max(1, Math.min(6, Math.trunc(Number(m.rank) || 1))) : 0;
+}
+
+/**
+ * Strictly read-only overview of the profession web: gatherers feed alchemy & forging,
+ * formation covers formation/merchant/talisman, appraisal feeds the market.
+ */
+export function getProfessionSynergySummary(state) {
+  const gatherer = findGuild('gatherer_guild');
+  return {
+    gatherer: {
+      guildCode: 'gatherer_guild',
+      rank: peekGuildRank(state, 'gatherer_guild'),
+      feedsGuilds: ['alchemist_guild', 'forger_guild'],
+      matchPaths: [...(gatherer?.matchPaths ?? [])],
+    },
+    alchemy: { guildCode: 'alchemist_guild', rank: peekGuildRank(state, 'alchemist_guild'), fedBy: ['gatherer_guild'] },
+    forging: { guildCode: 'forger_guild', rank: peekGuildRank(state, 'forger_guild'), fedBy: ['gatherer_guild'] },
+    formation: {
+      guildCode: 'formation_guild',
+      rank: peekGuildRank(state, 'formation_guild'),
+      coversPaths: ['formation', 'merchant', 'talisman'],
+    },
+    appraisal: {
+      learned: Boolean(state?.player?.appraisal?.learned),
+      activeDisciplines: ['appraisal'],
+      feedsMarket: true,
+    },
+  };
 }
 
 export function awardGuildXp(state, guildCode, baseXp) {

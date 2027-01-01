@@ -1,7 +1,7 @@
 /** Luân Hồi (Reincarnation), Thông Tin Một Đời (Life Summary) & Phù Sinh Lục (Past Lives Archive). Pure ES2022, deterministic. */
 import { ensureCultivationState, getEffectiveLifespan } from '../core/state.js';
 import { logChronicle, pushBounded } from '../core/state-utils.js';
-import { CULTIVATION_TIERS, findCity, findFaction } from '../core/world-data.js';
+import { CULTIVATION_TIERS, STARTER_VILLAGE_IDS, findCity, findFaction } from '../core/world-data.js';
 import { SUB_STAGE_NAMES, getReputationTitle, getSpiritRootTier } from './character-data.js';
 import { MAX_EQUIPPED_SKILLS } from './skills/catalog.js';
 import { longestBondYears, recordBondOnRebirth } from './companion/core.js';
@@ -369,6 +369,15 @@ function snapshotStrongestBeast(state) {
 }
 
 function resetLifeState(state, lifeNumber, newName) {
+  const previousCityId = state.meta?.startCityId ?? state.player?.currentCityId;
+  const pool = STARTER_VILLAGE_IDS.filter((id) => id !== Number(previousCityId));
+  const seed = Number(state.meta?.seed) || 1840502;
+  const rebirthIndex = (Math.imul(seed, 1664525) + Math.imul(lifeNumber, 1013904223)) >>> 0;
+  const candidateCities = pool.length ? pool : STARTER_VILLAGE_IDS;
+  const rebirthCityId = candidateCities[rebirthIndex % candidateCities.length] ?? 45;
+  if (!isPlainObject(state.meta)) state.meta = {};
+  state.meta.startCityId = rebirthCityId;
+  state.meta.startCityNameVi = findCity(rebirthCityId)?.nameVi ?? '';
   const c = ensureCultivationState(state);
   Object.assign(c, {
     realmTier: 0, subStage: 0, cultivationExp: 0, foundation: 80, heartDemon: 0, pillToxicity: 0,
@@ -381,6 +390,7 @@ function resetLifeState(state, lifeNumber, newName) {
 
   if (!isPlainObject(state.player)) state.player = {};
   const p = state.player;
+  p.currentCityId = rebirthCityId;
   const maxStamina = Math.max(1, int(p.maxStamina) || 120);
   Object.assign(p, {
     wildSiteCityId: null, maxStamina, stamina: maxStamina, fatigue: 0, stress: 0, fame: 0, wounds: [],

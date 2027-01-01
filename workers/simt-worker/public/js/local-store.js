@@ -17,6 +17,7 @@ export const SAVE_FILE_FORMAT = 'simt-save';
 export const SAVE_FILE_VERSION = 1;
 
 const INDEX_KEY = 'simt.local.v1.index';
+const LAST_START_CITY_KEY = 'simt.local.v1.lastStartCityId';
 const SAVE_KEY_PREFIX = 'simt.local.v1.save.';
 const QUOTA_MESSAGE = 'Bộ nhớ trình duyệt đã đầy. Hãy xuất file .simt.json rồi xóa bớt bản lưu cũ.';
 
@@ -104,6 +105,11 @@ export function createLocalApi({ SimEngine = null, getScenariosDto = null, loadE
   let engineMod = SimEngine ? { SimEngine, getScenariosDto } : null;
   let activeEngine = null;
   let activeId = null;
+  let lastStartCityId = null;
+  try {
+    const savedCityId = globalThis.localStorage?.getItem(LAST_START_CITY_KEY);
+    if (savedCityId != null && savedCityId !== '') lastStartCityId = Number(savedCityId);
+  } catch { /* localStorage may be unavailable or blocked */ }
 
   async function ensureEngineMod() {
     if (engineMod) return engineMod;
@@ -161,18 +167,24 @@ export function createLocalApi({ SimEngine = null, getScenariosDto = null, loadE
       return (await resolveStore()).list();
     },
 
-    async createSave(name, scenarioCode = '184', gender = 'male') {
+    async createSave(name, scenarioCode = '184', gender = 'male', options = {}) {
       const { SimEngine: Engine } = await ensureEngineMod();
       const campaignId = makeId('cmp');
       const cleanName = String(name || 'Lữ Khách').trim().slice(0, 32) || 'Lữ Khách';
       const cleanGender = String(gender || 'male').trim().toLowerCase() === 'female' ? 'female' : 'male';
+      const previousCityId = lastStartCityId;
       const engine = Engine.createNew({
         campaignId,
         name: cleanName,
         scenarioCode: String(scenarioCode || '184'),
         gender: cleanGender,
-        seed: makeSeed()
+        seed: makeSeed(),
+        ...(options?.startCityId != null ? { startCityId: options.startCityId } : { excludeCityId: previousCityId })
       });
+      lastStartCityId = engine.state?.player?.currentCityId ?? null;
+      try {
+        if (lastStartCityId != null) globalThis.localStorage?.setItem(LAST_START_CITY_KEY, String(lastStartCityId));
+      } catch { /* keep the in-memory fallback */ }
       activeId = campaignId;
       activeEngine = engine;
       await persistActive();

@@ -2,9 +2,13 @@ import { HERO_NPCS, findHero } from './character-data.js';
 import { adjustNpcGrudge } from './world-sim/npcs.js';
 import { transferProvenanceToNpc, claimBagProvenance } from './gear-provenance.js';
 import { chargeLiquid, payLiquid } from '../core/ledger.js';
+import { findCity } from '../core/world-data.js';
 import { appraisalLevelForPoints, appraisalPointsOf, countRevealedCurios, countSelfAppraisedItems, countUnderstoodRelics } from './item-appraisal.js';
 
 export const CRAFT_DISCIPLINES = Object.freeze(['forging', 'alchemy', 'talisman', 'cooking', 'appraisal']);
+const CRAFT_DISCIPLINE_LABELS_VI = Object.freeze({ forging: 'Rèn Khí', alchemy: 'Luyện Đan', talisman: 'Chế Phù', cooking: 'Linh Thiện', appraisal: 'Giám Bảo' });
+/** Read-only Vietnamese profession label; unknown keys fall back to the raw key. */
+export function getCraftDisciplineLabelVi(discipline) { return CRAFT_DISCIPLINE_LABELS_VI[discipline] ?? String(discipline ?? ''); }
 /** Item each discipline's patron asks for; appraisal patrons bring a dusty bundle (curio 115) to be read. */
 const REQUEST_ITEM_IDS = Object.freeze({ forging: 36, alchemy: 45, talisman: 39, cooking: 60, appraisal: 115 });
 export const CRAFT_STANDING_TIERS = Object.freeze([
@@ -98,9 +102,19 @@ export function tickCraftGravity(state) {
  const c=ensureCraftRenownState(state), world=state.worldSim; if(!world?.npcStates)return [];
  const d=day(state); c.requests=c.requests.filter(r=>!['completed','failed','declined','expired'].includes(r.status)||d-r.expiresDay<=15);
  for(const r of c.requests) if(['pending','active'].includes(r.status)&&d>r.expiresDay){r.status='expired';c.rep[r.discipline]-=3;adjustNpcGrudge(state,r.npcId,10,'ủy thác quá hạn');}
+ for(const npc of HERO_NPCS){const st=world.npcStates[npc.id]; if(st?.goal==='seek_craft'&&isNpcStateDead(st))clearSeekCraft(st);}
  let count=0; for(const npc of HERO_NPCS){if(count>=MAX_SEEKING_HEROES)break; const st=world.npcStates[npc.id]; if(st?.goal==='seek_craft')count++;}
- if(count<MAX_SEEKING_HEROES) for(const discipline of CRAFT_DISCIPLINES){if(!computeGravityPull(state,discipline).active)continue;for(const npc of HERO_NPCS){const st=world.npcStates[npc.id];if(count>=MAX_SEEKING_HEROES)break;if(st?.alive===false||st?.dead===true||st?.goal==='seek_craft'||(c.npcCooldowns[npc.id]!=null&&n(c.npcCooldowns[npc.id])+NPC_REQUEST_COOLDOWN_DAYS>d))continue; st.goal='seek_craft';st.goalTargetId=state.court?.founded&&computeCraftRenown(state,discipline).score>=60?state.court.founded.cityId:state.player.currentCityId;st.craftDiscipline=discipline;count++;break;}}
+ if(count<MAX_SEEKING_HEROES) for(const discipline of CRAFT_DISCIPLINES){if(!computeGravityPull(state,discipline).active)continue;for(const npc of HERO_NPCS){const st=world.npcStates[npc.id];if(count>=MAX_SEEKING_HEROES)break;if(!st||isNpcStateDead(st)||st.goal==='seek_craft'||(c.npcCooldowns[npc.id]!=null&&n(c.npcCooldowns[npc.id])+NPC_REQUEST_COOLDOWN_DAYS>d))continue; st.goal='seek_craft';st.goalTargetId=craftGoalCityId(state,discipline);st.craftDiscipline=discipline;count++;break;}}
  return c.requests;
+}
+function isNpcStateDead(st) { return st?.alive===false||st?.dead===true; }
+function clearSeekCraft(st) { delete st.goal; delete st.goalTargetId; delete st.craftDiscipline; }
+/** Founded court city for renown >= 60, else the player's city; always a valid city id (fallback 1). */
+function craftGoalCityId(state, discipline) {
+  const courtCity=Number(state.court?.founded?.cityId);
+  if(state.court?.founded&&computeCraftRenown(state,discipline).score>=60&&findCity(courtCity))return courtCity;
+  const playerCity=Number(state.player?.currentCityId)||1;
+  return findCity(playerCity)?playerCity:1;
 }
 export function previewCraftRequestCommand(state,id){const [,action,key]=String(id).split(':');const r=(state.player?.craftRenown?.requests??[]).find(x=>x.id===key);return r?`${action} ủy thác ${r.npcNameVi} (${r.discipline}).`:'Không tìm thấy ủy thác.';}
 export function executeCraftRequestCommand(state,id){const [,action,key]=String(id).split(':');const c=ensureCraftRenownState(state),r=c.requests.find(x=>x.id===key);if(!r)return{ok:false,message:'Ủy thác không tồn tại.'};
@@ -115,8 +129,8 @@ export const CRAFT_PATRONAGE_HEADING = 'Khách Cầu Nghệ · Ủy Thác Danh S
 export function renderCraftPatronageSection(state){
  const open=(state.player?.craftRenown?.requests??[]).filter(r=>['pending','active'].includes(r.status));
  const rows=open.length?[
-  ...CRAFT_DISCIPLINES.map(d=>{const standing=getCraftStanding(state,d);return{key:`craft_renown:${d}`,cells:[d,`${standing.titleVi} · ${standing.score} Danh Nghệ`],commands:[]};}),
-  ...open.map(r=>({key:`craft_req:${r.id}`,cells:[r.npcNameVi,r.discipline,r.status],commands:['accept','haggle','deliver','decline','abandon'].map(a=>({id:`craft_req:${a}:${r.id}`,label:a}))})),
+  ...CRAFT_DISCIPLINES.map(d=>{const standing=getCraftStanding(state,d);return{key:`craft_renown:${d}`,cells:[getCraftDisciplineLabelVi(d),`${standing.titleVi} · ${standing.score} Danh Nghệ`],commands:[]};}),
+  ...open.map(r=>({key:`craft_req:${r.id}`,cells:[r.npcNameVi,getCraftDisciplineLabelVi(r.discipline),r.status],commands:['accept','haggle','deliver','decline','abandon'].map(a=>({id:`craft_req:${a}:${r.id}`,label:a}))})),
  ]:[];
  return{heading:CRAFT_PATRONAGE_HEADING,title:CRAFT_PATRONAGE_HEADING,filterKey:'commission',isHiddenWhenEmpty:true,rows};
 }

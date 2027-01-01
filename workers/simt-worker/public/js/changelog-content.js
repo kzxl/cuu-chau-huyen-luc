@@ -1,8 +1,29 @@
-export const GAME_VERSION = '1.1.0';
+export const GAME_VERSION = '1.2.0';
 export const GAME_RELEASE_DATE = '2027-01-01';
-export const GAME_VERSION_LABEL = 'v1.1.0';
+export const GAME_VERSION_LABEL = 'v1.2.0';
 
 export const CHANGELOG_ENTRIES = Object.freeze([
+  Object.freeze({
+    version: '1.2.0', date: '2027-01-01', titleVi: 'Liên Minh Nghề & Khởi Sinh Tân Thủ',
+    summaryVi: 'Mở thao tác giám định trực tiếp trong Hành Trang, khóa chặt liên kết nghề và chống lặp thôn tân thủ.',
+    categories: Object.freeze({
+      added: Object.freeze([
+        'Hành Trang hiển thị nút Khai mở / Đấu giá kín cho 8 Vật Lạ Phủ Bụi và nút Tự giám định / Thuê giám định cho vật phẩm Hiếm trở lên (không lộ đặc tính ẩn trước khi soi).',
+        'Hàm tổng hợp chỉ đọc getProfessionSynergySummary kết nối thu hái, luyện đan, rèn khí, trận pháp và giám bảo.',
+        'Nhãn tiếng Việt cho 5 nghề trong bảng ủy thác khách cầu nghệ và thư mời tìm giám bảo sư.'
+      ]),
+      balanced: Object.freeze([
+        'Giá bán trực tiếp cho NPC nhân đúng hệ số giá sau giám định (giữ nguyên ×1 khi chưa giám định).',
+        'Bách Thảo Linh Nông Hội (gatherer_guild) khớp thêm đạo lộ alchemy và forging để thưởng XP ×1.5 với nghề tiêu thụ nguyên liệu.'
+      ]),
+      fixed: Object.freeze([
+        'Chống lặp thôn tân thủ liên tiếp khi tạo bản lưu mới (loại trừ thôn vừa khởi đầu trước đó).',
+        'Luân hồi tái sinh chuyển người chơi sang một thôn tân thủ ngẫu nhiên khác thay vì giữ nguyên thành cũ.',
+        'Xóa chữ mặc định tĩnh Thanh Ngưu Thôn trên HTML trước khi nạp dữ liệu bản lưu.',
+        'Dọn mục tiêu seek_craft của NPC đã tử vong hoặc đích đến không hợp lệ.'
+      ])
+    })
+  }),
   Object.freeze({
     version: '1.1.0', date: '2027-01-01', titleVi: 'Thiên Kiếp & Thế Giới Tự Chủ',
     summaryVi: 'Mở rộng đột phá, NPC tự chủ và chiều sâu thế giới.',

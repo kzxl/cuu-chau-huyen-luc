@@ -421,7 +421,7 @@ export function ensureWorldSimState(state) {
   return ws;
 }
 
-export function createCampaignState({ campaignId, name = 'Lữ Khách', scenarioCode = '184', seed = 1840502, gender = 'male', startCityId = null }) {
+export function createCampaignState({ campaignId, name = 'Lữ Khách', scenarioCode = '184', seed = 1840502, gender = 'male', startCityId = null, excludeCityId = null }) {
   const scenario = SCENARIOS.find((item) => item.code === String(scenarioCode)) ?? SCENARIOS[0];
   const date = createDate(scenario.startDate.year, scenario.startDate.month, scenario.startDate.day);
   const dayIndex = toDayIndex(date);
@@ -429,7 +429,8 @@ export function createCampaignState({ campaignId, name = 'Lữ Khách', scenario
   const normGender = String(gender || 'male').trim().toLowerCase() === 'female' ? 'female' : 'male';
   const honorificVi = normGender === 'female' ? 'Tiên Tử' : 'Đạo Hữu';
   const requestedCity = startCityId != null ? findCity(Number(startCityId)) : null;
-  const cityId = requestedCity ? requestedCity.id : (rng.pick(STARTER_VILLAGE_IDS) ?? 45);
+  const pool = excludeCityId != null ? STARTER_VILLAGE_IDS.filter((id) => id !== Number(excludeCityId)) : STARTER_VILLAGE_IDS;
+  const cityId = requestedCity ? requestedCity.id : (rng.pick(pool.length ? pool : STARTER_VILLAGE_IDS) ?? 45);
   const startCity = findCity(cityId) ?? CITIES[0];
 
   const state = {

@@ -2,6 +2,23 @@
 
 All notable changes to Cửu Châu Huyền Lục are documented here. This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses semantic versioning.
 
+## [1.2.0] - 2027-01-01
+
+### Added
+- Inventory actions for dusty curios (`Khai mở` / `Đấu giá kín`) and rare+ items (`Tự giám định` / `Thuê giám định`) with zero secret leaks before reveal or appraisal.
+- Read-only `getProfessionSynergySummary` connecting gatherer, alchemist, forger, formation, and appraisal loops.
+- Vietnamese profession labels across craft-renown patronage rows and appraisal patron letters.
+
+### Balanced
+- Applied appraised value multiplier directly to `sellDirectToNpc` payouts (leaving unappraised items at `1x`).
+- Aligned `gatherer_guild.matchPaths` to `['beast', 'alchemy', 'forging']` so direct material consumers receive matching guild XP.
+
+### Fixed
+- Added `excludeCityId` anti-repeat support for consecutive new campaigns in `createLocalApi.createSave` and `createCampaignState`.
+- Reset reincarnated players to a different random starter village in `resetLifeState`.
+- Removed static `Thanh Ngưu Thôn` pre-hydration placeholders from `public/index.html`.
+- Cleared stale `seek_craft` goals for dead NPCs or invalid target cities.
+
 ## [1.1.0] - 2027-01-01
 
 ### Added

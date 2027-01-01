@@ -132,6 +132,8 @@ import { buildResistancesTitlesView, computeTitleBonuses, renderResistancesTitle
 
 import { REALM_TIER_NAMES, cityBagQty, effectLabel, tagRows } from './shared.js';
 import { itemSideRows } from '../economy/shared.js';
+import { isCurioItem, getCurioFacadeView } from '../curios.js';
+import { getItemAppraisalView } from '../item-appraisal.js';
 
 const ATTRIBUTE_LABELS = [
   ['war', 'Chiến'],
@@ -663,6 +665,33 @@ export function renderInventoryHub(state) {
       }
       const group = inventoryGroup(item);
       const effect = slot ? slot.effect : effectLabel(item.effect);
+      const details = [
+        { label: 'Loại', value: `${CATEGORY_VI[item.category] || 'Vật phẩm'} · ${RARITY_VI[item.rarity] || ''}` },
+        { label: 'Công hiệu', value: effect },
+        ...itemSideRows(item),
+        { label: 'Giá thu mua tại thành', value: `${pricing.sellPrice} linh thạch/đv` },
+        { label: 'Mô tả', value: item.descVi || '—' },
+      ];
+      if (isCurioItem(item.id)) {
+        const curioView = getCurioFacadeView(state, item.id);
+        commands.push(
+          { id: `curio:reveal:${item.id}`, label: 'Khai mở', kind: commands.length === 0 ? 'Primary' : 'Secondary', requiresQuantity: false, hasPreview: true, cost: curioView.revealed ? 'Đã biết loại' : 'Thẩm định / Linh khí' },
+          { id: `curio:auction:${item.id}`, label: 'Đấu giá kín', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: 'Nguyên trạng' },
+        );
+        details.push({ label: 'Bí mật vật lạ', value: curioView.revealed && curioView.revealedTitleVi ? `Đã khai mở: ${curioView.revealedTitleVi}` : curioView.revealHintVi });
+      } else {
+        const appView = getItemAppraisalView(state, item.id);
+        if (appView && !appView.appraised) {
+          commands.push(
+            { id: `item_appraise:self:${item.id}`, label: 'Tự giám định', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `Cấp ${appView.appraisesRequiredLv} / ${appView.qiCost} linh khí` },
+            { id: `item_appraise:npc:${item.id}`, label: 'Thuê giám định', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${appView.npcFee} linh thạch` },
+          );
+          details.push({ label: 'Giám định', value: appView.hintVi });
+        }
+        if (appView && appView.appraised) {
+          details.push({ label: 'Giám định', value: `${appView.titleVi} · ${appView.effectVi} (${appView.valueModPct >= 0 ? '+' : ''}${appView.valueModPct}% giá)` });
+        }
+      }
       return {
         key: `item:${item.id}`,
         qty,
@@ -672,13 +701,7 @@ export function renderInventoryHub(state) {
         commands,
         title: item.nameVi,
         subtitle: `${CATEGORY_VI[item.category] || 'Vật phẩm'} · ${RARITY_VI[item.rarity] || ''}`.trim(),
-        details: [
-          { label: 'Loại', value: `${CATEGORY_VI[item.category] || 'Vật phẩm'} · ${RARITY_VI[item.rarity] || ''}` },
-          { label: 'Công hiệu', value: effect },
-          ...itemSideRows(item),
-          { label: 'Giá thu mua tại thành', value: `${pricing.sellPrice} linh thạch/đv` },
-          { label: 'Mô tả', value: item.descVi || '—' },
-        ],
+        details,
         iconHint: item.category,
         rarityHint: item.rarity,
         isMuted: false,

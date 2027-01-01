@@ -60,6 +60,12 @@ export function isHeroDead(world, heroId) {
   return world?.npcStates?.[heroId]?.alive === false || world?.npcStates?.[String(heroId)]?.alive === false;
 }
 
+function clearSeekCraftGoal(st) {
+  delete st.goal;
+  delete st.goalTargetId;
+  delete st.craftDiscipline;
+}
+
 export function roamHeroes(state, world, rng, dayIndex) {
   for (const npc of HERO_NPCS) {
     if (isHeroDead(world, npc.id)) continue;
@@ -322,8 +328,11 @@ export function simulateNpcs(state, world, rng, dayIndex) {
   }
   const favorBook = state.social?.favors || {};
   for (const npc of HERO_NPCS) {
-    if (isHeroDead(world, npc.id)) continue;
     const st = world.npcStates[npc.id] ?? world.npcStates[String(npc.id)];
+    const dead = isHeroDead(world, npc.id);
+    // Dead heroes (old age or explicit `dead`) drop any stale craft pilgrimage.
+    if ((dead || st?.dead === true) && st?.goal === 'seek_craft') clearSeekCraftGoal(st);
+    if (dead || !st) continue;
     const home = isCityId(npc.cityId) ? npc.cityId : 1;
     const roamable = citiesNear(home);
     const current = isCityId(world.npcLocations[npc.id]) ? int(world.npcLocations[npc.id], home) : home;
@@ -334,9 +343,23 @@ export function simulateNpcs(state, world, rng, dayIndex) {
       else st.daoWoundYears = left;
     }
     if (st.goal === 'seek_craft') {
-      if (current !== st.goalTargetId) world.npcLocations[npc.id] = stepTowardCity(current, st.goalTargetId);
-      else { spawnCraftRequest(state, npc.id, st.craftDiscipline || 'forging'); st.goal = 'cultivate'; st.goalTargetId = home; }
-      continue;
+      const target = int(st.goalTargetId, 0);
+      if (!isCityId(target)) {
+        // Missing/invalid destination: abandon the pilgrimage and fall through to normal goal logic.
+        clearSeekCraftGoal(st);
+        st.goal = 'cultivate';
+      } else {
+        if (current !== target) world.npcLocations[npc.id] = stepTowardCity(current, target);
+        else {
+          // Discipline-agnostic (forging, alchemy, talisman, cooking, appraisal); spawnCraftRequest
+          // validates the key and no-ops on unknown ones. Legacy saves without a key default to forging.
+          spawnCraftRequest(state, npc.id, st.craftDiscipline || 'forging');
+          clearSeekCraftGoal(st);
+          st.goal = 'cultivate';
+          st.goalTargetId = home;
+        }
+        continue;
+      }
     }
     if ((dayIndex + npc.id) % 5 !== 0) continue;
 
