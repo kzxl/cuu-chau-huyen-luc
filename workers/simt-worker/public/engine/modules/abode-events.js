@@ -1,5 +1,6 @@
 /** Package C: Cave Abode, Guild Commissions & 3-Round Alchemy/Martial Grand Tournament. */
 import { addBagItem as addBagItemCore, bagQty } from '../core/inventory-bag.js';
+import { applyDailyGainCap, clampAffinity } from '../core/anti-spam.js';
 import { addCultivationExp, realmTierOf } from '../core/player-stats.js';
 import { rollInt } from '../core/rng-roll.js';
 import { formatDateShort } from '../core/clock.js';
@@ -489,7 +490,10 @@ export function actTournament(state, moveRaw) {
     const gCode = session.mode === 'alchemy' ? 'alchemist_guild' : 'forger_guild';
     const gXp = awardGuildXp(state, gCode, 80);
     addBagItem(state, state.player?.currentCityId ?? 1, session.mode === 'alchemy' ? 25 : 28, 1);
-    state.social.affinity[session.rivalNpcId] = Math.min(100, (state.social.affinity[session.rivalNpcId] || 0) + 15);
+    const affinityKey = String(session.rivalNpcId);
+    const affinityBefore = clampAffinity(state.social.affinity[affinityKey] ?? 0);
+    const affinityGain = applyDailyGainCap(state, 'npcAffinity', affinityKey, 15, { fullCap: 12, halfCap: 24, hardCap: 32 }).applied;
+    state.social.affinity[affinityKey] = clampAffinity(affinityBefore + affinityGain);
     state.tournament.lastWinnerVi = state.player?.name || 'Đạo Hữu';
     state.tournament.lastResultVi = `Quán quân (${session.titleVi})`;
     logChronicle(state, `Quán quân ${session.titleVi}`, `Vượt qua ${session.rivalNameVi}! Nhận 450 linh thạch, +60 Danh & +${gXp} EXP hội.`);

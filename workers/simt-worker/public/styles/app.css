@@ -2845,6 +2845,7 @@ html[data-motion="reduce"] .boot-loader:not(.is-hidden) .boot-loader-retry {
 .gate-rank-badge.is-crimson { border-color: var(--seal); color: var(--seal); }
 
 .hud-stat.is-warn strong { color: var(--seal); }
+.hud-stat.is-danger strong { color: var(--danger, var(--seal)); }
 
 @media (max-width: 760px) {
   .origin-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -4123,38 +4124,6 @@ html[data-motion="reduce"] *::after {
 
 .city-quickbar #btn-rest.btn-seal {
   min-width: 5.5rem;
-}
-
-/* "Qua ngày" passes one day; the small arrow beside it opens the longer choice. */
-.day-split {
-  display: flex;
-}
-
-.day-split #btn-advance-1 {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-}
-
-.day-split .day-split-toggle {
-  flex: 0 0 auto;
-  min-width: 28px;
-  margin-left: -1px;
-  padding: 0;
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
-}
-
-.day-split-menu {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 10px);
-  z-index: 12;
-  padding: 5px;
-  box-shadow: var(--shadow-card);
-}
-
-.day-split-menu .btn {
-  white-space: nowrap;
 }
 
 .hud-corner-right .map-inspector {

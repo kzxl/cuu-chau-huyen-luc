@@ -339,7 +339,7 @@ export function reinforceAbodeWard(state) {
   c.spiritQi -= 10;
   const today = dayNow(state);
   const w = ensureAbodeWardState(state);
-  w.expiresDay = Math.min(today + 60, w.expiresDay + 15);
+  w.expiresDay = Math.min(today + 360, w.expiresDay + 15);
   awardGuildXp(state, 'formation_guild', 12);
   logChronicle(state, 'Gia cố phù trận hộ sơn', `Dẫn ${usedQty} ${itemLabel(usedItem)} gia cố ${active.nameVi}, còn ${w.expiresDay - today} ngày.`);
   return {

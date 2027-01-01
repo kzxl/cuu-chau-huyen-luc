@@ -26,7 +26,15 @@ import {
   getConnectedCityIds,
   wonderOfCity
 } from '../../core/world-data.js';
-import { ensureCultivationState, ensureWorldSimState, syncSubStage } from '../../core/state.js';
+import { ensureCultivationState, ensureWorldSimState, getEffectiveLifespan, syncSubStage } from '../../core/state.js';
+import {
+  ACTION_DAYS,
+  BREAKTHROUGH_PREP_DAYS,
+  SECLUSION_MAX_DAYS,
+  accrueCultivationExp,
+  baseExpPerDayForTier,
+  poolDrainPerDayForTier
+} from '../../core/time-balance.js';
 import { clampFinite as clamp, logChronicle } from '../../core/state-utils.js';
 import { HERO_NPCS, SUB_STAGE_NAMES, getSpiritRootTier } from '../character-data.js';
 import { localNpcsForCity } from '../local-npcs.js';
@@ -133,7 +141,9 @@ export function evaluateBreakthrough(state) {
   const demonPenalty = Math.floor((c.heartDemon ?? 0) * 0.4);
   const toxicityPenalty = Math.floor((c.pillToxicity ?? 0) * 0.3);
   const trialMod = Math.max(0, (computeResistanceBonuses(state).breakthroughBonus || 0) + (computeTitleBonuses(state).breakthroughBonus || 0));
-  const totalScore = baseScore + foundationMod + qiMod + protectorMod + locationMod + insightMod + pathMod + abodeMod + abodeSynergyMod + hiredMod + guildMod + methodMod + treasureMod + workshopMod + attemptMod + trialMod - demonPenalty - toxicityPenalty;
+  // Lifespan pressure (<20% remaining): a wavering dao heart (-5).
+  const lifespanMod = Math.min(0, getEffectiveLifespan(state).pressure?.mindPenalty || 0);
+  const totalScore = baseScore + foundationMod + qiMod + protectorMod + locationMod + insightMod + pathMod + abodeMod + abodeSynergyMod + hiredMod + guildMod + methodMod + treasureMod + workshopMod + attemptMod + trialMod + lifespanMod - demonPenalty - toxicityPenalty;
   const target = next.tribulationTarget || (48 + current.tier * 16);
   const pillId = recommendedBreakthroughPillId(next.tier);
   const pillItem = findItem(pillId);
@@ -165,6 +175,7 @@ export function evaluateBreakthrough(state) {
     guildMod,
     attemptMod,
     trialMod,
+    lifespanMod,
     demonPenalty,
     toxicityPenalty,
     totalScore,
@@ -173,7 +184,7 @@ export function evaluateBreakthrough(state) {
     hasRecommendedPill,
     hasWardTalisman,
     projectedQuality,
-    breakdownVi: `Đạo tâm ${totalScore}/${target} (Nền ${baseScore} · Căn cơ ${foundationMod >= 0 ? '+' : ''}${foundationMod} · Khí +${qiMod} · Hộ pháp +${protectorMod}${abodeMod ? ` · Động phủ +${abodeMod}` : ''}${abodeSynergyMod ? ` · Cộng hưởng động phủ +${abodeSynergyMod}` : ''}${hiredMod ? ` · Trợ thủ +${hiredMod}` : ''}${guildMod ? ` · Trận minh +${guildMod}` : ''} · Địa linh +${locationMod} · Ngộ đạo +${insightMod}${pathMod ? ` · Đạo +${pathMod}` : ''}${attemptMod ? ` · Thử +${attemptMod}` : ''}${treasureMod ? ` · Kỳ trân +${treasureMod}` : ''}${trialMod > 0 ? ` · Kháng tính & Đạo hiệu +${trialMod}` : ''}${demonPenalty ? ` · Tâm ma -${demonPenalty}` : ''}${toxicityPenalty ? ` · Đan độc -${toxicityPenalty}` : ''})`
+    breakdownVi: `Đạo tâm ${totalScore}/${target} (Nền ${baseScore} · Căn cơ ${foundationMod >= 0 ? '+' : ''}${foundationMod} · Khí +${qiMod} · Hộ pháp +${protectorMod}${abodeMod ? ` · Động phủ +${abodeMod}` : ''}${abodeSynergyMod ? ` · Cộng hưởng động phủ +${abodeSynergyMod}` : ''}${hiredMod ? ` · Trợ thủ +${hiredMod}` : ''}${guildMod ? ` · Trận minh +${guildMod}` : ''} · Địa linh +${locationMod} · Ngộ đạo +${insightMod}${pathMod ? ` · Đạo +${pathMod}` : ''}${attemptMod ? ` · Thử +${attemptMod}` : ''}${treasureMod ? ` · Kỳ trân +${treasureMod}` : ''}${trialMod > 0 ? ` · Kháng tính & Đạo hiệu +${trialMod}` : ''}${lifespanMod < 0 ? ` · Thọ nguyên cạn ${lifespanMod}` : ''}${demonPenalty ? ` · Tâm ma -${demonPenalty}` : ''}${toxicityPenalty ? ` · Đan độc -${toxicityPenalty}` : ''})`
   };
 }
 
@@ -293,9 +304,12 @@ function doMeditate(state, codeOrId) {
   const isAtAnchor = realm.anchorCitadelId === state.player.currentCityId;
   const celestial = getCelestialPhenomenon(state.clock.dayIndex);
   const expPoolBefore = Math.max(0, Math.min(100, Math.trunc(c.experiencePoints ?? 100)));
-  let exp = isAtAnchor ? 26 : 18;
-  if (celestial.code === 'nine_stars') exp = Math.floor(exp * 3 / 2);
-  if (expPoolBefore <= 0) exp = Math.max(4, Math.round(exp * 0.45));
+  const meditateDays = ACTION_DAYS.meditate;
+  const pressure = getEffectiveLifespan(state).pressure;
+  // A month of still-sitting: base tier pace × 30 days, leyline anchor ×1.4, lifespan pressure.
+  let expRaw = baseExpPerDayForTier(tier) * meditateDays * (isAtAnchor ? 1.4 : 1) * (pressure?.expMult ?? 1);
+  if (celestial.code === 'nine_stars') expRaw *= 1.5;
+  if (expPoolBefore <= 0) expRaw *= 0.45;
   c.experiencePoints = Math.max(0, expPoolBefore - 4);
   const socketBonuses = computeSocketBonuses(state);
   const boardBonuses = computeHeavenlyBoardBonuses(state);
@@ -303,21 +317,22 @@ function doMeditate(state, codeOrId) {
   const workshopBonuses = computeWorkshopArtifactBonuses(state);
   const woundPenalty = computeWoundPenalties(state, { mitigationPct: boardBonuses.woundMitigationPct }).expPenaltyPct;
   const expScale = Math.max(0.5, 1 + (socketBonuses.expBonusPct + boardBonuses.expBonusPct + methodBonuses.expBonusPct + workshopBonuses.expBonusPct + treasureStat(state, 'expPct') - woundPenalty) / 100);
-  exp = Math.round(exp * getSpiritRootTier(c.rootGrade).expMult * constitutionExpMult(state) * expScale);
+  expRaw *= getSpiritRootTier(c.rootGrade).expMult * constitutionExpMult(state) * expScale;
   let qi = isAtAnchor ? 25 : 16;
   const gearQi = wornGearStat(state, 'meditationQi');
   qi += gearQi;
   if (socketBonuses.qiRegenBonus > 0) qi += socketBonuses.qiRegenBonus;
-  const finish = state.clock.dayIndex + 1;
+  const finish = state.clock.dayIndex + meditateDays;
   if (!readVisit(state, realm.id)) ensureVisit(state, realm, finish);
   c.foundation = clamp((c.foundation ?? 80) + 3, 0, 100);
   c.heartDemon = clamp((c.heartDemon ?? 0) - 6 - (methodBonuses.heartDemonRelief || 0), 0, 100);
   c.pillToxicity = clamp((c.pillToxicity ?? 0) - 5 - (methodBonuses.toxicityRelief || 0), 0, 100);
-  addExp(state, exp);
+  const exp = accrueCultivationExp(c, expRaw, EXP_CAP);
+  addExp(state, 0); // sync sub-stage + chronicle through the shared path
   addQi(state, qi);
   addFatigue(state, -15);
   addStress(state, -22);
-  advanceClock(state, 1);
+  advanceClock(state, meditateDays);
   const methodUps = advanceEquippedMethodsXp(state, 10);
   const discoveredMethod = tryDiscoverCultivationMethod(state, { source: 'meditate', sourceLabelVi: `Tĩnh tọa ${realm.nameVi}` });
   const modeNote = isAtAnchor ? 'trực tiếp tại long mạch' : 'cảm ứng từ xa';
@@ -326,7 +341,7 @@ function doMeditate(state, codeOrId) {
     discoveredMethod?.learned ? `Đốn ngộ tâm pháp ${discoveredMethod.method.nameVi}!` : '',
     methodUps.length > 0 ? `Tâm pháp tinh tiến: ${methodUps.join(', ')}` : '',
   ].filter(Boolean).join(' · ');
-  return { message: `Tĩnh tọa (${modeNote}) tại ${realm.nameVi}, Tu Vi +${exp}, linh khí +${qi}, căn cơ +3, giảm tâm ma/đan độc${incenseNote}${methodNote ? ` · ${methodNote}` : ''}.`, daysAdvanced: 1 };
+  return { message: `Tĩnh tọa ${meditateDays} ngày (${modeNote}) tại ${realm.nameVi}, Tu Vi +${exp}, linh khí +${qi}, căn cơ +3, giảm tâm ma/đan độc${incenseNote}${methodNote ? ` · ${methodNote}` : ''}.`, daysAdvanced: meditateDays };
 }
 
 const HIGH_TOXICITY_TRIAL = 60;
@@ -425,7 +440,9 @@ function doBreakthrough(state, modeRaw = 'steady') {
     c.hiredProtectorLabel = '';
   }
 
-  advanceClock(state, 1);
+  // Preparation (sealing the chamber, settling qi) scales with the realm being broken.
+  const prepDays = BREAKTHROUGH_PREP_DAYS[f.currentTier] || 7;
+  advanceClock(state, prepDays);
   const tribulationRes = recordResistanceXp(state, 'thunder', 12);
   const trialNote = formatTrialNote([tribulationRes], evaluateAndUnlockTitles(state));
 
@@ -444,7 +461,7 @@ function doBreakthrough(state, modeRaw = 'steady') {
       addFatigue(state, Math.round(24 * backlashMult));
       return {
         message: `Tẩu Hỏa Nhập Ma! (${score}/${f.target})${usedNote} Mất ${expLoss} Tu Vi, tăng tâm ma, tổn hại căn cơ. Hãy tẩy tủy trước khi thử lại!${trialNote}`,
-        daysAdvanced: 1
+        daysAdvanced: prepDays
       };
     }
 
@@ -457,7 +474,7 @@ function doBreakthrough(state, modeRaw = 'steady') {
     addStress(state, demonGain);
     return {
       message: `Độ kiếp chưa thành (${score}/${f.target})${usedNote}. Hao ${qiLoss} linh khí, mệt +${fatGain}, tâm ma +${demonGain}; lần sau +14 đạo tâm.${trialNote}`,
-      daysAdvanced: 1
+      daysAdvanced: prepDays
     };
   }
 
@@ -490,7 +507,7 @@ function doBreakthrough(state, modeRaw = 'steady') {
   logChronicle(state, `Đột phá ${quality}`, `Ngưng thành ${next.nameVi} (${quality}) · Đạo tâm ${score}/${f.target}. +${dpGain} điểm mệnh.`);
   return {
     message: `Thiên kiếp tiêu tan! Phá cảnh lên ${next.nameVi} [${quality}] (${score}/${f.target})${usedNote}. +${statGain} tứ duy, linh khí đầy ${c.spiritQi}, +${dpGain} điểm mệnh!${trialNote}`,
-    daysAdvanced: 1
+    daysAdvanced: prepDays
   };
 }
 
@@ -516,7 +533,7 @@ function doTeleport(state, cityId) {
 }
 
 function doSeclude(state, daysRaw) {
-  const days = Math.max(1, Math.min(30, Math.trunc(Number(daysRaw) || 7)));
+  const days = Math.max(1, Math.min(SECLUSION_MAX_DAYS, Math.trunc(Number(daysRaw) || 7)));
   if ((state.player?.fatigue ?? 0) >= 95) {
     throw new SimError('mystic.fatigue', 'Kinh mạch đang quá mệt mỏi (≥95%), hãy tĩnh tọa nghỉ ngắn trước.');
   }
@@ -535,25 +552,25 @@ function doSeclude(state, daysRaw) {
   const expScale = Math.max(0.5, 1 + (socketBonuses.expBonusPct + boardBonuses.expBonusPct + methodBonuses.expBonusPct + workshopBonuses.expBonusPct + treasureStat(state, 'expPct') + spiritOrWardExpPct + leisureExpPct - woundPenalty) / 100);
   const rootMult = getSpiritRootTier(c.rootGrade).expMult * constitutionExpMult(state) * expScale;
   const abodeBonus = state.abode?.founded ? 1 + (state.abode.facilities?.spiritArray || 1) * 0.12 : 1;
-  let pool = Math.max(0, Math.min(100, Math.trunc(c.experiencePoints ?? 100)));
-  let totalExp = 0;
-  let totalQi = 0;
-  let lowDays = 0;
+  const tier = Math.max(0, Math.trunc(c.realmTier || 0));
+  const pressure = getEffectiveLifespan(state).pressure;
+  const poolStart = Math.max(0, Math.min(100, Math.trunc(c.experiencePoints ?? 100)));
+  const drain = poolDrainPerDayForTier(tier);
+  // O(1) pool phases. Pool at the start of day d is poolStart - d*drain.
+  //   full  (pool >= 20): eff 1.00 · thin (0 < pool < 20): eff 0.60 · dry (pool <= 0): eff 0.30
+  const fullDays = poolStart >= 20 ? Math.min(days, Math.floor((poolStart - 20) / drain) + 1) : 0;
+  const wetDays = poolStart > 0 ? Math.min(days, Math.ceil(poolStart / drain)) : 0;
+  const thinDays = Math.max(0, wetDays - fullDays);
+  const lowDays = Math.max(0, days - wetDays);
+  const effDays = fullDays * 1.0 + thinDays * 0.60 + lowDays * 0.30;
+  const totalExp = baseExpPerDayForTier(tier) * rootMult * abodeBonus * (pressure?.expMult ?? 1) * effDays;
+  const totalQi = (2.2 * abodeBonus + socketBonuses.qiRegenBonus * 0.25) * effDays;
+  // Drain rounds up so repeated 1-day seclusions cannot dodge the pool cost.
+  const pool = Math.max(0, Math.floor(poolStart - drain * days));
 
-  for (let d = 0; d < days; d += 1) {
-    let eff = 0.30;
-    if (pool >= 20) eff = 1.0;
-    else if (pool > 0) eff = 0.60;
-    else lowDays += 1;
-    totalExp += 9.5 * rootMult * abodeBonus * eff;
-    totalQi += (2.2 * abodeBonus + socketBonuses.qiRegenBonus * 0.25) * eff;
-    pool = Math.max(0, pool - 3);
-  }
-
-  const gainedExp = Math.max(1, Math.round(totalExp));
   const gainedQi = Math.max(1, Math.round(totalQi) + (methodBonuses.primaryDef?.code === 'basic_qi_breath' ? 3 : 0));
   c.experiencePoints = pool;
-  c.cultivationExp = clamp((c.cultivationExp || 0) + gainedExp, 0, EXP_CAP);
+  const gainedExp = accrueCultivationExp(c, totalExp, EXP_CAP);
   c.spiritQi = clamp((c.spiritQi || 0) + gainedQi, 0, qiCap(state));
   const demonDelta = -Math.floor(days / 5) - (socketBonuses.heartDemonRelief || 0) - (methodBonuses.heartDemonRelief || 0) + (methodBonuses.heartDemonGain || 0);
   c.heartDemon = clamp((c.heartDemon || 0) + demonDelta, 0, 100);
@@ -565,7 +582,9 @@ function doSeclude(state, daysRaw) {
   addFatigue(state, -3 * days);
   advanceClock(state, days);
 
-  const methodUps = advanceEquippedMethodsXp(state, Math.max(8, days * 3));
+  // First month trains methods at full pace; beyond that, diminishing (3600 days ≈ 982 XP, not 10800).
+  const methodXp = Math.max(8, Math.min(days, 30) * 3 + Math.round(Math.max(0, days - 30) * 0.25));
+  const methodUps = advanceEquippedMethodsXp(state, methodXp);
   const discoveredMethod = tryDiscoverCultivationMethod(state, { source: 'seclude', days });
   const city = cityOf(state);
   const warnNote = lowDays > 0

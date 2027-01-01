@@ -1,8 +1,9 @@
 import { formatInt } from '@kzxl/zerojs/text';
 import { formatDateShort } from '../core/clock.js';
 import { chargeLiquid, payLiquid } from '../core/ledger.js';
-import { SimError, ensureWorldSimState, getEffectiveLifespan } from '../core/state.js';
-import { CITIES, findCity } from '../core/world-data.js';
+import { SimError, ensureCultivationState, ensureWorldSimState, getEffectiveLifespan, syncSubStage } from '../core/state.js';
+import { CITIES, CULTIVATION_TIERS, findCity } from '../core/world-data.js';
+import { EXP_CAP, accrueCultivationExp, baseExpPerDayForTier } from '../core/time-balance.js';
 import { HERO_NPCS, findHero } from './character-data.js';
 import { heirPortrait, playerPortrait, portraitForHero } from './local-npcs.js';
 import { ITEMS, findItem } from './economy-data.js';
@@ -19,7 +20,33 @@ const ADOPT_HEIR_FEE = 300;
 const TRAIN_HEIR_FEE = 40;
 const MAX_HEIRS = 3;
 
-const HEIR_NAMES = ['Lâm Hiên', 'Thanh Dao', 'Vân Kỳ', 'Mộc Nhiên', 'Huyền Phong', 'Tử Điệp'];
+/** Family passive cultivation: share of base tier pace per legacy point (spouse 3, heir 1 each). */
+const LINEAGE_PACE_PER_POINT = 0.05;
+/** Teaching an heir for a day lets the master reflect on ~10 days of own cultivation. */
+const TRAIN_HEIR_SELF_DAYS = 10;
+/** Dividend catch-up cap (months) so pathological clock jumps stay bounded. */
+const MAX_DIVIDEND_MONTHS = 120;
+
+/** Integer EXP gain from `days` of base tier pace, with lifespan pressure, clamped to EXP_CAP. */
+function grantPacedExp(state, days, scale) {
+  const c = ensureCultivationState(state);
+  const pressure = getEffectiveLifespan(state).pressure;
+  const raw = baseExpPerDayForTier(c.realmTier) * days * scale * (pressure?.expMult ?? 1);
+  const gained = accrueCultivationExp(c, raw, EXP_CAP);
+  syncSubStage(state, CULTIVATION_TIERS);
+  return gained;
+}
+
+function monthOrdinal(year, month) {
+  return Math.trunc(Number(year) || 0) * 12 + (Math.trunc(Number(month) || 1) - 1);
+}
+
+function parseMonthKey(key) {
+  const m = /^(-?\d+)-(\d+)$/.exec(String(key ?? ''));
+  return m ? monthOrdinal(Number(m[1]), Number(m[2])) : null;
+}
+
+const HEIR_NAMES =['Lâm Hiên', 'Thanh Dao', 'Vân Kỳ', 'Mộc Nhiên', 'Huyền Phong', 'Tử Điệp'];
 
 function ensureStall(state, cityId) {
   const sim = ensureWorldSimState(state);
@@ -343,7 +370,7 @@ export function renderLineageScreen(state) {
     title: 'Gia Tộc & Đạo Lữ',
     familyTree,
     detailMode: 'none',
-    statusLine: `${spouseText} · ${heirs.length}/${MAX_HEIRS} truyền nhân · ${life.ageYears}/${life.maxYears} tuổi${life.generation > 1 ? ` · Đời thứ ${life.generation}` : ''}${lineage.legacyBonus > 0 ? ` · Khí vận +${lineage.legacyBonus} Tu Vi/ngày` : ''}`,
+    statusLine: `${spouseText} · ${heirs.length}/${MAX_HEIRS} truyền nhân · ${life.ageYears}/${life.maxYears} tuổi${life.generation > 1 ? ` · Đời thứ ${life.generation}` : ''}${lineage.legacyBonus > 0 ? ` · Khí vận +${Math.round(lineage.legacyBonus * LINEAGE_PACE_PER_POINT * 100)}% tốc độ tu` : ''}`,
     recommendation: '',
     isUnlocked: true,
     lockCondition: '',
@@ -393,8 +420,8 @@ export function previewExpansionCommand(state, screenId, commandId, quantity = 1
     if (commandId.startsWith('branch:')) return `Chi ${fmtLinhThach(VEIN_FLAG_FEE)} cắm trận kỳ: linh mạch sinh thêm 0,4% mỗi tháng, hao ${VEIN_FLAG_UPKEEP} linh thạch.`;
   }
   if (screenId === 'lineage.family') {
-    if (commandId.startsWith('marry:')) return `Chi ${fmtLinhThach(MARRY_FEE)} kết duyên đạo lữ (+3 Tu Vi/ngày).`;
-    if (commandId === 'adopt_heir') return `Chi ${fmtLinhThach(ADOPT_HEIR_FEE)} thu nhận truyền nhân (+1 Tu Vi/ngày).`;
+    if (commandId.startsWith('marry:')) return `Chi ${fmtLinhThach(MARRY_FEE)} kết duyên đạo lữ (+${Math.round(3 * LINEAGE_PACE_PER_POINT * 100)}% tốc độ tu).`;
+    if (commandId === 'adopt_heir') return `Chi ${fmtLinhThach(ADOPT_HEIR_FEE)} thu nhận truyền nhân (+${Math.round(LINEAGE_PACE_PER_POINT * 100)}% tốc độ tu).`;
     if (commandId.startsWith('train_heir:')) return `Chi ${fmtLinhThach(TRAIN_HEIR_FEE)} & 1 ngày chỉ dạy (+12 Tu Vi cho cả hai).`;
   }
   return '';
@@ -491,7 +518,7 @@ export function executeExpansionCommand(state, screenId, commandId, quantity = 1
       lineage.marriedDay = state.clock.dayIndex;
       lineage.legacyBonus = 3 + lineage.heirs.length;
       state.player.fame += 60;
-      return { message: `Chúc mừng! Bạn đã kết duyên đạo lữ cùng ${hero.nameVi} (+60 Danh vọng, +3 Tu Vi/ngày).`, daysAdvanced: 0 };
+      return { message: `Chúc mừng! Bạn đã kết duyên đạo lữ cùng ${hero.nameVi} (+60 Danh vọng, song tu trợ Tu Vi mỗi ngày).`, daysAdvanced: 0 };
     }
     if (commandId === 'adopt_heir') {
       if (lineage.heirs.length >= MAX_HEIRS) throw new SimError('lineage.full', `Tối đa ${MAX_HEIRS} truyền nhân.`);
@@ -509,8 +536,8 @@ export function executeExpansionCommand(state, screenId, commandId, quantity = 1
       if (!heir) throw new SimError('lineage.no_heir', 'Không tìm thấy truyền nhân.');
       chargeLiquid(state, TRAIN_HEIR_FEE, 'LINEAGE.TRAIN', `Chỉ dạy truyền nhân ${heir.nameVi}`, 'character');
       heir.realmExp += 25;
-      state.cultivation.cultivationExp += 12;
-      return { message: `Chỉ dạy ${heir.nameVi} 1 ngày: đệ tử +25 Tu Vi, bạn +12 Tu Vi.`, daysAdvanced: 1 };
+      const selfExp = grantPacedExp(state, TRAIN_HEIR_SELF_DAYS, 1);
+      return { message: `Chỉ dạy ${heir.nameVi} 1 ngày: đệ tử +25 Tu Vi, bạn +${selfExp} Tu Vi.`, daysAdvanced: 1 };
     }
   }
 
@@ -563,18 +590,25 @@ export function tickExpansionDays(state, days) {
   if (bank?.founded && bank.capital > 0) {
     const monthKey = `${state.clock.year}-${state.clock.month}`;
     if (bank.lastDividendMonthKey !== monthKey) {
+      // Pay every month boundary crossed since the last dividend (a 1-year seclusion = 12 payouts),
+      // not just once per tick. Legacy/missing keys keep the old single-payout behavior.
+      const lastOrdinal = parseMonthKey(bank.lastDividendMonthKey);
+      const nowOrdinal = monthOrdinal(state.clock.year, state.clock.month);
+      const months = lastOrdinal == null ? 1 : Math.max(1, Math.min(MAX_DIVIDEND_MONTHS, nowOrdinal - lastOrdinal));
       bank.lastDividendMonthKey = monthKey;
       const { monthlyYield, flagCityIds } = readSpiritVein(state);
       const veinBoost = 1 + (computeHeavenlyBoardBonuses(state).veinYieldPct || 0) / 100;
       const finalYield = Math.round(monthlyYield * veinBoost);
       if (finalYield > 0) {
-        payLiquid(state, finalYield, 'BANK.DIVIDEND', `Linh mạch kết linh thạch tháng ${state.clock.month}`, 'economy');
+        const totalYield = finalYield * months;
+        const monthsNote = months > 1 ? ` (${months} tháng)` : '';
+        payLiquid(state, totalYield, 'BANK.DIVIDEND', `Linh mạch kết linh thạch tháng ${state.clock.month}${monthsNote}`, 'economy');
         bank.monthlyYield = finalYield;
         state.chronicle.unshift({
           dayIndex: state.clock.dayIndex,
           dateShort: formatDateShort(state.clock),
           title: 'Linh mạch kết linh thạch',
-          narrative: `Linh mạch kết ra ${fmtLinhThach(finalYield)}, ${flagCityIds.length} trận kỳ dẫn khí.`,
+          narrative: `Linh mạch kết ra ${fmtLinhThach(totalYield)}${monthsNote}, ${flagCityIds.length} trận kỳ dẫn khí.`,
           cityId: state.player.currentCityId,
           nameVi: findCity(state.player.currentCityId)?.nameVi ?? CITIES[0].nameVi
         });
@@ -586,7 +620,8 @@ export function tickExpansionDays(state, days) {
   const bonusPerDay = (sim.lineage.spouseNpcId ? 3 : 0) + (sim.lineage.heirs?.length ?? 0);
   sim.lineage.legacyBonus = bonusPerDay;
   if (bonusPerDay > 0) {
-    state.cultivation.cultivationExp += bonusPerDay * d;
+    // Gentle: spouse ≈ +15%, each heir ≈ +5% of base tier pace; clamped to EXP_CAP + sub-stage synced.
+    grantPacedExp(state, d, bonusPerDay * LINEAGE_PACE_PER_POINT);
     for (const h of sim.lineage.heirs) h.realmExp += d;
   }
 }

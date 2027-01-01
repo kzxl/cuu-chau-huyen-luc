@@ -12,19 +12,10 @@ test('Tĩnh tọa is the seal primary action on the quick bar', () => {
   assert.match(buttonTag('btn-rest'), /\bbtn-seal\b/);
 });
 
-test('Qua ngày stays available without the seal style', () => {
-  const btn = buttonTag('btn-advance-1');
-  assert.match(btn, /id="btn-advance-1"/);
-  assert.doesNotMatch(btn, /\bbtn-seal\b/);
-});
-
-test('the quick bar holds only roaming, resting, and passing days; trade opens from Cơ Nghiệp', () => {
+test('the quick bar holds roaming, resting, and seclusion; trade opens from Cơ Nghiệp', () => {
   const bar = html.match(/<div id="city-quickbar"[\s\S]*?<div class="hud-corner-bottom-right"/)?.[0] ?? '';
-  assert.deepEqual([...bar.matchAll(/id="(btn-[^"]+)"/g)].map((m) => m[1]), [
-    'btn-stroll', 'btn-rest', 'btn-advance-1', 'btn-advance-more', 'btn-advance-7',
-  ]);
-  assert.match(bar, /id="btn-advance-1"[^>]*>Qua ngày</);
-  assert.match(bar, /class="day-split-menu[^"]*\bhidden\b[^>]*>\s*<button[^>]*id="btn-advance-7"[^>]*>Qua 7 ngày</);
+  for (const id of ['day-split', 'btn-advance-1', 'btn-advance-7']) assert.doesNotMatch(bar, new RegExp(`id="${id}"`));
+  for (const id of ['btn-stroll', 'btn-rest', 'btn-quick-seclude']) assert.match(bar, new RegExp(`id="${id}"`));
 });
 
 test('index.html serves every versioned asset with a single version', () => {

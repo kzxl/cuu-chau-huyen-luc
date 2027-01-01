@@ -666,16 +666,19 @@ export function buildMapTravellers(state) {
 
 export function tickLivingWorld(state, days) {
   const world = ensureCollections(state);
-  const requested = clampInt(days, 0, MAX_TICK_DAYS);
+  const requested = clampInt(days, 0, MAX_TICK_DAYS * 10);
   const rng = openRng(state);
   let simulated = 0;
   if (requested > 0) {
     const clockDay = state.clock && state.clock.dayIndex != null ? int(state.clock.dayIndex, world.lastSimDay) : null;
     const origin = int(world.lastSimDay, clockDay ?? 0);
     const catchUp = clockDay != null && clockDay > origin ? clockDay - origin : 0;
-    simulated = clampInt(Math.max(requested, catchUp), 1, MAX_TICK_DAYS);
+    simulated = clampInt(Math.max(requested, catchUp), 1, MAX_TICK_DAYS * 10);
     startWar(state, world, rng, origin);
-    for (let step = 1; step <= simulated; step += 1) stepDay(state, world, rng, origin + step);
+    for (let chunkStart = 0; chunkStart < simulated; chunkStart += MAX_TICK_DAYS) {
+      const chunkDays = Math.min(MAX_TICK_DAYS, simulated - chunkStart);
+      for (let step = 1; step <= chunkDays; step += 1) stepDay(state, world, rng, origin + chunkStart + step);
+    }
   }
   state.rngState = rng.getSeed() >>> 0;
   return { daysAdvanced: simulated };

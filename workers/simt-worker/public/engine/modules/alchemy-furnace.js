@@ -2,6 +2,7 @@
 import { treasureStat } from './treasures.js';
 import { formatInt } from '@kzxl/zerojs/text';
 import { chargeLiquid } from '../core/ledger.js';
+import { applyDailyGainCap } from '../core/anti-spam.js';
 import { ELEMENT, elementLabel, normalizeElement } from '../core/elements.js';
 import { InventoryBag, bagQty } from '../core/inventory-bag.js';
 import { addCultivationExp, realmTierOf } from '../core/player-stats.js';
@@ -307,7 +308,7 @@ export function unlockAlchemyFlame(state, flameCode) {
   InventoryBag.takeAll(state, cityId, picks, BAG_SHORT_VI);
   al.unlockedFlames.push(code);
   al.activeFlame = code;
-  al.masteryXp += 15;
+  al.masteryXp += applyDailyGainCap(state, 'alchemyMastery', 'global', 15, { fullCap: 20, halfCap: 40, hardCap: 60 }).applied;
   awardGuildXp(state, 'alchemist_guild', 22);
   logChronicle(state, `Thu phục ${flame.nameVi}`, `Dẫn thành công ${flame.nameVi} vào Đan Lô. ${flame.descVi}`);
   return {
@@ -368,7 +369,7 @@ export function studyPillRecipe(state, recipeId) {
     chargeLiquid(state, fee, 'ALCHEMY.STUDY', `Tham ngộ ${recipe.nameVi}`, 'economy');
   }
   al.learnedRecipeIds.push(recipe.id);
-  al.masteryXp += 10 + recipe.minRealmTier * 5;
+  al.masteryXp += applyDailyGainCap(state, 'alchemyMastery', 'global', 10 + recipe.minRealmTier * 5, { fullCap: 20, halfCap: 40, hardCap: 60 }).applied;
   awardGuildXp(state, 'alchemist_guild', 14);
   logChronicle(state, `Lĩnh ngộ ${recipe.nameVi}`, `Tham thấu dược lý ${recipe.nameVi}, từ nay có thể khai lò luyện đan này.`);
   return {
@@ -587,7 +588,7 @@ const ALCHEMY_HOST = Object.freeze({
 function settleBurned(state, { recipe }) {
   const al = ensureAlchemyState(state);
   const masteryGain = 8 + (recipe.minRealmTier ?? 0) * 3;
-  al.masteryXp += masteryGain;
+  al.masteryXp += applyDailyGainCap(state, 'alchemyMastery', 'global', masteryGain, { fullCap: 20, halfCap: 40, hardCap: 60 }).applied;
   awardGuildXp(state, 'alchemist_guild', 8);
   return { masteryGain };
 }
@@ -622,7 +623,7 @@ function settleBrew(state, { recipe, odds, ctx }, { qualityCode }) {
     setStockMapCount(al.superiorStock, recipe.outputItemId, Math.min(ownedNow, getStockMapCount(al.superiorStock, recipe.outputItemId) + 1));
   }
   al.totalBrewed += qty;
-  al.masteryXp += masteryGain;
+  al.masteryXp += applyDailyGainCap(state, 'alchemyMastery', 'global', masteryGain, { fullCap: 20, halfCap: 40, hardCap: 60 }).applied;
   addCultivationExp(state, baseExp);
   if (toxRelief > 0) c.pillToxicity = Math.max(0, (c.pillToxicity ?? 0) - toxRelief);
   if (fire.code === 'spirit' && state.player?.attributes) {

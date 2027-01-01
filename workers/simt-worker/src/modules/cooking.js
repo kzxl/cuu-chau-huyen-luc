@@ -100,7 +100,7 @@ const COOKING_HOST = Object.freeze({
 
   computeOdds(state, dish, { quantity } = {}) {
     const qty = resolveQty(quantity, 1);
-    return { successPct: cookingChance(cookingLevel(state), dish), masterworkPct: 0, fee: COOKING_COST.fuel * qty, qiCost: 0, craftDays: 0, warnings: [] };
+    return { successPct: cookingChance(cookingLevel(state), dish), masterworkPct: 0, fee: COOKING_COST.fuel * qty, qiCost: 0, craftDays: Math.max(1, Math.ceil(qty / 3)), warnings: [] };
   },
 
   describe(state, { ctx }) {

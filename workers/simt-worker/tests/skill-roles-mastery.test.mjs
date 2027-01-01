@@ -111,7 +111,7 @@ test('awakening chance scales with attributes and same-element insight, not fail
   assert.equal(getAwakeningChancePermille(e.state, 'basic_whirlwind_slash'), 50);
 });
 
-test('practice_skill awakens deterministically without mutating rngState and trains mastery', () => {
+test('practice_skill awakens deterministically while advancing a day and trains mastery', () => {
   const e = newGame('practice_mastery', 33);
   e.state.player.attributes.war = 90;
   e.state.player.attributes.con = 90;
@@ -126,13 +126,14 @@ test('practice_skill awakens deterministically without mutating rngState and tra
     e.state.player.fatigue = 0;
     const res = e.executeCommand('self.cultivation', 'practice_skill:basic_whirlwind_slash');
     assert.equal(res.ok, true, res.message);
+    assert.ok(res.daysAdvanced >= 1);
     if (e.state.social.learnedSkills.some((s) => s.code === 'basic_whirlwind_slash')) {
       awakened = true;
       break;
     }
   }
   assert.equal(awakened, true);
-  assert.equal(e.state.rngState, rngBefore, 'practice_skill must not mutate rngState');
+  assert.notEqual(e.state.rngState, rngBefore, 'practice advances world simulation and its RNG');
 
   // Practice raises the luyện track. Thông thạo only moves when the skill is used.
   const before = getSkillMastery(e.state, 'basic_whirlwind_slash');
@@ -142,7 +143,8 @@ test('practice_skill awakens deterministically without mutating rngState and tra
 
   e.state.player.stamina = 120;
   e.state.player.fatigue = 0;
-  e.executeCommand('self.cultivation', 'practice_skill:basic_whirlwind_slash');
+  const practice = e.executeCommand('self.cultivation', 'practice_skill:basic_whirlwind_slash');
+  assert.ok(practice.daysAdvanced >= 1);
   const after = getSkillMastery(e.state, 'basic_whirlwind_slash');
   assert.equal(after.xp, masteryXpBefore);
   assert.equal(after.rank, 1);

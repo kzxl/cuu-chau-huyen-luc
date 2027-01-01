@@ -11,6 +11,7 @@ The world catalog contains **132 settlements across 11 continents**, including 6
 The game has **8 Dao paths**, **4 guilds**, **111 items**, **48 recipes**, and **6 seeds**. Its systems include:
 
 - Multi-slot cultivation methods (`src/modules/cultivation-methods.js`).
+- Skill practice and mastery each stop at a bottleneck until a breakthrough succeeds (`src/modules/skills/mastery.js`).
 - Scaling armor and elemental resistance mitigation (`src/modules/skills/mitigation.js`).
 - Alchemy furnace, crafting workshop, and workshop evolution (`src/modules/alchemy-furnace.js`, `src/modules/crafting-workshop.js`, `src/modules/workshop-evolution.js`).
 - Heavenly Flames and mini-tribulations (`src/modules/flame-tribulation.js`).
@@ -34,11 +35,26 @@ World-spawning gates have countdown timers and support Red Gate retreat locks, D
 
 ## Living NPC 2.0 and multi-beat event chronicle
 
-Twenty heroes have five personas, ally/rival ripple effects, memory tags, two-way proposals, proactive encounters, and roaming stalls (`src/modules/npc-interactions.js`). Deterministic quick Đàm đạo dialogue is provided by `src/modules/npc-dialogue.js`. Events expose structured multi-beat `beats[]` timelines through `src/modules/event-beats.js`.
+Twenty heroes have personal names, with the older epithet kept as an alias (`src/modules/character-data.js`, `src/modules/npc-names.js`). They also have five personas, ally/rival ripple effects, memory tags, two-way proposals, proactive encounters, and roaming stalls (`src/modules/npc-interactions.js`). Deterministic quick Đàm đạo dialogue is provided by `src/modules/npc-dialogue.js`. Events expose structured multi-beat `beats[]` timelines through `src/modules/event-beats.js`.
+
+## Court and a personal sect
+
+The court screen lets a cultivator found a named sect after reaching Kim Đan, 450 fame, and 2,000 linh thạch. The founder chooses the seat city. The system lives under `src/modules/social/` (`founded-sect.js`, `npc-directory.js`, `npc-favor.js`, `sect-office.js`) with thin compatibility re-exports in `src/modules/character/social-court.js`.
+
+## Crafting provenance, balance, and i18n
+
+- Standardized crafting discipline hierarchy under `src/modules/crafting/` (`Forge`, `Talisman`, `Alchemy`, `Cooking`), weapon provenance/LOT codes, Master's Seal, Weapon Legends, and custom inscription (`src/modules/gear-provenance.js`, `src/modules/gear-memory.js`).
+- Renown-driven NPC crafting patronage with escrow material protection (`src/modules/craft-renown.js`).
+- Balanced day-based time/lifespan progression (`src/core/time-balance.js`), explicit `player.hp`/`maxHp` with backward-compatible `stamina` mirroring (`src/core/state.js`), and daily diminishing-return anti-spam caps (`src/core/anti-spam.js`).
+- Zero-dependency `vi`/`en`/`zh` i18n dictionaries (`src/core/i18n.js`, `src/locales/`) switched live from Settings.
+
+## Published art
+
+The game ships WebP portraits and busts for heroes, rivals, and heirs, plus skill pictures and creature pictures for monsters, arena foes, wild flames, and spirit beasts. `tests/draft-art.test.mjs` checks that those published files match the catalog codes.
 
 ## Local-first storage
 
-The browser uses `public/js/idb-store.js`, `public/js/local-store.js`, `public/js/save-codec.js`, and `public/js/save-summary.js`.
+The browser uses `public/js/idb-store.js` and `public/js/local-store.js`. Save encoding and summaries live in `src/core/save-codec.js` and `src/core/save-summary.js`, and the browser loads the mirrored copies under `public/engine/core/`.
 
 - Default browser mode (`Api.mode === 'local'`) stores saves in IndexedDB with `saves`, `meta`, and `kv` stores. Writes are atomic within one transaction. Save listing reads metadata without loading save blobs.
 - A one-time, non-destructive migration imports `simt.local.v1.*` entries from `localStorage`. WebStorage and in-memory fallbacks are used automatically when IndexedDB is unavailable.
@@ -65,12 +81,12 @@ The local server listens at `http://127.0.0.1:5185/`. Use `http://127.0.0.1:5185
 
 ## Verification
 
-- `npm test`: **685 automated tests** covering deterministic engine behavior, Worker runtime constraints, the world catalogs, gameplay systems, UI invariants, browser storage, and save compatibility.
+- `npm test`: **800 automated tests** covering deterministic engine behavior, Worker runtime constraints, the world catalogs, gameplay systems, crafting provenance & patronage, time/lifespan balance & anti-spam, i18n parity, mobile layout invariants, browser storage, and save compatibility.
 - `npm run sync-assets`: verifies standalone assets and mirrors engine modules into `public/engine/` without deleting files.
 
 ## Deployment
 
-The files in `public/` are a static local-first site. Relative asset URLs let the same folder run at the domain root and under a GitHub Pages project path. Open the Pages URL without `?mode=server`.
+The files in `public/` are a static local-first site. Relative asset URLs let the same folder run at the domain root and under the GitHub Pages project path [https://kzxl.github.io/cuu-chau-huyen-luc/](https://kzxl.github.io/cuu-chau-huyen-luc/). Open the Pages URL without `?mode=server`. The repository workflow `.github/workflows/pages.yml` publishes this folder from `main`.
 
 ```bash
 npx wrangler login
@@ -90,8 +106,8 @@ src/
 └── dev-server.js         # Local Node HTTP adapter
 public/
 ├── js/                   # Browser UI, ambience-audio.js, boot-loader.js, idb-store.js, legal-content.js,
-│                         # local-store.js, save-codec.js, and save-summary.js
-├── engine/               # Browser mirrors of core and module code
+│                         # local-store.js, and site-url.js
+├── engine/               # Browser mirrors of core and module code, including save-codec.js and save-summary.js
 └── styles/               # Responsive UI styles and semantic theme tokens
 scripts/sync-assets.mjs   # Asset verifier and browser-engine mirror
 tests/                    # Node test suite

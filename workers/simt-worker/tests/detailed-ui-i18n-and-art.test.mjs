@@ -122,6 +122,18 @@ test('app persists locale changes, updates document chrome, and re-renders activ
   assert.match(source, /if \(state\.hud\) updateHud\(state\.hud\)/);
   assert.match(source, /if \(state\.activeScreenId\) await openScreen\(state\.activeScreenId\)/);
   assert.match(source, /translateNavLabel/);
+  assert.doesNotMatch(source, /langSelect/);
+});
+
+test('locale switcher lives in Settings and emits one locale change event', () => {
+  const html = read('public/index.html');
+  const modal = read('public/js/modals/utility-modals.js');
+  assert.doesNotMatch(html, /id=["']langSelect|class=["'][^"']*language-switcher/);
+  assert.match(modal, /function settingsLanguage\(\)/);
+  assert.match(modal, /settingsLanguage\(\)/);
+  assert.match(modal, /dispatchEvent\(new CustomEvent\('simt:locale-changed', \{ detail: \{ locale: code \} \}\)\)/);
+  assert.match(modal, /showSettingsModal\(\);/);
+  assert.doesNotMatch(modal, /langSelect/);
 });
 
 test('crafting and provenance style additions use semantic color tokens', () => {

@@ -74,7 +74,7 @@ test('Package A: 3-wave tribulation promotes realm and raises lifespan; 3-floor 
   assert.equal(w3.ok, true, w3.message);
   assert.equal(w3.session, null);
   assert.equal(e.state.cultivation.realmTier, 1);
-  assert.equal(getEffectiveLifespan(e.state).maxYears, 140);
+  assert.equal(getEffectiveLifespan(e.state).maxYears, 150);
 
   // 3-floor delve with ward talisman full clear
   const startDelve = e.executeCommand('world.realms', 'delve:start:eastern_peak_altar');
@@ -99,7 +99,7 @@ test('Package A: Generational inheritance transfers abode, bag, 75% wealth, and 
   assert.equal(e.executeCommand('lineage.family', 'adopt_heir').ok, true);
   const heirId = e.state.worldSim.lineage.heirs[0].id;
   e.state.worldSim.lineage.heirs[0].realmExp = 65;
-  e.state.cultivation.ageYears = 120; // near maxYears 140 -> remaining 20 <= 30
+  e.state.cultivation.ageYears = 130; // near maxYears 150 -> remaining 20 <= 30
 
   const cashBefore = e.state.ledger.liquid + e.state.ledger.safe;
   const rootBefore = e.state.cultivation.rootGrade;

@@ -14,6 +14,7 @@ import {
   syncSubStage
 } from '../core/state.js';
 import { CULTIVATION_TIERS, findCity, findMysticRealm } from '../core/world-data.js';
+import { DAYS_PER_YEAR, DEFAULT_START_AGE, EXPLORE_COOLDOWN_DAYS, LIFESPAN_WARNING_RANK } from '../core/time-balance.js';
 import { getSpiritRootTier } from './character-data.js';
 import { constitutionExpMult, scaleFatigueGain, scaleHeartDemonGain, scalePillToxicity } from './constitutions.js';
 import { computeSocketBonuses } from './talisman-socketing.js';
@@ -52,8 +53,8 @@ import {
   resetRealmSuppression,
 } from './flame-tribulation.js';
 
-const EXPLORE_COOLDOWN = 5;
-const DAYS_PER_YEAR = 360;
+// Unified with world/shared.js (was 5 here vs 3 there): one constant in core/time-balance.js.
+const EXPLORE_COOLDOWN = EXPLORE_COOLDOWN_DAYS;
 const WARD_TALISMAN_ID = 28;
 const EPIC_DELVE_DROPS = [24, 25, 26, 27, 9];
 const RARE_DELVE_DROPS = [8, 14, 15, 16, 21, 22];
@@ -912,15 +913,44 @@ export function tickLifespanDays(state, days) {
   c.ageDayCarry = (c.ageDayCarry || 0) + span;
   while (c.ageDayCarry >= DAYS_PER_YEAR) {
     c.ageDayCarry -= DAYS_PER_YEAR;
-    c.ageYears = (c.ageYears ?? 22) + 1;
+    c.ageYears = (c.ageYears ?? DEFAULT_START_AGE) + 1;
     const life = getEffectiveLifespan(state);
     if (life.ageYears >= life.maxYears) {
       const sim = ensureWorldSimState(state);
       if ((sim.lineage?.heirs?.length ?? 0) > 0) executeInheritance(state, null, true);
       else if (!state.reincarnation?.pendingDeath) triggerLifeEnd(state, { causeVi: 'Thọ nguyên đã tận', deathPlaceVi: findCity(state.player?.currentCityId ?? 1)?.nameVi ?? 'vô danh' });
-      break;
+      return;
     }
   }
+  updateLifespanWarning(state);
+}
+
+const LIFESPAN_WARNING_TEXT_VI = Object.freeze({
+  notice: 'Thọ nguyên đã qua nửa đời',
+  warn: 'Thọ nguyên chỉ còn một phần tư',
+  danger: 'Thọ nguyên cạn dần: tu luyện chậm lại (Tu Vi ×0.75), đạo tâm dao động',
+  critical: 'Thọ nguyên sắp tận: Tu Vi ×0.5, thể lực suy (×0.8) — hãy phá cảnh hoặc lo truyền thừa!'
+});
+
+/**
+ * Emits one chronicle warning each time lifespan pressure crosses a stricter threshold
+ * (50% / 25% / 20% / 10% remaining). `lifespanWarnLevel` de-duplicates across ticks and
+ * relaxes after a breakthrough/elixir restores lifespan, so a later decline warns again.
+ */
+function updateLifespanWarning(state) {
+  const c = ensureCultivationState(state);
+  const life = getEffectiveLifespan(state);
+  const pressure = life.pressure;
+  if (!pressure) return;
+  // Only persist when it deviates from the default (keeps fresh saves byte-identical).
+  if (pressure.maxStaminaMult !== 1 || c.lifespanStaminaMult !== undefined) c.lifespanStaminaMult = pressure.maxStaminaMult;
+  const rank = LIFESPAN_WARNING_RANK[pressure.warningLevel] ?? 0;
+  const prevRank = LIFESPAN_WARNING_RANK[c.lifespanWarnLevel] ?? 0;
+  if (rank > prevRank) {
+    const text = LIFESPAN_WARNING_TEXT_VI[pressure.warningLevel];
+    if (text) logChronicle(state, 'Cảnh báo thọ nguyên', `${text} (${life.ageYears}/${life.maxYears} tuổi, còn ${life.remainingYears} năm).`);
+  }
+  if (rank !== prevRank) c.lifespanWarnLevel = pressure.warningLevel;
 }
 
 export function executeAdventureCommand(state, commandId) {

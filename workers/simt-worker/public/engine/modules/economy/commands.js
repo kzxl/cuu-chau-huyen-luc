@@ -3,7 +3,8 @@ import { formatInt } from '@kzxl/zerojs/text';
 import { createRng } from '../../core/rng.js';
 import { addDays, formatDateLong, formatDateShort, fromDayIndex, getSeason, toDayIndex } from '../../core/clock.js';
 import { chargeLiquid, payLiquid, transferToSafe, withdrawFromSafe } from '../../core/ledger.js';
-import { SimError, ensureCultivationState, ensureWorldSimState, syncSubStage } from '../../core/state.js';
+import { SimError, ensureCultivationState, ensureWorldSimState, getEffectiveLifespan, syncSubStage } from '../../core/state.js';
+import { pillRefinementDays } from '../../core/time-balance.js';
 import { clampFinite as clamp, logChronicle } from '../../core/state-utils.js';
 import { CITIES, CULTIVATION_TIERS, ROUTES, findCity, findShortestPath, getCelestialPhenomenon, getConnectedCityIds } from '../../core/world-data.js';
 import { findHero } from '../character-data.js';
@@ -156,6 +157,10 @@ function useItems(state, item, qty) {
   const dish = findDish(item.id);
   const total = { exp: 0, qi: 0, stamina: 0, fatigueRelief: 0, heartDemonRelief: 0, toxicityRelief: 0 };
   const foundationBefore = ensureCultivationState(state).foundation || 80;
+  const isExpPill = item.category === 'pill' && Boolean(item.effect?.exp);
+  const tierBefore = Math.max(0, Math.trunc(state.cultivation?.realmTier || 0));
+  // Lifespan pressure dulls how much of a cultivation pill the meridians can absorb.
+  const expPressureMult = isExpPill ? (getEffectiveLifespan(state).pressure?.expMult ?? 1) : 1;
   for (let i = 0; i < qty; i += 1) {
     const roomCheck = effectRoom(state, item.effect);
     const hasRoom = roomSum(roomCheck) > 0;
@@ -166,6 +171,7 @@ function useItems(state, item, qty) {
       ? consumePillQualityBonus(state, item.id)
       : { tier: 'standard', effectMult: 1, toxMult: 1 };
     const room = effectRoom(state, scaledEffect(item.effect, q.effectMult));
+    if (expPressureMult !== 1 && room.exp > 0) room.exp = Math.max(1, Math.round(room.exp * expPressureMult));
     if (hasRoom && roomSum(room) <= 0) break;
     if (hasRoom && q.tier === 'perfect') perfectUsed += 1;
     else if (hasRoom && q.tier === 'superior') superiorUsed += 1;
@@ -228,7 +234,10 @@ function useItems(state, item, qty) {
   const suffered = sideText(sideTotal);
   if (suffered) summary += `; tác dụng phụ ${suffered} (${item.sideVi})`;
   if (mealBuff) summary += `${summary ? '; ' : ''}${mealBuffText(mealBuff)}`;
-  return { used, summary };
+  // Cultivation pills are not free time-skips: refining their essence takes days (clamped 1..90).
+  const refineDays = isExpPill && total.exp > 0 ? pillRefinementDays(total.exp, tierBefore) : 0;
+  if (refineDays > 0) summary += `; luyện hóa dược lực ${refineDays} ngày`;
+  return { used, summary, refineDays };
 }
 
 const SESSION_USE_CATEGORIES = new Set(['pill', 'dish']);
@@ -380,7 +389,7 @@ function commandPlan(state, screenId, commandId, quantity) {
       const after = buff ? ` Dư vị: ${mealBuffText(buff)}.` : '';
       return { text: `Dùng tối đa ${take} ${item.nameVi}. ${effectHint(item)}.${side}${after} Phần dư nếu đã đầy sẽ không bị nuốt.`, apply: () => {
         const used = useItems(state, item, take);
-        return { message: `Đã dùng ${used.used} ${item.nameVi}: ${used.summary}.`, daysAdvanced: 0 };
+        return { message: `Đã dùng ${used.used} ${item.nameVi}: ${used.summary}.`, daysAdvanced: used.refineDays || 0 };
       } };
     }
   }

@@ -20,3 +20,13 @@ test('The UI has a single theme with no leftover switch', async () => {
   const sources = [html, ...await Promise.all(['styles/tokens.css', 'styles/app.css', 'styles/mobile.css', 'js/app.js', 'js/map-engine.js'].map(read))];
   for (const source of sources) assert.doesNotMatch(source, /data-theme|dataset\.theme|lacquer|btn-(title-)?theme/);
 });
+
+test('mobile layout prevents top offset and narrow viewport overflow', async () => {
+  const css = await readFile(new URL('../public/styles/mobile.css', import.meta.url), 'utf8');
+  assert.match(css, /html,\s*body\s*\{[^}]*margin:\s*0;[^}]*overflow:\s*hidden;/);
+  assert.doesNotMatch(css, /rgba\(42,\s*33,\s*26/);
+  assert.match(css, /@media\s*\(max-width:\s*390px\)/);
+  assert.match(css, /@media\s*\(max-height:\s*480px\)/);
+  assert.match(css, /\.settings-row[\s\S]*?flex-wrap:\s*wrap/);
+  assert.match(css, /\.bottom-dock\.top-dock \.dock-item > span[\s\S]*?text-overflow:\s*ellipsis/);
+});

@@ -15,6 +15,8 @@
 
 html,
 body {
+  margin: 0;
+  overflow: hidden;
   overscroll-behavior: none;
 }
 
@@ -188,7 +190,20 @@ textarea,
 
 .hero-card.is-collapsed .vital-row {
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 5px;
+  gap: 3px;
+  min-width: 0;
+}
+
+.hero-card.is-collapsed .vital-label,
+.hero-card.is-collapsed .vital-val {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hero-card.is-collapsed .vital-val {
+  font-variant-numeric: tabular-nums;
 }
 
 .hero-card.is-collapsed .hero-meta-grid {
@@ -374,23 +389,14 @@ textarea,
 }
 
 .city-quickbar .btn-sm {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  min-width: 0;
   min-height: var(--tap);
-  padding: 0 6px;
-  font-size: 13px;
+  padding: 0 4px;
+  font-size: 12px;
+  white-space: nowrap;
 }
 
-.day-split {
-  flex: 1 1 auto;
-}
-
-.day-split .day-split-toggle {
-  min-width: 36px;
-}
-
-.day-split-menu .btn-sm {
-  padding: 0 16px;
-}
 
 /* Bottom tab bar */
 .bottom-dock.top-dock {
@@ -420,6 +426,13 @@ textarea,
   white-space: nowrap;
 }
 
+.bottom-dock.top-dock .dock-item > span {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .bottom-dock.top-dock .icon {
   width: calc(var(--icon-size, 16px) + 4px);
   height: calc(var(--icon-size, 16px) + 4px);
@@ -432,6 +445,44 @@ textarea,
 .dock-badge {
   top: 3px;
   right: calc(50% - 24px);
+}
+
+.settings-row,
+.settings-choices {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.settings-row {
+  align-items: flex-start;
+}
+
+.settings-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.craft-provenance-row,
+.craft-inscription-row,
+.craft-patronage-row,
+.inv-provenance-badge,
+.craft-escrow-badge {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.starter-hint-card,
+.map-controls.is-compact,
+.city-quickbar {
+  min-width: 0;
+  max-width: calc(100vw - var(--safe-l) - var(--safe-r) - 16px);
+}
+
+@media (max-width: 390px) {
+  .bottom-dock.top-dock .dock-item {
+    font-size: 10px;
+    padding-inline: 1px;
+  }
 }
 
 /* ----- Drawer: fills the screen above the tab bar ----- */
@@ -578,7 +629,7 @@ textarea,
   gap: 4px;
   max-height: 48%;
   padding: 8px 12px;
-  box-shadow: 0 -6px 14px rgba(42, 33, 26, 0.08);
+  box-shadow: 0 -6px 14px rgba(0, 0, 0, 0.08);
   overscroll-behavior: contain;
   flex-shrink: 0;
 }

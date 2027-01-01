@@ -4,6 +4,7 @@ import { createDate, formatDateShort, getEraTitle, toDayIndex } from './clock.js
 import { CITIES, FACTIONS, SCENARIOS, STARTER_VILLAGE_IDS, findCity, getConnectedCityIds } from './world-data.js';
 import { ensurePlayerConstitution } from '../modules/constitutions.js';
 import { CURRENT_SAVE_SCHEMA } from './code-migrate.js';
+import { DEFAULT_START_AGE, REALM_LIFESPAN_MAX, getLifespanPressure } from './time-balance.js';
 
 export function seedInitialDiscoveredCities(startCityId) {
   const start = Number(startCityId) || 1;
@@ -25,9 +26,40 @@ export class SimError extends ZeroError {
   }
 }
 
-export const REALM_LIFESPAN_MAX = [80, 140, 260, 520, 1100, 2500];
+// Re-exported so existing `import { REALM_LIFESPAN_MAX } from './state.js'` callers keep working.
+export { REALM_LIFESPAN_MAX };
+
+export function getPlayerHp(state) {
+  const player = state?.player;
+  if (!player || typeof player !== 'object') return 0;
+  const maxHp = Math.max(1, Number.isFinite(Number(player.maxHp ?? player.maxStamina)) ? Number(player.maxHp ?? player.maxStamina) : 120);
+  const hp = Number(player.hp ?? player.stamina);
+  return Math.max(0, Math.min(maxHp, Number.isFinite(hp) ? hp : 0));
+}
+
+export function setPlayerHp(state, hp, maxHp = state?.player?.maxHp ?? state?.player?.maxStamina ?? 120) {
+  if (!state?.player || typeof state.player !== 'object') return 0;
+  const parsedMax = Number(maxHp);
+  const safeMax = Math.max(1, Number.isFinite(parsedMax) ? parsedMax : 120);
+  const parsedHp = Number(hp);
+  const safeHp = Math.max(0, Math.min(safeMax, Number.isFinite(parsedHp) ? parsedHp : 0));
+  Object.assign(state.player, { hp: safeHp, maxHp: safeMax, stamina: safeHp, maxStamina: safeMax });
+  return safeHp;
+}
 
 export function ensureCultivationState(state) {
+  if (state.player && typeof state.player === 'object') {
+    const hasMaxHp = state.player.maxHp != null && Number.isFinite(Number(state.player.maxHp));
+    const hasHp = state.player.hp != null && Number.isFinite(Number(state.player.hp));
+    if (!hasMaxHp) {
+      const rawMax = Number(state.player.maxStamina);
+      state.player.maxHp = Math.max(1, Number.isFinite(rawMax) ? rawMax : 120);
+    }
+    if (!hasHp) {
+      const rawHp = Number(state.player.stamina);
+      state.player.hp = Math.max(0, Math.min(state.player.maxHp, Number.isFinite(rawHp) ? rawHp : 0));
+    }
+  }
   if (!state.cultivation || typeof state.cultivation !== 'object') {
     state.cultivation = {
       realmTier: 0,
@@ -45,7 +77,7 @@ export function ensureCultivationState(state) {
       daoInsights: 0,
       hiredProtectorBonus: 0,
       hiredProtectorLabel: '',
-      ageYears: 22,
+      ageYears: DEFAULT_START_AGE,
       ageDayCarry: 0,
       lifespanPenalty: 0,
       generation: 1,
@@ -69,7 +101,7 @@ export function ensureCultivationState(state) {
   if (c.daoInsights === undefined) c.daoInsights = 0;
   if (c.hiredProtectorBonus === undefined) c.hiredProtectorBonus = 0;
   if (c.hiredProtectorLabel === undefined) c.hiredProtectorLabel = '';
-  if (c.ageYears === undefined) c.ageYears = 22;
+  if (c.ageYears === undefined) c.ageYears = DEFAULT_START_AGE;
   if (c.ageDayCarry === undefined) c.ageDayCarry = 0;
   if (c.lifespanPenalty === undefined) c.lifespanPenalty = 0;
   if (c.generation === undefined) c.generation = 1;
@@ -86,10 +118,11 @@ export function getEffectiveLifespan(state) {
   const methodBonus = Math.max(0, Math.trunc(Number(c.methodLifespanBonus) || 0));
   const reincarnationBonus = Math.max(0, Math.trunc(Number(c.reincarnationLifespanBonus) || 0));
   const maxYears = Math.max(40, (REALM_LIFESPAN_MAX[tier] ?? 80) - penalty + bodyBonus + methodBonus + reincarnationBonus);
-  const ageYears = Math.max(12, Math.trunc(c.ageYears ?? 22));
+  const ageYears = Math.max(12, Math.trunc(c.ageYears ?? DEFAULT_START_AGE));
   const remainingYears = Math.max(0, maxYears - ageYears);
   const generation = Math.max(1, Math.trunc(c.generation || 1));
-  return { ageYears, maxYears, remainingYears, penalty, generation };
+  const pressure = getLifespanPressure({ maxYears, ageYears });
+  return { ageYears, maxYears, remainingYears, penalty, generation, pressure };
 }
 
 export function ensureInteractiveState(state) {
@@ -178,7 +211,8 @@ export function syncSubStage(state, tierDefs) {
     const gained = stage - prev;
     c.subStage = stage;
     if (state.player) {
-      state.player.maxStamina = (state.player.maxStamina ?? 120) + 4 * gained;
+      const maxHp = (state.player.maxHp ?? state.player.maxStamina ?? 120) + 4 * gained;
+      setPlayerHp(state, state.player.hp ?? state.player.stamina ?? 0, maxHp);
       if (state.player.attributes) {
         state.player.attributes.wil = Math.min(150, (state.player.attributes.wil ?? 50) + gained);
         state.player.attributes.con = Math.min(150, (state.player.attributes.con ?? 50) + gained);
@@ -421,6 +455,8 @@ export function createCampaignState({ campaignId, name = 'Lữ Khách', scenario
       attributes: { war: 52, ldr: 50, int: 52, pol: 50, com: 52, wil: 52, con: 50, lck: 50 },
       stamina: 120,
       maxStamina: 120,
+      hp: 120,
+      maxHp: 120,
       fatigue: 0,
       stress: 0,
       fame: 100,
@@ -455,7 +491,7 @@ export function createCampaignState({ campaignId, name = 'Lữ Khách', scenario
       daoInsights: 0,
       hiredProtectorBonus: 0,
       hiredProtectorLabel: '',
-      ageYears: 22,
+      ageYears: DEFAULT_START_AGE,
       ageDayCarry: 0,
       lifespanPenalty: 0,
       generation: 1,

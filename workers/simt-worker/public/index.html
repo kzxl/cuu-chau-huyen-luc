@@ -64,8 +64,6 @@
   <link rel="stylesheet" href="./styles/mobile.css?v=72" media="(max-width: 900px), (max-height: 480px)" />
 </head>
 <body>
-  <label class="language-switcher" for="langSelect" data-i18n="settings.language">Ngôn ngữ</label>
-  <select id="langSelect" aria-label="Language"><option value="vi">Tiếng Việt</option><option value="en">English</option><option value="zh">中文</option></select>
   <main id="app-shell" class="app-shell" aria-label="Cửu Châu Huyền Lục" data-i18n-aria="chrome.titleName">
     <!-- Full-Viewport Procedural HiDPI Map Engine -->
     <section id="map-viewport" class="map-layer" aria-label="Sa Bàn Cửu Châu và Bát Hoang">
@@ -253,13 +251,7 @@
             <span id="quick-city-name" class="city-quick-name">Thanh Ngưu Thôn</span>
             <button type="button" id="btn-stroll" class="btn btn-sm" data-i18n="toolbar.stroll">Du ngoạn</button>
             <button type="button" id="btn-rest" class="btn btn-sm btn-seal" data-i18n="toolbar.rest">Tĩnh tọa</button>
-            <div id="day-split" class="day-split">
-              <button type="button" id="btn-advance-1" class="btn btn-sm" title="Qua 1 ngày (phím cách)" data-i18n="app.advanceDay" data-i18n-title="toolbar.advanceDay">Qua ngày</button>
-              <button type="button" id="btn-advance-more" class="btn btn-sm day-split-toggle" aria-label="Chọn số ngày" aria-expanded="false" aria-controls="day-split-menu">▴</button>
-              <div id="day-split-menu" class="day-split-menu seal-frame hidden">
-                <button type="button" id="btn-advance-7" class="btn btn-sm" title="Qua 7 ngày (phím W)" data-i18n="app.advanceWeek" data-i18n-title="toolbar.advanceWeek">Qua 7 ngày</button>
-              </div>
-            </div>
+            <button type="button" id="btn-quick-seclude" class="btn btn-sm" title="Bế quan tu luyện theo tháng/năm">Bế quan</button>
           </div>
         </div>
         <div class="hud-corner-bottom-right" aria-hidden="true"></div>

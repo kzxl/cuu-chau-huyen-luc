@@ -3,7 +3,7 @@ import { formatInt } from '@kzxl/zerojs/text';
 import { createRng } from '../../core/rng.js';
 import { formatDateShort, fromDayIndex, getSeason, getSolarTerm } from '../../core/clock.js';
 import { buildFinancialReport, chargeLiquid, payLiquid, recentEntries } from '../../core/ledger.js';
-import { SimError, ensureCultivationState, ensureGuildAndFavorState, ensureWorldSimState, syncSubStage } from '../../core/state.js';
+import { SimError, ensureCultivationState, ensureGuildAndFavorState, ensureWorldSimState, getPlayerHp, setPlayerHp, syncSubStage } from '../../core/state.js';
 import { CULTIVATION_TIERS, FACTIONS, findCity, findFaction, getCelestialPhenomenon } from '../../core/world-data.js';
 import { CATEGORY_VI, findItem } from '../economy-data.js';
 import { getGuildRank } from '../guilds.js';
@@ -309,7 +309,7 @@ export function applyDaoCombatTechnique(state) {
     const pillId = ALCHEMY_FIGHT_PILL_IDS.find((id) => bagQtyAt(state, state.player?.currentCityId ?? 1, id) > 0);
     if (pillId && spendBagItem(state, pillId)) {
       const pill = findItem(pillId);
-      state.player.stamina = Math.min(state.player.maxStamina ?? 120, Math.trunc((state.player.stamina ?? 0) + 8));
+      setPlayerHp(state, Math.trunc(getPlayerHp(state) + 8));
       state.player.fatigue = Math.max(0, Math.trunc((state.player.fatigue ?? 0) - 4));
       effect.powerDelta = 6;
       effect.failFatigueMult = 0.75;
@@ -671,7 +671,7 @@ export function fightFoe(state, foe, stance = 'steady') {
   ensureCharacter(state);
   stance = FIGHT_STANCES.includes(stance) ? stance : 'steady';
   assertCanExert(state);
-  if ((state.player.stamina ?? 0) < 12) throw new SimError('character.exhausted', 'Thể lực không đủ để rút kiếm.');
+  if (getPlayerHp(state) < 12) throw new SimError('character.exhausted', 'Thể lực không đủ để rút kiếm.');
   if (stance === 'qi') {
     const curQi = state.cultivation?.spiritQi ?? 0;
     if (curQi < QI_STANCE_COST) throw new SimError('arena.insufficient_qi', `Ngự Khí Trảm cần ${QI_STANCE_COST} linh khí (hiện có ${curQi}).`);
@@ -731,7 +731,7 @@ export function fightFoe(state, foe, stance = 'steady') {
   }
   const head = won ? `[${label}] Hạ ${foe.nameVi}!` : `[${label}] ${foe.nameVi} áp đảo.`;
   const summaryVi = won
-    ? `${head} Khí huyết ${state.player.stamina}/${state.player.maxStamina}.`
+    ? `${head} Khí huyết ${getPlayerHp(state)}/${state.player.maxHp ?? state.player.maxStamina}.`
     : `${head} Mệt +${fatigue}, rút lui 1 ngày. ${woundNote}`;
   return { won, stance, stanceLabelVi: label, roll, power, threat: mitigation.effectiveEnemyThreat, clash,
     extraCashMult: daoEffect?.extraCashMult ?? 1,

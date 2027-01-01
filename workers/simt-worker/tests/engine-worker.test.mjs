@@ -113,17 +113,25 @@ test('Gameplay loop: mystic meditate -> breakthrough -> teleport, market, arena,
   clearMemoryStores();
   await worker.fetch(req('/api/saves', 'POST', { name: 'Đạo Hữu', scenarioCode: '184' }));
 
-  // Meditate 4 times at Chung Nam (32+ exp each) -> CanBreakthrough >= 100
+  // Meditate remains available and advances 30 days; a year of seclusion supplies Option B breakthrough EXP.
   let lastMap = null;
-  for (let i = 0; i < 4; i++) {
-    const res = await (await worker.fetch(req('/api/commands', 'POST', {
+  const meditate = await (await worker.fetch(req('/api/commands', 'POST', {
       screenId: 'world.map',
       commandId: 'mystic:meditate:southern_ridge_grotto'
+  }))).json();
+  assert.equal(meditate.ok, true, meditate.message);
+  assert.equal(meditate.daysAdvanced, 30);
+  let secluded = null;
+  for (let i = 0; i < 6; i++) {
+    secluded = await (await worker.fetch(req('/api/commands', 'POST', {
+      screenId: 'world.map',
+      commandId: 'mystic:seclude:3600'
     }))).json();
-    assert.equal(res.ok, true, res.message);
-    lastMap = res.map;
+    assert.equal(secluded.ok, true, secluded.message);
+    if (secluded.map.mystic.cultivation.canBreakthrough) break;
   }
-  assert.equal(lastMap.mystic.cultivation.canBreakthrough, true);
+  lastMap = secluded.map;
+  assert.equal(lastMap.mystic.cultivation.canBreakthrough, true, `exp=${lastMap.mystic.cultivation.cultivationExp}`);
 
   let promoted = false;
   for (let i = 0; i < 3; i++) {

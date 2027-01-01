@@ -10,6 +10,7 @@ import { assertCommandFitsSession, assertFreeToPassTime, isHeldByEvent } from '.
 import { SUB_STAGE_NAMES, findDaoPath, getReputationTitle } from './character-data.js';
 import { refreshStoredNpcNames } from './npc-names.js';
 import { SEEDS } from './economy-data.js';
+import { baseExpPerDayForTier, estimateYearsToBreakthrough } from '../core/time-balance.js';
 import {
   executeEconomyCommand,
   previewEconomyCommand,
@@ -469,11 +470,18 @@ export class SimEngine {
       safeCash: state.ledger?.safe ?? 0,
       stamina: state.player.stamina ?? 0,
       maxStamina: state.player.maxStamina ?? 0,
+      hp: state.player.hp ?? state.player.stamina ?? 0,
+      maxHp: state.player.maxHp ?? state.player.maxStamina ?? 0,
       fatigue: state.player.fatigue ?? 0,
       fame: state.player.fame ?? 0,
       reputationTier: reputation.tier,
       reputationTitle: reputation.titleVi,
-      lifespan: getEffectiveLifespan(state),
+      lifespan: (() => {
+        const lifespan = getEffectiveLifespan(state);
+        const cultivation = ensureCultivationState(state);
+        const yearsToBreakthrough = estimateYearsToBreakthrough({ cultivation, lifespan }, baseExpPerDayForTier(cultivation.realmTier));
+        return { ...lifespan, yearsToBreakthrough };
+      })(),
       cultivation: (() => {
         const c = ensureCultivationState(state);
         const tier = CULTIVATION_TIERS.find((t) => t.tier === (c.realmTier ?? 0)) ?? CULTIVATION_TIERS[0];

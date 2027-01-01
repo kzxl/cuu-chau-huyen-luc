@@ -28,6 +28,7 @@ import {
 } from '../../core/world-data.js';
 import { ensureCultivationState, ensureWorldSimState, syncSubStage } from '../../core/state.js';
 import { clampFinite as clamp, logChronicle } from '../../core/state-utils.js';
+import { DAYS_PER_YEAR, EXPLORE_COOLDOWN_DAYS, EXP_CAP } from '../../core/time-balance.js';
 import { HERO_NPCS, SUB_STAGE_NAMES, getSpiritRootTier } from '../character-data.js';
 import { localNpcsForCity } from '../local-npcs.js';
 import { isEquipped, storageCarryBonus } from '../equipment.js';
@@ -64,9 +65,12 @@ import {
 } from '../stroll-lore/index.js';
 
 
-export const EXP_CAP = 2500;
+// EXP_CAP / DAYS_PER_YEAR / explore cooldown live in core/time-balance.js (single source of truth).
+export { EXP_CAP, DAYS_PER_YEAR };
 export const FAME_CAP = 99999;
-export const EXPLORE_COOLDOWN = 3;
+/** Mystic realm re-seal window; identical value is used by adventures.js delves. */
+export const EXPLORE_COOLDOWN = EXPLORE_COOLDOWN_DAYS;
+export { EXPLORE_COOLDOWN_DAYS };
 export const DROP_POOLS = {
   0: [5, 13, 10, 17, 20, 8],
   1: [10, 11, 14, 15, 22, 16],
@@ -142,7 +146,9 @@ export function addStress(state, delta) {
 }
 
 export function addStamina(state, delta) {
-  const max = state.player.maxStamina || 120;
+  // Lifespan pressure (<10% remaining) shrinks usable stamina; multiplier cached by tickLifespanDays.
+  const staminaMult = Number(state.cultivation?.lifespanStaminaMult);
+  const max = Math.max(1, Math.round((state.player.maxStamina || 120) * (Number.isFinite(staminaMult) && staminaMult > 0 ? Math.min(1, staminaMult) : 1)));
   state.player.stamina = clamp((state.player.stamina || 0) + delta, 0, max);
 }
 

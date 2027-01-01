@@ -465,7 +465,9 @@ export function computeWorkshopCraftOdds(state, recipe, mode = 'steady') {
 
 /** Days a recipe occupies the forge or desk (default 1). */
 export function recipeCraftDays(recipe) {
-  return Math.max(1, Math.trunc(Number(recipe?.craftDays) || 1));
+  const tier = Math.max(0, Math.trunc(Number(recipe?.tier ?? recipe?.realmTier ?? recipe?.minRealmTier) || 0));
+  const realisticFloor = Math.max(3, Math.min(15, 3 + tier * 2));
+  return Math.max(realisticFloor, Math.trunc(Number(recipe?.craftDays) || 1));
 }
 
 export function craftWorkshopRecipe(state, recipeId, mode = 'steady') {
