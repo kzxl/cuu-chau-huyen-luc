@@ -1,6 +1,7 @@
 import { stripDiacritics } from '@kzxl/zerojs/text';
 import { bustPortrait, creatureArt, el, isCompactLayout, leaderRow, portrait } from './dom-utils.js';
 import { siteUrl } from './site-url.js';
+import { renderQiCircuitPanel } from './qi-circuit-panel.js';
 import { previewEnabled } from './settings.js';
 import { cmdClass, planCommands, plannedCmdClass, progressBar, tagChip, rowFlag, pips, familyTree, splitDetails, attachTip, helpButton, hideTip, renderStatusIcons, skillTagIcon, renderLadder, renderActionChips, renderDestinyWheel, bagIcon, renderBagGrid as renderBagGridImpl, renderRowsSection as renderRowsSectionImpl, renderRelationSection as renderRelationSectionImpl, personCard as personCardImpl, renderCardsSection as renderCardsSectionImpl, renderPlannedCardActions as renderPlannedCardActionsImpl, sectionHeading, craftEmblem } from './screen-sections.js';
 import { t } from '../engine/core/i18n.js';
@@ -330,7 +331,9 @@ export class ScreenRenderer {
     }
 
     if (screen.layout === 'dao-phap') {
-      this.bodyEl.append(this.renderDaoSkills(screen.skills), this.renderDaoMethods(screen.methods));
+      const qiCircuit = el('section', 'qi-circuit-wrap');
+      qiCircuit.appendChild(renderQiCircuitPanel(screen.qiCircuit, screen.skills, (cmd) => this.triggerCommand(cmd)));
+      this.bodyEl.append(this.renderDaoSkills(screen.skills), this.renderDaoMethods(screen.methods), qiCircuit);
       this.appraisalEl.classList.add('hidden');
       this.syncDrawerSearchChrome(0);
       this.bodyEl.scrollTop = scrollTop;
