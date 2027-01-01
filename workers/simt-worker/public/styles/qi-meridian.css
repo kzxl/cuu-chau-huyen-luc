@@ -1,0 +1,65 @@
+.qi-circuit {
+  display: grid;
+  grid-template-columns: minmax(18rem, 1fr) minmax(18rem, 1fr);
+  gap: 1rem;
+  color: var(--ink);
+}
+.qi-circuit-head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.qi-origin-radios, .qi-kpis, .qi-lane-legend, .qi-picker-actions, .qi-keystones { display: flex; gap: .5rem; flex-wrap: wrap; }
+.qi-origin-seal, .qi-key, .qi-slot, .qi-node, .qi-swap, .qi-temper, .qi-heal, .qi-remove, .qi-tab, .qi-converge-lane {
+  min-height: 44px; border: 1px solid var(--border); border-radius: var(--radius-md);
+  background: var(--surface); color: var(--ink); padding: .55rem .8rem;
+}
+.qi-meridian {
+  position: relative; aspect-ratio: 320 / 400; min-width: 0; margin: 0; overflow: hidden;
+  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-sunk);
+}
+.qi-conduit-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.qi-body-aura { fill: var(--surface-elevated); opacity: .62; }
+.qi-conduit { fill: none; stroke: var(--seal); stroke-width: 4; opacity: .52; }
+.qi-xung { stroke: var(--jade); }
+.qi-doc { stroke: var(--amber); }
+.qi-flow-ink { fill: none; stroke: var(--ink-secondary); stroke-width: 2; opacity: .65; animation: qi-flow 1.5s ease-in-out infinite; }
+.qi-relation { fill: none; stroke: var(--border-strong); stroke-width: 2; }
+.qi-relation.is-generate { stroke: var(--jade); }
+.qi-relation.is-clash, .qi-crack { stroke: var(--seal); }
+.qi-dantian, .qi-crown { fill: var(--surface-elevated); stroke: var(--seal); stroke-width: 3; }
+.qi-crown-outer { fill: none; }
+.qi-meridian-points { position: absolute; inset: 0; z-index: 1; }
+.qi-meridian-dantian, .qi-meridian-crown { position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); padding: .15rem .4rem; border-radius: 999px; background: var(--surface-elevated); color: var(--ink-secondary); font-size: .7rem; }
+.qi-meridian-dantian { top: 83%; }
+.qi-meridian-crown { top: 8%; }
+.qi-slot { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%); max-width: 7rem; }
+.el-metal { border-color: var(--mystic-gold); background: var(--mystic-gold-soft); }
+.el-wood { border-color: var(--mystic-jade); background: var(--mystic-jade-soft); }
+.el-water { border-color: var(--mystic-azure); background: var(--mystic-azure-soft); }
+.el-fire { border-color: var(--mystic-crimson); background: var(--mystic-crimson-soft); }
+.el-earth { border-color: var(--amber); background: var(--amber-soft); }
+.el-thunder { border-color: var(--mystic-violet); background: var(--mystic-violet-soft); }
+.el-void { border-color: var(--ink-secondary); background: var(--surface-sunk); }
+.qi-temper-badge, .qi-scar-mark { display: block; font-size: .72rem; }
+.qi-slot.is-locked { opacity: .55; }
+.qi-slot.is-fresh { animation: qi-ignite 320ms ease-out both; }
+.qi-lane-legend { justify-content: center; margin-top: .5rem; }
+.qi-lane-name, .qi-legend-plaque { padding: .3rem .55rem; border: 1px solid var(--border-subtle); border-radius: 999px; background: var(--surface-elevated); color: var(--ink-secondary); }
+.qi-picker, .qi-keystones { padding: .75rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.qi-group { display: inline-flex; vertical-align: top; flex-direction: column; gap: .4rem; margin: .35rem; }
+.qi-delta-chips { display: flex; gap: .25rem; flex-wrap: wrap; }
+.qi-delta-chip { padding: .12rem .35rem; border-radius: 999px; background: var(--surface-sunk); color: var(--ink-secondary); }
+.qi-circuit :focus-visible, .qi-v2-teasers summary:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+@keyframes qi-flow { 0%, 100% { opacity: .3; transform: translateY(0); } 50% { opacity: .9; transform: translateY(-2px); } }
+@keyframes qi-ignite { from { opacity: .35; transform: translate(-50%, -50%) scale(.78); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+@media (max-width: 600px) {
+  .qi-circuit { display: flex; flex-direction: column; gap: .65rem; }
+  .qi-circuit-head { display: contents; }
+  .qi-kpis { order: 0; flex-wrap: nowrap; overflow-x: auto; }
+  .qi-meridian { order: 1; width: 100%; }
+  .qi-origin { order: 2; }
+  .qi-circuit-side { order: 3; }
+  .qi-v2-teasers { order: 4; }
+  .qi-origin-seal, .qi-key, .qi-slot, .qi-node, .qi-swap, .qi-temper, .qi-heal, .qi-remove, .qi-tab, .qi-converge-lane { min-height: 44px; }
+  .qi-lane-legend { justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qi-circuit * { animation: none !important; transition: none !important; }
+}

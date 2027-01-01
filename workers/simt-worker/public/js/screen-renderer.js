@@ -337,7 +337,7 @@ export class ScreenRenderer {
 
     if (screen.layout === 'dao-phap') {
       const qiCircuit = el('section', 'qi-circuit-wrap');
-      qiCircuit.appendChild(renderQiCircuitPanel(screen.qiCircuit, screen.skills, (cmd) => this.triggerCommand(cmd)));
+      qiCircuit.appendChild(renderQiCircuitPanel(screen.qiCircuit, screen.skills, (cmd) => this.triggerCommand(cmd), (cmd) => this.onPreview(screen.screenId, cmd.id, null)));
       this.bodyEl.append(this.renderDaoSkills(screen.skills), this.renderDaoMethods(screen.methods), qiCircuit);
       this.appraisalEl.classList.add('hidden');
       this.syncDrawerSearchChrome(0);
