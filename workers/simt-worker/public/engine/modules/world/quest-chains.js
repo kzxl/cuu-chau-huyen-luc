@@ -11,7 +11,8 @@ export const QUEST_CHAINS = Object.freeze([
   chain('ancient_tomb_map', 'Địa Đồ Cổ Mộ', [{ cityId: 1, titleVi: 'Mảnh địa đồ Thiên Kinh' }, { cityId: 19, titleVi: 'Dấu mực ở Côn Lôn' }, { cityId: 52, titleVi: 'Lâu Lan dưới cát' }, { cityId: 30, titleVi: 'Cửa mộ Tây Vực' }]),
   chain('fallen_sword_saint', 'Di Sản Kiếm Thánh', [{ cityId: 40, titleVi: 'Kiếm ý Thanh Loan' }, { cityId: 1, titleVi: 'Bia kiếm Thiên Kinh' }, { cityId: 51, titleVi: 'Tuyết Sơn tàng kiếm' }]),
   chain('forbidden_alchemy_vault', 'Cấm Khố Luyện Đan', [{ cityId: 44, titleVi: 'Đan phương thất truyền' }, { cityId: 20, titleVi: 'Dược cốc Nam Hoang' }, { cityId: 41, titleVi: 'Long hỏa hải thành' }, { cityId: 44, titleVi: 'Cấm khố Vạn Đan' }]),
-  chain('heavenly_star_relic', 'Thiên Tinh Di Vật', [{ cityId: 8, titleVi: 'Tinh đồ Bắc Minh' }, { cityId: 41, titleVi: 'Ánh sao Đông Hải' }, { cityId: 19, titleVi: 'Đài tế Côn Lôn' }, { cityId: 1, titleVi: 'Di vật Thiên Tinh' }, { cityId: 30, titleVi: 'Phong ấn cuối cùng' }])
+  chain('heavenly_star_relic', 'Thiên Tinh Di Vật', [{ cityId: 8, titleVi: 'Tinh đồ Bắc Minh' }, { cityId: 41, titleVi: 'Ánh sao Đông Hải' }, { cityId: 19, titleVi: 'Đài tế Côn Lôn' }, { cityId: 1, titleVi: 'Di vật Thiên Tinh' }, { cityId: 30, titleVi: 'Phong ấn cuối cùng' }]),
+  chain('npc_legacy_tomb', 'Di Vật Cổ Mộ Danh Sư', [{ cityId: 1, titleVi: 'Bia mộ cổ sư' }, { cityId: 19, titleVi: 'Khắc ấn lưu lại' }, { cityId: 30, titleVi: 'Khai mở địa cung' }])
 ]);
 
 export function ensureQuestChainsState(state) {

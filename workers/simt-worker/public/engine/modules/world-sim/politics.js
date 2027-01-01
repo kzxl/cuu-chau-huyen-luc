@@ -71,6 +71,7 @@ import {
 import { ensureNpcStates, roamHeroes, simulateNpcs, stepTowardCity } from './npcs.js';
 import { tickCraftGravity } from '../craft-renown.js';
 import { reconcileNpcCrafting } from './npc-crafting.js';
+import { reconcileNpcLegacies } from './npc-legacy.js';
 
 function sidePower(stats, rng, dayIndex, factionId) {
   const roll = rng.nextInt(0, 2000);
@@ -496,6 +497,7 @@ function stepDay(state, world, rng, dayIndex) {
   roamHeroes(state, world, rng, dayIndex);
   simulateNpcs(state, world, rng, dayIndex);
   reconcileNpcCrafting(state, dayIndex);
+  reconcileNpcLegacies(state, dayIndex);
   tickCraftGravity(state);
   tickGrandCalamity(state, world, rng, dayIndex);
   if (world.rumors.length < MAX_RUMORS && rng.next() < 0.34) freshRumor(state, world, rng, dayIndex);
