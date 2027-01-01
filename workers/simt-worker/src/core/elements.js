@@ -76,3 +76,36 @@ export function elementLabel(code, locale = 'vi') {
   const table = ELEMENT_LABELS[locale] ?? ELEMENT_LABELS.vi;
   return table[canonical] ?? ELEMENT_LABELS.vi[canonical];
 }
+
+/** Generating cycle (Tương Sinh): metal -> water -> wood -> fire -> earth -> metal. */
+export const ELEMENT_GENERATES = Object.freeze({
+  metal: 'water',
+  water: 'wood',
+  wood: 'fire',
+  fire: 'earth',
+  earth: 'metal',
+});
+
+/** Countering cycle (Tương Khắc): metal -> wood -> earth -> water -> fire -> metal. */
+export const ELEMENT_COUNTERS = Object.freeze({
+  metal: 'wood',
+  wood: 'earth',
+  earth: 'water',
+  water: 'fire',
+  fire: 'metal',
+});
+
+/**
+ * Relation of `from` acting on `to`: `'same'`, `'generate'` (from feeds to), `'counter'` (from suppresses to),
+ * or `'neutral'`. Thunder, moon, and void sit outside the five-phase cycles and read neutral unless identical.
+ * Unknown input reads neutral.
+ */
+export function elementRelation(from, to) {
+  const a = normalizeElement(from);
+  const b = normalizeElement(to);
+  if (!a || !b) return 'neutral';
+  if (a === b) return 'same';
+  if (ELEMENT_GENERATES[a] === b) return 'generate';
+  if (ELEMENT_COUNTERS[a] === b) return 'counter';
+  return 'neutral';
+}
