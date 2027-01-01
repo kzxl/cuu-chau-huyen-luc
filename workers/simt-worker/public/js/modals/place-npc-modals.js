@@ -293,6 +293,9 @@ export function createPlaceNpcModals(shared) {
           const life = section.lifeChronicle || profile.lifeChronicle;
           const timeline = el('section', 'dao-life-timeline');
           timeline.appendChild(el('h3', '', 'Lịch sử cuộc đời · Bình Sinh Ký'));
+          const arcLabel = life?.arcLabel || profile.arcLabel;
+          const stageLabel = life?.stageLabel || profile.stageLabel;
+          if (arcLabel || stageLabel) timeline.appendChild(el('p', 'dao-profile-fact', `Hướng tu: ${arcLabel || '—'} · Giai đoạn: ${stageLabel || '—'}`));
           const events = Array.isArray(life) ? life : (life?.events || []);
           if (events.length) for (const event of events) timeline.appendChild(el('p', 'dao-life-event', `${event.date || event.year || ''} ${event.text || event.label || event.textVi || ''}`.trim()));
           else timeline.appendChild(el('p', 'dao-profile-empty', 'Chưa ghi lại biến cố trong đời.'));
@@ -301,6 +304,18 @@ export function createPlaceNpcModals(shared) {
           const entries = Array.isArray(section) ? section : Object.entries(section);
           if (entries.length) for (const entry of entries) panel.appendChild(el('p', 'dao-profile-fact', Array.isArray(entry) ? `${entry[0]} · ${entry[1]}` : String(entry)));
           else panel.appendChild(el('p', 'dao-profile-empty', 'Chưa có ghi chép.'));
+          if (key === 'inventory') {
+            const works = (Array.isArray(profile.works) && profile.works.length) ? profile.works : section.works;
+            if (Array.isArray(works) && works.length) {
+              const block = el('section', 'dao-npc-works');
+              block.appendChild(el('h3', '', 'Tác phẩm & Đan dược'));
+              for (const work of works) {
+                const description = [work.nameVi, work.kind, work.qualityNameVi, work.lotCode].filter(Boolean).join(' · ');
+                block.appendChild(el('p', 'dao-profile-fact', description));
+              }
+              panel.appendChild(block);
+            }
+          }
         }
       };
       tabs.forEach(([key, label], index) => {

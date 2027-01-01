@@ -17,7 +17,9 @@ import { computeCombatBreakdown } from './character-power.js';
 import { adjustNpcGrudge, ensureNpcStates, getNpcDynamicState } from './world-sim.js';
 import { scaleFatigueGain } from './constitutions.js';
 import { pushSessionBeat } from './event-beats.js';
-import { AUCTION_CITIES } from './economy-data.js';
+import { AUCTION_CITIES, findItem } from './economy-data.js';
+import { ensureNpcWealth } from './intel-auction.js';
+import { queueAcquiredArtifactProvenance } from './world-sim/npc-legacy.js';
 
 const PROXY_FEE = 40;
 const WARD_TALISMAN_ID = 28;
@@ -86,6 +88,55 @@ function pickBiddersForLot(state, sim, lotSpec, usedNpcIds) {
   return bidders;
 }
 
+/** Lot for an NPC consignment (pill or weapon); bidders exclude the seller and lots 0-1 bidders. */
+function buildConsignedLot(state, sim, c, lots) {
+  if (!c || !(Number(c.itemId) > 0)) return null;
+  const basePrice = Math.max(c.reservePrice || 0, Math.ceil((c.basePrice || 100) * 1.3));
+  const usedNpcIds = new Set([c.sellerId]);
+  for (const lot of lots.slice(0, 2)) for (const b of lot.bidders || []) usedNpcIds.add(b.npcId);
+  const bidders = pickBiddersForLot(state, sim, { basePrice, paths: ['alchemy', 'forging', 'merchant'] }, usedNpcIds);
+  const lot = {
+    code: 'npc_consign_' + c.id,
+    nameVi: findItem(c.itemId)?.nameVi ?? 'Đan dược quý',
+    descVi: 'Ký gửi bởi ' + (c.sellerNameVi || 'Danh sư') + ' · nguồn gốc bảo chứng.',
+    effect: 'npc_item',
+    sourceType: 'npc_consignment',
+    sourceId: c.id,
+    itemId: c.itemId,
+    qty: c.qty || 1,
+    sellerId: c.sellerId,
+    sellerNameVi: c.sellerNameVi,
+    sellerIsHero: Boolean(c.sellerIsHero),
+    makerNpcId: c.makerNpcId,
+    makerNameVi: c.makerNameVi,
+    basePrice,
+    currentBid: basePrice,
+    highestBidderType: 'npc',
+    highestBidderNpcId: bidders[0]?.npcId ?? HERO_NPCS[0].id,
+    highestBidderNameVi: bidders[0]?.nameVi ?? 'Tán Tu Bí Ẩn',
+    bidders,
+    resolved: false,
+    winnerNameVi: ''
+  };
+  if (c.instanceId != null) lot.instanceId = c.instanceId;
+  return lot;
+}
+
+/** Credits the consigning NPC with the hammer price (wealth capped at 8000). */
+function creditConsignmentSeller(state, lot) {
+  const price = Math.max(0, Number(lot.currentBid || lot.basePrice) || 0);
+  if (!price || lot.sellerId == null) return;
+  const sim = state.worldSim;
+  const hero = findHero(lot.sellerId);
+  if (hero) {
+    const current = ensureNpcWealth(state, hero.id);
+    state.worldSim.npcStates[hero.id].wealth = Math.min(8000, (Number(current) || 0) + price);
+    return;
+  }
+  const dyn = Array.isArray(sim?.dynamicNpcs) ? sim.dynamicNpcs.find((n) => n?.id === lot.sellerId) : null;
+  if (dyn) dyn.wealth = Math.min(8000, (Number(dyn.wealth) || 0) + price);
+}
+
 export function openAuction(state, sim, dayIndex) {
   const auctionId = (sim.auction?.id || 0) + 1;
   const cityId = AUCTION_CITIES[(auctionId - 1) % AUCTION_CITIES.length];
@@ -111,6 +162,11 @@ export function openAuction(state, sim, dayIndex) {
       resolved: false,
       winnerNameVi: ''
     });
+  }
+  if (Array.isArray(sim.npcConsignments) && sim.npcConsignments.length > 0) {
+    const consigned = buildConsignedLot(state, sim, sim.npcConsignments.shift(), lots);
+    if (!sim.npcConsignments.length) delete sim.npcConsignments;
+    if (consigned) lots[2] = consigned;
   }
   sim.auction = {
     active: true,
@@ -195,6 +251,19 @@ function applyLotEffect(state, lot) {
       addBagItem(state, cityId, WARD_TALISMAN_ID, 1);
       if (state.player?.attributes) state.player.attributes.con = Math.min(150, (state.player.attributes.con || 50) + 4);
       break;
+    case 'npc_item': {
+      if (!(Number(lot.itemId) > 0)) break;
+      addBagItem(state, cityId, Number(lot.itemId), lot.qty || 1);
+      creditConsignmentSeller(state, lot);
+      if (lot.instanceId != null) {
+        const artifact = (state.worldSim?.npcArtifacts ?? []).find((a) => a?.i === lot.instanceId);
+        if (artifact) {
+          artifact.st = 'bag';
+          queueAcquiredArtifactProvenance(state, artifact);
+        }
+      }
+      break;
+    }
     default:
       break;
   }
