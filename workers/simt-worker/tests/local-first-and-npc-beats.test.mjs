@@ -143,6 +143,8 @@ test('Living NPC 2.0: personas, relations, ripple, 2-way proposals, multi-beat c
   assert.ok(coopEnd.completedSession?.beats.length >= 4);
 
   // 2) Rescue SOS 3-beat session
+  const rescueProp = engine.state.worldSim.npcProposals.find((p) => p.id === 9002);
+  if (rescueProp) engine.state.player.currentCityId = rescueProp.cityId || engine.state.worldSim.npcLocations[rescueProp.npcId] || engine.state.player.currentCityId;
   const resStart = engine.executeCommand('social.letters', 'npc_prop:accept:9002');
   assert.equal(resStart.ok, true, resStart.message);
   assert.equal(resStart.session?.kind, 'npc_rescue');

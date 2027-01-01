@@ -119,7 +119,7 @@ export function readCompanionView(state) {
  * Canonical bond list is an array. A keyed-object map (`{ [npcId]: {...} }`) is converted without data
  * loss: each entry keeps its fields, gains `npcId` from its key, and missing defaults from `makeBond`.
  */
-function normalizeBondList(raw, state) {
+export function normalizeBondList(raw, state) {
   if (Array.isArray(raw)) return raw.filter(isObj);
   if (!isObj(raw)) return [];
   return Object.entries(raw)
@@ -512,13 +512,13 @@ export function longestBondYears(state) {
   const dayIndex = dayNowOf(state);
   const lineage = lineageOf(state);
   let best = 0;
-  for (const b of Array.isArray(lineage?.bonds) ? lineage.bonds : []) {
+  for (const b of normalizeBondList(lineage?.bonds, state)) {
     if (!isObj(b)) continue;
     const end = b.passedDay == null ? dayIndex : int(b.passedDay);
     best = Math.max(best, Math.floor(Math.max(0, end - int(b.bondedDay)) / DAYS_PER_YEAR));
   }
   for (const b of Array.isArray(lineage?.formerBonds) ? lineage.formerBonds : []) best = Math.max(best, int(b?.years));
-  if (!Array.isArray(lineage?.bonds) && int(lineage?.spouseNpcId) > 0 && lineage?.marriedDay != null) {
+  if (lineage?.bonds == null && int(lineage?.spouseNpcId) > 0 && lineage?.marriedDay != null) {
     best = Math.max(best, Math.floor(Math.max(0, dayIndex - int(lineage.marriedDay)) / DAYS_PER_YEAR));
   }
   return best;

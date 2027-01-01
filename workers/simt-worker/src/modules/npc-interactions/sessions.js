@@ -1,6 +1,7 @@
 /** Split from npc-interactions.js — sessions. */
 import { chargeLiquid, payLiquid } from '../../core/ledger.js';
 import { SimError, ensureCultivationState, ensureWorldSimState, syncSubStage } from '../../core/state.js';
+import { assertCanActAtCity, npcCityIdOf } from '../../core/presence-guards.js';
 import { GATE_RANKS, findCity } from '../../core/world-data.js';
 import { logChronicle } from '../../core/state-utils.js';
 import { findHero, getNpcPersona } from '../character-data.js';
@@ -520,6 +521,9 @@ export function executeProposalAction(state, propId, action) {
     throw new SimError('npc.invalid_action', 'Hành động không hợp lệ cho lời mời này.');
   }
 
+  if (['gate_coop', 'rescue_sos', 'spar_challenge'].includes(prop.kind)) {
+    assertCanActAtCity(state, prop.cityId || npcCityIdOf(state, prop.npcId), prop.npcNameVi, 'Nhận lời');
+  }
   if (prop.kind === 'gate_coop') return startCoopSession(state, prop);
   if (prop.kind === 'rescue_sos') return startRescueSession(state, prop);
   if (prop.kind === 'spar_challenge') return startSparSession(state, prop);

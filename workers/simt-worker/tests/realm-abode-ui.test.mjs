@@ -23,13 +23,13 @@ test('Wave B modules render with DOM APIs only', async () => {
   }
 });
 
-test('Wave B styles are linked with the shared v74 cache key', async () => {
+test('Wave B styles are linked with a single shared cache key', async () => {
   const html = await read('public/index.html');
-  assert.match(html, /styles\/realm-gate-deck\.css\?v=74/);
-  assert.match(html, /styles\/abode-diorama\.css\?v=74/);
+  assert.match(html, /styles\/realm-gate-deck\.css\?v=\d+/);
+  assert.match(html, /styles\/abode-diorama\.css\?v=\d+/);
   const versions = [...html.matchAll(/["']([^"']+)\?v=(\d+)["']/g)].map((match) => match[2]);
   assert.ok(versions.length > 0);
-  assert.deepEqual([...new Set(versions)], ['74']);
+  assert.equal(new Set(versions).size, 1);
 });
 
 test('renderer dispatch remains additive to existing specialized renderers', async () => {

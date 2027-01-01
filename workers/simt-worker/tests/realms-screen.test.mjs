@@ -167,7 +167,9 @@ test('No rank letter reaches the player; the codes stay beside their names', () 
   assert.ok(late.getMapScene().signals.urgentGate, 'Expected the red gate to be signalled');
   assert.equal(late.state.worldSim.npcProposals[0].gateRankVi, gateGrade(late.state.worldSim.npcProposals[0].gateRank).rankVi);
 
-  const accepted = late.executeCommand('social.letters', `npc_prop:accept:${late.state.worldSim.npcProposals[0].id}`);
+  const prop = late.state.worldSim.npcProposals[0];
+  late.state.player.currentCityId = prop.cityId || late.state.worldSim.npcLocations[prop.npcId] || late.state.player.currentCityId;
+  const accepted = late.executeCommand('social.letters', `npc_prop:accept:${prop.id}`);
   assert.equal(accepted.ok, true, accepted.message);
   assert.equal(accepted.session.gateRankVi, gateGrade(accepted.session.gateRank).rankVi);
   for (const line of texts(accepted.session)) assert.doesNotMatch(line, RANK_LETTER);

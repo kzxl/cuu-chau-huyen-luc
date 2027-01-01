@@ -91,6 +91,7 @@ test('E2E: Social dynamics (Grudge ripple, Sworn Bond, Mediate/Vouch favors, NPC
   e.state.social.affinity[friendId] = 90;
   e.state.social.respect = { [friendId]: 80 };
   e.state.social.favors[friendId] = 60;
+  e.state.worldSim.npcLocations[friendId] = e.state.player.currentCityId;
   const heroes = e.getScreen('social.heroes');
   assert.equal(heroes.filterChips.length, 6);
   const friendRow = heroes.sections[0].rows.find((r) => r.key === `hero:${friendId}`);
