@@ -445,6 +445,7 @@ function resetLifeState(state, lifeNumber, newName) {
     wildSiteCityId: null, maxStamina, stamina: maxStamina, fatigue: 0, stress: 0, fame: 0, wounds: [],
     equipment: {}, treasures: null, gearMemory: null, sockets: null, artifacts: null, puppets: null, tactics: null, flameTrib: null, craftEvo: null, workshop: null, alchemy: null, appraisal: null, cooking: null, meal: null,
   });
+  delete p.qiCircuit;
   p.attributes = { war: 50, int: 50, wil: 50, con: 50, cha: 50, lck: 50, ldr: 50 };
   p.spiritRoot = getSpiritRootTier(1).nameVi;
   p.beasts = { roster: [], pendingEncounter: null, eggs: [], nextId: 1 };

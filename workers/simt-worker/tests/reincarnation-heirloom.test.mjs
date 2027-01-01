@@ -70,6 +70,11 @@ test('meridian imprint boon carries the fullest qi lane with scars cleared and t
     { nodeId: 'amp_surge', scarred: false, scarSource: '', temper: 0 },
     { nodeId: null, scarred: false, scarSource: '', temper: 0 }
   ]);
+  assert.deepEqual(state.player.qiCircuit.lanes.nham, [
+    { nodeId: null, scarred: false, scarSource: '', temper: 0 },
+    { nodeId: null, scarred: false, scarSource: '', temper: 0 },
+    { nodeId: null, scarred: false, scarSource: '', temper: 0 }
+  ]);
 });
 
 test('meridian imprint boon is a safe no-op when no lane holds a node', () => {

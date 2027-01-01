@@ -20,6 +20,7 @@ export const MAX_WEAPON_SMITHS = 5;
 export const PROVENANCE_COMBAT_CAP = 30;
 export const SCAR_COMBAT_PENALTY = 2;
 export const THUNDER_SCAR_COMBAT_BONUS = 3;
+export const UPGRADE_LOG_CAP = 24;
 
 export const TALLY_KEYS = Object.freeze(['eliteKills', 'bossKills', 'tribs', 'nearDeath', 'devoured', 'repairs', 'runewords', 'realms']);
 
@@ -85,6 +86,7 @@ function readChronicle(record) {
 /** Fill missing chronicle fields in place. Existing values are kept (only sanitized and bounded). */
 export function ensureChronicleFields(record) {
   if (!isObject(record)) return record;
+  if (!Array.isArray(record.upgradeLog)) record.upgradeLog = [];
   const clean = readChronicle(record);
   if (!isObject(record.tally)) record.tally = {};
   for (const key of TALLY_KEYS) record.tally[key] = clean.tally[key];
@@ -98,6 +100,18 @@ export function ensureChronicleFields(record) {
   record.lives = clean.lives;
   if (!isObject(record.dormantSpirit)) record.dormantSpirit = null;
   return record;
+}
+
+/** Append a dedicated upgrade-history entry; oldest entries are discarded beyond the cap. */
+export function pushUpgradeLog(record, { day = 0, kind = 'upgrade', text = '' } = {}) {
+  if (!isObject(record)) return null;
+  const cleanText = String(text || '').trim();
+  if (!cleanText) return null;
+  ensureChronicleFields(record);
+  const entry = { day: Math.trunc(Number(day) || 0), kind: String(kind || 'upgrade'), text: cleanText };
+  record.upgradeLog.push(entry);
+  if (record.upgradeLog.length > UPGRADE_LOG_CAP) record.upgradeLog.splice(0, record.upgradeLog.length - UPGRADE_LOG_CAP);
+  return entry;
 }
 
 const MILESTONE_CHECKS = {
@@ -235,5 +249,7 @@ export function buildChronicleView(record, grade = 0, baseName = null) {
     smiths: c.smiths,
     kiUan: c.kiUan,
     lives: c.lives,
+    // Oldest to newest, matching the chronological history convention.
+    upgradeLog: (Array.isArray(record?.upgradeLog) ? record.upgradeLog : []).map((entry) => ({ day: entry.day, kind: entry.kind, text: entry.text })),
   };
 }

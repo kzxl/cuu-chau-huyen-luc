@@ -173,6 +173,16 @@ function lifelongWeaponView(state, slotKey, worn, grade, isNatal, baseName) {
   const safeGrade = Math.max(0, Math.min(MAX_ARTIFACT_GRADE, Math.trunc(Number(grade) || 0)));
   const nextGrade = safeGrade < MAX_ARTIFACT_GRADE ? safeGrade + 1 : null;
   const chronicle = record ? buildChronicleView(record, safeGrade, baseName) : null;
+  const cityId = state.player?.currentCityId ?? 1;
+  const devourChoices = slotKey === 'sword'
+    ? GEAR.filter((gear) => slotForItem(gear.itemId) && bagQty(state, cityId, gear.itemId) > 0)
+      .slice(0, 5)
+      .map((gear) => {
+        const item = findItem(gear.itemId);
+        const itemGrade = Math.max(0, Math.min(MAX_ARTIFACT_GRADE, Math.trunc(Number(stowedGrade(state, gear.itemId)) || 0)));
+        return { itemId: gear.itemId, nameVi: item?.nameVi ?? `Vật phẩm #${gear.itemId}`, qty: bagQty(state, cityId, gear.itemId), grade: itemGrade, kiUanGain: 20 + itemGrade * 40 };
+      })
+    : undefined;
   return {
     ...(chronicle ? { chronicle } : {}),
     ascension: {
@@ -186,6 +196,7 @@ function lifelongWeaponView(state, slotKey, worn, grade, isNatal, baseName) {
       isNatal: Boolean(isNatal),
       scarsCount: chronicle?.scars.length ?? 0,
       thunderScars: chronicle?.thunderScars ?? 0,
+      ...(devourChoices ? { devourChoices } : {}),
     },
   };
 }

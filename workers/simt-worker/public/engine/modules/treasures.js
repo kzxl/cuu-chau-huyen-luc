@@ -1,10 +1,10 @@
 /** Kỳ trân: carried wonders that work passively. They hold no grade, socket, or natal bond, unlike worn gear. */
 import { SimError } from '../core/state.js';
 import { findItem } from './economy-data.js';
+import { realmNameVi } from '../core/rank-ladder.js';
 
 /** Each entry is one slot and the realm tier that opens it. */
 export const TREASURE_SLOTS = [{ minRealmTier: 0 }, { minRealmTier: 0 }, { minRealmTier: 3 }];
-const REALM_VI = { 3: 'Kim Đan' };
 
 export const TREASURES = [
   { itemId: 88, carry: 20, brewPct: 4 },
@@ -61,7 +61,7 @@ export function treasureStat(state, stat) {
 function lockedVi(state, index) {
   const tier = Number(state.cultivation?.realmTier) || 0;
   const need = TREASURE_SLOTS[index].minRealmTier;
-  return tier < need ? `Cần ${REALM_VI[need]}` : null;
+  return tier < need ? `Cần ${realmNameVi(need)}` : null;
 }
 
 function bagOf(state) {

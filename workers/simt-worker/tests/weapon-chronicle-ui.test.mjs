@@ -7,7 +7,7 @@ const base = new URL('../public/', import.meta.url);
 test('equipped renderer imports and wires the weapon chronicle card', async () => {
   const source = await readFile(new URL('js/screen-renderer.js', base), 'utf8');
   assert.match(source, /import\s*\{\s*renderWeaponChronicleCard\s*\}/);
-  assert.match(source, /renderWeaponChronicleCard\(slot,\s*\(command\)\s*=>\s*this\.triggerCommand\(command\)\)/);
+  assert.match(source, /renderWeaponChronicleCard\(slot,\s*\(command\)\s*=>\s*this\.triggerCommand\(command\),\s*\{\s*compact:\s*Boolean\(slot\.provenance\)\s*\}\)/);
   assert.match(source, /slot\.provenance/);
   assert.match(source, /rem\.addEventListener\('click', \(\) => this\.triggerCommand\(gem\.command\)\)/);
 });

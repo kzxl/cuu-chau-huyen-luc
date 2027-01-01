@@ -116,7 +116,7 @@ test('recipe screens show learning state and hide alternate craft routes', () =>
   addIngredients(state, pill);
   const workshopRows = engine.getScreen('trade.crafts').sections.find((section) => section.heading === 'Rèn Khí & Chế Phù').rows;
   const forgeRow = workshopRows.find((row) => row.key === `recipe:${forge.id}`);
-  assert.equal(forgeRow.cells[3], 'Chưa học');
+  assert.equal(forgeRow.flag.text, 'Chưa học');
   assert.deepEqual(forgeRow.commands.map((command) => command.id), [`workshop:study:${forge.id}`]);
   assert.equal(forgeRow.commands[0].label, 'Lĩnh ngộ đồ phổ');
   assert.match(engine.getScreen('trade.crafts').statusLine, /0 đan phương · 0 khí/, 'a recipe still to learn is not ready to make');

@@ -384,6 +384,7 @@ function doMeditate(state, codeOrId) {
   if (expPoolBefore <= 0) expRaw *= 0.45;
   c.experiencePoints = Math.max(0, expPoolBefore - 4);
   const socketBonuses = computeSocketBonuses(state);
+  const methodBonuses = computeMethodBonuses(state);
   const woundPenalty = computeWoundPenalties(state, { mitigationPct: woundMitigationPctOf(state) }).expPenaltyPct;
   const expScale = getSeclusionExpScale(seclusionBonusPct(state, woundPenalty));
   expRaw *= getSpiritRootTier(c.rootGrade).expMult * constitutionExpMult(state) * expScale;
