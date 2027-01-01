@@ -4,6 +4,7 @@ import { createRng } from '../../core/rng.js';
 import { formatDateShort } from '../../core/clock.js';
 import { chargeLiquid, payLiquid } from '../../core/ledger.js';
 import { SimError, ensureGuildAndFavorState, ensureWorldSimState } from '../../core/state.js';
+import { assertCanActAtCity } from '../../core/presence-guards.js';
 import { DAO_PATHS, HERO_NPCS, SUB_STAGE_NAMES, findHero } from '../character-data.js';
 import { awardGuildXp } from '../guilds.js';
 import { scaleFatigueGain } from '../constitutions.js';
@@ -421,6 +422,7 @@ export function supportGrandCalamity(state, modeRaw, options = {}) {
   let clash = null;
   let dropNote = '';
   if (mode === 'fight') {
+    assertCanActAtCity(state, cal.cityId, findCity(cal.cityId)?.nameVi || 'nơi xảy ra Đại Kiếp', 'Trực tiếp trảm yêu');
     if ((state.player?.stamina ?? 0) < 18) throw new SimError('calamity.stamina', 'Cần 18 thể lực để ra tay trừ kiếp.');
     state.player.stamina = Math.max(0, (state.player.stamina || 0) - 18);
     state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + scaleFatigueGain(state, 12));
