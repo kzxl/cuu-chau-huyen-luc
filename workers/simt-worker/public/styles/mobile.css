@@ -1163,3 +1163,7 @@ textarea,
 
 .wk-card button { min-height:44px; }
 .wk-card .wk-action { width:100%; }
+.wk-action-grid .wk-action,.inv-slot-footer > .btn,button.inv-socket-empty { min-height:44px; }
+button.inv-socket-empty { min-width:44px; padding-inline:.6rem; }
+@media (max-width:360px) { .wk-action-grid { grid-template-columns:1fr; } }
+@media (prefers-reduced-motion: reduce) { .wk-action-grid .wk-action,button.inv-socket-empty { transition:none; } }

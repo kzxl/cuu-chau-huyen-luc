@@ -1170,9 +1170,9 @@ export class ScreenRenderer {
   }
 
   /** Provenance of a worn piece: name, LOT, maker, origin, renown badges, recent deeds, and Khắc Danh. */
-  renderProvenanceCard(slot) {
+  renderProvenanceCard(slot, { compact = false } = {}) {
     const p = slot.provenance;
-    const info = el('div', 'inv-slot-provenance inv-provenance-card');
+    const info = el('div', `inv-slot-provenance inv-provenance-card${compact ? ' is-compact' : ''}`);
     info.appendChild(el('strong', 'inv-provenance-name', p.customName ? `「${p.customName}」` : `LOT ${p.lotCode || '—'}`));
     if (p.customName && p.lotCode) info.appendChild(el('span', 'inv-provenance-lot tabular-nums', `LOT ${p.lotCode}`));
     const badges = el('div', 'inv-slot-badges');
@@ -1276,26 +1276,62 @@ export class ScreenRenderer {
         pips.appendChild(pill);
       }
       const free = Math.max(0, slot.sockets.maxSockets - (slot.sockets.gems?.length || 0));
-      for (let i = 0; i < free; i += 1) {
-        const empty = el('span', 'inv-socket-empty', '○ Trống');
-        empty.title = 'Khảm phù tại Hành Trang bằng Phù khảm trong túi';
-        pips.appendChild(empty);
-      }
+      const socketHint = free > 0 ? this.findSocketCommand(slot.key) : null;
+      for (let i = 0; i < free; i += 1) pips.appendChild(this.renderEmptySocket(slot, socketHint));
       sockWrap.appendChild(pips);
       card.appendChild(sockWrap);
     }
-    if (slot.equipped && (slot.provenance || slot.ascension)) {
-      if (slot.provenance) card.appendChild(this.renderProvenanceCard(slot));
-      const weaponRecord = renderWeaponChronicleCard(slot, (command) => this.triggerCommand(command));
+    const hasWeaponRecord = slot.equipped && (slot.provenance || slot.ascension);
+    if (hasWeaponRecord) {
+      // Upgrade actions live inside the weapon card; the provenance card owns the name/LOT header (is-compact dedupe).
+      const weaponRecord = renderWeaponChronicleCard(slot, (command) => this.triggerCommand(command), { compact: Boolean(slot.provenance) });
+      if (slot.provenance) card.appendChild(this.renderProvenanceCard(slot, { compact: Boolean(weaponRecord) }));
       if (weaponRecord) card.appendChild(weaponRecord);
-      const crafts = el('button', 'btn btn-secondary', 'Tế luyện / Khí Văn →');
-      crafts.type = 'button';
-      crafts.addEventListener('click', () => this.onNavigate?.('trade.crafts'));
-      card.appendChild(crafts);
     }
-    if (slot.equipped) card.appendChild(this.slotButton(slot.command));
+    if (slot.equipped) {
+      const footer = el('div', 'inv-slot-footer');
+      if (hasWeaponRecord) {
+        const crafts = el('button', 'btn btn-secondary', 'Bách Nghệ →');
+        crafts.type = 'button';
+        crafts.title = 'Mở Bách Nghệ: Tế luyện, Khí Văn, Rèn Chế';
+        crafts.addEventListener('click', () => this.onOpenScreen?.('trade.crafts'));
+        footer.appendChild(crafts);
+      }
+      if (slot.command) footer.appendChild(this.slotButton(slot.command));
+      if (footer.childNodes.length) card.appendChild(footer);
+    }
     this.appendSlotChoices(card, slot.choices);
     return card;
+  }
+
+  /** First bag command that sockets a phù into this slot (`socket:<slot>:<itemId>`), with the phù's name. */
+  findSocketCommand(slotKey) {
+    const prefix = `socket:${slotKey}:`;
+    for (const section of this.screen?.sections || []) {
+      for (const row of section.rows || []) {
+        const command = (row.commands || []).find((cmd) => String(cmd?.id || '').startsWith(prefix));
+        if (command) return { command, name: row.title || row.name || '' };
+      }
+    }
+    return null;
+  }
+
+  /** Empty socket as a real button: sockets the matching phù from the bag when one exists, otherwise opens Bách Nghệ. */
+  renderEmptySocket(slot, socketHint) {
+    const btn = el('button', `inv-socket-empty${socketHint ? ' has-match' : ''}`, '○ Trống');
+    btn.type = 'button';
+    if (socketHint) {
+      const name = socketHint.name || 'phù trong túi';
+      btn.appendChild(el('span', 'inv-socket-hint', `+ ${name}`));
+      btn.title = `Khảm ${name} vào ${slot.label}`;
+      btn.setAttribute('aria-label', `Lỗ khảm trống: khảm ${name} vào ${slot.label}`);
+      btn.addEventListener('click', () => this.triggerCommand(socketHint.command));
+    } else {
+      btn.title = 'Chưa có phù hợp ô này trong túi: mở Bách Nghệ để chế phù';
+      btn.setAttribute('aria-label', `Lỗ khảm trống trên ${slot.label}: mở Bách Nghệ để chế phù`);
+      btn.addEventListener('click', () => this.onOpenScreen?.('trade.crafts'));
+    }
+    return btn;
   }
 
   /** Dao Than sheet: identity, bars, attributes, spirit root, and carried gear. */

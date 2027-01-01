@@ -7693,4 +7693,22 @@ button:is(.city-governor, .urgent-row):focus-visible,
 .wk-history summary:focus-visible,.wk-card button:focus-visible { outline:2px solid var(--seal); outline-offset:2px; }
 .wk-history-list { padding-inline-start:1.25rem; color:var(--ink-secondary); }
 .wk-tally { color:var(--ink-muted); font-size:.75rem; }
-@media (prefers-reduced-motion: reduce) { .wk-progress-fill { transition:none; } }
+.wk-card.is-compact { padding-top:.5rem; border-color:var(--seal-border); }
+.wk-card.is-compact .wk-head { flex-wrap:nowrap; }
+.wk-card.is-compact .wk-stats { width:auto; }
+.inv-provenance-card.is-compact + .wk-card.is-compact { margin-top:.35rem; }
+.wk-section > .wk-count,.wk-section > .wk-thunder { justify-self:start; }
+.wk-action-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:.4rem; }
+.wk-action-grid .wk-action { justify-self:stretch; min-width:0; min-height:36px; border-width:1px; white-space:normal; overflow-wrap:anywhere; text-align:center; transition:background-color .15s var(--ease-out), border-color .15s var(--ease-out); }
+.wk-action-grid .wk-action-wide { grid-column:1 / -1; }
+.wk-action-grid .wk-action:disabled { opacity:.55; cursor:not-allowed; }
+button.inv-socket-empty { min-height:28px; font:inherit; font-size:11px; cursor:pointer; transition:border-color .15s var(--ease-out), color .15s var(--ease-out); }
+button.inv-socket-empty:hover { border-color:var(--seal-border); color:var(--ink-secondary); }
+button.inv-socket-empty.has-match { border-color:var(--jade); color:var(--jade); }
+.inv-socket-hint { font-weight:600; }
+button.inv-socket-empty:focus-visible { outline:2px solid var(--seal); outline-offset:2px; }
+.inv-slot-footer { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:.4rem; margin-top:.5rem; padding-top:.5rem; border-top:1px solid var(--border-subtle); }
+.inv-slot-footer > .btn { width:100%; min-height:36px; justify-content:center; }
+.inv-slot-footer > .btn:only-child { grid-column:1 / -1; }
+.inv-slot-footer > .btn:focus-visible { outline:2px solid var(--seal); outline-offset:2px; }
+@media (prefers-reduced-motion: reduce) { .wk-progress-fill,.wk-action-grid .wk-action,button.inv-socket-empty { transition:none; } }

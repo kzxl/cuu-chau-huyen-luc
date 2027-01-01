@@ -5,23 +5,40 @@ const tallyRows = [
   ['Diệt vương', 'bossKills'], ['Độ kiếp', 'tribs'],
 ];
 
-/** Render the compact forge and weapon record for an equipped slot. */
-export function renderWeaponChronicleCard(slotDto, triggerCommand) {
+/** One command button inside the 2-column action grid; every action routes through the normal command path. */
+function actionButton(label, command, triggerCommand, tone = 'btn-secondary') {
+  const btn = el('button', `btn ${tone} wk-action`, label);
+  btn.type = 'button';
+  btn.addEventListener('click', () => triggerCommand?.({ requiresQuantity: false, hasPreview: true, label, ...command }));
+  return btn;
+}
+
+/**
+ * Render the compact forge and weapon record for an equipped slot.
+ * `options.compact` is set when the provenance card already shows the name and LOT, so the header drops them.
+ */
+export function renderWeaponChronicleCard(slotDto, triggerCommand, options = {}) {
   if (!slotDto?.chronicle && !slotDto?.ascension) return null;
+  const compact = Boolean(options.compact);
   const chronicle = slotDto.chronicle || {};
   const ascension = slotDto.ascension || {};
-  const card = el('article', 'wk-card');
+  const isNatal = Boolean(slotDto.isNatal || ascension.isNatal);
+  const card = el('article', compact ? 'wk-card is-compact' : 'wk-card');
   const header = el('header', 'wk-head');
   const title = el('div', 'wk-title');
-  title.append(el('h3', '', chronicle.displayNameVi || slotDto.name || 'Binh khí'), el('span', 'wk-grade', ascension.gradeNameVi || slotDto.gradeNameVi || 'Phàm Khí'));
+  if (!compact) title.appendChild(el('h3', '', chronicle.displayNameVi || slotDto.name || 'Binh khí'));
+  title.appendChild(el('span', 'wk-grade', ascension.gradeNameVi || slotDto.gradeNameVi || 'Phàm Khí'));
+  if (isNatal) title.appendChild(el('span', 'wk-seal', 'Bản Mệnh'));
   header.appendChild(title);
-  if (slotDto.isNatal) header.appendChild(el('span', 'wk-seal', 'Bản Mệnh'));
   const stats = el('div', 'wk-stats tabular-nums');
-  stats.append(el('span', '', `LOT ${chronicle.lotCode || slotDto.provenance?.lotCode || '—'}`), el('span', '', `${slotDto.power ?? slotDto.attack ?? slotDto.combatPower ?? 0} lực`));
+  if (!compact) stats.appendChild(el('span', '', `LOT ${chronicle.lotCode || slotDto.provenance?.lotCode || '—'}`));
+  stats.appendChild(el('span', '', `${slotDto.power ?? slotDto.attack ?? slotDto.combatPower ?? 0} lực`));
   header.appendChild(stats);
   card.appendChild(header);
 
   const grade = Math.max(0, Math.min(5, Number(ascension.grade ?? slotDto.grade ?? 0)));
+  const scars = Array.isArray(chronicle.scars) ? chronicle.scars : [];
+  const scarCount = scars.length || Number(ascension.scarsCount ?? 0);
   const section = el('section', 'wk-section');
   section.appendChild(el('h4', '', 'Thăng Phẩm'));
   const progress = el('div', 'wk-progress');
@@ -31,22 +48,26 @@ export function renderWeaponChronicleCard(slotDto, triggerCommand) {
   const fill = el('span', 'wk-progress-fill'); fill.style.width = `${grade * 20}%`; progress.appendChild(fill);
   section.append(progress, el('span', 'wk-meta tabular-nums', `${grade}/5`));
   if (ascension.canRefine) section.appendChild(el('p', 'wk-meta tabular-nums', `Khí Uẩn ${ascension.kiUan ?? chronicle.kiUan ?? 0}/${ascension.kiUanCost ?? 0}`));
-  const refine = el('button', 'btn btn-seal wk-action', 'Nâng cấp vũ khí đang cầm'); refine.type = 'button';
-  refine.addEventListener('click', () => triggerCommand?.({ id: `artifact:refine:${slotDto.key}`, label: 'Nâng cấp vũ khí đang cầm', requiresQuantity: false, hasPreview: true }));
-  section.appendChild(refine);
-  const devourChoices = Array.isArray(ascension.devourChoices) ? ascension.devourChoices : [];
-  if (devourChoices.length > 0) {
-    const devourRow = el('div', 'wk-inline wk-devour');
-    for (const c of devourChoices.slice(0, 3)) {
-      const label = `Dung luyện ${c.nameVi} (+${c.kiUanGain} Khí Uẩn)`;
-      const devour = el('button', 'btn btn-secondary btn-sm wk-action', label); devour.type = 'button';
-      devour.addEventListener('click', () => triggerCommand?.({ id: `artifact:devour:${slotDto.key}:${c.itemId}`, label, requiresQuantity: false, hasPreview: true }));
-      devourRow.appendChild(devour);
-    }
-    section.appendChild(devourRow);
-  } else {
-    section.appendChild(el('p', 'wk-meta', 'Dung Luyện binh khí dư trong túi để tích Khí Uẩn.'));
+
+  // 2-column action grid: refine spans both columns; bond / imprint / mend / devour fill the cells below.
+  const grid = el('div', 'wk-action-grid');
+  const refine = actionButton('Tế luyện · Nâng cấp vũ khí đang cầm', { id: `artifact:refine:${slotDto.key}`, label: 'Nâng cấp vũ khí đang cầm' }, triggerCommand, 'btn-seal');
+  refine.classList.add('wk-action-wide');
+  if (ascension.canRefine === false) {
+    refine.disabled = true;
+    refine.textContent = 'Tế luyện · Đã viên mãn';
   }
+  grid.appendChild(refine);
+  if (!isNatal) grid.appendChild(actionButton('Kết Bản Mệnh', { id: `artifact:bond:${slotDto.key}` }, triggerCommand));
+  if (grade >= 1) grid.appendChild(actionButton('Khắc Khí Văn', { id: `workshop:imprint:${slotDto.key}` }, triggerCommand));
+  if (scarCount > 0) grid.appendChild(actionButton('Sửa vết nứt', { id: `artifact:mend:${slotDto.key}` }, triggerCommand));
+  const devourChoices = Array.isArray(ascension.devourChoices) ? ascension.devourChoices : [];
+  for (const c of devourChoices.slice(0, 3)) {
+    const label = `Dung luyện ${c.nameVi} (+${c.kiUanGain} Khí Uẩn)`;
+    grid.appendChild(actionButton(label, { id: `artifact:devour:${slotDto.key}:${c.itemId}`, label }, triggerCommand));
+  }
+  section.appendChild(grid);
+  if (devourChoices.length === 0) section.appendChild(el('p', 'wk-meta', 'Dung Luyện binh khí dư trong túi để tích Khí Uẩn.'));
   card.appendChild(section);
 
   const upgradeLog = Array.isArray(chronicle.upgradeLog) ? chronicle.upgradeLog.slice().reverse() : [];
@@ -67,13 +88,9 @@ export function renderWeaponChronicleCard(slotDto, triggerCommand) {
   }
   card.appendChild(logSection);
 
-  const scars = Array.isArray(chronicle.scars) ? chronicle.scars : [];
+  // Scar repair lives in the action grid above; this section only reports the damage and thunder marks.
   const support = el('section', 'wk-section'); support.appendChild(el('h4', '', 'Bổ Trợ / Vết Nứt'));
-  if (scars.length) {
-    const row = el('div', 'wk-inline'); row.appendChild(el('span', 'wk-count', `${scars.length} vết nứt`));
-    const mend = el('button', 'btn btn-secondary wk-action', 'Sửa vết nứt'); mend.type = 'button';
-    mend.addEventListener('click', () => triggerCommand?.({ id: `artifact:mend:${slotDto.key}`, label: 'Sửa vết nứt', requiresQuantity: false, hasPreview: true })); row.appendChild(mend); support.appendChild(row);
-  }
+  if (scarCount > 0) support.appendChild(el('span', 'wk-count', `${scarCount} vết nứt`));
   const thunder = Number(chronicle.thunderScars ?? 0);
   if (thunder > 0) support.appendChild(el('span', 'wk-thunder', `Lôi Văn ×${thunder} (+3 lực)`));
   if (support.childNodes.length > 1) card.appendChild(support);
