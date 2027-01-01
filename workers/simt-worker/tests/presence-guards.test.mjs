@@ -20,7 +20,7 @@ test('breakthrough requires same city and leaves resources unchanged on rejectio
   const npc = HERO_NPCS[0];
   const s = fresh();
   const st = s.worldSim.npcStates[npc.id];
-  st.escortExpiresDay = 9999;
+  st.escortExpiresDay = s.clock.dayIndex + 10;
   s.worldSim.npcLocations[npc.id] = (s.player.currentCityId % 132) + 1;
   const stamina = s.player.stamina, fatigue = s.player.fatigue;
   errorCode(() => helpNpcBreakthrough(s, npc.id), 'location.different_city');
@@ -36,7 +36,7 @@ test('breakthrough requires same city and leaves resources unchanged on rejectio
 
 test('breakthrough succeeds in same city', () => {
   const npc = HERO_NPCS[0], s = fresh(8202), st = s.worldSim.npcStates[npc.id];
-  st.escortExpiresDay = 9999; s.worldSim.npcLocations[npc.id] = s.player.currentCityId;
+  st.escortExpiresDay = s.clock.dayIndex + 10; s.worldSim.npcLocations[npc.id] = s.player.currentCityId;
   const before = s.player.stamina;
   helpNpcBreakthrough(s, npc.id);
   assert.equal(s.player.stamina, before - 15);
@@ -47,7 +47,7 @@ test('grand calamity fight is local while remote donations remain allowed', () =
   const before = s.player.stamina;
   errorCode(() => supportGrandCalamity(s, 'fight'), 'location.different_city');
   assert.equal(s.player.stamina, before);
-  assert.doesNotThrow(() => supportGrandCalamity(s, 'donate'));
+  assert.doesNotThrow(() => supportGrandCalamity(s, 'supply'));
 });
 
 test('proposal accepts require local presence; letters and decline remain remote', () => {

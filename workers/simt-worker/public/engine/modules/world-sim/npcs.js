@@ -14,6 +14,7 @@ import { findItem } from '../economy-data.js';
 import { spawnCraftRequest } from '../craft-renown.js';
 import { recordNpcWieldedDeed } from '../gear-provenance.js';
 import { DAYS_PER_YEAR, REALM_EXP_PER_YEAR } from '../../core/time-balance.js';
+import { assertCanActAtCity, npcCityIdOf } from '../../core/presence-guards.js';
 import { reconcileWorldPopulation } from './npc-population.js';
 import { rollNpcArcAction, toHeroActor } from './npc-arcs.js';
 import { DEED_LOG_COOLDOWN_DAYS, fnv1a, lastLifeEventDay, recordNpcLifeEvent } from '../companion/life-log.js';
@@ -627,6 +628,7 @@ export function helpNpcBreakthrough(state, npcIdRaw) {
   ensureGuildAndFavorState(state);
   const npc = findHero(int(npcIdRaw, 0));
   if (!npc) throw new SimError('npc.not_found', 'Không tìm thấy danh sĩ này.');
+  assertCanActAtCity(state, npcCityIdOf(state, npc.id, npc.cityId), npc.nameVi, 'Hộ pháp độ kiếp');
   if (isHeroDead(world, npc.id)) throw new SimError('npc.deceased', `${npc.nameVi} đã tọa hóa.`);
   const st = world.npcStates[npc.id] ?? world.npcStates[String(npc.id)];
   const dayNow = currentDay(state);

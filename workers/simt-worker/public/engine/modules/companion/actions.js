@@ -8,6 +8,7 @@ import { findItem } from '../economy-data.js';
 import { claimBagProvenance, getSlotProvenance, transferProvenanceToNpc } from '../gear-provenance.js';
 import { recordNpcMemory } from '../npc-interactions/shared.js';
 import { clearMeridianScar } from '../qi-circuit.js';
+import { assertNoActiveSession } from '../../core/presence-guards.js';
 
 const day = (s) => Math.trunc(Number(s.clock?.dayIndex) || 0);
 const bondOf = (s, id) => (s.worldSim ??= {}, s.worldSim.lineage ??= {}, s.worldSim.lineage.bonds ??= {}, s.worldSim.lineage.bonds[id] ??= {});
@@ -60,7 +61,10 @@ export function sendLoveToken(state, npcId, slotOrItem) {
   b.tokenInstanceId = record.instanceId; state.cultivation.heartDemon = Math.min(100, Number(state.cultivation.heartDemon || 0) + 8); return record;
 }
 export function sendRemoteCompanionLetter(state, npcId, giftItemId) {
-  const b = requireBond(state, npcId), target = cityOf(state, npcId), here = Number(state.player?.currentCityId ?? 1);
+  assertNoActiveSession(state);
+  const b = requireBond(state, npcId);
+  if (b.passed || b.isPassed) throw new Error('Companion has passed away');
+  const target = cityOf(state, npcId), here = Number(state.player?.currentCityId ?? 1);
   const path = findShortestPath(here, target), baseDays = Math.max(0, Number(path.baseDays) || 0), deliveryDays = Math.max(1, Math.ceil(baseDays / 3));
   const limit = checkDailyActionLimit(state, 'companionLetter', String(npcId), 1, day(state)); if (!limit.allowed) throw new Error('Daily letter limit reached'); limit.markUsed();
   if (giftItemId != null) { const qty = Number(inventory(state)[giftItemId] || 0); if (qty < 1) throw new Error('Gift not in bag'); inventory(state)[giftItemId] = qty - 1; }

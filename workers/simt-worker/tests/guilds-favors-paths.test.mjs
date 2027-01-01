@@ -193,5 +193,5 @@ test('Worker API renders guilds in trade.crafts, favors in social.heroes, and 8 
 
   const heroes = await (await worker.fetch(req('/api/screens/social.heroes'))).json();
   const heroRow = heroes.sections[0].rows.find((row) => String(row.key).startsWith('hero:'));
-  assert.ok(heroRow.commands.some((c) => c.id.startsWith('favor_pill:')));
+  assert.ok(heroRow.commands.some((c) => c.id.startsWith('favor_fund:')));
 });

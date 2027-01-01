@@ -422,7 +422,7 @@ export function supportGrandCalamity(state, modeRaw, options = {}) {
   let clash = null;
   let dropNote = '';
   if (mode === 'fight') {
-    assertCanActAtCity(state, cal.cityId, findCity(cal.cityId)?.nameVi || 'nơi xảy ra Đại Kiếp', 'Trực tiếp trảm yêu');
+    assertCanActAtCity(state, cal.cityId, cal.titleVi || 'Đại Kiếp', 'Trực tiếp trảm yêu');
     if ((state.player?.stamina ?? 0) < 18) throw new SimError('calamity.stamina', 'Cần 18 thể lực để ra tay trừ kiếp.');
     state.player.stamina = Math.max(0, (state.player.stamina || 0) - 18);
     state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + scaleFatigueGain(state, 12));

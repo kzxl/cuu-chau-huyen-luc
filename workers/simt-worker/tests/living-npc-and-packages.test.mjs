@@ -34,6 +34,7 @@ test('Living NPC simulator evolves states, issues escort request, helps breakthr
   const prevTier = st2.realmTier;
   st2.realmTier = Math.min(4, prevTier);
   st2.escortExpiresDay = engine.state.clock.dayIndex + 10;
+  engine.state.worldSim.npcLocations[2] = engine.state.player.currentCityId;
   engine.state.player.stamina = 80;
 
   const res = engine.executeCommand('social.heroes', 'help_npc_bt:2');
@@ -209,6 +210,7 @@ test('Package C: Cave Abode bonus wiring, Guild Commissions, 3-round Tournament,
     playerContribution: 70,
     resolved: false
   };
+  e.state.player.currentCityId = 32;
   e.state.player.stamina = 80;
   const calRes = e.executeCommand('society.espionage', 'calamity:support:fight');
   assert.equal(calRes.ok, true, calRes.message);
