@@ -5,6 +5,7 @@ import { Api } from './api.js';
 import { createBootLoader, nextPaint } from './boot-loader.js';
 import { artFigure, COMPACT_LAYOUT_QUERY, el, isCompactLayout, portrait } from './dom-utils.js';
 import { siteUrl } from './site-url.js';
+import { GAME_VERSION_LABEL } from './changelog-content.js';
 import {
   applySettings,
   loadSettings,
@@ -1283,6 +1284,11 @@ async function showNpcChatModal(...args) { return (await lazyModals.get()).showN
 async function showSettingsModal(...args) { return (await lazyModals.get()).showSettingsModal(...args); }
 async function showAlertsModal(...args) { return (await lazyModals.get()).showAlertsModal(...args); }
 async function showLifeSummaryModal(...args) { return (await lazyModals.get()).showLifeSummaryModal(...args); }
+async function openChangelogModal(options = {}) {
+  const { createChangelogModal } = await import('./modals/changelog-modal.js');
+  createChangelogModal({ showModal, closeModal }).openChangelogModal(options);
+}
+
 async function openBreakthroughRitualModal() {
   const { createBreakthroughModal } = await import('./modals/breakthrough-modal.js');
   const { openBreakthroughModal } = createBreakthroughModal({ showModal, closeModal });
@@ -1471,6 +1477,13 @@ function bindUi() {
       ? 'Server Mode · /api/*'
       : 'Local-First · Lưu trên máy';
   }
+  const versionBadge = document.getElementById('btn-version-badge');
+  if (versionBadge) {
+    versionBadge.textContent = GAME_VERSION_LABEL;
+    versionBadge.addEventListener('click', () => openChangelogModal());
+  }
+  globalThis.addEventListener('simt:open-changelog', (event) => openChangelogModal(event.detail || {}));
+  globalThis.addEventListener('simt:open-settings', () => showSettingsModal());
   dom.importSaveBtn?.addEventListener('click', () => dom.importSaveInput?.click());
   dom.importSaveInput?.addEventListener('change', async (e) => {
     const file = e.currentTarget.files?.[0];

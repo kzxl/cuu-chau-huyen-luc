@@ -1,0 +1,26 @@
+.changelog-modal { color: var(--ink); }
+.changelog-release, .changelog-date { color: var(--ink-muted); font-size: .85rem; }
+.changelog-filters { display: flex; flex-wrap: wrap; gap: .35rem; padding: .5rem 0; border-bottom: 1px solid var(--border); }
+.changelog-filters [aria-pressed="true"] { border-color: var(--seal); color: var(--seal); }
+.changelog-list { max-height: min(62vh, 38rem); overflow: auto; padding: .35rem 0; }
+.changelog-card { border: 1px solid var(--border); margin: .45rem 0; background: var(--surface); }
+.changelog-card[open] { border-color: var(--border-strong); }
+.changelog-summary { cursor: pointer; padding: .65rem .75rem; color: var(--ink); background: var(--surface-elevated); }
+.changelog-entry-content { padding: .65rem .75rem; }
+.changelog-title { margin: 0; color: var(--ink); font-size: 1rem; }
+.changelog-summary-text { color: var(--ink-secondary); margin: .35rem 0 .6rem; }
+.changelog-category { margin-top: .55rem; }
+.changelog-category-label { display: inline-block; border: 1px solid var(--border-strong); border-radius: var(--radius-sm, 4px); color: var(--jade); font-size: .75rem; font-weight: 600; margin: 0 0 .25rem; padding: .12rem .45rem; }
+.changelog-category ul { margin: .2rem 0 .4rem; padding-left: 1.2rem; }
+.changelog-category li { color: var(--ink-secondary); margin: .25rem 0; }
+.changelog-actions { display: flex; justify-content: flex-end; border-top: 1px solid var(--border); padding-top: .65rem; }
+.changelog-modal button:focus-visible, .changelog-summary:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+.version-badge { border: 1px solid var(--border); color: var(--ink-secondary); }
+@media (max-width: 560px) {
+  .changelog-list { max-height: 55vh; }
+  .changelog-filters { gap: .25rem; }
+  .changelog-entry-content { padding: .55rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .changelog-modal *, .changelog-modal *::before, .changelog-modal *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}
