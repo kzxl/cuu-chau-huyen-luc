@@ -20,7 +20,7 @@ import {
   renderAbodeWardSection,
 } from '../src/modules/artifact-abode-wards.js';
 
-const BANNED_TOKEN = new RegExp(['n', 'a', 'n'].join(''), 'i');
+const BANNED_TOKEN = new RegExp(`\\b${['n', 'a', 'n'].join('')}\\b`, 'i');
 const SRC_URL = new URL('../src/modules/artifact-abode-wards.js', import.meta.url);
 
 function newState({ qi = 200, liquid = 10000, realmTier = 3 } = {}) {

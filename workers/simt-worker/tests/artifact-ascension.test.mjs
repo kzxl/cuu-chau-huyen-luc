@@ -31,7 +31,7 @@ test('grade 5 Tiên Khí progression queues artifact tribulation', () => {
   const result = refineArtifactSlot(state, 'sword');
   assert.equal(result.grade, 5);
   assert.equal(result.gradeNameVi, 'Tiên Khí');
-  assert.deepEqual(state.player.flameTrib.pendingArtifactTrib, { slotKey: 'sword', slotLabelVi: 'Binh khí' });
+  assert.deepEqual(state.player.flameTrib.pendingArtifactTrib, { slotKey: 'sword', slotLabelVi: 'Kiếm Phôi Thục Sơn' });
 });
 
 test('devouring a spare grants Khí Uẩn, unlocks devourer, and substitutes one material group', () => {
