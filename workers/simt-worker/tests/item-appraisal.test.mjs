@@ -218,7 +218,7 @@ test('(e) revealing a curio with the skill raises appraisal renown; Qi reveals d
 
 test('(f) engine routes item_appraise inspect, self and npc', () => {
   assert.equal(COMMAND_ROUTES[0].verbs[0], 'craft_req');
-  assert.equal(COMMAND_ROUTES.at(-1).handler, 'item_appraise');
+  assert.ok(COMMAND_ROUTES.some((route) => route.handler === 'item_appraise'));
   for (const action of ['inspect', 'self', 'npc']) assert.equal(resolveCommandRoute(COMMAND_ROUTES, `item_appraise:${action}:${RARE}`).handler, 'item_appraise');
   const handler = ENGINE_COMMAND_HANDLERS.item_appraise;
   const state = fresh(7309);

@@ -1,8 +1,38 @@
-export const GAME_VERSION = '1.2.0';
+export const GAME_VERSION = '1.4.0';
 export const GAME_RELEASE_DATE = '2027-01-01';
-export const GAME_VERSION_LABEL = 'v1.2.0';
+export const GAME_VERSION_LABEL = 'v1.4.0';
 
 export const CHANGELOG_ENTRIES = Object.freeze([
+  Object.freeze({
+    version: '1.4.0', date: '2027-01-01', titleVi: 'Tích Hợp Thực Chiến Trận Bàn & Kinh Tế',
+    summaryVi: 'Nối hoàn chỉnh Trận Bàn, Thu Yêu Tài Linh Thú và Tín hiệu Cầu–Cung vào Động Phủ, Phường Thị và nhịp ngày.',
+    categories: Object.freeze({
+      added: Object.freeze([
+        'Động Phủ hiển thị mục Trận Bàn Tiêu Hao (chế/triển khai 4 trận đồ, theo dõi thời hạn) và mục Thu Yêu Tài Linh Thú (tự ẩn khi chưa có linh thú).',
+        'Phường Thị hiển thị bảng Tín Hiệu Cầu–Cung Thành Trấn chỉ đọc (mức cầu từng nghề, độ khan hiếm, chỉ báo giá thị trường).',
+        'Route lệnh breed:harvest:<beastId> và breed:demand qua SimEngine.'
+      ]),
+      changed: Object.freeze([
+        'Tích hợp tickCityEconomyDay trực tiếp vào vòng lặp ngày của engine.js (giữ nguyên chuẩn 30×1 = 1×30, không chạm rngState).',
+        'Áp dụng bonus phòng thủ từ Hộ Sơn Trận / Phong Ma Trận trực tiếp vào applyAbodeThreat.'
+      ])
+    })
+  }),
+  Object.freeze({
+    version: '1.3.0', date: '2027-01-01', titleVi: 'Trận Bàn, Linh Thú & Thế Giới Độc Lập',
+    summaryVi: 'Hoàn thiện chuỗi liên kết Trận Pháp, vòng thu yêu tài từ Linh Thú và nền tảng World-First Pha 3–4.',
+    categories: Object.freeze({
+      added: Object.freeze([
+        'Trận Bàn tiêu hao (formations.js): 4 trận đồ Tụ Linh, Hộ Sơn, Trừ Tà, Phong Ma tiêu thụ phù lục + tinh hạch/khoáng + yêu tài + linh khí, thưởng XP Thiên Cơ Trận Minh và triển khai có thời hạn.',
+        'Vòng Nuôi Thú thu Yêu Tài (profession-economy.js): 8 loài linh thú gắn nguyên liệu hiếm có hồi chiêu 7 ngày, thưởng XP Bách Thảo Linh Nông Hội và tín hiệu cầu–cung nguyên liệu theo thành trấn.',
+        'Nền tảng World-First Pha 3–4: facade chỉ đọc hợp nhất nhân vật actors.js (danh nhân + NPC động) và kho cung–cầu thành trấn city-economy.js theo cơ chế LOD tất định.'
+      ]),
+      balanced: Object.freeze([
+        'Giới hạn an toàn cho hiệu ứng trận bàn (exp <= +25%, thủ động phủ <= +30%, hộ tâm <= 20, chiến lực <= +12).',
+        'Giới hạn thu yêu tài tối đa 3 lần/ngày và cần thiện cảm thú >= 15; đạo lộ Ngự Thú / bậc 3 nhận gấp đôi.'
+      ])
+    })
+  }),
   Object.freeze({
     version: '1.2.0', date: '2027-01-01', titleVi: 'Liên Minh Nghề & Khởi Sinh Tân Thủ',
     summaryVi: 'Mở thao tác giám định trực tiếp trong Hành Trang, khóa chặt liên kết nghề và chống lặp thôn tân thủ.',
