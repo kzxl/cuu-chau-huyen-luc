@@ -1271,8 +1271,8 @@ export class ScreenRenderer {
       sockWrap.appendChild(pips);
       card.appendChild(sockWrap);
     }
-    if (slot.equipped && slot.provenance) {
-      card.appendChild(this.renderProvenanceCard(slot));
+    if (slot.equipped && (slot.provenance || slot.ascension)) {
+      if (slot.provenance) card.appendChild(this.renderProvenanceCard(slot));
       const weaponRecord = renderWeaponChronicleCard(slot, (command) => this.triggerCommand(command));
       if (weaponRecord) card.appendChild(weaponRecord);
       const crafts = el('button', 'btn btn-secondary', 'Tế luyện / Khí Văn →');

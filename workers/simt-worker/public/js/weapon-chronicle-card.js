@@ -33,7 +33,39 @@ export function renderWeaponChronicleCard(slotDto, triggerCommand) {
   if (ascension.canRefine) section.appendChild(el('p', 'wk-meta tabular-nums', `Khí Uẩn ${ascension.kiUan ?? chronicle.kiUan ?? 0}/${ascension.kiUanCost ?? 0}`));
   const refine = el('button', 'btn btn-seal wk-action', 'Nâng cấp vũ khí đang cầm'); refine.type = 'button';
   refine.addEventListener('click', () => triggerCommand?.({ id: `artifact:refine:${slotDto.key}`, label: 'Nâng cấp vũ khí đang cầm', requiresQuantity: false, hasPreview: true }));
-  section.appendChild(refine); card.appendChild(section);
+  section.appendChild(refine);
+  const devourChoices = Array.isArray(ascension.devourChoices) ? ascension.devourChoices : [];
+  if (devourChoices.length > 0) {
+    const devourRow = el('div', 'wk-inline wk-devour');
+    for (const c of devourChoices.slice(0, 3)) {
+      const label = `Dung luyện ${c.nameVi} (+${c.kiUanGain} Khí Uẩn)`;
+      const devour = el('button', 'btn btn-secondary btn-sm wk-action', label); devour.type = 'button';
+      devour.addEventListener('click', () => triggerCommand?.({ id: `artifact:devour:${slotDto.key}:${c.itemId}`, label, requiresQuantity: false, hasPreview: true }));
+      devourRow.appendChild(devour);
+    }
+    section.appendChild(devourRow);
+  } else {
+    section.appendChild(el('p', 'wk-meta', 'Dung Luyện binh khí dư trong túi để tích Khí Uẩn.'));
+  }
+  card.appendChild(section);
+
+  const upgradeLog = Array.isArray(chronicle.upgradeLog) ? chronicle.upgradeLog.slice().reverse() : [];
+  const logSection = el('section', 'wk-section wk-upgrades'); logSection.appendChild(el('h4', '', 'Lịch Sử Nâng Cấp'));
+  const logLine = (entry) => el('li', '', `${entry?.day != null ? `Ngày ${entry.day} · ` : ''}${entry?.text || entry?.kind || ''}`);
+  if (upgradeLog.length) {
+    const recent = el('ol', 'wk-history-list tabular-nums');
+    for (const entry of upgradeLog.slice(0, 3)) recent.appendChild(logLine(entry));
+    logSection.appendChild(recent);
+    if (upgradeLog.length > 3) {
+      const more = el('details', 'wk-history'); more.appendChild(el('summary', '', `Xem thêm ${upgradeLog.length - 3} lần nâng cấp`));
+      const older = el('ol', 'wk-history-list tabular-nums');
+      for (const entry of upgradeLog.slice(3)) older.appendChild(logLine(entry));
+      more.appendChild(older); logSection.appendChild(more);
+    }
+  } else {
+    logSection.appendChild(el('p', 'wk-meta', 'Chưa có nâng cấp nào'));
+  }
+  card.appendChild(logSection);
 
   const scars = Array.isArray(chronicle.scars) ? chronicle.scars : [];
   const support = el('section', 'wk-section'); support.appendChild(el('h4', '', 'Bổ Trợ / Vết Nứt'));
@@ -44,7 +76,6 @@ export function renderWeaponChronicleCard(slotDto, triggerCommand) {
   }
   const thunder = Number(chronicle.thunderScars ?? 0);
   if (thunder > 0) support.appendChild(el('span', 'wk-thunder', `Lôi Văn ×${thunder} (+3 lực)`));
-  if (ascension && chronicle.kiUan != null) support.appendChild(el('p', 'wk-meta', 'Dung Luyện binh khí dư để tích Khí Uẩn.'));
   if (support.childNodes.length > 1) card.appendChild(support);
 
   const milestones = Array.isArray(chronicle.milestones) ? chronicle.milestones : [];
