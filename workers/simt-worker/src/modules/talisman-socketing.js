@@ -6,6 +6,7 @@ import { logChronicle } from '../core/state-utils.js';
 import { awardGuildXp, getGuildRank } from './guilds.js';
 import { computeArtifactBonuses } from './artifact-abode-wards.js';
 import { recordGearDeed } from './gear-memory.js';
+import { recordUpgradeLog } from './gear-provenance.js';
 
 const SLOT_KEYS = ['sword', 'armor', 'mount', 'incense', 'pearl', 'ring', 'belt'];
 const SLOT_LABELS = { sword: 'Binh khí', armor: 'Giáp', mount: 'Cước lực', incense: 'Hương', pearl: 'Châu kính', ring: 'Nhẫn', belt: 'Đai' };
@@ -144,6 +145,7 @@ export function socketItemIntoSlot(state, slotKey, itemId) {
     logChronicle(state, `Khai trận ${runeword.nameVi}`, `Khảm phù thành công, ${runeword.nameVi} đã khai mở.`, cityId);
     if (slotKey === 'sword') recordRunewordDeed(state, runeword);
   }
+  try { recordUpgradeLog(state, slotKey, { kind: 'socket', text: `Khảm phù: ${gem.nameVi}` }); } catch {}
   return {
     message: runeword
       ? `Đã khảm ${gem.nameVi}, khai mở ${runeword.nameVi}${consecrateNote}.`
@@ -192,7 +194,9 @@ export function unsocketFromSlot(state, slotKey, socketIndex) {
   if (!Number.isInteger(Number(socketIndex)) || Number(socketIndex) < 0 || Number(socketIndex) >= sockets[slotKey].length) throw new SimError('socket.index', 'Vị trí phù ấn không hợp lệ.');
   const impact = unsocketImpact(state, slotKey, Number(socketIndex));
   const [itemId] = sockets[slotKey].splice(Number(socketIndex), 1);
+  const gemName = findSocketGem(itemId)?.nameVi ?? 'phù';
   changeBag(state, state.player.currentCityId ?? 1, itemId, 1);
+  try { recordUpgradeLog(state, slotKey, { kind: 'unsocket', text: `Tháo phù: ${gemName}` }); } catch {}
   const warnings = [
     impact.brokenRuneword && `Trận Đồ ${impact.brokenRuneword.nameVi} đã tan.`,
     impact.breaksResonance && 'Cộng hưởng Vạn Phù Quy Tông đã đứt.',
