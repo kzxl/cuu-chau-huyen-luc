@@ -46,6 +46,7 @@ import { biomeOfCity, buildWildPack } from './bestiary-data.js';
 import { recordBestiaryKill } from './wilderness.js';
 import { evaluateBreakthrough } from './world-mystic.js';
 import { pushSessionBeat } from './event-beats.js';
+import { recordGearDeed } from './gear-memory.js';
 import {
   computeFlameCombatBonus,
   computeRealmSuppressionBonus,
@@ -60,6 +61,7 @@ const WARD_TALISMAN_ID = 28;
 const EPIC_DELVE_DROPS = [24, 25, 26, 27, 9];
 const RARE_DELVE_DROPS = [8, 14, 15, 16, 21, 22];
 const BASE_DELVE_DROPS = [5, 10, 13, 17, 20];
+const LONGEVITY_PILL_ID = 112;
 
 function qtyAt(state, cityId, itemId) {
   const bag = state.bag?.[cityId];
@@ -561,6 +563,12 @@ function refreshDelveView(state, session) {
   const choices = [];
   if (session.step < 3) {
     choices.push({ commandId: 'delve:act:deeper', label: `Tiến xuống Tầng ${session.step + 1}`, desc: session.step === 1 ? 'Cơ hội ×1.8 thưởng + kỳ vật hiếm.' : 'Thử thách thủ hộ thú: ×2.6 thưởng + bảo vật cực phẩm!', tone: 'Danger', screenId: 'world.realms' });
+    choices.push(
+      { commandId: 'delve:act:recon', label: 'Thám sát', desc: 'Dựa vào trí tuệ và may mắn để giảm rủi ro.', tone: 'Secondary', screenId: 'world.realms' },
+      { commandId: 'delve:act:force', label: 'Cưỡng công', desc: 'Dựa vào sức mạnh, tăng thưởng nhưng chịu phản chấn.', tone: 'Danger', screenId: 'world.realms' },
+      { commandId: 'delve:act:stealth', label: 'Ẩn nấp', desc: 'Dựa vào nhanh nhẹn để tránh tổn thất.', tone: 'Secondary', screenId: 'world.realms' },
+      { commandId: 'delve:act:formation', label: 'Giải trận', desc: 'Dựa vào trí tuệ và căn cơ trận pháp.', tone: 'Primary', screenId: 'world.realms' }
+    );
     if (hasWard) {
       choices.push({ commandId: 'delve:act:use_ward', label: 'Dùng Hộ Mạch Phù', desc: 'Mở đường an toàn 100%, chắc chắn thắng tầng kế tiếp + thưởng phụ.', tone: 'Primary', screenId: 'world.realms' });
     }
@@ -592,7 +600,7 @@ function finalizeDelve(state, session, noteVi) {
   if (loot.fame > 0) state.player.fame = Math.min(99999, (state.player.fame || 0) + loot.fame);
   for (const itemId of loot.items) addBagItem(state, cityId, itemId, 1);
 
-  const days = Math.max(1, session.step);
+  const days = Math.max(0, session.step - 1 - (session.daysCharged || 0));
   advanceClockLocal(state, days);
   if (!state.mysticVisits) state.mysticVisits = {};
   const prev = state.mysticVisits[session.realmId] || { discoveredDay: state.clock.dayIndex, lastExploredDay: null, exploreCount: 0 };
@@ -669,16 +677,32 @@ export function actDelve(state, choiceKey) {
   }
 
   let guaranteed = false;
+  const tacticalChoice = ['recon', 'force', 'stealth', 'formation'].includes(key) ? key : null;
+  if (tacticalChoice) {
+    const statKey = { recon: 'int', force: 'str', stealth: 'agi', formation: 'int' }[tacticalChoice];
+    const attribute = Number(state.player?.attributes?.[statKey] ?? 50);
+    session.tacticalBonus = Math.max(-8, Math.min(16, Math.floor((attribute - 50) / 3)));
+    if (tacticalChoice === 'force') session.loot.exp += Math.max(1, Math.round(session.loot.exp * 0.1));
+    session.tacticalChoice = tacticalChoice;
+  }
   if (key === 'use_ward') {
     if (qtyAt(state, cityId, WARD_TALISMAN_ID) < 1) throw new SimError('bag.insufficient', 'Không có Hộ Mạch Phù.');
     addBagItem(state, cityId, WARD_TALISMAN_ID, -1);
     guaranteed = true;
     pushSessionBeat(session, { step: session.step, phaseVi: 'Phá Trận', actorVi: 'Ngươi', tone: 'positive', textVi: 'Đốt Hộ Mạch Phù soi rọi cổ trận, mở thông lối an toàn!', deltaVi: '-1 Hộ Mạch Phù' });
-  } else if (key !== 'deeper') {
+  } else if (key !== 'deeper' && !tacticalChoice) {
     throw new SimError('delve.choice', `Lựa chọn bí cảnh không hợp lệ: ${key}`);
   }
 
   const nextFloor = session.step + 1;
+  advanceClockLocal(state, 1);
+  session.daysCharged = (session.daysCharged || 0) + 1;
+  const supplyName = Object.keys(state.bag?.[cityId] || {}).map((id) => findItem(Number(id))).find((item) => /spirit_(rice|tea)/i.test(String(item?.code || item?.key || item?.name || '')));
+  if (supplyName) addBagItem(state, cityId, supplyName.id, -1);
+  else {
+    state.player.fatigue = clamp((state.player.fatigue || 0) + 3, 0, 100);
+    state.player.hp = Math.max(1, (state.player.hp ?? state.player.maxHp ?? 100) - 3);
+  }
   const combat = computeCombatBreakdown(state).total;
   const lck = state.player?.attributes?.lck ?? 50;
   const dao = state.cultivation?.daoPath;
@@ -697,7 +721,7 @@ export function actDelve(state, choiceKey) {
     const elemental = autoSkill?.element ? computeElementalMatchup(autoSkill.element, biome.element, autoSkill.mastery?.rank ?? 1, buildMatchupOptions(autoSkill)) : null;
     const elCut = computeElementalThresholdCut(baseThreshold, elemental);
     const threshold = Math.max(1, baseThreshold - tacticalCut.cut - elCut.cut);
-    const score = combat + Math.floor(lck * 0.4) + pathBonus + autoSkillBonus + flameBonus + roll(state, 1, 20);
+    const score = combat + Math.floor(lck * 0.4) + pathBonus + autoSkillBonus + flameBonus + (session.tacticalBonus || 0) + roll(state, 1, 20);
     const mitigation = guaranteed ? null : resolveCombatMitigation({
       rawPlayerPower: score,
       rawEnemyThreat: threshold,
@@ -732,6 +756,7 @@ export function actDelve(state, choiceKey) {
     });
     if (wonFloor2) {
       if (enemies) for (const u of enemies) recordBestiaryKill(state, { ...u, count: 1 });
+      recordGearDeed(state, 'weapon', { kind: 'battle', summary: `Thắng tầng 2 bí cảnh ${session.realmNameVi}`, killDelta: enemies?.length || 1, battleDelta: 1 });
       const addExp = Math.round(session.loot.exp * 0.8);
       const addCash = Math.round(session.loot.cash * 0.8);
       const drop = RARE_DELVE_DROPS[roll(state, 0, RARE_DELVE_DROPS.length - 1)];
@@ -753,7 +778,7 @@ export function actDelve(state, choiceKey) {
       pushSessionBeat(session, { step: 2, phaseVi: 'Tầng 2 · Cạm Bẫy', actorVi: 'Cổ Trận', tone: 'danger', textVi: `Vấp phải sát trận ẩn dưới gạch đá, buộc phải xả linh lực thoát thân.`, deltaVi: `-${lostCash} linh thạch · +14 mệt` });
     }
     refreshDelveView(state, session);
-    return clash ? { message: `Đã vào Tầng 2 (Nội Điện) của ${session.realmNameVi}.`, daysAdvanced: 0, clash } : { message: `Đã vào Tầng 2 (Nội Điện) của ${session.realmNameVi}.`, daysAdvanced: 0 };
+    return clash ? { message: `Đã vào Tầng 2 (Nội Điện) của ${session.realmNameVi}.`, daysAdvanced: 1, clash } : { message: `Đã vào Tầng 2 (Nội Điện) của ${session.realmNameVi}.`, daysAdvanced: 1 };
   }
 
   // Floor 3 guardian trial (1-vs-N with direct AoE/Ngũ hành threshold cuts)
@@ -769,7 +794,7 @@ export function actDelve(state, choiceKey) {
   const bossEl = bossSkill?.element ? computeElementalMatchup(bossSkill.element, biome.element, bossSkill.mastery?.rank ?? 1, buildMatchupOptions(bossSkill)) : null;
   const bossElCut = computeElementalThresholdCut(baseBossThreshold, bossEl);
   const bossThreshold = Math.max(1, baseBossThreshold - bossTacticalCut.cut - bossElCut.cut);
-  const bossScore = combat + Math.floor(lck * 0.5) + pathBonus + bossSkillBonus + bossFlameBonus + roll(state, 1, 25);
+  const bossScore = combat + Math.floor(lck * 0.5) + pathBonus + bossSkillBonus + bossFlameBonus + (session.tacticalBonus || 0) + roll(state, 1, 25);
   const bossMitigation = guaranteed ? null : resolveCombatMitigation({
     rawPlayerPower: bossScore,
     rawEnemyThreat: bossThreshold,
@@ -804,6 +829,7 @@ export function actDelve(state, choiceKey) {
     mitigation: bossMitigation,
   });
   if (wonBoss) {
+    recordGearDeed(state, 'weapon', { kind: 'battle', summary: `Hạ thủ hộ thú bí cảnh ${session.realmNameVi}`, killDelta: bossEnemies?.length || 1, battleDelta: 1 });
     if (bossEnemies) for (const u of bossEnemies) recordBestiaryKill(state, { ...u, count: 1 });
     const addExp = Math.round(session.loot.exp * 0.6) + 25;
     const addCash = Math.round(session.loot.cash * 0.6) + 60;
@@ -816,7 +842,9 @@ export function actDelve(state, choiceKey) {
     session.loot.foundation += 6;
     session.loot.fame += 25;
     session.loot.items.push(drop, partDrop);
+    if (session.dangerLevel >= 4 && roll(state, 1, 100) <= 12) session.loot.items.push(LONGEVITY_PILL_ID);
     const fin = finalizeDelve(state, session, `Phá giải Cấm Địa Cổ Tích, trảm thủ hộ thú! (+1 ${findItem(drop)?.nameVi}, +1 ${findItem(partDrop)?.nameVi}, +2 Ngộ đạo)`);
+    fin.daysAdvanced = 1;
     return bossClash ? { ...fin, clash: bossClash } : fin;
   }
 
@@ -829,6 +857,7 @@ export function actDelve(state, choiceKey) {
   state.player.fatigue = clamp((state.player.fatigue || 0) + scaleFatigueGain(state, bossFailFatigue), 0, 100);
   state.player.stamina = Math.max(0, (state.player.stamina || 0) - 20);
   const fin = finalizeDelve(state, session, 'Bị thủ hộ thú Cấm Địa đẩy lùi, giữ lại 45% chiến lợi phẩm.');
+  fin.daysAdvanced = 1;
   return bossClash ? { ...fin, clash: bossClash } : fin;
 }
 
