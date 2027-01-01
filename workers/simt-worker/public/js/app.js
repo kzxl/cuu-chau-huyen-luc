@@ -5,6 +5,7 @@ import { Api } from './api.js';
 import { createBootLoader, nextPaint } from './boot-loader.js';
 import { artFigure, COMPACT_LAYOUT_QUERY, el, isCompactLayout, portrait } from './dom-utils.js';
 import { siteUrl } from './site-url.js';
+import { GAME_VERSION_LABEL } from './changelog-content.js';
 import {
   applySettings,
   loadSettings,
@@ -543,6 +544,10 @@ function closeDrawer({ skipFlush = false } = {}) {
 }
 
 async function executeCommand(screenId, commandId, qty) {
+  if (String(commandId || '') === 'mystic:breakthrough') {
+    await openBreakthroughRitualModal();
+    return { ok: true };
+  }
   if (state.busy) return;
   state.busy = true;
   const includeMap = !(state.activeScreenId && screenId !== 'world.map');
@@ -616,7 +621,7 @@ async function executeCommand(screenId, commandId, qty) {
       const cmdStr = String(commandId || '');
       if (cmdStr.startsWith('leisure:tea')) ambience.playChime('tea');
       else if (cmdStr.startsWith('leisure:stamp:') || cmdStr.startsWith('leisure:festival:') || cmdStr === 'leisure:fortune') ambience.playChime('seal');
-      else if (cmdStr.startsWith('mystic:breakthrough') || cmdStr.startsWith('tribulation:act:')) ambience.playChime('breakthrough');
+      else if (cmdStr.startsWith('mystic:breakthrough') || cmdStr.startsWith('ritual_bt:attempt') || cmdStr.startsWith('tribulation:act:')) ambience.playChime('breakthrough');
     }
     const isShownInDialog = res.ok && (/^(place:open:|job:open$)/.test(String(commandId || '')) || Boolean(res.haggle || res.notice));
     if (!isShownInDialog) toast(res.message || (res.ok ? 'Hoàn tất.' : 'Không thể thực hiện.'), res.ok ? 'ok' : 'error');
@@ -1279,6 +1284,25 @@ async function showNpcChatModal(...args) { return (await lazyModals.get()).showN
 async function showSettingsModal(...args) { return (await lazyModals.get()).showSettingsModal(...args); }
 async function showAlertsModal(...args) { return (await lazyModals.get()).showAlertsModal(...args); }
 async function showLifeSummaryModal(...args) { return (await lazyModals.get()).showLifeSummaryModal(...args); }
+async function openChangelogModal(options = {}) {
+  const { createChangelogModal } = await import('./modals/changelog-modal.js');
+  createChangelogModal({ showModal, closeModal }).openChangelogModal(options);
+}
+
+async function openBreakthroughRitualModal() {
+  const { createBreakthroughModal } = await import('./modals/breakthrough-modal.js');
+  const { openBreakthroughModal } = createBreakthroughModal({ showModal, closeModal });
+  const encode = (sel) => `${sel.burnMode || 'none'}:${sel.desiredQuality || 'any'}:${(sel.pillIds || []).join(',')}`;
+  const loadView = async (sel) => {
+    const res = await Api.executeCommand('self.cultivation', `ritual_bt:view:${encode(sel)}`, 1, { includeMap: false });
+    return res?.ritualView || null;
+  };
+  openBreakthroughModal(loadView, async (sel) => {
+    const out = await executeCommand('self.cultivation', `ritual_bt:attempt:${encode(sel)}`);
+    return out?.ok ? {} : { keepOpen: true };
+  });
+}
+
 async function showPastLivesModal(...args) { return (await lazyModals.get()).showPastLivesModal(...args); }
 
 async function exportCurrentSave() {
@@ -1453,6 +1477,13 @@ function bindUi() {
       ? 'Server Mode · /api/*'
       : 'Local-First · Lưu trên máy';
   }
+  const versionBadge = document.getElementById('btn-version-badge');
+  if (versionBadge) {
+    versionBadge.textContent = GAME_VERSION_LABEL;
+    versionBadge.addEventListener('click', () => openChangelogModal());
+  }
+  globalThis.addEventListener('simt:open-changelog', (event) => openChangelogModal(event.detail || {}));
+  globalThis.addEventListener('simt:open-settings', () => showSettingsModal());
   dom.importSaveBtn?.addEventListener('click', () => dom.importSaveInput?.click());
   dom.importSaveInput?.addEventListener('change', async (e) => {
     const file = e.currentTarget.files?.[0];
@@ -1569,7 +1600,7 @@ function bindUi() {
 
   dom.btnStroll.addEventListener('click', exploreHere);
   document.getElementById('btn-quick-cult')?.addEventListener('click', () => openScreen('self.cultivation'));
-  dom.btnBreakthrough.addEventListener('click', () => openScreen('self.cultivation'));
+  dom.btnBreakthrough.addEventListener('click', () => { openBreakthroughRitualModal().catch(() => openScreen('self.cultivation')); });
   document.getElementById('btn-rest').addEventListener('click', restDay);
 
   document.getElementById('btn-drawer-close').addEventListener('click', closeDrawer);

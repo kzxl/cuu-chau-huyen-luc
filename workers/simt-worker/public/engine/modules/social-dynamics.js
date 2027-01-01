@@ -9,6 +9,7 @@ import { logChronicle } from '../core/state-utils.js';
 import { findFaction } from '../core/world-data.js';
 import { HERO_NPCS, findHero, getNpcRelations } from './character-data.js';
 import { CATEGORY_VI, findItem } from './economy-data.js';
+import { getItemAppraisalValueMult } from './item-appraisal.js';
 
 const NPC_DAILY_BUY_CAP = 5;
 const VOUCH_DAYS = 10;
@@ -375,7 +376,8 @@ export function sellDirectToNpc(state, npcId, itemId, quantity = 1, baseSellPric
 
   const base = baseSellPrice ?? Math.round(item.basePrice * 0.82);
   const elementMatch = itemMatchesHeroElement(hero, item.id);
-  const unitPrice = Math.max(5, Math.round(base * npcBidMultiplier(state, hero.id, item.category, item.id)));
+  const appMult = getItemAppraisalValueMult(state, item.id);
+  const unitPrice = Math.max(5, Math.round(base * npcBidMultiplier(state, hero.id, item.category, item.id) * appMult));
   const totalEarned = unitPrice * qty;
 
   const remaining = owned - qty;
@@ -387,8 +389,10 @@ export function sellDirectToNpc(state, npcId, itemId, quantity = 1, baseSellPric
   addAffinity(state, hero.id, 2);
   adjustRespect(state, hero.id, 1);
   const elNote = elementMatch ? ' (hợp mệnh Ngũ Hành +10%!)' : '';
+  const appPct = Math.round((appMult - 1) * 100);
+  const appNote = appMult !== 1 ? ` (giám định ${appPct >= 0 ? '+' : ''}${appPct}%)` : '';
   return {
-    message: `Bán ${qty} ${item.nameVi} cho ${hero.nameVi} giá ${formatInt(unitPrice)} linh thạch/món${elNote}, thu ${formatInt(totalEarned)} linh thạch. Giao tình +2, kính trọng +1.`,
+    message: `Bán ${qty} ${item.nameVi} cho ${hero.nameVi} giá ${formatInt(unitPrice)} linh thạch/món${elNote}${appNote}, thu ${formatInt(totalEarned)} linh thạch. Giao tình +2, kính trọng +1.`,
     totalEarned,
     unitPrice,
     daysAdvanced: 0

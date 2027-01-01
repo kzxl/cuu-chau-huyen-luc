@@ -86,9 +86,9 @@ test('4 Guilds support join, XP gain, x1.5 matching path bonus, promotion, and m
   assert.equal(engine.executeCommand('trade.estate', 'join_guild:gatherer_guild').ok, true);
   assert.equal(getGuildRank(state, 'alchemist_guild'), 1);
 
-  // Gather herb gives gatherer XP (18) + alchemist XP (10 * 1.5 = 15)
+  // Gather herb gives gatherer XP (18 * 1.5 = 27 with matching alchemy path) + alchemist XP (10 * 1.5 = 15)
   assert.equal(engine.executeCommand('trade.estate', 'gather:herb').ok, true);
-  assert.equal(state.guilds.memberships.gatherer_guild.xp, 18);
+  assert.equal(state.guilds.memberships.gatherer_guild.xp, 27);
   assert.equal(state.guilds.memberships.alchemist_guild.xp, 15);
 
   // Craft alchemy recipe gives 16 * 1.5 = 24 -> total 39; gather once more -> >= 40 to promote

@@ -5,6 +5,7 @@ import { Api } from '../api.js';
 import { el } from '../dom-utils.js';
 import { countAlerts, groupAlerts, visibleAlerts } from '../settings.js';
 import { LEGAL_META, LEGAL_TABS } from '../legal-content.js';
+import { GAME_VERSION_LABEL } from '../changelog-content.js';
 import { t, getLocale, SUPPORTED_LOCALES, LOCALE_LABELS } from '../../engine/core/i18n.js';
 
 /** Localized label with a Vietnamese fallback while the key is absent from the catalogs. */
@@ -356,7 +357,14 @@ export function createUtilityModals(shared) {
         settingsButtons('Lấy từ file', importBtn)
       );
     } else if (state.settingsTab === 'legal') {
-      body.append(legalRow);
+      const versionRow = el('div', 'settings-row');
+      versionRow.appendChild(el('span', 'settings-label', `Phiên bản & nhật ký · ${GAME_VERSION_LABEL}`));
+      const changelogBtn = el('button', 'btn btn-ghost btn-sm', 'Nhật ký cập nhật');
+      changelogBtn.type = 'button';
+      changelogBtn.id = 'btn-open-changelog';
+      changelogBtn.addEventListener('click', () => globalThis.dispatchEvent(new CustomEvent('simt:open-changelog', { detail: { returnToSettings: true } })));
+      versionRow.appendChild(changelogBtn);
+      body.append(versionRow, legalRow);
     }
     const actions = el('div', 'settings-actions');
     actions.append(closeBtn);

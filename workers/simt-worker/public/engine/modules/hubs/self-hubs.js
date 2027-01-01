@@ -77,6 +77,7 @@ import {
   renderReputationScreen,
 } from '../character-power.js';
 import { evaluateBreakthrough, executeWorldCommand, readWonderDay } from '../world-mystic.js';
+import { getCultivationPacingSummary } from '../world/cultivation.js';
 import { executeGuildCommand, previewGuildCommand, renderGuildEstateSections } from '../guilds.js';
 import { executeAdventureCommand, previewAdventureCommand } from '../adventures.js';
 import { executeAuctionCommand, renderAuctionSection } from '../auction-nemesis.js';
@@ -131,6 +132,8 @@ import { buildResistancesTitlesView, computeTitleBonuses, renderResistancesTitle
 
 import { REALM_TIER_NAMES, cityBagQty, effectLabel, tagRows } from './shared.js';
 import { itemSideRows } from '../economy/shared.js';
+import { isCurioItem, getCurioFacadeView } from '../curios.js';
+import { getItemAppraisalView } from '../item-appraisal.js';
 
 const ATTRIBUTE_LABELS = [
   ['war', 'Chiến'],
@@ -541,6 +544,26 @@ export function renderCultivationHub(state) {
     tagRows(renderReincarnationSection(state), 'destiny'),
   ];
 
+  const pacing = getCultivationPacingSummary(state);
+  const pacingNotes = [];
+  if (pacing.isSummit && pacing.endgameStatusVi) {
+    pacingNotes.push(pacing.endgameStatusVi);
+  } else if (!canBreakthrough && pacing.neededExp > 0) {
+    const yrs = Number.isFinite(pacing.yearsToBreakthrough) ? pacing.yearsToBreakthrough.toFixed(1) : '∞';
+    pacingNotes.push(`Dự kiến ${yrs} năm bế quan để viên mãn (còn ${pacing.remainingYears} năm thọ nguyên).`);
+  }
+  if (pacing.rawBonusPct > pacing.capPct) {
+    pacingNotes.push(`Hiệu suất bế quan đang chạm trần +${pacing.capPct}% (hiện có +${pacing.rawBonusPct}%).`);
+  }
+  const baseAlerts = canBreakthrough
+    ? [{ message: `Tu Vi đã viên mãn! Dự kiến độ kiếp đạt [${forecast.projectedQuality}].`, level: 'Info', screenId: 'self.cultivation' }]
+    : [];
+  if (pacing.atRisk && !pacing.isSummit) {
+    baseAlerts.push({ message: `Cảnh báo thọ nguyên: thời gian tu luyện dự kiến vượt tuổi thọ còn lại (${pacing.remainingYears} năm)!`, level: 'Warning', screenId: 'self.cultivation' });
+  } else if (pacing.isSummit && pacing.endgameStatusVi) {
+    baseAlerts.push({ message: pacing.endgameStatusVi, level: 'Info', screenId: 'self.cultivation' });
+  }
+
   return {
     screenId: 'self.cultivation',
     title: 'Tu Luyện & Mệnh Cách',
@@ -549,8 +572,8 @@ export function renderCultivationHub(state) {
       ? `Đạo tâm ${forecast.totalScore}/${forecast.target}`
       : '',
     adviceNotes: canBreakthrough
-      ? [forecast.breakdownVi.replace(/^Đạo tâm \d+\/\d+\s*/, ''), 'Chọn phương thức độ kiếp phù hợp để ngưng phẩm chất cao.']
-      : [],
+      ? [forecast.breakdownVi.replace(/^Đạo tâm \d+\/\d+\s*/, ''), 'Chọn phương thức độ kiếp phù hợp để ngưng phẩm chất cao.', ...pacingNotes]
+      : pacingNotes,
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',
@@ -568,9 +591,7 @@ export function renderCultivationHub(state) {
       { key: 'destiny', label: 'Mệnh cách' },
     ],
     metrics: [], // the character sheet right below already carries them
-    alerts: canBreakthrough
-      ? [{ message: `Tu Vi đã viên mãn! Dự kiến độ kiếp đạt [${forecast.projectedQuality}].`, level: 'Info', screenId: 'self.cultivation' }]
-      : [],
+    alerts: baseAlerts,
     commands,
     sections,
   };
@@ -644,6 +665,33 @@ export function renderInventoryHub(state) {
       }
       const group = inventoryGroup(item);
       const effect = slot ? slot.effect : effectLabel(item.effect);
+      const details = [
+        { label: 'Loại', value: `${CATEGORY_VI[item.category] || 'Vật phẩm'} · ${RARITY_VI[item.rarity] || ''}` },
+        { label: 'Công hiệu', value: effect },
+        ...itemSideRows(item),
+        { label: 'Giá thu mua tại thành', value: `${pricing.sellPrice} linh thạch/đv` },
+        { label: 'Mô tả', value: item.descVi || '—' },
+      ];
+      if (isCurioItem(item.id)) {
+        const curioView = getCurioFacadeView(state, item.id);
+        commands.push(
+          { id: `curio:reveal:${item.id}`, label: 'Khai mở', kind: commands.length === 0 ? 'Primary' : 'Secondary', requiresQuantity: false, hasPreview: true, cost: curioView.revealed ? 'Đã biết loại' : 'Thẩm định / Linh khí' },
+          { id: `curio:auction:${item.id}`, label: 'Đấu giá kín', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: 'Nguyên trạng' },
+        );
+        details.push({ label: 'Bí mật vật lạ', value: curioView.revealed && curioView.revealedTitleVi ? `Đã khai mở: ${curioView.revealedTitleVi}` : curioView.revealHintVi });
+      } else {
+        const appView = getItemAppraisalView(state, item.id);
+        if (appView && !appView.appraised) {
+          commands.push(
+            { id: `item_appraise:self:${item.id}`, label: 'Tự giám định', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `Cấp ${appView.appraisesRequiredLv} / ${appView.qiCost} linh khí` },
+            { id: `item_appraise:npc:${item.id}`, label: 'Thuê giám định', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${appView.npcFee} linh thạch` },
+          );
+          details.push({ label: 'Giám định', value: appView.hintVi });
+        }
+        if (appView && appView.appraised) {
+          details.push({ label: 'Giám định', value: `${appView.titleVi} · ${appView.effectVi} (${appView.valueModPct >= 0 ? '+' : ''}${appView.valueModPct}% giá)` });
+        }
+      }
       return {
         key: `item:${item.id}`,
         qty,
@@ -653,13 +701,7 @@ export function renderInventoryHub(state) {
         commands,
         title: item.nameVi,
         subtitle: `${CATEGORY_VI[item.category] || 'Vật phẩm'} · ${RARITY_VI[item.rarity] || ''}`.trim(),
-        details: [
-          { label: 'Loại', value: `${CATEGORY_VI[item.category] || 'Vật phẩm'} · ${RARITY_VI[item.rarity] || ''}` },
-          { label: 'Công hiệu', value: effect },
-          ...itemSideRows(item),
-          { label: 'Giá thu mua tại thành', value: `${pricing.sellPrice} linh thạch/đv` },
-          { label: 'Mô tả', value: item.descVi || '—' },
-        ],
+        details,
         iconHint: item.category,
         rarityHint: item.rarity,
         isMuted: false,

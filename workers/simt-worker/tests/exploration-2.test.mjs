@@ -18,7 +18,10 @@ test('regional profiles cover all eleven continents and atmosphere is determinis
 
 test('curated clue chains progress across cities, persist, expire, cap, and archive cleanly', () => {
   assert.equal(Object.keys(CLUE_SOURCES).length, 4);
-  assert.equal(QUEST_CHAINS.length, 4);
+  assert.ok(QUEST_CHAINS.length >= 11);
+  for (const id of ['ancient_tomb_map', 'fallen_sword_saint', 'forbidden_alchemy_vault', 'heavenly_star_relic']) assert.ok(QUEST_CHAINS.some((c) => c.id === id), id);
+  const cityIds = new Set(CITIES.map((c) => c.id));
+  assert.ok(QUEST_CHAINS.every((c) => c.acts.every((a) => cityIds.has(a.cityId))));
   assert.ok(QUEST_CHAINS.every((c) => c.acts.length >= 3 && c.acts.length <= 5 && new Set(c.acts.map((a) => a.cityId)).size > 1));
   const s = makeState(); const store = ensureQuestChainsState(s);
   assert.deepEqual(store.active, []);
@@ -40,7 +43,7 @@ test('curated clue chains progress across cities, persist, expire, cap, and arch
   assert.equal(advanceQuestChainAct(restored, 'ancient_tomb_map', 'study').ok, false);
   const capped = makeState();
   for (const c of QUEST_CHAINS) unlockClue(capped, { chainId: c.id });
-  assert.equal(capped.worldSim.questChains.active.length, 4);
+  assert.equal(capped.worldSim.questChains.active.length, 6);
   capped.clock.dayIndex = 999;
   assert.deepEqual(getActiveMapClues(capped), []);
   capped.worldSim.questChains.active.push(...Array.from({ length: 8 }, (_, i) => ({ chainId: `extra${i}`, clues: [] })));

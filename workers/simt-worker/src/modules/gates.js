@@ -43,6 +43,7 @@ import { scaleFatigueGain } from './constitutions.js';
 import { ensureNpcStates, recordKarmaAction } from './world-sim.js';
 import { endingRewardVi, pushSessionBeat } from './event-beats.js';
 import { computeHeavenlyBoardBonuses } from './heavenly-board.js';
+import { applyAbodeThreat } from './abode-events.js';
 import { computeSocketBonuses } from './talisman-socketing.js';
 import { computeWorkshopArtifactBonuses } from './crafting-workshop.js';
 import { recordDefeatedBossSoul } from './soul-puppets-wounds.js';
@@ -195,13 +196,17 @@ export function ensureInitialGates(state) {
   return sim.gates;
 }
 
-function pickWeightedRank(state) {
+function pickWeightedRank(state, anchorCityId = null) {
   const tier = clamp(Math.trunc(state.cultivation?.realmTier || 0), 0, 5);
   const sim = ensureWorldSimState(state);
   const hasEasy = sim.gates.some((g) => g.rank === 'E' || g.rank === 'D');
   if (!hasEasy) return roll(state, 0, 1) === 0 ? 'E' : 'D';
   const spread = roll(state, -1, 1);
-  const idx = clamp(tier + spread, 0, RANK_ORDER.length - 1);
+  const city = anchorCityId == null ? null : findCity(anchorCityId);
+  const cityDanger = clamp(Math.trunc(Number(city?.dangerLevel) || 1), 1, 5);
+  const idx = city
+    ? clamp(Math.round((cityDanger - 1) * 0.7 + tier * 0.4) + spread, 0, RANK_ORDER.length - 1)
+    : clamp(tier + spread, 0, RANK_ORDER.length - 1);
   return RANK_ORDER[idx];
 }
 
@@ -227,10 +232,17 @@ export function tickGateDays(state, days) {
         reasonVi: `Yêu triều từ ${g.titleVi} (${gateGrade(g.rank).rankVi})`,
         expiresDay: dayNow + 8
       };
+      const abodeThreatNote = (state.abode?.founded && Number(state.abode.cityId) === Number(g.anchorCityId))
+        ? (() => {
+          const rankSeverity = { E: 1, D: 1, C: 2, B: 2, A: 3, S: 4 }[g.rank] ?? 1;
+          const res = applyAbodeThreat(state, { severity: rankSeverity, sourceLabel: `Yêu triều ${g.titleVi}` });
+          return res?.message ? ` ${res.message}` : '';
+        })()
+        : '';
       logChronicle(
         state,
         `Yêu triều tràn khỏi ${g.titleVi}`,
-        `Liệt phùng ${gateGrade(g.rank).rankVi} gần ${g.anchorCityNameVi} không ai phong ấn kịp, yêu triều tràn ra! Giá vật tư tăng mạnh 8 ngày.`,
+        `Liệt phùng ${gateGrade(g.rank).rankVi} gần ${g.anchorCityNameVi} không ai phong ấn kịp, yêu triều tràn ra! Giá vật tư tăng mạnh 8 ngày.${abodeThreatNote}`,
         g.anchorCityId
       );
       if (!Array.isArray(sim.worldFeed)) sim.worldFeed = [];
@@ -261,7 +273,8 @@ export function tickGateDays(state, days) {
       const candidate = HERO_NPCS.find((npc) => {
         const loc = Number(sim.npcLocations?.[npc.id] ?? sim.npcLocations?.[String(npc.id)] ?? npc.cityId ?? 0);
         const st = sim.npcStates?.[npc.id] ?? sim.npcStates?.[String(npc.id)];
-        return loc === g.anchorCityId && (st?.realmTier ?? 1) >= (g.minRealmTier ?? 0);
+        return loc === g.anchorCityId && st?.alive !== false && st?.dead !== true
+          && (st?.realmTier ?? 1) >= (g.minRealmTier ?? 0);
       });
       if (candidate && roll(state, 1, 100) <= 35) {
         const st = sim.npcStates?.[candidate.id] ?? sim.npcStates?.[String(candidate.id)];
@@ -296,10 +309,14 @@ export function tickGateDays(state, days) {
 
   // 3. Refill gates up to MIN_GATES (and occasionally up to MAX_GATES)
   while (sim.gates.length < MIN_GATES) {
-    spawnSingleGate(state, sim, { rank: pickWeightedRank(state) });
+    const nearby = citiesNear(state.player?.currentCityId);
+    const anchor = nearby[roll(state, 0, nearby.length - 1)];
+    spawnSingleGate(state, sim, { rank: pickWeightedRank(state, anchor.id), anchorCityId: anchor.id });
   }
   if (sim.gates.length < MAX_GATES && roll(state, 1, 100) <= Math.min(45, span * 8)) {
-    spawnSingleGate(state, sim, { rank: pickWeightedRank(state) });
+    const nearby = citiesNear(state.player?.currentCityId);
+    const anchor = nearby[roll(state, 0, nearby.length - 1)];
+    spawnSingleGate(state, sim, { rank: pickWeightedRank(state, anchor.id), anchorCityId: anchor.id });
   }
 }
 

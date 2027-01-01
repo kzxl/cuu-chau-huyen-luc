@@ -10,6 +10,7 @@ import { DISHES } from '../src/modules/cooking-data.js';
 import { ITEMS, RECIPES, findItem, isSoldAt } from '../src/modules/economy-data.js';
 import { GEAR, findGear, personalCarryCapacity } from '../src/modules/equipment.js';
 import { confirmReincarnation, triggerLifeEnd } from '../src/modules/reincarnation.js';
+import { isCurioItem } from '../src/modules/curios.js';
 import { TREASURES, findTreasure, treasureStat } from '../src/modules/treasures.js';
 import { evaluateBreakthrough } from '../src/modules/world/cultivation.js';
 import { travelQuote } from '../src/modules/world/travel.js';
@@ -46,7 +47,7 @@ test('every item has an icon, a unique code, a real home city, and the new ones 
     if (item.id < 71) continue;
     assert.ok(item.originCityIds.length > 0 && item.originCityIds.every((id) => cityIds.has(id)), item.code);
     assert.ok(isSoldAt(item, item.originCityIds[0]), item.code);
-    assert.ok(findGear(item.id) || findTreasure(item.id) || used.has(item.id) || item.lifespanYears > 0, `${item.code} has no use`);
+    assert.ok(findGear(item.id) || findTreasure(item.id) || used.has(item.id) || item.lifespanYears > 0 || isCurioItem(item.id), `${item.code} has no use`);
   }
 });
 

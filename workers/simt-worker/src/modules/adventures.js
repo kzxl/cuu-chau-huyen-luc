@@ -63,6 +63,187 @@ const RARE_DELVE_DROPS = [8, 14, 15, 16, 21, 22];
 const BASE_DELVE_DROPS = [5, 10, 13, 17, 20];
 const LONGEVITY_PILL_ID = 112;
 
+/**
+ * Delve flavor by `realm.kind`. Multipliers stay modest (0.9–1.25) so the
+ * 3-floor risk curve keeps its shape; `hazardBias` is a flat add to floor
+ * thresholds. Drop pools are item ids from economy-data.js.
+ */
+export const REALM_KIND_PROFILES = Object.freeze({
+  immortal_peak: {
+    titleVi: 'Tiên Sơn Linh Đỉnh', flavorVi: 'Mây ngũ sắc quấn quanh đỉnh núi, ngọc lộ nhỏ giọt từ vách đá.',
+    hazardBias: -4, expMult: 1.1, qiMult: 1.2, cashMult: 0.9,
+    outerVi: 'Leo qua bậc đá phủ tuyết nơi sườn núi tiên, vốc được ngọc lộ đọng trên lá linh thảo.',
+    innerStanceVi: 'Vân Đài Thủ Vệ', innerWinVi: 'Phá vòng mây mê trận trên Vân Đài, linh hạc dẫn lối tới vườn tiên.', innerFailVi: 'Cuồng phong đỉnh núi quật ngã, trượt chân xuống sườn băng.',
+    sanctumStanceVi: 'Tiên Đỉnh Thủ Hộ', sanctumWinVi: 'Thủ hộ linh cầm cúi đầu, Dao Trì hé lộ kho báu tiên gia!', sanctumFailVi: 'Tiên cầm thủ hộ giương cánh, gió cuốn ngươi khỏi đỉnh núi.',
+    firstDrops: [5, 29, 105, 20], rareDrops: [22, 33, 110, 25], epicDrops: [102, 24, 78]
+  },
+  immortal_isle: {
+    titleVi: 'Hải Ngoại Tiên Đảo', flavorVi: 'Đảo tiên chập chờn giữa biển khói, lầu quỳnh thấp thoáng sau sóng bạc.',
+    hazardBias: -2, expMult: 1.05, qiMult: 1.1, cashMult: 1.15,
+    outerVi: 'Thuyền nhỏ cập bến đảo tiên, nhặt được bảo vật trôi dạt theo triều sương.',
+    innerStanceVi: 'Quỳnh Lâu Mê Trận', innerWinVi: 'Giải mê trận quỳnh lâu, tìm thấy đan phòng phương sĩ thượng cổ.', innerFailVi: 'Sương biển hóa ảo cảnh, lạc bước giữa những hành lang vô tận.',
+    sanctumStanceVi: 'Tiên Đảo Thủ Hộ', sanctumWinVi: 'Hải thú giữ đảo thoái lui, lò đan tiên gia còn ấm hương dược!', sanctumFailVi: 'Sóng dữ nổi lên, đảo tiên chìm vào sương, đành rút khỏi bờ.',
+    firstDrops: [5, 30, 11, 105], rareDrops: [22, 110, 111, 12], epicDrops: [101, 26, 68]
+  },
+  abyss: {
+    titleVi: 'Huyền Uyên Vực Thẳm', flavorVi: 'Vực sâu không đáy, hàn khí và âm hồn trôi nổi trong bóng tối.',
+    hazardBias: 8, expMult: 1.2, qiMult: 1.15, cashMult: 1.0,
+    outerVi: 'Men theo vách vực tối đen, lượm được kỳ vật kẹt giữa khe đá lạnh buốt.',
+    innerStanceVi: 'U Uyên Tà Triều', innerWinVi: 'Chém tan tà triều nơi đáy vực, mở ra hang băng phong ấn cổ vật.', innerFailVi: 'Âm phong cuốn xuống đáy vực, hàn khí thấm xương rút cạn linh lực.',
+    sanctumStanceVi: 'Uyên Để Thủ Hộ', sanctumWinVi: 'Trấn áp cự thú đáy uyên, tàn hồn thượng cổ dâng lên bảo vật!', sanctumFailVi: 'Cự thú đáy uyên thức tỉnh, buộc phải bám dây leo thoát lên.',
+    firstDrops: [13, 47, 30, 20], rareDrops: [15, 53, 100, 25], epicDrops: [98, 87, 9]
+  },
+  beast_domain: {
+    titleVi: 'Vạn Yêu Lãnh Địa', flavorVi: 'Rừng sâu đầy chướng khí, yêu thú giăng lãnh thổ khắp nơi.',
+    hazardBias: 4, expMult: 1.0, qiMult: 1.0, cashMult: 1.1,
+    outerVi: 'Lần theo dấu chân yêu thú ven rừng, thu được chiến lợi phẩm từ bầy thú lạc đàn.',
+    innerStanceVi: 'Yêu Sào Phá Vây', innerWinVi: 'Đánh tan bầy yêu giữ tổ, tìm thấy kho dự trữ của yêu vương.', innerFailVi: 'Bị bầy yêu bủa vây trong sương độc, vừa đánh vừa lui.',
+    sanctumStanceVi: 'Yêu Vương Lãnh Địa', sanctumWinVi: 'Yêu vương gục ngã, vạn yêu tản mác nhường lại lãnh địa!', sanctumFailVi: 'Yêu vương gầm rung cả rừng, buộc phải tháo chạy khỏi lãnh địa.',
+    firstDrops: [45, 46, 34, 56], rareDrops: [35, 104, 51, 90], epicDrops: [55, 96, 107]
+  },
+  ancient_ruin: {
+    titleVi: 'Thượng Cổ Di Tích', flavorVi: 'Phế tích thượng cổ vẫn còn cấm chế và sát khí lởn vởn.',
+    hazardBias: 6, expMult: 1.1, qiMult: 1.0, cashMult: 1.2,
+    outerVi: 'Bới lớp đá vụn ở rìa phế tích, khai quật được cổ vật chôn vùi.',
+    innerStanceVi: 'Cổ Tích Cấm Chế', innerWinVi: 'Phá tầng cấm chế thượng cổ, mở được thạch thất niêm phong.', innerFailVi: 'Cấm chế cổ tích bộc phát, đá sập chắn lối, phải xả linh lực thoát thân.',
+    sanctumStanceVi: 'Di Tích Thủ Hộ', sanctumWinVi: 'Thạch tướng thủ hộ vỡ vụn, bảo khố thượng cổ hiện ra!', sanctumFailVi: 'Thạch tướng thủ hộ bất tử, cấm chế ép ngươi lùi ra ngoài.',
+    firstDrops: [31, 13, 48, 49], rareDrops: [14, 21, 16, 35], epicDrops: [108, 93, 73]
+  },
+  ley_nexus: {
+    titleVi: 'Long Mạch Tế Đàn', flavorVi: 'Long mạch hội tụ nơi tế đàn, thiên địa linh khí thuần hậu.',
+    hazardBias: -6, expMult: 1.0, qiMult: 1.25, cashMult: 0.95,
+    outerVi: 'Đi dọc thần đạo lên tế đàn, nhặt được lễ vật xưa còn vương linh khí.',
+    innerStanceVi: 'Long Mạch Trận Nhãn', innerWinVi: 'Điều hòa trận nhãn long mạch, linh khí cuồn cuộn rót vào kinh mạch.', innerFailVi: 'Long mạch phản phệ, khí huyết đảo lộn phải ngồi điều tức.',
+    sanctumStanceVi: 'Tế Đàn Thủ Hộ', sanctumWinVi: 'Linh long hộ mạch công nhận, tế đàn ban xuống thiên thư!', sanctumFailVi: 'Linh long hộ mạch phẫn nộ, long uy đẩy ngươi khỏi tế đàn.',
+    firstDrops: [13, 17, 20, 10], rareDrops: [43, 91, 109, 41], epicDrops: [84, 44, 97]
+  },
+  grotto: {
+    titleVi: 'Động Thiên Phúc Địa', flavorVi: 'Động thiên thanh u, hương dược và đạo vận lan tỏa khắp vách đá.',
+    hazardBias: -4, expMult: 1.15, qiMult: 1.05, cashMult: 0.9,
+    outerVi: 'Bước vào cửa động rêu phủ, hái được linh dược mọc ven suối ngầm.',
+    innerStanceVi: 'Động Phủ Cấm Chế', innerWinVi: 'Giải cấm chế động phủ, tìm thấy tĩnh thất và đan lô của tiền bối.', innerFailVi: 'Sương độc đan lô rò rỉ, choáng váng lùi khỏi tĩnh thất.',
+    sanctumStanceVi: 'Động Chủ Tàn Niệm', sanctumWinVi: 'Tàn niệm động chủ hài lòng, truyền lại đạo kinh và pháp bảo!', sanctumFailVi: 'Tàn niệm động chủ khảo nghiệm thất bại, bị đẩy khỏi động phủ.',
+    firstDrops: [5, 10, 2, 25], rareDrops: [12, 22, 100, 8], epicDrops: [18, 89, 26]
+  },
+  dragon_palace: {
+    titleVi: 'Hải Để Long Cung', flavorVi: 'Cung điện san hô dưới đáy biển, thủy triều ép nặng từng hơi thở.',
+    hazardBias: 10, expMult: 1.1, qiMult: 1.1, cashMult: 1.25,
+    outerVi: 'Lặn xuống rặng san hô ngoài cung, nhặt được châu báu rơi vãi theo dòng nước.',
+    innerStanceVi: 'Long Cung Hà Binh', innerWinVi: 'Đánh lui tôm binh cua tướng, lẻn vào bảo khố tiền điện Long Cung.', innerFailVi: 'Thủy triều ngầm cuốn phăng, sặc nước rơi mất túi châu báu.',
+    sanctumStanceVi: 'Long Tộc Thủ Hộ', sanctumWinVi: 'Long tướng thủ hộ khuất phục, long châu dạ minh rọi sáng điện ngọc!', sanctumFailVi: 'Long tướng quẫy đuôi dậy sóng, buộc phải ngoi lên mặt biển.',
+    firstDrops: [30, 50, 4, 13], rareDrops: [15, 53, 21, 72], epicDrops: [68, 107, 9]
+  },
+  sword_sect: {
+    titleVi: 'Kiếm Tông Cổ Địa', flavorVi: 'Nghìn thanh cổ kiếm cắm trên vách, kiếm ý vẫn ngân vang.',
+    hazardBias: 5, expMult: 1.15, qiMult: 0.95, cashMult: 1.0,
+    outerVi: 'Đi qua rừng kiếm gãy dưới chân núi, thu được kiếm phôi và quặng còn lành.',
+    innerStanceVi: 'Kiếm Trủng Kiếm Ý', innerWinVi: 'Lĩnh ngộ kiếm ý trong kiếm trủng, vạn kiếm thu quang nhường lối.', innerFailVi: 'Kiếm khí tàn lưu xé rách đạo bào, máu loang trên đá.',
+    sanctumStanceVi: 'Kiếm Linh Thủ Hộ', sanctumWinVi: 'Kiếm linh thủ hộ quy phục, thần kiếm rời vách đá về tay ngươi!', sanctumFailVi: 'Kiếm linh thủ hộ xuất vạn kiếm, ép ngươi rút khỏi kiếm các.',
+    firstDrops: [31, 77, 13, 20], rareDrops: [16, 72, 74, 21], epicDrops: [64, 108, 73]
+  },
+  star_ruin: {
+    titleVi: 'Tinh Vẫn Cổ Trận', flavorVi: 'Thiên thạch rực sáng và tàn trận tinh tú vận chuyển theo sao trời.',
+    hazardBias: 6, expMult: 1.2, qiMult: 1.05, cashMult: 1.05,
+    outerVi: 'Dạo quanh hố thiên thạch phát sáng, nhặt được tinh thiết còn ấm hơi sao.',
+    innerStanceVi: 'Tinh Trận Vận Chuyển', innerWinVi: 'Suy diễn quỹ đạo tinh tú, giải được tàn trận giữ đài quan tinh.', innerFailVi: 'Tinh trận đột nhiên xoay chuyển, sao băng trút xuống như mưa.',
+    sanctumStanceVi: 'Tinh Thần Thủ Hộ', sanctumWinVi: 'Tinh linh thủ hộ tan thành ánh sao, lộ ra bảo vật hồng hoang!', sanctumFailVi: 'Tinh linh thủ hộ gọi sao rơi, buộc phải rút khỏi tinh đài.',
+    firstDrops: [13, 31, 48, 20], rareDrops: [95, 21, 43, 109], epicDrops: [108, 84, 97]
+  }
+});
+
+/** Elemental aura by `realm.element`: small tactical modifier + bonus drop pool (economy-data.js ids). */
+export const REALM_ELEMENT_PROFILES = Object.freeze({
+  gold: { auraVi: 'Canh Kim Sát Khí', hazardVi: 'Kim khí sắc bén cứa rách hộ thể cương khí.', hazardBias: 4, expPct: 10, qiFlat: 0, cashPct: 0, insightBonus: 0, bonusChance: 30, bonusDrops: [49, 40, 54] },
+  jade: { auraVi: 'Thanh Mộc Sinh Cơ', hazardVi: 'Dây leo linh mộc quấn chân, chướng khí làm chậm bước.', hazardBias: -3, expPct: 0, qiFlat: 6, cashPct: 0, insightBonus: 0, bonusChance: 35, bonusDrops: [29, 51, 33] },
+  azure: { auraVi: 'Huyền Thủy Hàn Triều', hazardVi: 'Hàn triều đóng băng kinh mạch, linh lực vận chuyển trì trệ.', hazardBias: 2, expPct: 0, qiFlat: 10, cashPct: 0, insightBonus: 0, bonusChance: 30, bonusDrops: [15, 53, 30] },
+  crimson: { auraVi: 'Xích Viêm Hỏa Mạch', hazardVi: 'Dung nham và hỏa độc thiêu đốt, mỗi bước đều bỏng rát.', hazardBias: 6, expPct: 0, qiFlat: 0, cashPct: 15, insightBonus: 0, bonusChance: 30, bonusDrops: [14, 52, 39] },
+  violet: { auraVi: 'Tử U Huyền Khí', hazardVi: 'Sương tím u minh dẫn động tâm ma, thần thức chao đảo.', hazardBias: 3, expPct: 5, qiFlat: 0, cashPct: 0, insightBonus: 1, bonusChance: 25, bonusDrops: [25, 104, 110] }
+});
+
+const DEFAULT_KIND_PROFILE = Object.freeze({
+  titleVi: 'Bí Cảnh Vô Danh', flavorVi: 'Linh khí hỗn loạn, không rõ lai lịch.',
+  hazardBias: 0, expMult: 1, qiMult: 1, cashMult: 1,
+  outerVi: 'Khói linh khí tan ra nơi Ngoại Vi, phát hiện bảo túi tán tu để lại.',
+  innerStanceVi: 'Nội Điện Phá Trận', innerWinVi: 'Phá giải trận cổ Nội Điện, linh quang rực rỡ hiện ra.', innerFailVi: 'Vấp phải sát trận ẩn dưới gạch đá, buộc phải xả linh lực thoát thân.',
+  sanctumStanceVi: 'Cấm Địa Thủ Hộ', sanctumWinVi: 'Phá giải Cấm Địa Cổ Tích, trảm thủ hộ thú!', sanctumFailVi: 'Bị thủ hộ thú Cấm Địa đẩy lùi.',
+  firstDrops: BASE_DELVE_DROPS, rareDrops: RARE_DELVE_DROPS, epicDrops: EPIC_DELVE_DROPS
+});
+const DEFAULT_ELEMENT_PROFILE = Object.freeze({ auraVi: 'Hỗn Nguyên Linh Khí', hazardVi: 'Linh khí hỗn tạp, khó đoán trước.', hazardBias: 0, expPct: 0, qiFlat: 0, cashPct: 0, insightBonus: 0, bonusChance: 0, bonusDrops: [] });
+
+/** Tier-5 realms ("Thái Cổ Cấm Cảnh"): harder floors, richer rewards, legendary-grade sanctum pool. */
+export const APEX_REALM_TIER = 5;
+const APEX_PROFILE = Object.freeze({ labelVi: 'Thái Cổ Cấm Cảnh', hazardMult: 1.25, hazardBias: 12, rewardMult: 1.5, bonusChance: 25, fame: 20, epicDrops: [27, 99, 114, 106] });
+
+/**
+ * Combine kind + element (+ apex for minRealmTier >= 5) into one delve profile.
+ * Unknown kind/element fall back to the legacy flat pools with neutral modifiers.
+ */
+export function getRealmDelveProfile(realm) {
+  const kindKey = String(realm?.kind ?? '');
+  const elementKey = String(realm?.element ?? '');
+  const kindKnown = Object.hasOwn(REALM_KIND_PROFILES, kindKey);
+  const elementKnown = Object.hasOwn(REALM_ELEMENT_PROFILES, elementKey);
+  const k = kindKnown ? REALM_KIND_PROFILES[kindKey] : DEFAULT_KIND_PROFILE;
+  const el = elementKnown ? REALM_ELEMENT_PROFILES[elementKey] : DEFAULT_ELEMENT_PROFILE;
+  const apex = Number(realm?.minRealmTier ?? 0) >= APEX_REALM_TIER;
+  const reward = apex ? APEX_PROFILE.rewardMult : 1;
+  const round2 = (v) => Math.round(v * 100) / 100;
+  return {
+    kind: kindKnown ? kindKey : 'unknown',
+    element: elementKnown ? elementKey : 'unknown',
+    kindKnown,
+    elementKnown,
+    apex,
+    titleVi: apex ? `${APEX_PROFILE.labelVi} · ${k.titleVi}` : k.titleVi,
+    flavorVi: k.flavorVi,
+    auraVi: el.auraVi,
+    hazardVi: el.hazardVi,
+    expMult: round2(k.expMult * (1 + el.expPct / 100) * reward),
+    qiMult: round2(k.qiMult * reward),
+    cashMult: round2(k.cashMult * (1 + el.cashPct / 100) * reward),
+    qiFlat: el.qiFlat,
+    insightBonus: el.insightBonus,
+    hazardMult: apex ? APEX_PROFILE.hazardMult : 1,
+    hazardBias: k.hazardBias + el.hazardBias + (apex ? APEX_PROFILE.hazardBias : 0),
+    bonusChance: Math.min(100, el.bonusChance + (apex ? APEX_PROFILE.bonusChance : 0)),
+    fameBonus: apex ? APEX_PROFILE.fame : 0,
+    steps: {
+      outerVi: k.outerVi,
+      innerStanceVi: k.innerStanceVi,
+      innerWinVi: k.innerWinVi,
+      innerFailVi: k.innerFailVi,
+      sanctumStanceVi: k.sanctumStanceVi,
+      sanctumWinVi: k.sanctumWinVi,
+      sanctumFailVi: k.sanctumFailVi
+    },
+    firstDrops: [...k.firstDrops],
+    rareDrops: [...k.rareDrops],
+    epicDrops: apex ? [...k.epicDrops, ...APEX_PROFILE.epicDrops] : [...k.epicDrops],
+    bonusDrops: [...el.bonusDrops]
+  };
+}
+
+/** Threshold for a delve floor under a profile (floor 2 base: 24/40, floor 3: 30/62). */
+export function delveFloorThreshold(dangerLevel, floor, profile) {
+  const base = floor >= 3 ? dangerLevel * 30 + 62 : dangerLevel * 24 + 40;
+  return Math.max(1, Math.round(base * (profile?.hazardMult ?? 1)) + (profile?.hazardBias ?? 0));
+}
+
+function sessionDelveProfile(session) {
+  const realm = findMysticRealm(session.realmCode);
+  return getRealmDelveProfile(realm ?? { kind: session.realmKind, element: session.realmElement, minRealmTier: session.realmMinTier ?? 0 });
+}
+
+function pickFrom(state, pool) {
+  return pool[roll(state, 0, pool.length - 1)];
+}
+
+/** Elemental bonus drop roll; returns an item id or null. */
+function rollElementBonus(state, profile) {
+  if (!profile.bonusDrops.length || profile.bonusChance <= 0) return null;
+  return roll(state, 1, 100) <= profile.bonusChance ? pickFrom(state, profile.bonusDrops) : null;
+}
+
 function qtyAt(state, cityId, itemId) {
   const bag = state.bag?.[cityId];
   if (!bag) return 0;
@@ -630,10 +811,11 @@ export function startDelve(state, realmCode) {
   if (cd > 0) throw new SimError('mystic.cooldown', `${realm.nameVi} còn ${cd} ngày phong ấn.`);
 
   const rootMult = getSpiritRootTier(ensureCultivationState(state).rootGrade).expMult * constitutionExpMult(state);
-  const baseExp = Math.round((14 + realm.dangerLevel * 7) * rootMult);
-  const baseQi = 8 + realm.dangerLevel * 3;
-  const baseCash = 30 + realm.dangerLevel * 18;
-  const firstItem = BASE_DELVE_DROPS[roll(state, 0, BASE_DELVE_DROPS.length - 1)];
+  const profile = getRealmDelveProfile(realm);
+  const baseExp = Math.round((14 + realm.dangerLevel * 7) * rootMult * profile.expMult);
+  const baseQi = Math.round((8 + realm.dangerLevel * 3) * profile.qiMult) + profile.qiFlat;
+  const baseCash = Math.round((30 + realm.dangerLevel * 18) * profile.cashMult);
+  const firstItem = pickFrom(state, profile.firstDrops);
 
   const session = {
     kind: 'delve',
@@ -644,9 +826,14 @@ export function startDelve(state, realmCode) {
     realmId: realm.id,
     realmCode: realm.code,
     realmNameVi: realm.nameVi,
+    realmKind: profile.kind,
+    realmElement: profile.element,
+    realmMinTier: realm.minRealmTier ?? 0,
+    apex: profile.apex,
+    profileVi: `${profile.titleVi} · ${profile.auraVi}`,
     dangerLevel: realm.dangerLevel,
-    loot: { exp: baseExp, qi: baseQi, cash: baseCash, insights: 0, foundation: 2, fame: 4, items: [firstItem] },
-    narrativeVi: `Đặt chân vào Ngoại Vi ${realm.nameVi}. Ngươi đã nhặt được +${baseExp} Tu Vi, +${baseCash} linh thạch và 1 ${findItem(firstItem)?.nameVi}. Tiến sâu hay thu bảo rút lui?`,
+    loot: { exp: baseExp, qi: baseQi, cash: baseCash, insights: 0, foundation: 2, fame: 4 + profile.fameBonus, items: [firstItem] },
+    narrativeVi: `Đặt chân vào Ngoại Vi ${realm.nameVi} (${profile.titleVi} · ${profile.auraVi}). ${profile.flavorVi} Ngươi đã nhặt được +${baseExp} Tu Vi, +${baseCash} linh thạch và 1 ${findItem(firstItem)?.nameVi}. Tiến sâu hay thu bảo rút lui?`,
     log: [],
     beats: [],
     metrics: [],
@@ -657,9 +844,12 @@ export function startDelve(state, realmCode) {
     phaseVi: 'Tầng 1 · Ngoại Vi',
     actorVi: realm.nameVi,
     tone: 'positive',
-    textVi: `Khói linh khí tan ra nơi Ngoại Vi, phát hiện bảo túi tán tu để lại: 1 ${findItem(firstItem)?.nameVi}.`,
+    textVi: `${profile.steps.outerVi} Thu được 1 ${findItem(firstItem)?.nameVi}.`,
     deltaVi: `+${baseExp} TV · +${baseCash} linh thạch`
   });
+  if (profile.apex) {
+    pushSessionBeat(session, { step: 1, phaseVi: APEX_PROFILE.labelVi, actorVi: realm.nameVi, tone: 'danger', textVi: `Uy áp thái cổ đè nặng: ${profile.hazardVi}`, deltaVi: `Hiểm ×${profile.hazardMult} · Thưởng ×${APEX_PROFILE.rewardMult}` });
+  }
   refreshDelveView(state, session);
   state.activeSession = session;
   return { message: `Bước vào Ngoại Vi ${realm.nameVi}. Có thể rút lui giữ bảo hoặc mạo hiểm xuống tầng 2.`, daysAdvanced: 0 };
@@ -707,12 +897,13 @@ export function actDelve(state, choiceKey) {
   const lck = state.player?.attributes?.lck ?? 50;
   const dao = state.cultivation?.daoPath;
   const pathBonus = (dao === 'formation' || dao === 'talisman' || dao === 'beast') ? 15 : 0;
+  const profile = sessionDelveProfile(session);
 
   if (nextFloor === 2) {
     session.step = 2;
     const realm = findMysticRealm(session.realmCode);
     const biome = biomeOfCity(realm?.anchorCitadelId ?? cityId);
-    const baseThreshold = session.dangerLevel * 24 + 40;
+    const baseThreshold = delveFloorThreshold(session.dangerLevel, 2, profile);
     const enemies = guaranteed ? null : buildWildPack(state, { biomeInfo: biome, step: 2, baseThreshold, seedSalt: `delve:${session.realmCode}:2` });
     const autoSkill = guaranteed ? null : selectCombatSkill(state, { contextKey: `delve:${session.realmCode}`, floor: 2, enemies });
     const autoSkillBonus = autoSkill?.source === 'equipped_skill' ? (autoSkill.powerBonus ?? 0) : 0;
@@ -739,7 +930,7 @@ export function actDelve(state, choiceKey) {
       isSkillAction: Boolean(autoSkill),
       floor: 2,
       titleVi: session.realmNameVi,
-      stanceLabelVi: 'Nội Điện Phá Trận',
+      stanceLabelVi: profile.steps.innerStanceVi,
       enemyName: enemies?.[0]?.nameVi || 'Thú hộ trận',
       enemyGlyph: enemies?.[0]?.glyph || '妖',
       playerPower: score,
@@ -759,23 +950,27 @@ export function actDelve(state, choiceKey) {
       recordGearDeed(state, 'weapon', { kind: 'battle', summary: `Thắng tầng 2 bí cảnh ${session.realmNameVi}`, killDelta: enemies?.length || 1, battleDelta: 1 });
       const addExp = Math.round(session.loot.exp * 0.8);
       const addCash = Math.round(session.loot.cash * 0.8);
-      const drop = RARE_DELVE_DROPS[roll(state, 0, RARE_DELVE_DROPS.length - 1)];
+      const drop = pickFrom(state, profile.rareDrops);
+      const bonusDrop = rollElementBonus(state, profile);
+      const insightGain = 1 + profile.insightBonus;
       session.loot.exp += addExp;
-      session.loot.qi += 12;
+      session.loot.qi += Math.round(12 * profile.qiMult) + profile.qiFlat;
       session.loot.cash += addCash;
-      session.loot.insights += 1;
+      session.loot.insights += insightGain;
       session.loot.fame += 8;
       session.loot.items.push(drop);
-      session.narrativeVi = `Vượt qua trận cổ Nội Điện! Thu thêm +${addExp} Tu Vi, +${addCash} linh thạch, +1 Ngộ đạo và 1 ${findItem(drop)?.nameVi}. Tiến vào Cấm Địa cuối cùng?`;
-      pushSessionBeat(session, { step: 2, phaseVi: 'Tầng 2 · Nội Điện', actorVi: 'Ngươi', tone: 'epic', textVi: `Phá giải trận cổ Nội Điện, nhặt được ${findItem(drop)?.nameVi} phát linh quang rực rỡ!`, deltaVi: `+${addExp} TV · +1 Ngộ đạo` });
+      if (bonusDrop != null) session.loot.items.push(bonusDrop);
+      const bonusVi = bonusDrop != null ? ` và ${profile.auraVi} kết tinh 1 ${findItem(bonusDrop)?.nameVi}` : '';
+      session.narrativeVi = `${profile.steps.innerWinVi} Thu thêm +${addExp} Tu Vi, +${addCash} linh thạch, +${insightGain} Ngộ đạo, 1 ${findItem(drop)?.nameVi}${bonusVi}. Tiến vào Cấm Địa cuối cùng?`;
+      pushSessionBeat(session, { step: 2, phaseVi: 'Tầng 2 · Nội Điện', actorVi: 'Ngươi', tone: 'epic', textVi: `${profile.steps.innerWinVi} Nhặt được ${findItem(drop)?.nameVi}${bonusVi}!`, deltaVi: `+${addExp} TV · +${insightGain} Ngộ đạo` });
     } else {
       const lostCash = Math.round(session.loot.cash * 0.2);
       session.loot.cash = Math.max(0, session.loot.cash - lostCash);
       const delveFailFatigue = applyLoseFatigueCut(14, autoSkill);
       state.player.fatigue = clamp((state.player.fatigue || 0) + scaleFatigueGain(state, delveFailFatigue), 0, 100);
       state.player.stamina = Math.max(0, (state.player.stamina || 0) - 14);
-      session.narrativeVi = `Sập bẫy cổ trận ở Nội Điện! Mệt +14, rơi ${lostCash} linh thạch. Nên rút lui hay mạo hiểm tiến vào Cấm Địa?`;
-      pushSessionBeat(session, { step: 2, phaseVi: 'Tầng 2 · Cạm Bẫy', actorVi: 'Cổ Trận', tone: 'danger', textVi: `Vấp phải sát trận ẩn dưới gạch đá, buộc phải xả linh lực thoát thân.`, deltaVi: `-${lostCash} linh thạch · +14 mệt` });
+      session.narrativeVi = `${profile.steps.innerFailVi} ${profile.hazardVi} Mệt +14, rơi ${lostCash} linh thạch. Nên rút lui hay mạo hiểm tiến vào Cấm Địa?`;
+      pushSessionBeat(session, { step: 2, phaseVi: 'Tầng 2 · Cạm Bẫy', actorVi: profile.auraVi, tone: 'danger', textVi: profile.steps.innerFailVi, deltaVi: `-${lostCash} linh thạch · +14 mệt` });
     }
     refreshDelveView(state, session);
     return clash ? { message: `Đã vào Tầng 2 (Nội Điện) của ${session.realmNameVi}.`, daysAdvanced: 1, clash } : { message: `Đã vào Tầng 2 (Nội Điện) của ${session.realmNameVi}.`, daysAdvanced: 1 };
@@ -785,7 +980,7 @@ export function actDelve(state, choiceKey) {
   session.step = 3;
   const realm = findMysticRealm(session.realmCode);
   const biome = biomeOfCity(realm?.anchorCitadelId ?? cityId);
-  const baseBossThreshold = session.dangerLevel * 30 + 62;
+  const baseBossThreshold = delveFloorThreshold(session.dangerLevel, 3, profile);
   const bossEnemies = guaranteed ? null : buildWildPack(state, { biomeInfo: biome, step: 3, baseThreshold: baseBossThreshold, seedSalt: `delve:${session.realmCode}:3` });
   const bossSkill = guaranteed ? null : selectCombatSkill(state, { contextKey: `delve:${session.realmCode}`, floor: 3, enemies: bossEnemies });
   const bossSkillBonus = bossSkill?.source === 'equipped_skill' ? (bossSkill.powerBonus ?? 0) : 0;
@@ -813,7 +1008,7 @@ export function actDelve(state, choiceKey) {
     isSkillAction: Boolean(bossSkill),
     floor: 3,
     titleVi: session.realmNameVi,
-    stanceLabelVi: 'Cấm Địa Thủ Hộ',
+    stanceLabelVi: profile.steps.sanctumStanceVi,
     enemyName: bossLead?.nameVi || 'Thủ hộ thú',
     enemyGlyph: bossLead?.glyph || '王',
     playerPower: bossScore,
@@ -833,17 +1028,21 @@ export function actDelve(state, choiceKey) {
     if (bossEnemies) for (const u of bossEnemies) recordBestiaryKill(state, { ...u, count: 1 });
     const addExp = Math.round(session.loot.exp * 0.6) + 25;
     const addCash = Math.round(session.loot.cash * 0.6) + 60;
-    const drop = EPIC_DELVE_DROPS[roll(state, 0, EPIC_DELVE_DROPS.length - 1)];
+    const drop = pickFrom(state, profile.epicDrops);
     const partDrop = biome.primaryDropIds?.[0] ?? 45;
+    const bonusDrop = profile.apex ? pickFrom(state, profile.bonusDrops.length ? profile.bonusDrops : profile.rareDrops) : rollElementBonus(state, profile);
     session.loot.exp += addExp;
-    session.loot.qi += 20;
+    session.loot.qi += Math.round(20 * profile.qiMult) + profile.qiFlat;
     session.loot.cash += addCash;
     session.loot.insights += 2;
     session.loot.foundation += 6;
-    session.loot.fame += 25;
+    session.loot.fame += 25 + profile.fameBonus;
     session.loot.items.push(drop, partDrop);
-    if (session.dangerLevel >= 4 && roll(state, 1, 100) <= 12) session.loot.items.push(LONGEVITY_PILL_ID);
-    const fin = finalizeDelve(state, session, `Phá giải Cấm Địa Cổ Tích, trảm thủ hộ thú! (+1 ${findItem(drop)?.nameVi}, +1 ${findItem(partDrop)?.nameVi}, +2 Ngộ đạo)`);
+    if (bonusDrop != null) session.loot.items.push(bonusDrop);
+    const longevityChance = profile.apex ? 30 : 12;
+    if ((session.dangerLevel >= 4 || profile.apex) && roll(state, 1, 100) <= longevityChance) session.loot.items.push(LONGEVITY_PILL_ID);
+    const bonusVi = bonusDrop != null ? `, +1 ${findItem(bonusDrop)?.nameVi}` : '';
+    const fin = finalizeDelve(state, session, `${profile.steps.sanctumWinVi} (+1 ${findItem(drop)?.nameVi}, +1 ${findItem(partDrop)?.nameVi}${bonusVi}, +2 Ngộ đạo)`);
     fin.daysAdvanced = 1;
     return bossClash ? { ...fin, clash: bossClash } : fin;
   }
@@ -856,7 +1055,7 @@ export function actDelve(state, choiceKey) {
   const bossFailFatigue = applyLoseFatigueCut(22, bossSkill);
   state.player.fatigue = clamp((state.player.fatigue || 0) + scaleFatigueGain(state, bossFailFatigue), 0, 100);
   state.player.stamina = Math.max(0, (state.player.stamina || 0) - 20);
-  const fin = finalizeDelve(state, session, 'Bị thủ hộ thú Cấm Địa đẩy lùi, giữ lại 45% chiến lợi phẩm.');
+  const fin = finalizeDelve(state, session, `${profile.steps.sanctumFailVi} Giữ lại 45% chiến lợi phẩm.`);
   fin.daysAdvanced = 1;
   return bossClash ? { ...fin, clash: bossClash } : fin;
 }

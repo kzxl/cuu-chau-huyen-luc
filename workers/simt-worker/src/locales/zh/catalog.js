@@ -46,6 +46,9 @@ const NAME_OVERRIDES = {
   'Hải Tinh Diêm': '海精盐', 'Linh Thú Đại': '灵兽袋', 'Trấn Hồn Linh': '镇魂铃', 'Rèn Kiếm Phôi Thục Sơn': '锻造蜀山剑胚',
   'Tụ Mảnh Long Châu': '聚合龙珠碎片', 'Chế Đai Da Yêu Thú': '制妖兽皮带', 'Rèn Nham Giáp Huyền Thiết': '锻造玄铁岩甲',
   'Vẽ Bùa Hộ Thân': '绘制护身符',
+  'Vật Lạ Phủ Bụi': '尘封异物', 'Chìa Đồng Gỉ Sét': '锈蚀铜钥', 'Ngọc Giản Sứt Góc': '残角玉简',
+  'Cuộn Giấy Ám Khói': '烟熏古卷', 'Lư Hương Sứt Miệng': '缺口香炉', 'Lệnh Bài Trúc Úa': '枯竹令牌',
+  'Hạt Châu Đục Mờ': '浊雾宝珠', 'Khúc Xương Bọc Tro': '灰裹古骨',
 };
 const lexicon = { spirit: '灵', qi: '气', jade: '玉', sword: '剑', blade: '刃', armor: '甲', pill: '丹', herb: '草', flower: '花', tea: '茶', rice: '米', beast: '妖兽', core: '核', pearl: '珠', ring: '戒', belt: '带', talisman: '符', rune: '纹', thunder: '雷', fire: '火', frost: '寒', ice: '冰', wind: '风', cloud: '云', mist: '雾', dragon: '龙', ancient: '古', dark: '玄', iron: '铁', silver: '银', gold: '金', crystal: '晶', stone: '石', wood: '木', water: '水', earth: '土', moon: '月', void: '虚', mount: '坐骑', incense: '香', storage: '纳物', master: '宗师', seal: '印', cultivation: '修行', guild: '会', meal: '膳', broth: '羹', soup: '汤', powder: '散', blood: '血', bone: '骨', scale: '鳞', sea: '海', salt: '盐', bamboo: '竹', dew: '露', silk: '丝' };
 const codeWords = (code) => String(code).toLowerCase().split(/[_-]+/).map((part) => lexicon[part] || part).join('');

@@ -45,7 +45,7 @@ import { executeExpansionCommand, previewExpansionCommand, renderLineageScreen, 
 import { tickGuildDays } from './guilds.js';
 import { tickLifespanDays } from './adventures.js';
 import { tickAuctionDays } from './auction-nemesis.js';
-import { tickAbodeAndEventsDays } from './abode-events.js';
+import { tickAbodeAndEventsDays, tickTournamentDay } from './abode-events.js';
 import { awaitingCare, renderPartySection, tickParty } from './party.js';
 import { jobBoardView, lateJobAlerts, tickJobs } from './town-jobs.js';
 import { noticeNews, tickNotices } from './notices.js';
@@ -758,6 +758,7 @@ export class SimEngine {
     if (pending > 0) shiftClock(this.state, pending);
     syncTurn(this.state);
     const elapsed = Math.max(requested, Math.max(0, (this.state.clock.dayIndex ?? 0) - beforeDayIndex));
+    const finalDayIndex = this.state.clock.dayIndex;
     if (elapsed <= 0) {
       tickParty(this.state); // a teleport takes no time, but companions come along
       return { daysAdvanced: 0, report: null };
@@ -766,8 +767,25 @@ export class SimEngine {
     tickExpansionDays(this.state, elapsed);
     tickGuildDays(this.state, elapsed);
     tickLifespanDays(this.state, elapsed);
-    tickAuctionDays(this.state, elapsed);
-    tickAbodeAndEventsDays(this.state, elapsed);
+    const startDay = beforeDayIndex + 1;
+    const dailyCap = 360;
+    const replayStartDay = elapsed > dailyCap ? finalDayIndex - dailyCap + 1 : startDay;
+    const macroDays = Math.max(0, elapsed - dailyCap);
+    try {
+      if (macroDays > 0) {
+        this.state.clock.dayIndex = finalDayIndex - dailyCap;
+        tickAuctionDays(this.state, macroDays);
+      }
+      for (let day = replayStartDay; day <= finalDayIndex; day += 1) {
+        this.state.clock.dayIndex = day;
+        tickAuctionDays(this.state, 1);
+        tickTournamentDay(this.state);
+      }
+    } finally {
+      this.state.clock.dayIndex = finalDayIndex;
+    }
+    // Passive abode yields round once per call, so keep yields span-aggregated while tournament replays daily above.
+    tickAbodeAndEventsDays(this.state, elapsed, { skipTournament: true });
     tickTacticsAvatarQueueDays(this.state, elapsed);
     tickSpiritBeastsDays(this.state, elapsed);
     tickWoundsDays(this.state);
@@ -775,7 +793,18 @@ export class SimEngine {
     const capTier = CULTIVATION_TIERS.find((t) => t.tier === (cult?.realmTier ?? 0)) ?? CULTIVATION_TIERS[0];
     const atRealmCap = (cult?.realmTier ?? 0) < 5 && (cult?.cultivationExp ?? 0) >= (capTier.expMax ?? Number.POSITIVE_INFINITY);
     if (atRealmCap || this.state.player?.flameTrib) tickFlameTribDays(this.state, elapsed, { atRealmCap });
-    tickGateDays(this.state, elapsed);
+    try {
+      if (macroDays > 0) {
+        this.state.clock.dayIndex = finalDayIndex - dailyCap;
+        tickGateDays(this.state, macroDays);
+      }
+      for (let day = replayStartDay; day <= finalDayIndex; day += 1) {
+        this.state.clock.dayIndex = day;
+        tickGateDays(this.state, 1);
+      }
+    } finally {
+      this.state.clock.dayIndex = finalDayIndex;
+    }
     tickWorldEvents(this.state, elapsed);
     tickLivingWorld(this.state, elapsed);
     tickNpcInteractions(this.state, elapsed);

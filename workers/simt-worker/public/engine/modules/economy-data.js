@@ -118,6 +118,15 @@ export const ITEMS = [
   { id: 112, code: 'lifespan_elixir_low', nameVi: 'Thọ Nguyên Đan (Hạ)', category: 'pill', rarity: 'uncommon', basePrice: 260, originCityIds: [54], lifespanYears: 30, descVi: 'Linh đan kéo dài thọ nguyên cho Đạo Lữ đã kết duyên (+30 năm, dùng tối đa 3 viên).' },
   { id: 113, code: 'lifespan_elixir_mid', nameVi: 'Thọ Nguyên Đan (Trung)', category: 'pill', rarity: 'epic', basePrice: 780, originCityIds: [46], lifespanYears: 120, descVi: 'Linh đan quý kéo dài thọ nguyên cho Đạo Lữ đã kết duyên (+120 năm, giảm dần mỗi lần).' },
   { id: 114, code: 'lifespan_elixir_high', nameVi: 'Thọ Nguyên Đan (Thượng)', category: 'pill', rarity: 'legendary', basePrice: 2400, originCityIds: [50], lifespanYears: 400, descVi: 'Thần đan thượng phẩm kéo dài thọ nguyên cho Đạo Lữ đã kết duyên (+400 năm, giảm dần mỗi lần).' },
+  // Dusty curios: mundane facades sold by peddlers; what hides inside lives only in curios.js.
+  { id: 115, code: 'dusty_bundle', nameVi: 'Vật Lạ Phủ Bụi', category: 'curio', rarity: 'common', basePrice: 44, source: 'curio', originCityIds: [1, 16], descVi: 'Một vật bọc bụi dày cả tấc, gõ vào nghe đục, chủ sạp cũng không nhớ nhặt được ở đâu. Bên trong thoáng có linh khí ẩn giấu.' },
+  { id: 116, code: 'rusty_bronze_key', nameVi: 'Chìa Đồng Gỉ Sét', category: 'curio', rarity: 'uncommon', basePrice: 48, source: 'curio', originCityIds: [3, 19], descVi: 'Chìa khóa đồng xỉn màu, răng chìa mòn vẹt, gỉ xanh bám kín cán. Cầm lâu thấy lòng bàn tay hơi ấm, như có linh khí ngủ say.' },
+  { id: 117, code: 'cracked_jade_slip', nameVi: 'Ngọc Giản Sứt Góc', category: 'curio', rarity: 'uncommon', basePrice: 62, source: 'curio', originCityIds: [40, 43], descVi: 'Thẻ ngọc mờ đục, sứt một góc, chữ khắc mòn gần hết. Áp lên trán chỉ nghe ù ù như gió thổi từ rất xa.' },
+  { id: 118, code: 'soot_sealed_scroll', nameVi: 'Cuộn Giấy Ám Khói', category: 'curio', rarity: 'common', basePrice: 55, source: 'curio', originCityIds: [2, 44], descVi: 'Cuộn giấy cũ ám khói đen, dây buộc cứng queo không gỡ nổi. Mùi khói lẫn chút hương lạ khó gọi tên.' },
+  { id: 119, code: 'chipped_incense_urn', nameVi: 'Lư Hương Sứt Miệng', category: 'curio', rarity: 'uncommon', basePrice: 52, source: 'curio', originCityIds: [15, 67], descVi: 'Lư hương men rạn, miệng sứt một mảnh, đáy còn lớp tro nguội. Đặt xuống bàn thấy sợi khói mảnh như muốn bốc lên.' },
+  { id: 120, code: 'stained_bamboo_token', nameVi: 'Lệnh Bài Trúc Úa', category: 'curio', rarity: 'common', basePrice: 46, source: 'curio', originCityIds: [13, 46], descVi: 'Thẻ trúc úa vàng, mặt trước khắc chữ đã nhòe, mặt sau còn vết son cũ. Chủ sạp bảo nhặt được bên một lữ điếm ven đường.' },
+  { id: 121, code: 'cloudy_glass_bead', nameVi: 'Hạt Châu Đục Mờ', category: 'curio', rarity: 'common', basePrice: 38, source: 'curio', originCityIds: [6, 47], descVi: 'Hạt châu tròn đục như sương sớm, soi dưới đèn thấy một vệt sáng chạy qua rồi tắt. Chủ sạp bảo vớt từ đáy giếng cạn.' },
+  { id: 122, code: 'ash_wrapped_bone', nameVi: 'Khúc Xương Bọc Tro', category: 'curio', rarity: 'uncommon', basePrice: 74, source: 'curio', originCityIds: [20, 37], descVi: 'Khúc xương trắng bọc lớp tro xám mịn, gói trong mảnh vải cũ. Đêm đặt cạnh gối thì nghe tiếng gõ khe khẽ.' },
 ];
 
 // Overseas cities sell their own local goods at the origin discount.
@@ -198,7 +207,7 @@ export const CATEGORY_VI = {
   armor: 'Hộ giáp', mount: 'Linh thú', incense: 'Linh hương', gem: 'Châu ngọc', pill: 'Đan dược',
   ore: 'Linh khoáng', weapon: 'Pháp khí', talisman: 'Phù lục', scripture: 'Đạo kinh', relic: 'Dị bảo',
   ring: 'Nhẫn trữ', belt: 'Đai trữ', beastpart: 'Yêu tài', dish: 'Linh thiện',
-  treasure: 'Kỳ trân', wine: 'Linh tửu'
+  treasure: 'Kỳ trân', wine: 'Linh tửu', curio: 'Vật lạ'
 };
 
 /** The auction house visits these in turn. */
@@ -222,7 +231,7 @@ export function itemGroup(category) {
 /** Markets carry ordinary goods everywhere; wild monster parts and earth/heaven treasures only sell at origin cities. */
 export function isSoldAt(item, cityId) {
   if (item.source === 'cooked') return false;
-  if (item.source === 'wild') return item.originCityIds.includes(Number(cityId));
+  if (item.source === 'wild' || item.source === 'curio') return item.originCityIds.includes(Number(cityId));
   if (['rare', 'epic', 'legendary'].includes(item.rarity) && item.originCityIds?.length > 0) {
     return item.originCityIds.includes(Number(cityId));
   }

@@ -75,6 +75,14 @@ export function urgentMatters(scene, city) {
   for (const lead of sig.leads || []) {
     if (isAt(lead)) rows.push({ textVi: `Lần theo dấu vết: ${lead.titleVi}`, quick: isHere ? 'explore' : null });
   }
+  for (const clue of sig.questClues || []) {
+    if (isAt(clue)) {
+      rows.push({
+        textVi: `Khảo cứu cổ tích (Hồi ${clue.act}/${clue.totalActs}): ${clue.label}`,
+        command: isHere ? `quest_chain:resolve:${clue.cityId}:study` : null,
+      });
+    }
+  }
   return rows.sort((a, b) => (a.days ?? Infinity) - (b.days ?? Infinity) || 0);
 }
 

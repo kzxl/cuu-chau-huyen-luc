@@ -1,0 +1,67 @@
+export const GAME_VERSION = '1.2.0';
+export const GAME_RELEASE_DATE = '2027-01-01';
+export const GAME_VERSION_LABEL = 'v1.2.0';
+
+export const CHANGELOG_ENTRIES = Object.freeze([
+  Object.freeze({
+    version: '1.2.0', date: '2027-01-01', titleVi: 'Liên Minh Nghề & Khởi Sinh Tân Thủ',
+    summaryVi: 'Mở thao tác giám định trực tiếp trong Hành Trang, khóa chặt liên kết nghề và chống lặp thôn tân thủ.',
+    categories: Object.freeze({
+      added: Object.freeze([
+        'Hành Trang hiển thị nút Khai mở / Đấu giá kín cho 8 Vật Lạ Phủ Bụi và nút Tự giám định / Thuê giám định cho vật phẩm Hiếm trở lên (không lộ đặc tính ẩn trước khi soi).',
+        'Hàm tổng hợp chỉ đọc getProfessionSynergySummary kết nối thu hái, luyện đan, rèn khí, trận pháp và giám bảo.',
+        'Nhãn tiếng Việt cho 5 nghề trong bảng ủy thác khách cầu nghệ và thư mời tìm giám bảo sư.'
+      ]),
+      balanced: Object.freeze([
+        'Giá bán trực tiếp cho NPC nhân đúng hệ số giá sau giám định (giữ nguyên ×1 khi chưa giám định).',
+        'Bách Thảo Linh Nông Hội (gatherer_guild) khớp thêm đạo lộ alchemy và forging để thưởng XP ×1.5 với nghề tiêu thụ nguyên liệu.'
+      ]),
+      fixed: Object.freeze([
+        'Chống lặp thôn tân thủ liên tiếp khi tạo bản lưu mới (loại trừ thôn vừa khởi đầu trước đó).',
+        'Luân hồi tái sinh chuyển người chơi sang một thôn tân thủ ngẫu nhiên khác thay vì giữ nguyên thành cũ.',
+        'Xóa chữ mặc định tĩnh Thanh Ngưu Thôn trên HTML trước khi nạp dữ liệu bản lưu.',
+        'Dọn mục tiêu seek_craft của NPC đã tử vong hoặc đích đến không hợp lệ.'
+      ])
+    })
+  }),
+  Object.freeze({
+    version: '1.1.0', date: '2027-01-01', titleVi: 'Thiên Kiếp & Thế Giới Tự Chủ',
+    summaryVi: 'Mở rộng đột phá, NPC tự chủ và chiều sâu thế giới.',
+    categories: Object.freeze({
+      added: Object.freeze([
+        'Nghi thức Xung Kích Đột Phá: bảng tỉ lệ minh bạch, tối đa 2 đan phụ trợ, khóa đan dược lực yếu và cảnh báo lãng phí; thiêu đốt thọ nguyên vĩnh viễn, chọn cầu phẩm và tranh nền thủy mặc thiên kiếp.',
+        'NPC chủ động theo đuổi theo sở thích giới tính (opposite mặc định, any, same), kiểm tra sinh tử, thành trì, hảo cảm, cảnh giới, thù oán và hồi chiêu; tặng lễ từ 35 điểm, tỏ tình từ 60 điểm.',
+        '8 Vật Lạ Phủ Bụi mã 115–122 thuộc phân loại Vật lạ (kèm bộ 8 biểu tượng thủy mặc và tên Hán tự): bày bán ẩn danh, giám định hoặc gột bụi bằng linh khí để lộ bí mật, có thể đấu giá nguyên trạng.',
+        'Nghề Giám Bảo Sư liên kết: giám định có chọn lọc cho vật phẩm Hiếm/Cực Phẩm/Thần Phẩm, vật lạ và dị bảo (tự giám định hoặc thuê NPC giám định), thống nhất điểm thẩm định, mở nhánh danh vọng thứ 5 (appraisal) để NPC tìm đến nhờ giám định.',
+        'Chiều sâu thế giới: 12 chuỗi nhiệm vụ liên kết manh mối bản đồ, hai bí cảnh bậc 5 Vĩnh Dạ Đế Uyên và Vũ Xà Thiên Khư, Động Phủ cấp 4–5 xúc tác Lôi Tinh Hạch, vòng xoay đại hội ra ngoại lục và 5 bậc danh vọng rèn/đan/giám định (VIP đấu giá từ 70).'
+      ]),
+      balanced: Object.freeze([
+        'Giới hạn cộng dồn tốc độ bế quan ở +250% (tối đa 3.5x) và hiển thị cảnh báo nhịp tu luyện.',
+        'Neo độ khó Khe Nứt và Săn Bắt theo dangerLevel thành trấn, giữ an toàn tân thủ bậc E/D.',
+        'Gia giảm thiệt hại phòng thủ Động Phủ tối đa +30% từ môn khách còn sống đang trấn thủ.'
+      ]),
+      fixed: Object.freeze([
+        'Đồng bộ nhịp đồng hồ thế giới theo ngày (30×1 = 1×30) cho đấu giá, đại hội tỷ thí và khe nứt không gian.',
+        'Chuẩn hóa bất biến tự chủ STD-1..5: NPC tử vong không dọn khe nứt hay tính phòng thủ; manh mối quá hạn làm mới 2 lần rồi lưu trữ (stalled_archived); sửa hồi chiêu đầu của đơn chế tạo NPC và đi qua sổ cái linh thạch thực.',
+        'Chuẩn hóa getActiveMapClues thành thao tác chỉ đọc, không ghi trạng thái.'
+      ])
+    })
+  }),
+  Object.freeze({
+    version: '1.0.0', date: '2026-12-31', titleVi: 'Nền Tảng Nhân Sinh & Huyền Lục',
+    summaryVi: 'Hoàn thiện nền tảng nhân sinh, thám hiểm và di vật.',
+    categories: Object.freeze({ added: Object.freeze([
+      'Đạo Lữ 2.0 với 3 thẻ, thư tâm tình có tranh nền và đan dược thọ nguyên.',
+      'Du ngoạn và Thám hiểm 2.0, dân số NPC động 4 tầng tông môn cùng cung bậc sinh lão bệnh tử.',
+      'Thần Binh NPC và Cổ Mộ Di Vật: NPC tự rèn/luyện đan vào Thần Binh Phổ chung, đấu giá ký gửi, tử vong thiên kiếp và Điện Vẫn Lạc.'
+    ]) })
+  }),
+  Object.freeze({
+    version: '0.5.0', date: '2026-11-10', titleVi: 'Đồng Bộ Đa Trụ Cột & Phát Hành Gốc',
+    summaryVi: 'Phát hành nền tảng đa trụ cột với trải nghiệm Local-First.',
+    categories: Object.freeze({ added: Object.freeze([
+      'Tông môn riêng, triều đình, cân bằng thời gian theo ngày và kinh tế địa phương.',
+      'Chuẩn hóa đa ngôn ngữ vi/en/zh và chế độ Local-First trên trình duyệt.'
+    ]) })
+  })
+]);

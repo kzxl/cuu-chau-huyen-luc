@@ -81,6 +81,7 @@ import {
 } from './shared.js';
 import { buildQuoteFromPath, edgeDanger, evaluatePathHazards, hazardFor, routeEdgeKey, teleportOffer, travelQuote } from './travel.js';
 import { evaluateBreakthrough } from './cultivation.js';
+import { getActiveMapClues } from './quest-chains.js';
 
 let STATIC_WORLD_ATLAS_CACHE = null;
 
@@ -481,7 +482,7 @@ export function buildMapScene(state, recommendation = null, options = {}) {
       const letters = (sim.npcProposals || [])
         .filter((p) => (p.kind === 'rescue_sos' || p.kind === 'spar_challenge') && (p.expiresDay ?? dayNow) >= dayNow)
         .map((p) => ({ id: p.id, titleVi: p.titleVi, cityId: p.cityId, daysRemaining: (p.expiresDay ?? dayNow) - dayNow }));
-      return { auction, tournament, calamity, abode, sect, escortCityIds, urgentGate, letters, hunts: huntSignals(state), wounded: awaitingCare(state), jobs: jobSignals(state), leads: leadSignals(state), proposalCount: (sim.npcProposals || []).length };
+      return { auction, tournament, calamity, abode, sect, escortCityIds, urgentGate, letters, hunts: huntSignals(state), wounded: awaitingCare(state), jobs: jobSignals(state), leads: leadSignals(state), questClues: getActiveMapClues(state), proposalCount: (sim.npcProposals || []).length };
     })(),
     worldFeed: Array.isArray(sim.worldFeed) ? [...sim.worldFeed].slice(-6).reverse() : [],
     bookmarks: readWildBookmarks(state)

@@ -5,6 +5,7 @@ import { findItem } from '../economy-data.js';
 import { ensureNpcStates } from '../world-sim.js';
 import { gateGrade } from '../gates.js';
 import { MAX_PROPOSALS, int, roll, qtyAt, pushWorldFeed, npcCityOf, npcMayReachPlayer, reconcileNpcOutreach } from './shared.js';
+import { buildCourtshipProposal, isCourtshipKind, pickCourtshipCandidate } from './courtship.js';
 
 function allocProposalId(sim) {
   const id = Math.max(1, int(sim.nextProposalId, 1));
@@ -164,6 +165,25 @@ export function ensureInitialProposal(state) {
   return sim.npcProposals;
 }
 
+/** At most one courtship proposal is pending at a time; only eligible (reachable, fond) heroes court. */
+function maybeSpawnCourtship(state, sim) {
+  if ((sim.npcProposals || []).some((p) => isCourtshipKind(p.kind))) return;
+  if (sim.npcProposals.length >= MAX_PROPOSALS) return;
+  const usedNpcs = new Set(sim.npcProposals.map((p) => p.npcId));
+  const npc = pickCourtshipCandidate(state, sim, usedNpcs);
+  if (!npc || roll(state, 1, 100) > 35) return;
+  const prop = buildCourtshipProposal(state, sim, npc, allocProposalId);
+  sim.npcProposals.push(prop);
+  pushWorldFeed(state, {
+    kind: 'proposal',
+    cityId: prop.cityId,
+    npcId: prop.npcId,
+    titleVi: `${prop.npcNameVi} gửi gắm tâm tư`,
+    bodyVi: prop.titleVi,
+    tone: 'info'
+  });
+}
+
 export function tickNpcInteractions(state, days) {
   const span = Math.max(0, int(days, 0));
   if (span <= 0) return;
@@ -177,6 +197,8 @@ export function tickNpcInteractions(state, days) {
     if (p.kind === 'gate_coop' && !gateIds.has(p.gateId)) return false;
     return true;
   });
+
+  maybeSpawnCourtship(state, sim);
 
   const targetCount = Math.min(MAX_PROPOSALS, 2 + (dayNow >= 10 ? 1 : 0) + (dayNow >= 25 ? 1 : 0));
   const spawns = Math.min(span, Math.max(0, targetCount - sim.npcProposals.length));

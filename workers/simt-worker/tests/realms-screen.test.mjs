@@ -99,7 +99,7 @@ test('Places open now come first and resonant ones lead; unreachable ones fold a
   assert.ok(open.rows.filter((r) => !r.isMore).length <= 8);
 
   const locked = screen.sections.filter((s) => /^Cần /.test(s.moreLabel ?? ''));
-  assert.deepEqual(locked.map((s) => s.moreLabel), ['Cần Kim Đan', 'Cần Nguyên Anh']);
+  assert.deepEqual(locked.map((s) => s.moreLabel), ['Cần Kim Đan', 'Cần Nguyên Anh', 'Cần Hóa Thần']);
   for (const row of locked.flatMap((s) => s.rows)) {
     assert.ok(row.isMore && row.isMuted && row.focusRealmCode);
     assert.equal(row.commands.length, 0);

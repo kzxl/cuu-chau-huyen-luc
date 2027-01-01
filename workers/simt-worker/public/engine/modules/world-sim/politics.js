@@ -68,15 +68,55 @@ import {
   setMarketShock,
   statsOf,
 } from './shared.js';
-import { ensureNpcStates, roamHeroes, simulateNpcs, stepTowardCity } from './npcs.js';
+import { ensureNpcStates, isHeroDead, roamHeroes, simulateNpcs, stepTowardCity } from './npcs.js';
 import { tickCraftGravity } from '../craft-renown.js';
 import { reconcileNpcCrafting } from './npc-crafting.js';
 import { reconcileNpcLegacies } from './npc-legacy.js';
 
-function sidePower(stats, rng, dayIndex, factionId) {
+/** War declarations are evaluated on absolute-day windows so tick size never changes cadence. */
+export const WAR_WINDOW_DAYS = 5;
+/** Monthly faction upkeep: troops and treasury regenerate from owned cities. */
+export const FACTION_REGEN_DAYS = 30;
+export const REGEN_TROOPS_PER_CITY = 120;
+export const REGEN_TREASURY_PER_CITY = 180;
+export const HERO_WAR_BONUS_EACH = 350;
+export const HERO_WAR_BONUS_CAP = 1800;
+
+/** Living heroes of `factionId` currently pursuing the 'war' goal. */
+function heroWarCount(world, factionId) {
+  if (!world?.npcStates) return 0;
+  const faction = int(factionId, 0);
+  let count = 0;
+  for (const npc of HERO_NPCS) {
+    if (int(npc.factionId, 0) !== faction || isHeroDead(world, npc.id)) continue;
+    const st = world.npcStates[npc.id] ?? world.npcStates[String(npc.id)];
+    if (st?.goal === 'war') count += 1;
+  }
+  return count;
+}
+
+export function sidePower(stats, rng, dayIndex, factionId, world = null) {
   const roll = rng.nextInt(0, 2000);
   const keyed = (roll + (dayIndex % 97) * 3 + int(factionId, 0) * 11) % 2001;
-  return Math.trunc((stats.troops * (50 + stats.morale)) / 100) + keyed;
+  const heroBonus = Math.min(HERO_WAR_BONUS_CAP, heroWarCount(world, factionId) * HERO_WAR_BONUS_EACH);
+  return Math.trunc((stats.troops * (50 + stats.morale)) / 100) + keyed + heroBonus;
+}
+
+/** Replenish troops/treasury for factions that still hold cities; cityless factions stay broken. */
+export function regenerateFactions(world, _dayIndex) {
+  let regenerated = 0;
+  for (const faction of FACTIONS) {
+    const count = citiesOwnedBy(world, faction.id).length;
+    if (count <= 0) continue;
+    regenerated += 1;
+    const stats = statsOf(world, faction.id);
+    const morale = clampInt(stats.morale, MORALE_MIN, MORALE_MAX);
+    // Morale scales troop recovery gently: 15 morale -> 0.93x, 100 morale -> 1.10x.
+    const troopGain = Math.trunc((count * REGEN_TROOPS_PER_CITY * (90 + Math.trunc(morale / 5))) / 100);
+    stats.troops = clampInt(int(stats.troops, TROOP_MIN) + troopGain, TROOP_MIN, TROOP_MAX);
+    stats.treasury = clampInt(int(stats.treasury, 0) + count * REGEN_TREASURY_PER_CITY, 0, TREASURY_MAX);
+  }
+  return regenerated;
 }
 
 function resolveWars(state, world, rng, dayIndex) {
@@ -86,8 +126,8 @@ function resolveWars(state, world, rng, dayIndex) {
   for (const war of due) {
     const attacker = statsOf(world, war.attackerId);
     const defender = statsOf(world, war.defenderId);
-    const attack = sidePower(attacker, rng, dayIndex, war.attackerId);
-    const defense = sidePower(defender, rng, dayIndex, war.defenderId) + int(war.strength, 0) * 8;
+    const attack = sidePower(attacker, rng, dayIndex, war.attackerId, world);
+    const defense = sidePower(defender, rng, dayIndex, war.defenderId, world) + int(war.strength, 0) * 8;
     const targetId = int(war.targetCityId, 0);
     const attackerWon = attack > defense;
     const lossAttack = rng.nextInt(240, 900);
@@ -493,6 +533,8 @@ export function supportGrandCalamity(state, modeRaw, options = {}) {
 function stepDay(state, world, rng, dayIndex) {
   expireStale(state, world, dayIndex);
   resolveWars(state, world, rng, dayIndex);
+  if (dayIndex % FACTION_REGEN_DAYS === 0) regenerateFactions(world, dayIndex);
+  if (dayIndex % WAR_WINDOW_DAYS === 0) startWar(state, world, rng, dayIndex);
   moveRivals(state, world, rng, dayIndex);
   roamHeroes(state, world, rng, dayIndex);
   simulateNpcs(state, world, rng, dayIndex);
@@ -678,7 +720,6 @@ export function tickLivingWorld(state, days) {
     const origin = int(world.lastSimDay, clockDay ?? 0);
     const catchUp = clockDay != null && clockDay > origin ? clockDay - origin : 0;
     simulated = clampInt(Math.max(requested, catchUp), 1, MAX_TICK_DAYS * 10);
-    startWar(state, world, rng, origin);
     for (let chunkStart = 0; chunkStart < simulated; chunkStart += MAX_TICK_DAYS) {
       const chunkDays = Math.min(MAX_TICK_DAYS, simulated - chunkStart);
       for (let step = 1; step <= chunkDays; step += 1) stepDay(state, world, rng, origin + chunkStart + step);

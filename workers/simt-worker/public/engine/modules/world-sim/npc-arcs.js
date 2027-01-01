@@ -90,6 +90,8 @@ const MAX_HEIRS_PER_PAIR = 2;
 const RIVAL_CHANCE = 0.02;
 const DUEL_CHANCE = 0.1;
 const DUEL_POWER_BUMP = 5;
+/** Cap on persistent duel-earned `npc.bonusPower` (mirrored by computePowerScore in npc-population). */
+export const MAX_BONUS_POWER = 250;
 /** Power gap (pre-bump powerScore) at which a duel may turn lethal, and the chance it does. */
 const SLAY_POWER_GAP = 45;
 const SLAY_CHANCE = 0.2;
@@ -339,6 +341,28 @@ function fallbackMixSeed(...parts) {
   return fnv1a(parts.map((p) => String(int(p, 0))).join(':'));
 }
 
+/** Life-log tags that survive trimming ahead of routine entries (duel / promotion / cultivate …). */
+export const LIFE_PRIORITY_TAGS = Object.freeze(['passing', 'heir', 'mate', 'mentor', 'slain', 'ascend', 'sect_succession']);
+const LIFE_PRIORITY_SET = new Set(LIFE_PRIORITY_TAGS);
+
+/**
+ * Trims `lifeLog` in place to `cap` entries, always keeping index 0 (origin). Drops the oldest
+ * routine entry first; only when every later entry is a priority tag does the oldest priority
+ * entry go. Relative order is preserved.
+ */
+export function trimLifeLog(lifeLog, cap = LIFE_LOG_CAP) {
+  if (!Array.isArray(lifeLog)) return lifeLog;
+  const limit = Math.max(1, int(cap, LIFE_LOG_CAP));
+  while (lifeLog.length > limit) {
+    let drop = 1;
+    for (let i = 1; i < lifeLog.length; i += 1) {
+      if (!LIFE_PRIORITY_SET.has(String(lifeLog[i]?.tag || ''))) { drop = i; break; }
+    }
+    lifeLog.splice(drop, 1);
+  }
+  return lifeLog;
+}
+
 function fallbackPushLife(npc, entry) {
   if (!Array.isArray(npc.lifeLog)) npc.lifeLog = [];
   npc.lifeLog.push({
@@ -348,7 +372,7 @@ function fallbackPushLife(npc, entry) {
     cityId: int(entry.cityId, 0),
     tag: String(entry.tag || ''),
   });
-  if (npc.lifeLog.length > LIFE_LOG_CAP) npc.lifeLog.splice(1, npc.lifeLog.length - LIFE_LOG_CAP);
+  trimLifeLog(npc.lifeLog, LIFE_LOG_CAP);
 }
 
 /**
@@ -469,7 +493,10 @@ export function reconcileNpcArcs(state, year, dayIndex, helpers = {}) {
     const pb = int(b.powerScore, 0) + rng.nextInt(0, 60);
     const [winner, loser] = pa >= pb ? [a, b] : [b, a];
     const gap = Math.abs(int(winner.powerScore, 0) - int(loser.powerScore, 0));
-    winner.powerScore = int(winner.powerScore, 0) + DUEL_POWER_BUMP;
+    // Persistent growth: `bonusPower` feeds the yearly computePowerScore so the gain survives.
+    const prevBonus = Math.max(0, int(winner.bonusPower, 0));
+    winner.bonusPower = Math.min(MAX_BONUS_POWER, prevBonus + DUEL_POWER_BUMP);
+    winner.powerScore = int(winner.powerScore, 0) + Math.max(0, winner.bonusPower - prevBonus);
     log(winner, { code: 'npc.life.duel_win', params: { rivalId: loser.id, rival: loser.nameVi }, tag: 'duel' });
     result.duels += 1;
     if (gap >= SLAY_POWER_GAP && rng.next() < SLAY_CHANCE) {

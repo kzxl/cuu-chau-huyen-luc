@@ -13,7 +13,7 @@ import { createRng } from '../../core/rng.js';
 import { DAYS_PER_YEAR, REALM_EXP_PER_YEAR, REALM_LIFESPAN_MAX } from '../../core/time-balance.js';
 import { DAO_PATHS, HERO_NPCS, findHero } from '../character-data.js';
 import { cityName, currentDay, dateShort, ensureCollections, int, isCityId, pushChronicle } from './shared.js';
-import { deriveLifeStage, reconcileNpcArcs } from './npc-arcs.js';
+import { MAX_BONUS_POWER, deriveLifeStage, reconcileNpcArcs, trimLifeLog } from './npc-arcs.js';
 import { heroAgeAtCampaignStart, recordNpcLifeEvent } from '../companion/life-log.js';
 
 export const MAX_DYNAMIC_NPCS = 180;
@@ -122,8 +122,10 @@ function heroRealmTier(world, hero) {
   return 1;
 }
 
+/** Realm/talent base plus persistent duel-earned `bonusPower` (capped) so yearly recompute keeps it. */
 function computePowerScore(npc) {
-  return int(npc.realmTier, 0) * 100 + int(npc.subStage, 0) * 20 + Math.round(int(npc.talent, 50) / 5);
+  const bonus = Math.min(MAX_BONUS_POWER, Math.max(0, int(npc.bonusPower, 0)));
+  return int(npc.realmTier, 0) * 100 + int(npc.subStage, 0) * 20 + Math.round(int(npc.talent, 50) / 5) + bonus;
 }
 
 function emptyRoster() {
@@ -155,7 +157,7 @@ function memberPower(world, id) {
   return hero ? heroRealmTier(world, hero) * 100 + 60 : 0;
 }
 
-function pushLife(npc, entry) {
+export function pushLife(npc, entry) {
   if (!Array.isArray(npc.lifeLog)) npc.lifeLog = [];
   npc.lifeLog.push({
     dayIndex: int(entry.dayIndex, 0),
@@ -164,10 +166,16 @@ function pushLife(npc, entry) {
     cityId: int(entry.cityId, 0),
     tag: String(entry.tag || ''),
   });
-  if (npc.lifeLog.length > DYNAMIC_LIFE_LOG_CAP) npc.lifeLog.splice(1, npc.lifeLog.length - DYNAMIC_LIFE_LOG_CAP);
+  // Keeps origin (index 0) and priority milestones (passing / heir / mate / mentor …) over routine spam.
+  trimLifeLog(npc.lifeLog, DYNAMIC_LIFE_LOG_CAP);
 }
 
-function factionCities(factionId) {
+/** Cities held by a faction: live `world.cityOwners` when present, else the static seat table. */
+function factionCities(factionId, world = null) {
+  const owners = world?.cityOwners;
+  if (owners && typeof owners === 'object') {
+    return CITIES.filter((c) => int(owners[c.id] ?? c.factionId, 0) === factionId);
+  }
   return CITIES.filter((c) => int(c.factionId, 0) === factionId);
 }
 
@@ -233,7 +241,7 @@ export function spawnNextGenNpc(state, opts = {}) {
 
   let homeCityId = isCityId(opts.homeCityId) ? int(opts.homeCityId, 1) : 0;
   if (!homeCityId) {
-    const seats = factionId > 0 ? factionCities(factionId) : [];
+    const seats = factionId > 0 ? factionCities(factionId, world) : [];
     homeCityId = seats.length ? pick(rng, seats).id : CITIES[rng.nextInt(0, CITIES.length - 1)].id;
   }
   const daoPath = opts.daoPath && DAO_PATHS.some((p) => p.code === opts.daoPath) ? opts.daoPath : pick(rng, DAO_PATHS).code;
@@ -408,8 +416,12 @@ function advanceRealm(npc, rng, year, dayIndex, opts = {}) {
   pushLife(npc, { dayIndex, code: 'npc.life.breakthrough', params: { tier: npc.realmTier }, cityId: npc.cityId, tag: 'breakthrough' });
 }
 
-/** Promotes from lower tiers into vacancies (elder -> leader, inner -> elder, outer -> inner). */
-function promoteRoster(state, world, roster, dayIndex) {
+/**
+ * Promotes from lower tiers into vacancies (elder -> leader, inner -> elder, outer -> inner).
+ * A promoted leader also gets a `sect_succession` life entry naming the fallen predecessor
+ * (`prevLeaderId`, 0 when unknown) so leader deaths leave observable history.
+ */
+function promoteRoster(state, world, roster, dayIndex, prevLeaderId = 0) {
   for (let r = 0; r < SECT_ROLES.length - 1; r += 1) {
     const role = SECT_ROLES[r];
     while (roster[role].length < SECT_ROLE_TARGETS[role]) {
@@ -426,6 +438,17 @@ function promoteRoster(state, world, roster, dayIndex) {
       if (npc) {
         npc.sectRole = role;
         pushLife(npc, { dayIndex, code: 'npc.life.promoted', params: { factionId: npc.factionId, role }, cityId: npc.cityId, tag: 'promotion' });
+      }
+      if (role === 'leader') {
+        const params = { factionId: npc ? int(npc.factionId, 0) : int(findHero(id)?.factionId, 0) };
+        if (prevLeaderId > 0 && prevLeaderId !== id) params.predecessorId = prevLeaderId;
+        const entry = { dayIndex, code: 'npc.life.sect_succession', params, tag: 'sect_succession' };
+        if (npc) pushLife(npc, { ...entry, cityId: npc.cityId });
+        else if (findHero(id)) {
+          const hero = findHero(id);
+          const stay = isCityId(world.npcLocations?.[id]) ? int(world.npcLocations[id], 1) : (isCityId(hero.cityId) ? int(hero.cityId, 1) : 0);
+          recordNpcLifeEvent(state, id, { ...entry, cityId: stay });
+        }
       }
     }
   }
@@ -564,8 +587,9 @@ export function reconcileWorldPopulation(state, dayIndex) {
   for (const faction of FACTIONS) {
     const key = String(faction.id);
     const roster = normalizeRoster(world.sectRosters[key]);
+    const prevLeaderId = int(roster.leader[0], 0);
     for (const role of SECT_ROLES) roster[role] = roster[role].filter((id) => memberAlive(state, world, id));
-    promoteRoster(state, world, roster, day);
+    promoteRoster(state, world, roster, day, prevLeaderId);
     world.sectRosters[key] = roster;
   }
   for (const faction of FACTIONS) {

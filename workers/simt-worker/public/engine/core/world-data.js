@@ -370,9 +370,15 @@ const HOME_REALMS = [
   { id: 24, code: 'heavenly_alchemy_peak', nameVi: 'Thiên Đan Cổ Đỉnh', nameHan: '天丹', kind: 'grotto', element: 'crimson', regionVi: 'Nam Hoang', loreVi: 'Lò đan khổng lồ hóa thành ngọn núi đỏ au, hương dược lan xa trăm dặm nuôi dưỡng linh căn.', specialtyVi: 'Địa Hỏa Tinh Chủng & Kết Kim Đan Phương', minRealmTier: 1, dangerLevel: 2, anchorCitadelId: 44, x: 780, y: 1620 }
 ];
 
+const TIER_FIVE_REALMS = [
+  { id: 52, code: 'eternal_night_throne', nameVi: 'Vĩnh Dạ Đế Uyên', nameHan: '永夜帝淵', kind: 'abyss', element: 'azure', regionVi: 'Vĩnh Dạ', loreVi: 'Đế uyên phủ băng dưới màn đêm bất tận, nơi di tích Hóa Thần ngưng kết trong hàn khí cổ xưa.', specialtyVi: 'Vĩnh Dạ Hàn Tủy & Đế Uyên Đạo Ấn', minRealmTier: 5, dangerLevel: 6, anchorCitadelId: 113, x: 2060, y: 3850 },
+  { id: 53, code: 'feathered_sun_sanctum', nameVi: 'Vũ Xà Thiên Khư', nameHan: '羽蛇天墟', kind: 'ancient_ruin', element: 'crimson', regionVi: 'Hắc Hà', loreVi: 'Thiên khư của Vũ Xà nằm trên cổ lộ hỏa địa, ánh nắng hóa thành linh diễm nuôi dưỡng đạo quả Hóa Thần.', specialtyVi: 'Vũ Xà Thần Vũ & Thiên Khư Hỏa Tinh', minRealmTier: 5, dangerLevel: 6, anchorCitadelId: 107, x: 6860, y: 3150 }
+];
+
 export const MYSTIC_REALMS = [
   ...HOME_REALMS.map((realm) => ({ ...realm, x: realm.x + HOME_SHIFT.x, y: realm.y + HOME_SHIFT.y })),
-  ...REGION_REALMS
+  ...REGION_REALMS,
+  ...TIER_FIVE_REALMS
 ];
 
 const GATE_OFFSETS = [

@@ -16,7 +16,9 @@ import { executeNpcChatCommand, previewNpcChatCommand } from '../npc-dialogue.js
 import { executeSkillEquipCommand, previewSkillEquipCommand } from '../combat-skills.js';
 import { executeWildCommand, previewWildCommand } from '../wilderness.js';
 import { executeTacticsCommand, previewTacticsCommand } from '../tactics-avatar-queue.js';
-import { executeAppraisalCommand, previewAppraisalCommand } from '../appraisal.js';
+import { appraisalProgress, executeAppraisalCommand, previewAppraisalCommand } from '../appraisal.js';
+import { executeCurioCommand, previewCurioCommand, requireCurioOk } from '../curios.js';
+import { executeItemAppraisalCommand, previewItemAppraisalCommand, requireItemAppraisalOk } from '../item-appraisal.js';
 import { executeCookingCommand, previewCookingCommand } from '../cooking.js';
 import { executeLeisureCommand, previewLeisureCommand } from '../leisure.js';
 import { executeWildMarkCommand, previewWildMarkCommand } from '../wild-harvest-marks.js';
@@ -52,6 +54,8 @@ import { ensureAlchemyState, executeAlchemyCommand, getAlchemyRank, previewAlche
 import { executeWorkshopCommand, previewWorkshopCommand } from '../crafting-workshop.js';
 import { executeMethodCommand, previewMethodCommand } from '../cultivation-methods.js';
 import { executeCompanionCommand, previewCompanionCommand } from '../hubs/social-hubs.js';
+import { resolveQuestChainAtCity } from '../world/quest-chains.js';
+import { buildBreakthroughRitualView, executeBreakthroughRitual } from '../world/breakthrough-ritual.js';
 
 /** Route order mirrors the engine's historical verb precedence; verbs are disjoint across routes. */
 export const COMMAND_ROUTES = Object.freeze([
@@ -92,6 +96,10 @@ export const COMMAND_ROUTES = Object.freeze([
   { verbs: ['haggle'], handler: 'haggle' },
   { verbs: ['help_npc_bt', 'calamity'], handler: 'espionage' },
   { verbs: ['companion'], handler: 'companion' },
+  { verbs: ['quest_chain'], handler: 'quest_chain' },
+  { verbs: ['ritual_bt'], handler: 'ritual_bt' },
+  { verbs: ['curio'], handler: 'curio' },
+  { verbs: ['item_appraise'], handler: 'item_appraise' },
 ]);
 
 function verbOf(commandId) {
@@ -468,6 +476,57 @@ export const ENGINE_COMMAND_HANDLERS = Object.freeze({
   companion: {
     preview: (id, { state }) => previewCompanionCommand(state, id),
     execute: (id, { state }) => executeCompanionCommand(state, id),
+  },
+  // quest_chain:resolve:<cityId>[:<study|rush>]
+  quest_chain: {
+    preview: (id) => {
+      const [, action, , choice = 'study'] = String(id).split(':');
+      return action === 'resolve' ? `Khảo cứu manh mối cổ tích (${choice === 'rush' ? 'Tiến nhanh' : 'Khảo cứu kỹ'}).` : 'Xem manh mối cổ tích.';
+    },
+    execute: (id, { state }) => {
+      const [, action, cityRaw, choiceRaw = 'study'] = String(id).split(':');
+      if (action !== 'resolve') return { ok: false, message: 'Lệnh cổ tích không hợp lệ.' };
+      const choice = choiceRaw === 'rush' ? 'rush' : 'study';
+      const result = resolveQuestChainAtCity(state, Number(cityRaw), choice);
+      if (!result.ok) return { ok: false, message: 'Không có manh mối cổ tích đang chờ tại thành này.' };
+      return {
+        ok: true,
+        message: result.completed
+          ? `Hoàn tất chuỗi cổ tích! (+${result.reward?.fame ?? 0} Danh, +${result.reward?.exp ?? 0} Tu Vi)`
+          : `Đã giải mã hồi này! Manh mối kế tiếp mở tại thành mới.`,
+        daysAdvanced: 0,
+      };
+    },
+  },
+  // ritual_bt:view[:<burnMode>:<desiredQuality>:<pillIdsCsv>]
+  // ritual_bt:attempt:<burnMode>:<desiredQuality>:<pillIdsCsv>
+  ritual_bt: {
+    preview: (id) => {
+      const [, action] = String(id).split(':');
+      return action === 'attempt' ? 'Xung kích đột phá cảnh giới (tiêu hao đan phụ trợ / thọ nguyên đã chọn).' : 'Xem bảng tỉ lệ xung kích đột phá.';
+    },
+    execute: (id, { state }) => {
+      const [, action, burnMode = 'none', desiredQuality = 'any', pillsCsv = ''] = String(id).split(':');
+      const pillIds = pillsCsv ? pillsCsv.split(',').map((x) => Number(x.trim())).filter(Number.isFinite) : [];
+      if (action === 'view') {
+        const ritualView = buildBreakthroughRitualView(state, { pillIds, burnMode, desiredQuality });
+        return { ok: true, message: ritualView.statusVi, ritualView, daysAdvanced: 0 };
+      }
+      if (action === 'attempt') {
+        return executeBreakthroughRitual(state, { pillIds, burnMode, desiredQuality });
+      }
+      return { ok: false, message: 'Lệnh xung kích không hợp lệ.' };
+    },
+  },
+  // curio:reveal:<itemId>[:<auto|appraise|qi>] | curio:auction:<itemId>
+  curio: {
+    preview: (id, { state }) => previewCurioCommand(state, id),
+    execute: (id, { state }) => requireCurioOk(executeCurioCommand(state, id, { appraisalLevel: appraisalProgress(state).level })),
+  },
+  // item_appraise:<inspect|self|npc>:<itemId>
+  item_appraise: {
+    preview: (id, { state }) => previewItemAppraisalCommand(state, id),
+    execute: (id, { state }) => requireItemAppraisalOk(executeItemAppraisalCommand(state, id, { appraisalLevel: appraisalProgress(state).level })),
   },
 });
 

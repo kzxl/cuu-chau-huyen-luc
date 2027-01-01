@@ -46,6 +46,7 @@ import { GOAL_LABELS } from '../world-sim/npcs.js';
 import { lifeEventTextVi } from '../companion/life-log.js';
 import { adjustAffinity } from '../npc-interactions/shared.js';
 import { getAtmosphereModifiers } from './regional-profiles.js';
+import { linkUnlockedClueToChain } from './quest-chains.js';
 import {
   addLead,
   certainFind,
@@ -145,12 +146,13 @@ function beatsWithFlavor(partial, atmo) {
   ];
 }
 
-/** Persistent multi-act clue ledger (read by Wave 3 quest-chains). Keyed by code, newest last, capped. */
+/** Persistent multi-act clue ledger (linked into quest-chains on record). Keyed by code, newest last, capped. */
 export const QUEST_CLUE_CAP = 32;
 
 /**
  * Records a clue unlocked by a stroll or a road encounter into `state.questClues.unlocked`.
  * Deduplicates by code; returns the stored (or existing) clue metadata, or null for bad input.
+ * A new clue also activates (or keeps alive) its continent quest chain; `chainId` is set when linked.
  */
 export function recordClueUnlocked(state, clue = {}) {
   const code = typeof clue.code === 'string' ? clue.code.slice(0, 80) : '';
@@ -170,6 +172,8 @@ export function recordClueUnlocked(state, clue = {}) {
     dayIndex: Number(state.clock?.dayIndex) || 0,
     act: Math.max(1, Math.min(9, Math.trunc(Number(clue.act) || 1)))
   };
+  const link = linkUnlockedClueToChain(state, stored);
+  if (link) stored.chainId = link.chainId;
   list.push(stored);
   while (list.length > QUEST_CLUE_CAP) list.shift();
   return { ...stored, isNew: true };
