@@ -15,6 +15,7 @@ import { HERO_NPCS } from './character-data.js';
 import { findItem } from './economy-data.js';
 import { awardGuildXp } from './guilds.js';
 import { riskCompanion, sharePartyLoot } from './party.js';
+import { rollRecipeScrollDrop } from './recipe-scrolls.js';
 import { applyDaoCombatTechnique, computeCombatBreakdown, daoCombatTechnique, formatDaoCombatNote, scaleDaoCombatFatigue } from './character-power.js';
 import {
   applyLoseFatigueCut,
@@ -541,6 +542,13 @@ function settleGateRewards(state, sim, session, clearedBoss, extraNote = '') {
     if (discoveredMethod?.learned) {
       dropNote += ` · Đốn ngộ ${discoveredMethod.method.nameVi}`;
     }
+    const gateTier = ({ E: 0, D: 1, C: 2, B: 3, A: 4, S: 4 })[session.rank] ?? 0;
+    const recipeDrop = rollRecipeScrollDrop(state, {
+      source: 'gate_boss',
+      sourceKey: session.gateId,
+      sourceTier: gateTier,
+    });
+    dropNote += recipeDrop.noteVi ?? '';
     const tb = computeTitleBonuses(state);
     const gateTitles = recordTitleProgress(state, 'gatesCleared', 1);
     const tame = recordTameableBeast(state, {
