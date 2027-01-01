@@ -355,9 +355,11 @@ function applyTribulationSacrifice(state, session) {
   if (cand.kind === 'artifact' && res.consumed) {
     state.player.artifacts.grades[cand.slotKey] = 0;
     fateVi = ` ${cand.nameVi} mất hết phẩm giai tế luyện.`;
+    recordGearDeed(state, cand.slotKey, { kind: 'tribulation', summary: 'Pháp bảo nứt vỡ khi tế kiếp' });
   } else if (cand.kind === 'artifact' && res.temperedMark) {
     ensureFlameTribState(state).thunderTemperedSlots[cand.slotKey] = true;
     fateVi = ` ${cand.nameVi} được thiên lôi tôi luyện.`;
+    recordGearDeed(state, cand.slotKey, { kind: 'tribulation', summary: 'Pháp bảo chịu kiếp, được thiên lôi tôi luyện', fameDelta: 8 });
   }
   session.sacrificeUsed = true;
   session.accumulatedScore += res.scoreGain;
@@ -947,7 +949,7 @@ export function actDelve(state, choiceKey) {
     });
     if (wonFloor2) {
       if (enemies) for (const u of enemies) recordBestiaryKill(state, { ...u, count: 1 });
-      recordGearDeed(state, 'weapon', { kind: 'battle', summary: `Thắng tầng 2 bí cảnh ${session.realmNameVi}`, killDelta: enemies?.length || 1, battleDelta: 1 });
+      recordGearDeed(state, 'sword', { kind: 'battle', summary: `Thắng tầng 2 bí cảnh ${session.realmNameVi}`, killDelta: enemies?.length || 1, battleDelta: 1 });
       const addExp = Math.round(session.loot.exp * 0.8);
       const addCash = Math.round(session.loot.cash * 0.8);
       const drop = pickFrom(state, profile.rareDrops);
@@ -1024,7 +1026,7 @@ export function actDelve(state, choiceKey) {
     mitigation: bossMitigation,
   });
   if (wonBoss) {
-    recordGearDeed(state, 'weapon', { kind: 'battle', summary: `Hạ thủ hộ thú bí cảnh ${session.realmNameVi}`, killDelta: bossEnemies?.length || 1, battleDelta: 1 });
+    recordGearDeed(state, 'sword', { kind: 'battle', summary: `Hạ thủ hộ thú bí cảnh ${session.realmNameVi}`, killDelta: bossEnemies?.length || 1, battleDelta: 1 });
     if (bossEnemies) for (const u of bossEnemies) recordBestiaryKill(state, { ...u, count: 1 });
     const addExp = Math.round(session.loot.exp * 0.6) + 25;
     const addCash = Math.round(session.loot.cash * 0.6) + 60;

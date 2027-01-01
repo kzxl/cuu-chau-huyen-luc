@@ -129,7 +129,7 @@ export const CRAFT_PATRONAGE_HEADING = 'Khách Cầu Nghệ · Ủy Thác Danh S
 export function renderCraftPatronageSection(state){
  const open=(state.player?.craftRenown?.requests??[]).filter(r=>['pending','active'].includes(r.status));
  const rows=open.length?[
-  ...CRAFT_DISCIPLINES.map(d=>{const standing=getCraftStanding(state,d);return{key:`craft_renown:${d}`,cells:[getCraftDisciplineLabelVi(d),`${standing.titleVi} · ${standing.score} Danh Nghệ`],commands:[]};}),
+  ...CRAFT_DISCIPLINES.map(d=>{const standing=getCraftStanding(state,d);return{key:`craft_renown:${d}`,cells:[getCraftDisciplineLabelVi(d),`${standing.titleVi} · ${Math.round(standing.score)} Danh Nghệ`],commands:[]};}),
   ...open.map(r=>({key:`craft_req:${r.id}`,cells:[r.npcNameVi,getCraftDisciplineLabelVi(r.discipline),r.status],commands:['accept','haggle','deliver','decline','abandon'].map(a=>({id:`craft_req:${a}:${r.id}`,label:a}))})),
  ]:[];
  return{heading:CRAFT_PATRONAGE_HEADING,title:CRAFT_PATRONAGE_HEADING,filterKey:'commission',isHiddenWhenEmpty:true,rows};

@@ -21,7 +21,7 @@ import { ITEMS, RECIPES, findItem } from './economy-data.js';
 import { EQUIP_SLOTS, afterGearRemoved, registerForgedGear, slotForItem } from './equipment.js';
 import { FLAME_FUSIONS, WILD_FLAMES, computeThunderTemperedBonus } from './flame-tribulation.js';
 import { hasUpgradedStowedGear } from './gear-memory.js';
-import { computeProvenanceBonuses, getSlotProvenance, inscribeWeaponName, LEGEND_TIERS, registerCraftedProvenance } from './gear-provenance.js';
+import { computeProvenanceBonuses, getSlotProvenance, inscribeWeaponName, LEGEND_TIERS, recordUpgradeLog, registerCraftedProvenance } from './gear-provenance.js';
 import { awardGuildXp, getGuildRank } from './guilds.js';
 import { computeHeavenlyBoardBonuses } from './heavenly-board.js';
 import { hash32 } from './skills/catalog.js';
@@ -729,7 +729,7 @@ export function imprintArtifactAffix(state, slotKey) {
   const grade = artifacts.grades[slot.key] ?? 0;
   const cap = maxAffixesForGrade(grade);
   if (cap <= 0) {
-    throw new SimError('workshop.grade_low', `Cần tế luyện ${slot.label} lên tối thiểu Hoàng Phẩm để khắc Khí Văn.`);
+    throw new SimError('workshop.grade_low', `Cần tế luyện ${slot.label} lên tối thiểu Linh Khí để khắc Khí Văn.`);
   }
   const ws = ensureWorkshopState(state);
   const list = (ws.slotAffixes[slot.key] ??= []);
@@ -758,6 +758,7 @@ export function imprintArtifactAffix(state, slotKey) {
   ws.slotAffixes[slot.key] = list;
   ws.forgeXp += 10;
   syncWorkshopCachedBonuses(state);
+  try { recordUpgradeLog(state, slot.key, { kind: 'imprint', text: `Khắc Khí Văn: ${picked.nameVi}` }); } catch {}
   return {
     ok: true,
     affix: picked,
@@ -803,6 +804,7 @@ export function reforgeArtifactAffix(state, slotKey, affixIdxRaw) {
   ws.slotAffixes[slot.key] = list;
   ws.forgeXp += 8;
   syncWorkshopCachedBonuses(state);
+  try { recordUpgradeLog(state, slot.key, { kind: 'reforge', text: `Tẩy Khí Văn: ${current.nameVi || 'cũ'} → ${picked.nameVi}` }); } catch {}
   const pityNote = forbidFlaw ? ' (Tẩy khuyết đảm bảo không ra Khuyết)' : '';
   return {
     ok: true,
@@ -846,6 +848,9 @@ export function temperNatalSpirit(state, slotKey) {
   syncWorkshopCachedBonuses(state);
   const resNote = pElem ? ` · Cộng hưởng Khí Tâm Hợp Nhất (${elementLabel(pElem)}: +3 lực, +3 Đạo Tâm)` : '';
   logChronicle(state, `Ôn dưỡng Khí Linh cấp ${nextLv}`, `Bản mệnh ${slot.label} thăng Khí Linh cấp ${nextLv}${resNote}.`);
+  if (artifacts.natalSlot) {
+    try { recordUpgradeLog(state, artifacts.natalSlot, { kind: 'temper_spirit', text: `Ôn dưỡng Khí Linh (cấp ${nextLv})` }); } catch {}
+  }
   return {
     ok: true,
     level: nextLv,
@@ -1023,7 +1028,7 @@ export function renderWorkshopRecipesSection(state) {
       ]
       : [];
     const condition = !known
-      ? 'Chưa học'
+      ? (qi >= study.qiCost ? `${study.qiCost} khí · 1 ngày` : `${study.fee} LT · 1 ngày`)
       : steady.stationBlocked
       ? `Cần nâng ${stationLabel}`
       : isReady

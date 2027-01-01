@@ -584,6 +584,14 @@ textarea,
   scrollbar-width: none;
 }
 
+.is-rpg-crafts .cr-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.is-rpg-crafts .cr-kpi { padding: 6px; }
+.is-rpg-crafts .cr-card { grid-template-columns: 36px minmax(0, 1fr); }
+.is-rpg-crafts .cr-card > .btn { grid-column: 2; justify-self: start; min-height: 44px; }
+.is-rpg-crafts .cr-station-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.is-rpg-crafts .cr-station-actions .btn { min-height: 44px; white-space: normal; }
+.is-rpg-crafts .cr-global-actions .btn { min-height: 44px; }
+
 .metric-box {
   flex: 1 0 auto;
   min-width: 104px;
@@ -1148,3 +1156,14 @@ textarea,
 }
 
 @media(max-width:480px){.dao-tabs{gap:.2rem}.dao-tab{padding-inline:.25rem;font-size:.9rem}.dao-quick-actions{padding-bottom:max(.5rem,env(safe-area-inset-bottom))}.dao-quick-actions .btn{min-height:44px;flex:1 1 42%}}
+@media(prefers-reduced-motion:reduce){.qi-circuit *{transition-duration:0.001ms;animation-duration:0.001ms}}
+@media(max-width:600px){.qi-lane{display:flex;flex-wrap:nowrap;min-width:max-content}.qi-lanes{overflow-x:auto}.qi-lane-name{flex:0 0 6rem}.qi-lane-skill{flex:0 0 7rem}.qi-lane .qi-flow{display:inline}.qi-lane .qi-slot{flex:0 0 6.5rem;min-width:6.5rem;min-height:44px}.qi-swap,.qi-node,.qi-key,.qi-remove,.qi-heal,.qi-circuit-action,.qi-origin,.qi-focus{min-height:44px}.qi-output{flex:none}.qi-kpis{margin-left:0}}
+.qi-resonance-line{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qi-circuit button:focus-visible,.qi-circuit select:focus-visible,.qi-v2-teasers summary:focus-visible{outline:2px solid var(--seal);outline-offset:2px}
+
+.wk-card button { min-height:44px; }
+.wk-card .wk-action { width:100%; }
+.wk-action-grid .wk-action,.inv-slot-footer > .btn,button.inv-socket-empty { min-height:44px; }
+button.inv-socket-empty { min-width:44px; padding-inline:.6rem; }
+@media (max-width:360px) { .wk-action-grid { grid-template-columns:1fr; } }
+@media (prefers-reduced-motion: reduce) { .wk-action-grid .wk-action,button.inv-socket-empty { transition:none; } }

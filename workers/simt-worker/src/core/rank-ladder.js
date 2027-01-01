@@ -15,19 +15,21 @@ export function realmNameVi(tier) {
  * Locate `xp` on a ladder sorted by ascending `minXp`.
  * Returns `{ current, next, index, progressPct }`; `next` is null at the top (progress 100).
  */
-export function rankFor(xp, ranks) {
+export function rankFor(xp, ranks, key = 'minXp') {
   const list = Array.isArray(ranks) ? ranks : [];
   const value = Number(xp) || 0;
   let index = 0;
   for (let i = 0; i < list.length; i += 1) {
-    if (value >= (Number(list[i]?.minXp) || 0)) index = i;
+    if (value >= (Number(list[i]?.[key]) || 0)) index = i;
   }
   const current = list[index] ?? null;
   const next = list[index + 1] ?? null;
   let progressPct = 100;
   if (current && next) {
-    const span = Math.max(1, (Number(next.minXp) || 0) - (Number(current.minXp) || 0));
-    progressPct = Math.max(0, Math.min(100, Math.floor(((value - (Number(current.minXp) || 0)) / span) * 100)));
+    const currentMin = Number(current[key]) || 0;
+    const nextMin = Number(next[key]) || 0;
+    const span = Math.max(1, nextMin - currentMin);
+    progressPct = Math.max(0, Math.min(100, Math.floor(((value - currentMin) / span) * 100)));
   }
   return { current, next, index, progressPct };
 }

@@ -20,7 +20,24 @@ const GRADES = [
 ];
 
 export function readSpiritVein(state) {
-  const { founded, capital = 0, branches } = ensureWorldSimState(state).playerBank;
+  return describeVein(ensureWorldSimState(state).playerBank);
+}
+
+/**
+ * Read-only twin of `readSpiritVein`: never repairs world state, so it is safe inside pure evaluators.
+ * Returns an inert vein (`abodeBonusPct: 0`) when the save has no vein record or no abode record.
+ */
+export function peekSpiritVein(state) {
+  const ws = state?.worldSim;
+  const bank = ws && typeof ws === 'object' ? (ws.playerBank ?? ws.spiritVein) : null;
+  if (!bank || typeof bank !== 'object' || !state?.abode || typeof state.abode !== 'object') {
+    return describeVein({ founded: false, capital: 0, branches: [] });
+  }
+  const capital = Math.max(0, Number(bank.capital) || 0);
+  return describeVein({ founded: bank.founded, capital, branches: Array.isArray(bank.branches) ? [...bank.branches] : [] });
+}
+
+function describeVein({ founded, capital = 0, branches }) {
   const flagCityIds = Array.isArray(branches) ? branches : [];
   const ratePct = 3 + Math.min(4, flagCityIds.length * 0.4);
   // Stones above the cap yield half as much.

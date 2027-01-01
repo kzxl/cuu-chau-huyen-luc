@@ -1,9 +1,14 @@
 import { stripDiacritics } from '@kzxl/zerojs/text';
 import { bustPortrait, creatureArt, el, isCompactLayout, leaderRow, portrait } from './dom-utils.js';
 import { siteUrl } from './site-url.js';
+import { renderQiCircuitPanel } from './qi-circuit-panel.js';
 import { previewEnabled } from './settings.js';
 import { cmdClass, planCommands, plannedCmdClass, progressBar, tagChip, rowFlag, pips, familyTree, splitDetails, attachTip, helpButton, hideTip, renderStatusIcons, skillTagIcon, renderLadder, renderActionChips, renderDestinyWheel, bagIcon, renderBagGrid as renderBagGridImpl, renderRowsSection as renderRowsSectionImpl, renderRelationSection as renderRelationSectionImpl, personCard as personCardImpl, renderCardsSection as renderCardsSectionImpl, renderPlannedCardActions as renderPlannedCardActionsImpl, sectionHeading, craftEmblem } from './screen-sections.js';
 import { t } from '../engine/core/i18n.js';
+import { renderWeaponChronicleCard } from './weapon-chronicle-card.js';
+import { renderCraftsRpgHeader, renderCraftsRpgSection } from './crafts-rpg-panel.js';
+
+const commandListForCrafts = (row) => (Array.isArray(row?.commands) ? row.commands : []).some((cmd) => /^(workshop:(upgrade|craft|study)|alchemy:(brew|study))/.test(String(cmd?.id || '')));
 
 /** Localized label with a Vietnamese fallback while the key is absent from the catalogs. */
 function tr(key, fallback, params) {
@@ -304,6 +309,7 @@ export class ScreenRenderer {
   render(screen, { keepSelection = false } = {}) {
     const scrollTop = keepSelection ? this.bodyEl.scrollTop : 0;
     this.screen = screen;
+    this.bodyEl.classList.toggle('is-rpg-crafts', screen?.screenId === 'trade.crafts');
     this.bodyEl.innerHTML = '';
 
     if (!keepSelection) {
@@ -330,7 +336,9 @@ export class ScreenRenderer {
     }
 
     if (screen.layout === 'dao-phap') {
-      this.bodyEl.append(this.renderDaoSkills(screen.skills), this.renderDaoMethods(screen.methods));
+      const qiCircuit = el('section', 'qi-circuit-wrap');
+      qiCircuit.appendChild(renderQiCircuitPanel(screen.qiCircuit, screen.skills, (cmd) => this.triggerCommand(cmd)));
+      this.bodyEl.append(this.renderDaoSkills(screen.skills), this.renderDaoMethods(screen.methods), qiCircuit);
       this.appraisalEl.classList.add('hidden');
       this.syncDrawerSearchChrome(0);
       this.bodyEl.scrollTop = scrollTop;
@@ -338,8 +346,12 @@ export class ScreenRenderer {
     }
 
     const showSheet = screen.layout === 'dao-than' && screen.characterSheet && this.activeChip === 'tu' && !this.query;
+    const isRpgCraftsHeader = screen.screenId === 'trade.crafts' && screen.recommendationCollapsible;
+    const rpgHeaderScreen = isRpgCraftsHeader ? { ...screen, commands: commandsForChip(screen.commands, this.activeChip).filter((cmd) => !cmd.counter || cmd.counter === this.counter) } : screen;
     const metrics = screen.layout === 'dao-than' && this.activeChip !== 'tu' && !this.query ? [] : visibleMetrics(screen);
-    if (metrics.length > 0) {
+    if (isRpgCraftsHeader) {
+      this.bodyEl.appendChild(renderCraftsRpgHeader(rpgHeaderScreen, (cmd) => this.triggerCommand(cmd)));
+    } else if (metrics.length > 0) {
       const strip = el('div', 'metrics-strip');
       for (const m of metrics) {
         const box = el('div', `metric-box is-${m.tone || 'Neutral'}`);
@@ -356,7 +368,7 @@ export class ScreenRenderer {
       this.bodyEl.appendChild(strip);
     }
 
-    if (screen.recommendation) {
+    if (!isRpgCraftsHeader && screen.recommendation) {
       const advice = el('div', 'advice-bar', screen.recommendation);
       if (screen.adviceNotes?.length > 0) advice.appendChild(helpButton('chi tiết', screen.adviceNotes));
       this.bodyEl.appendChild(advice);
@@ -376,7 +388,7 @@ export class ScreenRenderer {
     if (screen.familyTree) this.bodyEl.appendChild(familyTree(screen.familyTree));
 
     const chipCommands = showSheet ? [] : commandsForChip(screen.commands, this.activeChip).filter((cmd) => !cmd.counter || cmd.counter === this.counter);
-    if (chipCommands.length > 0) {
+    if (!isRpgCraftsHeader && chipCommands.length > 0) {
       const bar = el('div', 'global-cmd-bar');
       for (const cmd of chipCommands) {
         const label = cmd.cost ? `${cmd.label} (${cmd.cost})` : cmd.label;
@@ -486,6 +498,11 @@ export class ScreenRenderer {
       });
 
       const renderItems = (items) => {
+        const isCraftRpgSection = screen.screenId === 'trade.crafts' && items.some((entry) => commandListForCrafts(entry.row));
+        if (isCraftRpgSection) return renderCraftsRpgSection({ ...sec, rows: items.map((entry) => entry.row) }, (cmd) => this.triggerCommand(cmd), (row) => {
+          const rowIdx = allRows.indexOf(row);
+          if (rowIdx >= 0) { this.selectedRow = row; this.selectedSectionIdx = sIdx; this.selectedRowIdx = rowIdx; this.highlightSelection(); this.renderAppraisalBar(); }
+        });
         if (sec.groupings) return this.renderRelationSection(sec, items, sIdx, isFiltering);
         if (sec.viewMode === 'RankingBoard') return this.renderRankingSection(items, sIdx);
         if (sec.viewMode === 'DestinyWheel') return renderDestinyWheel.call(this, sec, items, sIdx);
@@ -1153,9 +1170,9 @@ export class ScreenRenderer {
   }
 
   /** Provenance of a worn piece: name, LOT, maker, origin, renown badges, recent deeds, and Khắc Danh. */
-  renderProvenanceCard(slot) {
+  renderProvenanceCard(slot, { compact = false } = {}) {
     const p = slot.provenance;
-    const info = el('div', 'inv-slot-provenance inv-provenance-card');
+    const info = el('div', `inv-slot-provenance inv-provenance-card${compact ? ' is-compact' : ''}`);
     info.appendChild(el('strong', 'inv-provenance-name', p.customName ? `「${p.customName}」` : `LOT ${p.lotCode || '—'}`));
     if (p.customName && p.lotCode) info.appendChild(el('span', 'inv-provenance-lot tabular-nums', `LOT ${p.lotCode}`));
     const badges = el('div', 'inv-slot-badges');
@@ -1259,24 +1276,62 @@ export class ScreenRenderer {
         pips.appendChild(pill);
       }
       const free = Math.max(0, slot.sockets.maxSockets - (slot.sockets.gems?.length || 0));
-      for (let i = 0; i < free; i += 1) {
-        const empty = el('span', 'inv-socket-empty', '○ Trống');
-        empty.title = 'Khảm phù tại Hành Trang bằng Phù khảm trong túi';
-        pips.appendChild(empty);
-      }
+      const socketHint = free > 0 ? this.findSocketCommand(slot.key) : null;
+      for (let i = 0; i < free; i += 1) pips.appendChild(this.renderEmptySocket(slot, socketHint));
       sockWrap.appendChild(pips);
       card.appendChild(sockWrap);
     }
-    if (slot.equipped && slot.provenance) {
-      card.appendChild(this.renderProvenanceCard(slot));
-      const crafts = el('button', 'btn btn-secondary', 'Tế luyện / Khí Văn →');
-      crafts.type = 'button';
-      crafts.addEventListener('click', () => this.onNavigate?.('trade.crafts'));
-      card.appendChild(crafts);
+    const hasWeaponRecord = slot.equipped && (slot.provenance || slot.ascension);
+    if (hasWeaponRecord) {
+      // Upgrade actions live inside the weapon card; the provenance card owns the name/LOT header (is-compact dedupe).
+      const weaponRecord = renderWeaponChronicleCard(slot, (command) => this.triggerCommand(command), { compact: Boolean(slot.provenance) });
+      if (slot.provenance) card.appendChild(this.renderProvenanceCard(slot, { compact: Boolean(weaponRecord) }));
+      if (weaponRecord) card.appendChild(weaponRecord);
     }
-    if (slot.equipped) card.appendChild(this.slotButton(slot.command));
+    if (slot.equipped) {
+      const footer = el('div', 'inv-slot-footer');
+      if (hasWeaponRecord) {
+        const crafts = el('button', 'btn btn-secondary', 'Bách Nghệ →');
+        crafts.type = 'button';
+        crafts.title = 'Mở Bách Nghệ: Tế luyện, Khí Văn, Rèn Chế';
+        crafts.addEventListener('click', () => this.onOpenScreen?.('trade.crafts'));
+        footer.appendChild(crafts);
+      }
+      if (slot.command) footer.appendChild(this.slotButton(slot.command));
+      if (footer.childNodes.length) card.appendChild(footer);
+    }
     this.appendSlotChoices(card, slot.choices);
     return card;
+  }
+
+  /** First bag command that sockets a phù into this slot (`socket:<slot>:<itemId>`), with the phù's name. */
+  findSocketCommand(slotKey) {
+    const prefix = `socket:${slotKey}:`;
+    for (const section of this.screen?.sections || []) {
+      for (const row of section.rows || []) {
+        const command = (row.commands || []).find((cmd) => String(cmd?.id || '').startsWith(prefix));
+        if (command) return { command, name: row.title || row.name || '' };
+      }
+    }
+    return null;
+  }
+
+  /** Empty socket as a real button: sockets the matching phù from the bag when one exists, otherwise opens Bách Nghệ. */
+  renderEmptySocket(slot, socketHint) {
+    const btn = el('button', `inv-socket-empty${socketHint ? ' has-match' : ''}`, '○ Trống');
+    btn.type = 'button';
+    if (socketHint) {
+      const name = socketHint.name || 'phù trong túi';
+      btn.appendChild(el('span', 'inv-socket-hint', `+ ${name}`));
+      btn.title = `Khảm ${name} vào ${slot.label}`;
+      btn.setAttribute('aria-label', `Lỗ khảm trống: khảm ${name} vào ${slot.label}`);
+      btn.addEventListener('click', () => this.triggerCommand(socketHint.command));
+    } else {
+      btn.title = 'Chưa có phù hợp ô này trong túi: mở Bách Nghệ để chế phù';
+      btn.setAttribute('aria-label', `Lỗ khảm trống trên ${slot.label}: mở Bách Nghệ để chế phù`);
+      btn.addEventListener('click', () => this.onOpenScreen?.('trade.crafts'));
+    }
+    return btn;
   }
 
   /** Dao Than sheet: identity, bars, attributes, spirit root, and carried gear. */

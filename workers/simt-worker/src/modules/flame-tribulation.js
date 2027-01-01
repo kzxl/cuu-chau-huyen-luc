@@ -3,7 +3,8 @@ import { logChronicle } from '../core/state-utils.js';
 import { EXP_CAP, SUPPRESSION_CAP_DAYS } from '../core/time-balance.js';
 import { hash32 } from './skills/catalog.js';
 import { findItem } from './economy-data.js';
-import { recordGearDeed } from './gear-provenance.js';
+import { ensureSlotProvenance, recordGearDeed } from './gear-provenance.js';
+import { addWeaponScar, temperScarsToThunder } from './weapon-chronicle.js';
 
 export const WILD_FLAMES = Object.freeze([
   Object.freeze({ code: 'azure_lotus_flame', nameVi: 'Thanh Liên Địa Tâm Hỏa', biome: 'mountain', temper: 55, fireClashBonus: 6, alchemyQualityBonus: 10 }),
@@ -19,6 +20,16 @@ export const FLAME_FUSIONS = Object.freeze([
 
 const wildByCode = new Map(WILD_FLAMES.map((flame) => [flame.code, flame]));
 const fusionByCode = new Map(FLAME_FUSIONS.map((flame) => [flame.code, flame]));
+
+/** Read-only tempering cap for the currently active wild or fused flame. */
+export function activeFlameTemperCap(state) {
+  const ft = state?.player?.flameTrib;
+  const active = ft?.activeFlameId ?? ft?.activeWildFlame ?? null;
+  if (!active) return 0;
+  if (fusionByCode.has(active) || ft?.fusedFlames?.includes(active)) return 2;
+  if (wildByCode.has(active) && (ft?.ownedWildFlames?.includes(active) || ft?.activeFlameId === active || ft?.activeWildFlame === active)) return 1;
+  return 0;
+}
 
 /** Fused flames reuse the first wild flame that went into them; only the three wild flames have drawings. */
 export function flameArtCode(code) {
@@ -127,17 +138,26 @@ export function resolveMiniTribulation(state, { kind, guardMode = 'ignore' }) {
   }
   if (kind === 'artifact') {
     const pending = ft.pendingArtifactTrib; if (!pending) return failure('Không có khí kiếp đang chờ.');
-    if (guardMode === 'ignore') { ft.pendingArtifactTrib = null; return { ok: true, kind, outcome: 'cracked', dropGrade: true, slotKey: pending.slotKey, message: 'Pháp bảo nứt vỡ dưới khí kiếp.', daysAdvanced: 0 }; }
+    if (guardMode === 'ignore') {
+      ft.pendingArtifactTrib = null;
+      const record = ensureSlotProvenance(state, pending.slotKey, state.player?.equipment?.[pending.slotKey]);
+      const scarAdded = addWeaponScar(record, { day: state.clock?.dayIndex ?? 0, cause: 'tribulation' });
+      return { ok: true, kind, outcome: 'cracked', dropGrade: true, slotKey: pending.slotKey, message: `Pháp bảo nứt vỡ dưới khí kiếp.${scarAdded ? ' Binh khí mang thêm một Vết Nứt.' : ''}`, daysAdvanced: 0 };
+    }
     if (!['qi', 'talisman'].includes(guardMode)) return failure('Phương thức hộ kiếp không hợp lệ.');
     if (!spendGuard(state, guardMode)) return failure('Không đủ tài nguyên hộ kiếp.');
     const chance = Math.min(95, 65 + (state.cultivation?.realmTier || 0) * 5);
     const passed = hash32(`${state.clock?.dayIndex ?? 0}:${pending.slotKey}:${guardMode}:${state.cultivation?.realmTier || 0}`) % 100 < chance;
     ft.pendingArtifactTrib = null;
     if (passed) {
+      const record = ensureSlotProvenance(state, pending.slotKey, state.player?.equipment?.[pending.slotKey]);
+      const temperedScars = temperScarsToThunder(record);
       ft.thunderTemperedSlots[pending.slotKey] = true;
       recordGearDeed(state, pending.slotKey, { kind: 'tribulation', summary: 'Độ qua Khí Kiếp, lưu dấu Lôi Tôi Luyện', fameDelta: 20 });
-      return { ok: true, kind, outcome: 'tempered', slotKey: pending.slotKey, bonus: 8, message: `${pending.slotLabelVi} đã được lôi kiếp tôi luyện.`, daysAdvanced: 0 }; }
-    return { ok: true, kind, outcome: 'cracked', dropGrade: true, slotKey: pending.slotKey, message: `${pending.slotLabelVi} nứt vỡ dưới lôi kiếp.`, daysAdvanced: 0 };
+      return { ok: true, kind, outcome: 'tempered', slotKey: pending.slotKey, bonus: 8, message: `${pending.slotLabelVi} đã được lôi kiếp tôi luyện.${temperedScars > 0 ? ` ${temperedScars} Vết Nứt hóa thành Lôi Văn (+3 lực/vết).` : ''}`, daysAdvanced: 0 }; }
+    const record = ensureSlotProvenance(state, pending.slotKey, state.player?.equipment?.[pending.slotKey]);
+    const scarAdded = addWeaponScar(record, { day: state.clock?.dayIndex ?? 0, cause: 'tribulation' });
+    return { ok: true, kind, outcome: 'cracked', dropGrade: true, slotKey: pending.slotKey, message: `${pending.slotLabelVi} nứt vỡ dưới lôi kiếp.${scarAdded ? ' Binh khí mang thêm một Vết Nứt.' : ''}`, daysAdvanced: 0 };
   }
   return failure('Loại tiểu kiếp không hợp lệ.');
 }

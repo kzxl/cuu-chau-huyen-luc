@@ -2,9 +2,9 @@
 import { MYSTIC_REALMS, findCity } from '../core/world-data.js';
 import { WILD_LAIRS, biomeOfCity, familiesForBiome } from './bestiary-data.js';
 import { AUCTION_CITIES, CATEGORY_VI, ITEMS, RARITY_VI, findItem, isSoldAt } from './economy-data.js';
+import { realmNameVi } from '../core/rank-ladder.js';
 
 const RARITIES = Object.keys(RARITY_VI);
-const REALM_TIER_VI = ['Phàm Nhân', 'Luyện Khí', 'Trúc Cơ', 'Kim Đan', 'Nguyên Anh', 'Hóa Thần'];
 
 /** Items as one line per category: its lowest and highest grade, and every name behind it. */
 function byCategory(items) {
@@ -50,7 +50,7 @@ export function cityFinds(cityId, { discoveredLairIds = [] } = {}) {
       : { titleVi: 'Một hang ổ chưa ai tìm ra', noteVi: 'Người đi rừng nghe tiếng gầm lạ gần đây. Ra ngoài thành thì may ra tìm thấy.', groups: [] });
   }
   for (const realm of MYSTIC_REALMS.filter((r) => Number(r.anchorCitadelId) === city.id)) {
-    chances.push({ titleVi: `Huyền cảnh: ${realm.nameVi}`, noteVi: `${realm.specialtyVi}. Cần cảnh giới ${REALM_TIER_VI[realm.minRealmTier]}.`, groups: [] });
+    chances.push({ titleVi: `Huyền cảnh: ${realm.nameVi}`, noteVi: `${realm.specialtyVi}. Cần cảnh giới ${realmNameVi(realm.minRealmTier)}.`, groups: [] });
   }
   chances.push({ titleVi: 'Yêu vương trong vùng', noteVi: `${families.map((f) => f.boss.nameVi).join(', ')}. Đi sâu ngoài thành mới chạm mặt.`, groups: [] });
 

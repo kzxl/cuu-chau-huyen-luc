@@ -3,6 +3,7 @@ import { createRng } from '../../core/rng.js';
 import { addDays, formatDateLong, formatDateShort, getSeason, toDayIndex } from '../../core/clock.js';
 import { chargeLiquid, payLiquid } from '../../core/ledger.js';
 import { SimError } from '../../core/state.js';
+import { effectiveMaxQi } from '../../core/player-stats.js';
 import {
   CELESTIAL_PHENOMENA,
   CITIES,
@@ -97,11 +98,7 @@ export function tierDef(state) {
 }
 
 export function qiCap(state) {
-  const c = ensureCultivationState(state);
-  return tierDef(state).maxQi
-    + Math.max(0, Math.trunc(c.maxQiBonus || 0))
-    + Math.max(0, Math.trunc(c.methodQiBonus || 0))
-    + Math.max(0, Math.trunc(c.workshopQiBonus || 0));
+  return effectiveMaxQi(state);
 }
 
 export function addExp(state, amount) {

@@ -182,11 +182,27 @@ export function getStowedRecords(state, itemId) {
   return Array.isArray(stack) ? [...stack] : [];
 }
 
+const countOf = (value) => Math.max(0, Math.trunc(Number(value) || 0));
+
+/**
+ * Binh Lịch weight of a provenance record: devoured weapons, survived tribulations, crossed lives, scars and Lôi Văn.
+ * Any of these makes a lifelong weapon, so it is never treated as a plain copy. Reads optional fields only (old saves).
+ */
+function chronicleScore(prov) {
+  if (!isObject(prov)) return 0;
+  return countOf(prov.tally?.devoured) * 25
+    + countOf(prov.tally?.tribs) * 30
+    + countOf(prov.lives) * 150
+    + (Array.isArray(prov.scars) ? prov.scars.length : 0) * 10
+    + countOf(prov.thunderScars) * 30;
+}
+
 /** How much a stowed record carries; zero means the copy is as plain as a fresh one. */
 function upgradeScore(record) {
   if (!isObject(record)) return 0;
   const prov = record.provenance;
-  return (Number(record.grade) || 0) * 100
+  return chronicleScore(prov)
+    + (Number(record.grade) || 0) * 100
     + (Array.isArray(record.sockets) ? record.sockets.length : 0) * 20
     + (hasValue(record.affixes) ? 20 : 0)
     + (record.blueprint ? 15 : 0)
@@ -205,8 +221,11 @@ const isUpgraded = (record) => {
   return (Number(record.grade) || 0) > 0
     || hasValue(record.sockets) || hasValue(record.affixes) || Boolean(record.blueprint) || Boolean(record.fork)
     || Boolean(record.tempered) || Boolean(record.natal) || Boolean(prov?.masterSeal) || (Number(prov?.legendTier) || 0) > 0
-    || Boolean(prov?.customName);
+    || Boolean(prov?.customName) || chronicleScore(prov) > 0;
 };
+
+/** Exposed for tests and callers that rank stowed copies; same semantics as the internal helpers. */
+export { isUpgraded as isUpgradedGearRecord, upgradeScore as gearUpgradeScore };
 
 /** True when an unworn copy of this item carries upgrades or renown, so destroying it deserves a warning. */
 export function hasUpgradedStowedGear(state, itemId) {

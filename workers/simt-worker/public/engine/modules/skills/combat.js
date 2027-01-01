@@ -16,6 +16,7 @@ import {
 } from './catalog.js';
 import { computeEquippedSkillCombos, getEquippedSkillDetails } from './mastery.js';
 import { computeMethodBonuses } from '../cultivation-methods.js';
+import { getQiCircuitSkillOverride } from '../qi-circuit.js';
 
 export function resolveBiomeElement(city, gateElement = null) {
   const gateMapped = gateElement ? GATE_ELEMENT_MAP[String(gateElement).toLowerCase()] : null;
@@ -177,10 +178,30 @@ export function selectCombatSkill(state, {
     const methodMatch = Boolean(
       primaryEl && primaryEl !== 'hư' && (chosen.element === primaryEl || chosen.secondaryElement === primaryEl)
     );
-    const totalPowerBonus = (chosen.powerBonus ?? EQUIPPED_SKILL_CLASH_BONUS) + (pinnedFocus ? 3 : 0) + (methodMatch ? 5 : 0);
-    const totalEffectMult = Number(((chosen.effectMult ?? 1.0) + (combos.effectMultBonus || 0)).toFixed(2));
+    let totalPowerBonus = (chosen.powerBonus ?? EQUIPPED_SKILL_CLASH_BONUS) + (pinnedFocus ? 3 : 0) + (methodMatch ? 5 : 0);
+    let totalEffectMult = Number(((chosen.effectMult ?? 1.0) + (combos.effectMultBonus || 0)).toFixed(2));
+
+    // Chu Thiên Khí Đồ: the meridian lane feeding this skill slot may convert its element and add power.
+    // Null for saves without a configured circuit, so the result stays identical.
+    const slotCodes = Array.isArray(state?.social?.equippedSkills) ? state.social.equippedSkills : [];
+    let slotIdx = slotCodes.indexOf(chosen.code);
+    if (slotIdx < 0) slotIdx = equipped.findIndex((s) => s.code === chosen.code);
+    const qiOverride = slotIdx >= 0 ? getQiCircuitSkillOverride(state, slotIdx) : null;
+    const qiFields = {};
+    if (qiOverride) {
+      if (qiOverride.transformed && qiOverride.elementLegacy && qiOverride.elementLegacy !== 'hư') {
+        qiFields.originalElement = chosen.element;
+        qiFields.element = qiOverride.elementLegacy;
+        qiFields.meridianTransformedVi = qiOverride.noteVi;
+      }
+      totalPowerBonus += Number(qiOverride.powerBonus) || 0;
+      totalEffectMult = Number((totalEffectMult + (Number(qiOverride.effectMultBonus) || 0)).toFixed(2));
+      qiFields.qiCircuitLane = qiOverride.laneKey;
+    }
+
     return {
       ...chosen,
+      ...qiFields,
       source: 'equipped_skill',
       powerBonus: totalPowerBonus,
       effectMult: totalEffectMult,

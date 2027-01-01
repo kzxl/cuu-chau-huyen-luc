@@ -39,13 +39,14 @@ test('PATH_MULTIPLIERS, boons, and achievements catalogs match spec', () => {
   assert.equal(PATH_MULTIPLIERS.default.mult, 1.0);
   assert.equal(PATH_MULTIPLIERS.sword.mult, 1.1);
   assert.equal(Object.keys(PATH_MULTIPLIERS).length, 10);
-  assert.equal(REINCARNATION_BOONS.length, 8);
+  assert.equal(REINCARNATION_BOONS.length, 10);
   assert.ok(Object.isFrozen(REINCARNATION_BOONS));
   assert.ok(REINCARNATION_BOONS.every((b) => Object.isFrozen(b)));
   const costs = Object.fromEntries(REINCARNATION_BOONS.map((b) => [b.code, b.cost]));
   assert.deepEqual(costs, {
     boon_root_plus: 60, boon_destiny_pts: 40, boon_wealth: 35, boon_keep_method: 80,
-    boon_keep_skill: 60, boon_dao_insight: 50, boon_beast_egg: 70, boon_lifespan: 55
+    boon_keep_skill: 60, boon_dao_insight: 50, boon_beast_egg: 70, boon_lifespan: 55,
+    boon_heirloom_weapon: 75, boon_meridian_imprint: 65
   });
   assert.ok(LIFE_ACHIEVEMENTS.length >= 16);
   assert.equal(new Set(LIFE_ACHIEVEMENTS.map((a) => a.code)).size, LIFE_ACHIEVEMENTS.length);
@@ -351,7 +352,7 @@ test('getPastLivesView exposes archive and boon affordability', () => {
   const s = makeState();
   const v = getPastLivesView(s);
   assert.deepEqual(Object.keys(v).sort(), ['availableBoons', 'lifeNumber', 'pastLives', 'pathRecords', 'pendingDeath', 'points', 'totalPointsEarned'].sort());
-  assert.equal(v.availableBoons.length, 8);
+  assert.equal(v.availableBoons.length, 10);
   assert.ok(v.availableBoons.every((b) => b.affordable === false));
   s.reincarnation.points = 40;
   assert.equal(getPastLivesView(s).availableBoons.find((b) => b.code === 'boon_destiny_pts').affordable, true);
@@ -451,7 +452,7 @@ test('handles minimal/empty state without throwing', () => {
 test('web purity: only allowed imports, no Node globals, no RNG', () => {
   const src = readFileSync(SRC_PATH, 'utf8');
   const imports = [...src.matchAll(/from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
-  const allowed = new Set(['../core/state.js', '../core/state-utils.js', '../core/world-data.js', './character-data.js', './skills/catalog.js', './companion/core.js']);
+  const allowed = new Set(['../core/state.js', '../core/state-utils.js', '../core/world-data.js', './character-data.js', './skills/catalog.js', './companion/core.js', './gear-memory.js', './weapon-chronicle.js', './qi-circuit.js']);
   assert.ok(imports.length > 0);
   for (const i of imports) assert.ok(allowed.has(i), `disallowed import ${i}`);
   assert.doesNotMatch(src, /node:|\bprocess\b|\bBuffer\b|\brequire\(|__dirname|Math\.random|rngState|createRng/);

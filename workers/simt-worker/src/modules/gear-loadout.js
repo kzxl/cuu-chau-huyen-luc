@@ -10,8 +10,23 @@ import { buildCultivationMethodsView } from './cultivation-methods.js';
 import { findItem } from './economy-data.js';
 import { slotForItem, wornGear } from './equipment.js';
 import { natalItemId, stowedGrade } from './gear-memory.js';
+import { getSlotProvenance } from './gear-provenance.js';
+import { deriveWeaponTitle, displayName as weaponDisplayName } from './weapon-chronicle.js';
 
 const MAX_AUX_SLOTS = 4;
+
+/** Provenance of the natal piece: the slot's record when worn, else the stowed natal copy (top copy as fallback). */
+function natalProvenance(state, slotKey, itemId, worn) {
+  if (worn) {
+    const record = getSlotProvenance(state, slotKey);
+    return record && Number(record.itemId) === Number(itemId) ? record : null;
+  }
+  const stack = state.player?.gearMemory?.stowed?.[String(Number(itemId))];
+  if (!Array.isArray(stack) || stack.length === 0) return null;
+  const copy = stack.find((entry) => entry?.natal) ?? stack[stack.length - 1];
+  const record = copy?.provenance;
+  return record && typeof record === 'object' && !Array.isArray(record) ? record : null;
+}
 
 /** The dantian slot. A bonded treasure left in the bag stays bonded but gives nothing. */
 export function buildNatalView(state) {
@@ -25,10 +40,12 @@ export function buildNatalView(state) {
   const bonuses = computeWorkshopArtifactBonuses(state);
   const spiritLevel = workshop.natalSpiritLevel;
   const priceVi = (state.cultivation?.spiritQi ?? 0) >= BOND_QI_COST ? `${BOND_QI_COST} linh khí` : `${BOND_FEE} linh thạch`;
+  const record = slot ? natalProvenance(state, slot.key, itemId, worn) : null;
   return {
     itemId: slot ? itemId : null,
     icon: slot ? item?.code ?? null : null,
     name: slot ? item?.nameVi ?? slot.label : null,
+    ...(record ? { displayNameVi: weaponDisplayName(record, grade, item?.nameVi ?? null), titleVi: deriveWeaponTitle(record, grade) } : {}),
     slotLabel: slot?.label ?? null,
     worn,
     gradeNameVi: slot ? ARTIFACT_GRADES[grade]?.nameVi ?? null : null,

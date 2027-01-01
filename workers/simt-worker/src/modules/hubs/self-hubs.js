@@ -124,6 +124,7 @@ import {
   renderSpiritVeinSection,
 } from '../expansion-screens.js';
 import { readSpiritVein } from '../spirit-vein.js';
+import { buildQiCircuitView } from '../qi-circuit.js';
 import { renderWoundsSection } from '../soul-puppets-wounds.js';
 import { renderHeavenlyBoardSection } from '../heavenly-board.js';
 import { buildCultivationMethodsView } from '../cultivation-methods.js';
@@ -628,6 +629,7 @@ export function renderArtsHub(state) {
     commands: [],
     skills,
     methods,
+    qiCircuit: buildQiCircuitView(state),
     sections: [],
   };
 }

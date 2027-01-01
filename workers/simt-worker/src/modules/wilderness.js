@@ -808,7 +808,7 @@ function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutR
     const settled = settleWildRewards(state, session, `Đại thắng!${rescueNote}${fightTail}`);
     return { ...settled, daysAdvanced: 1, clash };
   }
-  recordGearDeed(state, 'weapon', { kind: 'battle', summary: `Thắng trận hoang dã tại ${session.titleVi}`, killDelta: enemies.length, battleDelta: 1 });
+  recordGearDeed(state, 'sword', { kind: 'battle', summary: `Thắng trận hoang dã tại ${session.titleVi}`, killDelta: enemies.length, battleDelta: 1 });
   refreshWildView(state, session);
   return { message: `Hạ gục bầy yêu nhịp ${session.step} (${droppedNames.join(', ')}).${rescueNote}${fightTail}`, daysAdvanced: 1, clash };
 }
@@ -876,7 +876,6 @@ export function actWild(state, choiceKeyRaw) {
     if (enc.resolved || enc.kind !== 'node') throw new SimError('wild.invalid_choice', 'Không có mỏ linh liệu nào để hái.');
     advanceClockLocal(state, 1);
     const res = forceHarvestNode(state, enc.itemId);
-    recordGearDeed(state, 'tool', { kind: 'harvest', summary: `Cưỡng hái ${enc.itemNameVi} tại ${session.titleVi}`, battleDelta: 0 });
     enc.resolved = true;
     pushSessionBeat(session, {
       step: session.step,
@@ -902,7 +901,6 @@ export function actWild(state, choiceKeyRaw) {
     const bonus = (state.cultivation?.daoPath === 'beast' || gRank >= 2) ? 1 : 0;
     const qty = 1 + bonus;
     addLootItem(session.loot, enc.itemId, qty);
-    recordGearDeed(state, 'tool', { kind: 'harvest', summary: `Thu hoạch ${enc.itemNameVi} tại ${session.titleVi}` });
     if (session.danger >= 4 && hash32(`longevity:${state.meta?.seed ?? 1}:${session.targetKey}:${session.visitIndex}:${session.step}`) % 100 < 8) addLootItem(session.loot, LONGEVITY_PILL_ID, 1);
     state.player.stamina = Math.max(0, (state.player.stamina || 0) - 6);
     const guardianRoll = hash32(`guard:${state.meta?.seed ?? 1}:${session.targetKey}:${session.visitIndex}:${session.step}`) % 100;

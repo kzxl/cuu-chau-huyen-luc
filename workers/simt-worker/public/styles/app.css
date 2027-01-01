@@ -140,6 +140,39 @@
   color: var(--seal);
 }
 
+/* Quiet ink workshop for Bách Nghệ. */
+.is-rpg-crafts .cr-header { display: grid; gap: 8px; margin-bottom: 12px; }
+.is-rpg-crafts .cr-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.is-rpg-crafts .cr-kpi { min-width: 0; display: grid; gap: 2px; padding: 7px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-sunk); }
+.is-rpg-crafts .cr-kpi-label, .is-rpg-crafts .cr-kpi-hint { color: var(--ink-secondary); font-size: 10px; }
+.is-rpg-crafts .cr-kpi-value { overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+.is-rpg-crafts .crafts-guide { border-bottom: 1px solid var(--border); color: var(--ink-secondary); font-size: 12px; }
+.is-rpg-crafts .crafts-guide summary { padding: 5px 0; color: var(--ink); cursor: pointer; }
+.is-rpg-crafts .crafts-guide p { margin: 0 0 7px; }
+.is-rpg-crafts .cr-global-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.is-rpg-crafts .cr-section { display: grid; gap: 8px; }
+.is-rpg-crafts .cr-card { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 9px; padding: 9px; border: 1px solid var(--border); border-left: 2px solid var(--tier-common); border-radius: var(--radius-sm); background: var(--surface); cursor: pointer; }
+.is-rpg-crafts .cr-card.is-uncommon { border-left-color: var(--tier-uncommon); }
+.is-rpg-crafts .cr-card.is-rare { border-left-color: var(--tier-rare); }
+.is-rpg-crafts .cr-card.is-epic { border-left-color: var(--tier-epic); }
+.is-rpg-crafts .cr-card.is-legendary { border-left-color: var(--tier-legendary); }
+.is-rpg-crafts .cr-emblem { width: 36px; height: 36px; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-sunk); color: var(--ink-secondary); font-family: var(--font-brush); }
+.is-rpg-crafts .cr-emblem img { width: 100%; height: 100%; object-fit: cover; }
+.is-rpg-crafts .cr-card-copy { min-width: 0; display: grid; gap: 4px; }
+.is-rpg-crafts .cr-title { overflow-wrap: anywhere; font-size: 13px; }
+.is-rpg-crafts .cr-status { width: fit-content; padding: 1px 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-sunk); color: var(--ink-secondary); font-size: 10px; }
+.is-rpg-crafts .cr-status.is-ready { border-color: var(--jade); background: var(--jade-soft); color: var(--jade); }
+.is-rpg-crafts .cr-materials { display: flex; flex-wrap: wrap; gap: 4px; }
+.is-rpg-crafts .cr-material { padding: 2px 5px; border-radius: var(--radius-sm); background: var(--surface-sunk); color: var(--ink-secondary); font-size: 10px; font-variant-numeric: tabular-nums; }
+.is-rpg-crafts .cr-material.is-ready { background: var(--jade-soft); color: var(--jade); }
+.is-rpg-crafts .cr-secondary { background: var(--surface-sunk); color: var(--ink-secondary); }
+.is-rpg-crafts .cr-station { display: block; }
+.is-rpg-crafts .cr-station-head { display: flex; align-items: center; gap: 8px; color: var(--ink); }
+.is-rpg-crafts .cr-station-head svg { flex: 0 0 auto; color: var(--ink-secondary); }
+.is-rpg-crafts .cr-station-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+.is-rpg-crafts :focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .is-rpg-crafts *, .is-rpg-crafts *::before, .is-rpg-crafts *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
+
 .btn-sm {
   min-height: 26px;
   padding: 3px 9px;
@@ -7312,3 +7345,371 @@ button:is(.city-governor, .urgent-row):focus-visible,
 }
 /* Dao companion profile */
 .dao-tabs{display:flex;gap:.35rem;border-bottom:1px solid var(--scroll-edge);margin-block:.75rem}.dao-tab{flex:1;min-height:44px;border:1px solid var(--scroll-edge);background:var(--scroll-sea);color:var(--text-primary);font:inherit}.dao-tab[aria-selected="true"]{color:var(--mystic-crimson);border-color:var(--mystic-crimson);font-weight:700}.dao-tab:focus-visible{outline:2px solid var(--mystic-crimson);outline-offset:2px}.dao-profile-panel{min-width:0}.dao-profile-fact,.dao-profile-empty,.dao-life-event{padding:.55rem .7rem;border-bottom:1px solid var(--scroll-edge)}.dao-letter-card{overflow:hidden;border:1px solid var(--scroll-edge);background:var(--scroll-sea);padding:.75rem;margin-block:.5rem}.dao-letter-banner{display:block;width:100%;height:clamp(8rem,28vw,14rem);object-fit:cover}.dao-letter-card.is-banner-fallback .dao-letter-banner{height:.5rem;background:var(--scroll-bg)}.dao-letter-copy{font-family:'Noto Serif',serif;font-style:italic;line-height:1.7}.dao-life-timeline{border-inline-start:1px solid var(--mystic-crimson);padding-inline-start:.8rem}.dao-quick-actions{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:.4rem;padding:.5rem;background:var(--scroll-sea)}
+
+/* ===== Chu Thiên Khí Đồ (Directed Qi-Flow Meridian Panel) ===== */
+.qi-circuit {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.qi-circuit-title {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.qi-circuit-intro {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+.qi-circuit-action {
+  align-self: flex-start;
+  padding: 6px 12px;
+  border: 1px solid var(--seal-border);
+  border-radius: var(--radius-sm);
+  background: var(--seal);
+  color: var(--seal-ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.qi-circuit-action:hover {
+  background: var(--seal-hover);
+}
+.qi-circuit-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.qi-origin-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+.qi-origin,
+.qi-focus {
+  padding: 4px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+}
+.qi-pill {
+  padding: 2px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.qi-pill.qi-active {
+  border-color: var(--jade);
+  background: var(--jade-soft);
+  color: var(--jade);
+}
+.qi-pill.qi-grand {
+  border-color: var(--gold);
+  background: var(--mystic-gold-soft);
+  color: var(--gold);
+}
+.qi-resonance-line {
+  margin: 6px 0 8px;
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.qi-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+.qi-kpi {
+  padding: 2px 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.qi-lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.qi-lane {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  overflow-x: auto;
+}
+.qi-lane.is-locked {
+  opacity: 0.62;
+  background: var(--surface-sunk);
+}
+.qi-lane.is-resonant {
+  border-color: var(--jade);
+  box-shadow: inset 2px 0 0 var(--jade);
+}
+.qi-lane-name {
+  flex: 0 0 82px;
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.qi-lane-skill {
+  flex: 0 0 112px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.qi-flow {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.qi-slot {
+  flex: 1 0 92px;
+  min-width: 92px;
+  padding: 5px 8px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+  color: var(--ink-secondary);
+  font: inherit;
+  font-size: 12px;
+  text-align: center;
+  cursor: pointer;
+}
+.qi-slot.is-filled {
+  border-style: solid;
+  border-color: var(--border-strong);
+  background: var(--surface-elevated);
+  color: var(--ink);
+  font-weight: 600;
+}
+.qi-temper-badge {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 5px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--ink-secondary);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  vertical-align: middle;
+}
+.qi-slot.is-scarred {
+  border-color: var(--seal);
+  background: var(--seal-soft);
+  color: var(--seal);
+}
+.qi-slot:hover,
+.qi-swap:hover,
+.qi-node:hover,
+.qi-key:hover {
+  background: var(--surface-hover);
+}
+.qi-swap {
+  flex: 0 0 auto;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.qi-output {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.qi-slot.el-metal, .qi-output.el-metal { border-color: var(--mystic-gold); background: var(--mystic-gold-soft); color: var(--mystic-gold); }
+.qi-slot.el-wood, .qi-output.el-wood { border-color: var(--mystic-jade); background: var(--mystic-jade-soft); color: var(--mystic-jade); }
+.qi-slot.el-water, .qi-output.el-water { border-color: var(--mystic-azure); background: var(--mystic-azure-soft); color: var(--mystic-azure); }
+.qi-slot.el-fire, .qi-output.el-fire { border-color: var(--mystic-crimson); background: var(--mystic-crimson-soft); color: var(--mystic-crimson); }
+.qi-slot.el-earth, .qi-output.el-earth { border-color: var(--amber); background: var(--amber-soft); color: var(--amber); }
+.qi-slot.el-thunder, .qi-output.el-thunder { border-color: var(--mystic-violet); background: var(--mystic-violet-soft); color: var(--mystic-violet); }
+.qi-picker:empty {
+  display: none;
+}
+.qi-picker {
+  padding: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.qi-picker-title {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.qi-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.qi-group > strong {
+  flex: 0 0 88px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+.qi-node,
+.qi-key,
+.qi-remove,
+.qi-heal {
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.qi-key.is-active {
+  border-color: var(--selected);
+  background: var(--selected);
+  color: var(--selected-ink);
+}
+.qi-remove {
+  align-self: flex-start;
+  border-color: var(--border-strong);
+  color: var(--ink-secondary);
+}
+.qi-heal {
+  align-self: flex-start;
+  border-color: var(--seal-border);
+  background: var(--seal-soft);
+  color: var(--seal);
+  font-weight: 600;
+}
+.qi-keystones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+.qi-keystones > strong {
+  font-size: 12px;
+  color: var(--ink-secondary);
+  margin-right: 4px;
+}
+.qi-keystone-note {
+  font-size: 12px;
+  color: var(--ink-secondary);
+  line-height: 1.4;
+}
+.qi-v2-teasers {
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.qi-v2-teasers summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+.qi-teaser {
+  margin-top: 4px;
+  line-height: 1.4;
+}
+.qi-circuit button:focus-visible,
+.qi-circuit select:focus-visible,
+.qi-v2-teasers summary:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .qi-circuit * {
+    transition-duration: 0.001ms;
+    animation-duration: 0.001ms;
+  }
+}
+
+/* Compact sumi-e weapon chronicle */
+.wk-card { display:grid; gap:.55rem; min-width:0; padding:.7rem; border:1px solid var(--border); border-radius:var(--radius-md); background:var(--surface-sunk); }
+.wk-head,.wk-title,.wk-stats,.wk-inline,.wk-milestones,.wk-tally { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem .65rem; }
+.wk-head { justify-content:space-between; }
+.wk-title { flex:1 1 12rem; }
+.wk-title h3 { min-width:0; font:600 1rem/1.3 var(--font-display); overflow-wrap:anywhere; }
+.wk-grade,.wk-seal,.wk-count,.wk-thunder,.wk-milestone { display:inline-flex; align-items:center; padding:.15rem .45rem; border:1px solid var(--border-strong); border-radius:var(--radius-sm); background:var(--surface); color:var(--ink-secondary); }
+.wk-seal { border-color:var(--seal-border); color:var(--seal); }
+.wk-stats { width:100%; justify-content:space-between; color:var(--ink-muted); font-size:.78rem; }
+.wk-section { display:grid; gap:.35rem; padding-top:.5rem; border-top:1px solid var(--border-subtle); }
+.wk-section h4 { color:var(--ink-secondary); font-size:.82rem; font-weight:600; }
+.wk-meta { color:var(--ink-muted); font-size:.78rem; }
+.wk-progress { height:.35rem; overflow:hidden; border-radius:var(--radius-sm); background:var(--border-subtle); }
+.wk-progress-fill { display:block; height:100%; background:var(--seal); transition:width .2s var(--ease-out); }
+.wk-action { justify-self:start; }
+.wk-thunder { border-color:var(--amber); color:var(--amber); }
+.wk-milestones { align-items:flex-start; }
+.wk-milestone { font-size:.75rem; }
+.wk-history summary { color:var(--ink-secondary); cursor:pointer; }
+.wk-history summary:focus-visible,.wk-card button:focus-visible { outline:2px solid var(--seal); outline-offset:2px; }
+.wk-history-list { padding-inline-start:1.25rem; color:var(--ink-secondary); }
+.wk-tally { color:var(--ink-muted); font-size:.75rem; }
+.wk-card.is-compact { padding-top:.5rem; border-color:var(--seal-border); }
+.wk-card.is-compact .wk-head { flex-wrap:nowrap; }
+.wk-card.is-compact .wk-stats { width:auto; }
+.inv-provenance-card.is-compact { width:100%; max-width:none; box-sizing:border-box; }
+.inv-provenance-card.is-compact + .wk-card.is-compact { margin-top:.35rem; }
+.wk-section > .wk-count,.wk-section > .wk-thunder { justify-self:start; }
+.wk-action-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:.4rem; }
+.wk-action-grid .wk-action { justify-self:stretch; min-width:0; min-height:36px; border-width:1px; white-space:normal; overflow-wrap:anywhere; text-align:center; transition:background-color .15s var(--ease-out), border-color .15s var(--ease-out); }
+.wk-action-grid .wk-action-wide { grid-column:1 / -1; }
+.wk-action-grid .wk-action:disabled { opacity:.55; cursor:not-allowed; }
+button.inv-socket-empty { min-height:28px; font:inherit; font-size:11px; cursor:pointer; transition:border-color .15s var(--ease-out), color .15s var(--ease-out); }
+button.inv-socket-empty:hover { border-color:var(--seal-border); color:var(--ink-secondary); }
+button.inv-socket-empty.has-match { border-color:var(--jade); color:var(--jade); }
+.inv-socket-hint { font-weight:600; }
+button.inv-socket-empty:focus-visible { outline:2px solid var(--seal); outline-offset:2px; }
+.inv-slot-footer { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:.4rem; margin-top:.5rem; padding-top:.5rem; border-top:1px solid var(--border-subtle); }
+.inv-slot-footer > .btn { width:100%; min-height:36px; justify-content:center; }
+.inv-slot-footer > .btn:only-child { grid-column:1 / -1; }
+.inv-slot-footer > .btn:focus-visible { outline:2px solid var(--seal); outline-offset:2px; }
+@media (prefers-reduced-motion: reduce) { .wk-progress-fill,.wk-action-grid .wk-action,button.inv-socket-empty { transition:none; } }

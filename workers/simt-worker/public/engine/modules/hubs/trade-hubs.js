@@ -123,7 +123,7 @@ import { computeHeavenlyBoardBonuses } from '../heavenly-board.js';
 import { getPillRecipes, renderAlchemyFurnaceSection } from '../alchemy-furnace.js';
 import { renderArtifactCraftSection, renderWorkshopRecipesSection } from '../crafting-workshop.js';
 import { renderWeaponLegendsSection } from '../gear-provenance.js';
-import { computeAllCraftRenown, renderCraftPatronageSection } from '../craft-renown.js';
+import { computeAllCraftRenown, getCraftDisciplineLabelVi, getCraftStanding, renderCraftPatronageSection } from '../craft-renown.js';
 import { hasUpgradedStowedGear } from '../gear-memory.js';
 import { renderPuppetForgeSection } from '../soul-puppets-wounds.js';
 import { biomeOfCity } from '../bestiary-data.js';
@@ -587,12 +587,15 @@ export function renderCraftsHub(state) {
   const workshopSection = renderWorkshopRecipesSection(state);
   const readyAlchemy = alchemySection.rows.filter((r) => r.key?.startsWith('alchemy_recipe:') && r.commands.some((c) => c.id.startsWith('alchemy:brew:'))).length;
   const readyOther = workshopSection.rows.filter((r) => r.key?.startsWith('recipe:') && r.commands.some((c) => c.id.startsWith('workshop:craft:'))).length;
+  const allRenown = Object.entries(computeAllCraftRenown(state));
+  const [topDiscipline, topData] = allRenown.reduce((top, entry) => entry[1].score > top[1].score ? entry : top);
 
   return {
     screenId: 'trade.crafts',
     title: 'Bách Nghệ',
     statusLine: `${readyAlchemy} đan phương · ${readyOther} khí/phù luyện được ngay`,
     recommendation: 'Hỏa Chủng lò đan tăng phẩm luyện đan; Dị Hỏa hoang cộng chiến lực & phá kháng hỏa. Linh phù #39–43 dùng chung cho Khảm Phù (Hành Trang), Hộ Sơn Trận (Động Phủ) và Trận Bàn.',
+    recommendationCollapsible: true,
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',
@@ -607,7 +610,7 @@ export function renderCraftsHub(state) {
       { key: 'guild', label: 'Công hội' },
     ],
     metrics: [
-      { label: 'Danh Nghệ', value: String(Math.max(...Object.values(computeAllCraftRenown(state)).map(x => x.score))), hint: 'Danh vọng cao nhất trong bốn nghề', tone: 'Positive' },
+      { label: 'Danh Nghệ', value: String(Math.round(topData.score)), hint: `${getCraftStanding(state, topDiscipline).titleVi} · ${getCraftDisciplineLabelVi(topDiscipline)}`, tone: 'Positive' },
       { label: 'Khai lò đan', value: String(readyAlchemy), hint: 'Đủ dược liệu trong túi', tone: readyAlchemy > 0 ? 'Positive' : 'Neutral' },
       { label: 'Rèn & chế phù', value: String(readyOther), hint: 'Đủ nguyên liệu trong túi', tone: readyOther > 0 ? 'Positive' : 'Neutral' },
     ],

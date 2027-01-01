@@ -1,18 +1,31 @@
 # Cửu Châu Huyền Lục · SimT
 
-[![Tests](https://img.shields.io/badge/Tests-809%2F809%20Passed-emerald.svg)](workers/simt-worker/tests/)
+[![Tests](https://img.shields.io/badge/Tests-1085%2F1085%20Passed-emerald.svg)](workers/simt-worker/tests/)
 [![Runtime](https://img.shields.io/badge/Runtime-Local--First%20ES2022-blueviolet.svg)](workers/simt-worker/)
 [![Play](https://img.shields.io/badge/Play-GitHub%20Pages-blue.svg)](https://kzxl.github.io/cuu-chau-huyen-luc/)
 [![License](https://img.shields.io/badge/License-MIT-gray.svg)](LICENSE)
 
 **Cửu Châu Huyền Lục** is a local-first cultivation, commerce, and living-world sandbox built with pure ES2022 JavaScript. The browser is the default runtime. The public game is at [kzxl.github.io/cuu-chau-huyen-luc](https://kzxl.github.io/cuu-chau-huyen-luc/). An optional Cloudflare Worker backend is available with `?mode=server`. The active implementation is under [`workers/simt-worker/`](workers/simt-worker/); the C# desktop implementation is a frozen archive.
 
+## Screenshots
+
+| World Map & 4-Corner HUD | Chu Thiên Khí Đồ (Meridian Circuit) |
+| :---: | :---: |
+| ![World Map and 4-Corner HUD](docs/screenshots/09_world_map_hud.png) | ![Chu Thiên Khí Đồ Meridian Circuit](docs/screenshots/10_qi_circuit_panel.png) |
+
+| Bách Nghệ RPG Workshop (Desktop) | Equipped Weapon Card (Mobile) | Bách Nghệ RPG Workshop (Mobile) |
+| :---: | :---: | :---: |
+| ![Bách Nghệ RPG Workshop](docs/screenshots/11_crafts_rpg_workshop.png) | ![Equipped Weapon Chronicle Card](docs/screenshots/12_equipped_weapon_card.png) | ![Bách Nghệ RPG Workshop Mobile](docs/screenshots/13_crafts_rpg_mobile.png) |
+
 ## Features
 
 | Area | Capabilities |
 | --- | --- |
 | **World and procedural map** | 132 settlements across 11 continents, including 6 starter villages; 12 factions; 51 mystic realms; 13 ley lines; 28 wonders; and 6 celestial phenomena. The HiDPI Canvas 2D ink-wash map includes a 4-corner map-first HUD, Fog of War, organic fractal coastlines, borderless ink typography, tile-cached terrain, and a local Web Audio meditative soundscape (`public/js/ambience-audio.js`). |
-| **Cultivation, economy, and careers** | 8 Dao paths, 4 guilds, 114 items, 51 recipes, and 6 seeds. Features include multi-slot cultivation methods (`cultivation-methods.js`), skill practice and mastery that stop at bottlenecks until a breakthrough succeeds (`skills/mastery.js`), scaling armor and elemental resistance mitigation (`skills/mitigation.js`), standardized crafting disciplines (`crafting/*`), weapon provenance/LOT codes, Master's Seal, Weapon Legends & custom inscription (`gear-provenance.js`, `gear-memory.js`), renown-driven NPC crafting patronage with escrow protection (`craft-renown.js`), alchemy furnace and workshop evolution (`alchemy-furnace.js`, `crafting-workshop.js`, `workshop-evolution.js`), Heavenly Flames and mini-tribulations (`flame-tribulation.js`), Spirit Beasts, use-based Resistances and Dao Titles (`spirit-beasts.js`, `resistances-titles.js`), tactics/avatar/queue (`tactics-avatar-queue.js`), Reincarnation / *Phù Sinh Lục* (`reincarnation.js`), Intel Auction (`intel-auction.js`), Leisure activities (`leisure.js`), and Wild Harvest Marks (`wild-harvest-marks.js`). |
+| **Chu Thiên Khí Đồ (Meridian Circuit)** | Order-sensitive three-lane meridian routing (**Nhâm Mạch**, **Đốc Mạch**, **Xung Mạch**) linked directly to equipped combat skill slots (`modules/qi-circuit.js`, `public/js/qi-circuit-panel.js`). Features `Đan Điền` origin selection, **Tiểu Chu Thiên** & **Đại Chu Thiên** (spirit-vein abode / origin ley line) cycles, **Tý Ngọ Lưu Chú** solar-term & celestial resonance, **Kỳ Huyệt** keystones (`Vạn Lưu Quy Nhất`, `Nghịch Chuyển Chu Thiên`), deterministic **Dị Hỏa Thối Mạch** slot tempering (`0..2`), scar healing via **Song Tu Giao Mạch**, and **Mạch Văn Tiền Kiếp** (`boon_meridian_imprint`) reincarnation carryover (non-imprinted lanes reset cleanly on rebirth). |
+| **Đồng Hành Chi Binh & Weapon Chronicle** | Upgrade any ordinary equipped weapon alongside legendary pieces into a lifelong companion blade (`modules/weapon-chronicle.js`, `public/js/weapon-chronicle-card.js`). Includes **Grade 5 Tiên Khí** ascension, **Dung luyện** (`devourChoices` → `Khí Uẩn`), **Lôi Văn** tribulation scar tempering, **Bản Mệnh** bonding, **Khắc Khí Văn**, dedicated `upgradeLog` history (separate from combat `HISTORY_CAP`), **Heirloom Weapon** reincarnation (`boon_heirloom_weapon`), clickable `○ Trống` socket buttons, and a 2-column mobile-ready action grid with `is-compact` provenance header deduplication. |
+| **Bách Nghệ RPG Workshop** | Sumi-e RPG crafting dashboard (`public/js/crafts-rpg-panel.js`) with rounded integer **Danh Nghệ** score, 3-up KPI strip, collapsible discipline guide, station upgrade cards (`Huyền Thiết Dung Lô`, `Thanh Trúc Chu Sa Đài`), and clean recipe cards across **Luyện đan**, **Rèn & Phù**, **Nấu nướng**, and **Ủy thác**. |
+| **Cultivation, economy, and careers** | 8 Dao paths, 4 guilds, 114 items, 51 recipes, and 6 seeds. Features include multi-slot cultivation methods (`cultivation-methods.js`), skill practice and mastery that stop at bottlenecks until a breakthrough succeeds (`skills/mastery.js`), scaling armor and elemental resistance mitigation (`skills/mitigation.js`), standardized crafting disciplines (`crafting/*`), weapon provenance/LOT codes, Master's Seal, Weapon Legends & custom inscription (`gear-provenance.js`, `gear-memory.js`), renown-driven NPC crafting patronage with escrow protection (`craft-renown.js`), alchemy furnace and workshop evolution (`alchemy-furnace.js`, `crafting-workshop.js`, `workshop-evolution.js`), Heavenly Flames and mini-tribulations (`flame-tribulation.js`), Spirit Beasts, use-based Resistances and Dao Titles (`spirit-beasts.js`, `resistances-titles.js`), tactics/avatar/queue (`tactics-avatar-queue.js`), Reincarnation / *Phù Sinh Lục* (`reincarnation.js`, 10 boons), Intel Auction (`intel-auction.js`), Leisure activities (`leisure.js`), Wild Harvest Marks (`wild-harvest-marks.js`), and unified core helpers (`core/elements.js`, `core/rank-ladder.js`, `core/player-stats.js`, `woundMitigationPctOf`). |
 | **Time, lifespan, and anti-spam balance** | Unified day-based action economy (`core/time-balance.js`: 360 days/year, realm lifespan `[80, 150, 300, 650, 1400, 3000]`, O(1) seclusion up to 10 years, breakthrough ETA and exhaustion penalties under 20%/10% remaining lifespan), explicit `player.hp`/`maxHp` decoupled from legacy `stamina` with automatic migration, and daily diminishing-return caps for skill/alchemy mastery and NPC affinity (`core/anti-spam.js`). |
 | **Dao Companion 2.0 & living NPC life logs** | Up to 3 bonded companions (1 primary + 2 secondary with jealousy/fee scaling), seeded NPC age/lifespan with companion mortality & keepsakes, 3 grades of Longevity Elixir (`Thọ Nguyên Đan`), pure deterministic illustrated `Lời nhắn của đạo lữ` letters (5 gongbi 1600×800 WebP banners), `Bình Sinh Ký` life chronicle for every NPC, Option B autonomous NPC cultivation pacing, personal NPC opportunities (`rollNpcOpportunity`), and next-generation dynamic NPC population with 4-tier rosters across all 12 factions (`world-sim/npc-population.js`). |
 | **Multi-language UI (i18n)** | Zero-dependency `vi` / `en` / `zh` localization (`core/i18n.js`, `locales/*`) with live switching from the Settings modal. |
@@ -38,7 +51,7 @@ Open `http://127.0.0.1:5185/` for local browser storage or `http://127.0.0.1:518
 
 ## Verification
 
-- `npm test`: 720 automated tests covering the worker, world catalogs, gameplay systems, browser storage, and save compatibility.
+- `npm test`: **1,085/1,085** automated tests covering the worker, world catalogs, gameplay systems, Chu Thiên Khí Đồ, Đồng Hành Chi Binh, Bách Nghệ RPG UI, browser storage, and save compatibility.
 - `npm run sync-assets`: verifies standalone assets and mirrors engine modules into `public/engine/` without deleting files.
 
 ## Repository structure

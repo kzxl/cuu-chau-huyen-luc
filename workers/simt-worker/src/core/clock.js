@@ -49,6 +49,24 @@ export function getSolarTerm(date) {
   return SOLAR_TERMS[idx];
 }
 
+/**
+ * Canonical element of each solar term: the last term of every season (Cốc Vũ / Đại Thử / Sương Giáng /
+ * Đại Hàn) is a Tứ Quý pivot ruled by earth; the rest follow their season (spring wood, summer fire,
+ * autumn metal, winter water).
+ */
+const SOLAR_TERM_ELEMENTS = Object.freeze({
+  'Lập Xuân': 'wood', 'Vũ Thủy': 'wood', 'Kinh Trập': 'wood', 'Xuân Phân': 'wood', 'Thanh Minh': 'wood', 'Cốc Vũ': 'earth',
+  'Lập Hạ': 'fire', 'Tiểu Mãn': 'fire', 'Mang Chủng': 'fire', 'Hạ Chí': 'fire', 'Tiểu Thử': 'fire', 'Đại Thử': 'earth',
+  'Lập Thu': 'metal', 'Xử Thử': 'metal', 'Bạch Lộ': 'metal', 'Thu Phân': 'metal', 'Hàn Lộ': 'metal', 'Sương Giáng': 'earth',
+  'Lập Đông': 'water', 'Tiểu Tuyết': 'water', 'Đại Tuyết': 'water', 'Đông Chí': 'water', 'Tiểu Hàn': 'water', 'Đại Hàn': 'earth'
+});
+
+/** Canonical element of the solar term on `dayIndex` (a `{ year, month, day }` date is accepted too). */
+export function getSolarTermElement(dayIndex) {
+  const date = dayIndex && typeof dayIndex === 'object' ? dayIndex : fromDayIndex(Math.max(0, Math.trunc(Number(dayIndex) || 0)));
+  return SOLAR_TERM_ELEMENTS[getSolarTerm(date)] ?? 'earth';
+}
+
 export function getEraTitle(year) {
   if (year < 190) return 'Linh Triều Sơ Khởi';
   if (year < 208) return 'Cửu Châu Đạo Kiếp';

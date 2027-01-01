@@ -5,6 +5,7 @@ import { LEGACY_ELEMENT_MAP, VALID_ELEMENT_CODES, elementLabel as coreElementLab
 import { formatDateShort, fromDayIndex, getSeason, getSolarTerm } from '../../core/clock.js';
 import { buildFinancialReport, chargeLiquid, payLiquid, recentEntries } from '../../core/ledger.js';
 import { SimError, ensureCultivationState, ensureGuildAndFavorState, ensureWorldSimState, syncSubStage } from '../../core/state.js';
+import { effectiveMaxQi } from '../../core/player-stats.js';
 import { CULTIVATION_TIERS, FACTIONS, findCity, findFaction, getCelestialPhenomenon } from '../../core/world-data.js';
 import { CATEGORY_VI, findItem } from '../economy-data.js';
 import { getGuildRank } from '../guilds.js';
@@ -166,7 +167,7 @@ export function addFame(state, delta) {
 export function addProgress(state, exp, qi) {
   const cultivation = ensureCultivationState(state);
   cultivation.cultivationExp = Math.max(0, Math.min(2500, Math.trunc((cultivation.cultivationExp ?? 0) + exp)));
-  const cap = (currentTier(state).maxQi ?? 30) + Math.max(0, Math.trunc(cultivation.maxQiBonus || 0));
+  const cap = effectiveMaxQi(state);
   cultivation.spiritQi = Math.max(0, Math.min(cap, Math.trunc((cultivation.spiritQi ?? 0) + qi)));
   syncSubStage(state, CULTIVATION_TIERS);
 }

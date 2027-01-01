@@ -76,3 +76,76 @@ export function elementLabel(code, locale = 'vi') {
   const table = ELEMENT_LABELS[locale] ?? ELEMENT_LABELS.vi;
   return table[canonical] ?? ELEMENT_LABELS.vi[canonical];
 }
+
+/** Generating cycle (Tương Sinh): metal -> water -> wood -> fire -> earth -> metal. */
+export const ELEMENT_GENERATES = Object.freeze({
+  metal: 'water',
+  water: 'wood',
+  wood: 'fire',
+  fire: 'earth',
+  earth: 'metal',
+});
+
+/** Countering cycle (Tương Khắc): metal -> wood -> earth -> water -> fire -> metal. */
+export const ELEMENT_COUNTERS = Object.freeze({
+  metal: 'wood',
+  wood: 'earth',
+  earth: 'water',
+  water: 'fire',
+  fire: 'metal',
+});
+
+/**
+ * Relation of `from` acting on `to`: `'same'`, `'generate'` (from feeds to), `'counter'` (from suppresses to),
+ * or `'neutral'`. Thunder, moon, and void sit outside the five-phase cycles and read neutral unless identical.
+ * Unknown input reads neutral.
+ */
+export function elementRelation(from, to) {
+  const a = normalizeElement(from);
+  const b = normalizeElement(to);
+  if (!a || !b) return 'neutral';
+  if (a === b) return 'same';
+  if (ELEMENT_GENERATES[a] === b) return 'generate';
+  if (ELEMENT_COUNTERS[a] === b) return 'counter';
+  return 'neutral';
+}
+
+/**
+ * Combat counter table (multi-target): attacker element -> defender elements it beats.
+ * Extends the five-phase cycle with thunder and moon; void counters nothing and is countered by nothing.
+ * Single source of truth for combat matchups; `skills/catalog.js` derives its legacy table from it.
+ * Meridian Qi-flow keeps using the five-phase `ELEMENT_COUNTERS` via `elementRelation`.
+ */
+export const ELEMENT_COUNTERS_EXT = Object.freeze({
+  metal: Object.freeze(['wood']),
+  wood: Object.freeze(['earth']),
+  earth: Object.freeze(['water', 'thunder']),
+  water: Object.freeze(['fire']),
+  fire: Object.freeze(['metal']),
+  thunder: Object.freeze(['water', 'wood']),
+  moon: Object.freeze(['fire', 'earth']),
+});
+
+/**
+ * Combat matchup of `attacker` against `defender` using `ELEMENT_COUNTERS_EXT`:
+ * `'advantage'` (attacker counters defender), `'disadvantage'` (defender counters attacker), or `'neutral'`.
+ * Unknown input reads neutral.
+ */
+export function elementMatchup(attacker, defender) {
+  const a = normalizeElement(attacker);
+  const b = normalizeElement(defender);
+  if (!a || !b) return 'neutral';
+  if (ELEMENT_COUNTERS_EXT[a]?.includes(b)) return 'advantage';
+  if (ELEMENT_COUNTERS_EXT[b]?.includes(a)) return 'disadvantage';
+  return 'neutral';
+}
+
+/** World-data color codes (ley lines, celestial phenomena, gates) -> canonical element codes. */
+export const COLOR_TO_ELEMENT = Object.freeze({
+  jade: 'wood',
+  azure: 'water',
+  crimson: 'fire',
+  gold: 'metal',
+  amber: 'earth',
+  violet: 'thunder',
+});

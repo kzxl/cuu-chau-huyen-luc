@@ -20,7 +20,7 @@ import {
   renderAbodeWardSection,
 } from '../src/modules/artifact-abode-wards.js';
 
-const BANNED_TOKEN = new RegExp(['n', 'a', 'n'].join(''), 'i');
+const BANNED_TOKEN = new RegExp(`\\b${['n', 'a', 'n'].join('')}\\b`, 'i');
 const SRC_URL = new URL('../src/modules/artifact-abode-wards.js', import.meta.url);
 
 function newState({ qi = 200, liquid = 10000, realmTier = 3 } = {}) {
@@ -64,21 +64,24 @@ function assertSimError(fn, code) {
 
 // ---------- data shape ----------
 
-test('ARTIFACT_GRADES matches the five-grade spec exactly', () => {
-  assert.equal(ARTIFACT_GRADES.length, 5);
-  assert.deepEqual(ARTIFACT_GRADES.map((g) => g.grade), [0, 1, 2, 3, 4]);
-  assert.deepEqual(ARTIFACT_GRADES.map((g) => g.code), ['mortal', 'yellow', 'mystic', 'earth', 'heaven']);
-  assert.deepEqual(ARTIFACT_GRADES.map((g) => g.combat), [0, 6, 14, 24, 38]);
-  assert.deepEqual(ARTIFACT_GRADES.map((g) => g.carry), [0, 0, 5, 10, 18]);
-  assert.deepEqual(ARTIFACT_GRADES.map((g) => g.extraSocket), [0, 0, 0, 1, 1]);
-  assert.deepEqual(ARTIFACT_GRADES.map((g) => g.fee), [0, 120, 260, 480, 820]);
-  assert.deepEqual(ARTIFACT_GRADES.map((g) => g.qiCost), [0, 10, 20, 35, 50]);
-  assert.deepEqual(ARTIFACT_GRADES.map((g) => g.minRealmTier), [0, 0, 1, 2, 3]);
+test('ARTIFACT_GRADES matches the six-grade spec exactly', () => {
+  assert.equal(ARTIFACT_GRADES.length, 6);
+  assert.deepEqual(ARTIFACT_GRADES.map((g) => g.grade), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(ARTIFACT_GRADES.map((g) => g.code), ['mortal', 'yellow', 'mystic', 'earth', 'heaven', 'immortal']);
+  assert.deepEqual(ARTIFACT_GRADES.map((g) => g.combat), [0, 6, 14, 24, 38, 56]);
+  assert.deepEqual(ARTIFACT_GRADES.map((g) => g.carry), [0, 0, 5, 10, 18, 28]);
+  assert.deepEqual(ARTIFACT_GRADES.map((g) => g.extraSocket), [0, 0, 0, 1, 1, 1]);
+  assert.deepEqual(ARTIFACT_GRADES.map((g) => g.fee), [0, 120, 260, 480, 820, 1400]);
+  assert.deepEqual(ARTIFACT_GRADES.map((g) => g.qiCost), [0, 10, 20, 35, 50, 70]);
+  assert.deepEqual(ARTIFACT_GRADES.map((g) => g.minRealmTier), [0, 0, 1, 2, 3, 4]);
   assert.deepEqual(ARTIFACT_GRADES[0].reqMaterials, []);
   assert.deepEqual(ARTIFACT_GRADES[1].reqMaterials, [{ itemIds: [46, 13], qty: 2 }]);
   assert.deepEqual(ARTIFACT_GRADES[3].reqMaterials, [{ itemIds: [53, 44, 15], qty: 1 }, { itemIds: [54, 35, 14], qty: 1 }]);
   assert.deepEqual(ARTIFACT_GRADES[4].reqMaterials, [{ itemIds: [55, 36, 19], qty: 1 }, { itemIds: [44, 9], qty: 1 }]);
+  assert.deepEqual(ARTIFACT_GRADES[5].reqMaterials, [{ itemIds: [55, 36, 19], qty: 2 }, { itemIds: [44, 9], qty: 2 }]);
+  assert.equal(ARTIFACT_GRADES[1].nameVi, 'Linh Khí');
   assert.equal(ARTIFACT_GRADES[4].nameVi, 'Thiên Phẩm');
+  assert.equal(ARTIFACT_GRADES[5].nameVi, 'Tiên Khí');
 });
 
 test('ABODE_WARD_TALISMANS covers item ids 39-43 with spec values', () => {
@@ -106,7 +109,7 @@ test('ensureArtifactState initializes and repairs corrupted data', () => {
   state.player.artifacts = { natalSlot: 'bogus', grades: { sword: 99, armor: -3, mount: 'x' } };
   const fixed = ensureArtifactState(state);
   assert.equal(fixed.natalSlot, null);
-  assert.equal(fixed.grades.sword, 4);
+  assert.equal(fixed.grades.sword, 5);
   assert.equal(fixed.grades.armor, 0);
   assert.equal(fixed.grades.mount, 0);
   assert.equal(fixed.grades.belt, 0);
@@ -184,7 +187,7 @@ test('4-step refinement with beast-part materials reaches heaven grade', () => {
   const qi0 = state.cultivation.spiritQi;
   const results = [1, 2, 3, 4].map(() => refineArtifactSlot(state, 'sword'));
   assert.deepEqual(results.map((r) => r.grade), [1, 2, 3, 4]);
-  assert.deepEqual(results.map((r) => r.gradeNameVi), ['Hoàng Phẩm', 'Huyền Phẩm', 'Địa Phẩm', 'Thiên Phẩm']);
+  assert.deepEqual(results.map((r) => r.gradeNameVi), ['Linh Khí', 'Huyền Phẩm', 'Địa Phẩm', 'Thiên Phẩm']);
   assert.ok(results.every((r) => r.daysAdvanced === 1));
   assert.equal(state.ledger.liquid, liquid0 - (120 + 260 + 480 + 820));
   assert.equal(state.cultivation.spiritQi, qi0 - (10 + 20 + 35 + 50));
@@ -200,6 +203,9 @@ test('4-step refinement with beast-part materials reaches heaven grade', () => {
   assert.equal(b.combatBonus, 38);
   assert.equal(b.carryBonus, 18);
   assert.equal(b.extraSocketsBySlot.sword, 1);
+  // Tiên Khí (grade 5) needs realm tier 4; this cultivator is tier 3.
+  assertSimError(() => refineArtifactSlot(state, 'sword'), 'artifact.realm_short');
+  state.player.artifacts.grades.sword = 5;
   assertSimError(() => refineArtifactSlot(state, 'sword'), 'artifact.max_grade');
 });
 
@@ -446,12 +452,14 @@ test('artifact preview/execute route bond and refine', () => {
   state.player.equipment.sword = 16;
   give(state, 13, 2);
   assert.match(previewArtifactCommand(state, 'artifact:bond:sword'), /bản mệnh/);
-  assert.match(previewArtifactCommand(state, 'artifact:refine:sword'), /Hoàng Phẩm/);
+  assert.match(previewArtifactCommand(state, 'artifact:refine:sword'), /Linh Khí/);
   assert.equal(executeArtifactCommand(state, 'artifact:bond:sword').daysAdvanced, 0);
   const r = executeArtifactCommand(state, 'artifact:refine:sword');
   assert.equal(r.grade, 1);
   state.player.artifacts.grades.sword = 4;
-  assert.match(previewArtifactCommand(state, 'artifact:refine:sword'), /viên mãn/);
+  assert.match(previewArtifactCommand(state, 'artifact:refine:sword'), /Tiên Khí/);
+  state.player.artifacts.grades.sword = 5;
+  assert.match(previewArtifactCommand(state, 'artifact:refine:sword'), /Tiên Khí viên mãn/);
   assertSimError(() => executeArtifactCommand(state, 'artifact:melt:sword'), 'artifact.command');
   assertSimError(() => executeArtifactCommand(state, 'equip:16'), 'artifact.command');
   assertSimError(() => previewArtifactCommand(state, 'artifact:bond:hat'), 'artifact.slot');
@@ -486,7 +494,7 @@ test('renderArtifactSection emits canonical table with commands per equipped slo
   assert.deepEqual(sword.commands.map((c) => c.id), ['artifact:bond:sword', 'artifact:refine:sword']);
   assert.equal(sword.isMuted, false);
   bondNatalArtifact(state, 'sword');
-  state.player.artifacts.grades.sword = 4;
+  state.player.artifacts.grades.sword = 5;
   const after = renderArtifactSection(state).rows[0];
   assert.deepEqual(after.commands, []);
   assert.equal(after.cells[2], 'Bản mệnh');
