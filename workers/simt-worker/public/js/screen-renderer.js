@@ -5,6 +5,7 @@ import { renderQiCircuitPanel } from './qi-circuit-panel.js';
 import { previewEnabled } from './settings.js';
 import { cmdClass, planCommands, plannedCmdClass, progressBar, tagChip, rowFlag, pips, familyTree, splitDetails, attachTip, helpButton, hideTip, renderStatusIcons, skillTagIcon, renderLadder, renderActionChips, renderDestinyWheel, bagIcon, renderBagGrid as renderBagGridImpl, renderRowsSection as renderRowsSectionImpl, renderRelationSection as renderRelationSectionImpl, personCard as personCardImpl, renderCardsSection as renderCardsSectionImpl, renderPlannedCardActions as renderPlannedCardActionsImpl, sectionHeading, craftEmblem } from './screen-sections.js';
 import { t } from '../engine/core/i18n.js';
+import { renderWeaponChronicleCard } from './weapon-chronicle-card.js';
 
 /** Localized label with a Vietnamese fallback while the key is absent from the catalogs. */
 function tr(key, fallback, params) {
@@ -1272,6 +1273,8 @@ export class ScreenRenderer {
     }
     if (slot.equipped && slot.provenance) {
       card.appendChild(this.renderProvenanceCard(slot));
+      const weaponRecord = renderWeaponChronicleCard(slot, (command) => this.triggerCommand(command));
+      if (weaponRecord) card.appendChild(weaponRecord);
       const crafts = el('button', 'btn btn-secondary', 'Tế luyện / Khí Văn →');
       crafts.type = 'button';
       crafts.addEventListener('click', () => this.onNavigate?.('trade.crafts'));
