@@ -75,6 +75,7 @@ import { executeAbodeEventCommand, renderAbodeSection, renderCommissionSection, 
 import { executeGateCommand } from '../gates.js';
 import { executeWildCommand, previewWildCommand, renderWildernessBestiarySections } from '../wilderness.js';
 import { renderRealmsHub } from '../realms-screen.js';
+import { getPopulationSummary, getSectRosterView } from '../world-sim/npc-population.js';
 import {
   executeSmuggleCommand,
   getCityTradePolicy,
@@ -581,6 +582,28 @@ export function renderHeroesHub(state, { personId = null } = {}) {
     .map((id) => ({ key: `faction:${id}`, label: findFaction(id)?.nameVi ?? 'Tán tu' }));
   const cultivation = ensureCultivationState(state);
   const hereName = findCity(hereId)?.nameVi ?? '';
+  const hasPopulation = Array.isArray(state.worldSim?.dynamicNpcs) && state.worldSim.dynamicNpcs.length > 0;
+  const population = hasPopulation ? getPopulationSummary(state) : { byFaction: {} };
+  const sectRows = Object.entries(population.byFaction).map(([factionId, total]) => {
+    const roster = getSectRosterView(state, Number(factionId));
+    const faction = findFaction(Number(factionId));
+    const roleCounts = [roster.leader ? 1 : 0, roster.elders.length, roster.inner.length, roster.outer.length];
+    return {
+      key: `sect:${factionId}`,
+      cells: [faction?.nameVi ?? `Thế lực ${factionId}`, String(total), roleCounts.join(' / '), roster.leader ? `${roster.leader.nameVi} · ${REALM_TIER_NAMES[roster.leader.realmTier] ?? 'Chưa rõ'}` : 'Chưa có tông chủ'],
+      title: faction?.nameVi ?? `Thế lực ${factionId}`,
+      subtitle: `${total} thành viên còn sống`,
+      details: [
+        { label: 'Tông chủ', value: roster.leader ? `${roster.leader.nameVi} · ${REALM_TIER_NAMES[roster.leader.realmTier] ?? 'Chưa rõ'}` : 'Chưa có' },
+        { label: 'Trưởng lão', value: String(roleCounts[1]) },
+        { label: 'Nội môn', value: String(roleCounts[2]) },
+        { label: 'Ngoại môn', value: String(roleCounts[3]) },
+      ],
+      commands: [],
+      tags: ['sect_roster'],
+      isMuted: false,
+    };
+  });
 
   return {
     screenId: 'social.heroes',
@@ -621,6 +644,12 @@ export function renderHeroesHub(state, { personId = null } = {}) {
           { key: 'faction', label: 'Thế lực', groups: relationGroups(rows, 'faction', factionDefs) },
         ],
         viewMode: 'NpcDirectoryDeck',
+      },
+      {
+        heading: 'Quân số Đại Tông Môn',
+        columns: ['Thế lực', 'Còn sống', 'Tông chủ / Trưởng lão / Nội môn / Ngoại môn', 'Tông chủ · Cảnh giới'],
+        rows: sectRows,
+        viewMode: 'DefaultTable',
       },
     ],
   };
