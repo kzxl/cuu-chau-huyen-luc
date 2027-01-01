@@ -134,7 +134,39 @@ export function refreshCommissionsManual(state) {
   return { ok: true, message: `Đã làm mới bảng ủy thác (-${MANUAL_REFRESH_COST} linh thạch).`, daysAdvanced: 0 };
 }
 
-export function tickAbodeAndEventsDays(state, days) {
+export function tickTournamentDay(state) {
+  ensureAbodeAndEventsState(state);
+  const dayNow = state.clock?.dayIndex ?? 0;
+  // Grand Tournament lifecycle
+  const t = state.tournament;
+  if (t.active) {
+    if (dayNow > (t.endDay ?? 0)) {
+      t.active = false;
+      t.nextDay = dayNow + 45;
+    }
+  } else if (dayNow >= (t.nextDay ?? 20)) {
+    const nextId = (t.id || 0) + 1;
+    const kind = nextId % 2 === 1 ? 'alchemy' : 'martial';
+    const cities = [1, 15, 13, 12, 9, 90, 70, 65, 76, 81, 96, 61, 108, 103, 113];
+    const cityId = cities[(nextId - 1) % cities.length];
+    t.active = true;
+    t.id = nextId;
+    t.kind = kind;
+    t.cityId = cityId;
+    t.startDay = dayNow;
+    t.endDay = dayNow + 12;
+    t.nextDay = dayNow + 45;
+    t.participated = false;
+    logChronicle(
+      state,
+      kind === 'alchemy' ? 'Đại Hội Đấu Đan khai mạc' : 'Cửu Châu Luận Kiếm khai mạc',
+      `Tổ chức tại ${findCity(cityId)?.nameVi ?? ''} trong 12 ngày! Quán quân nhận 450 linh thạch, +80 EXP hội & +60 Danh.`,
+      cityId
+    );
+  }
+}
+
+export function tickAbodeAndEventsDays(state, days, options = {}) {
   ensureAbodeAndEventsState(state);
   const span = Math.max(0, Math.trunc(Number(days) || 0));
   const dayNow = state.clock?.dayIndex ?? 0;
@@ -178,33 +210,7 @@ export function tickAbodeAndEventsDays(state, days) {
     abode.lastTickDay = dayNow;
   }
 
-  // Grand Tournament lifecycle
-  const t = state.tournament;
-  if (t.active) {
-    if (dayNow > (t.endDay ?? 0)) {
-      t.active = false;
-      t.nextDay = dayNow + 45;
-    }
-  } else if (dayNow >= (t.nextDay ?? 20)) {
-    const nextId = (t.id || 0) + 1;
-    const kind = nextId % 2 === 1 ? 'alchemy' : 'martial';
-    const cities = [1, 15, 13, 12, 9, 90, 70, 65, 76, 81, 96, 61, 108, 103, 113];
-    const cityId = cities[(nextId - 1) % cities.length];
-    t.active = true;
-    t.id = nextId;
-    t.kind = kind;
-    t.cityId = cityId;
-    t.startDay = dayNow;
-    t.endDay = dayNow + 12;
-    t.nextDay = dayNow + 45;
-    t.participated = false;
-    logChronicle(
-      state,
-      kind === 'alchemy' ? 'Đại Hội Đấu Đan khai mạc' : 'Cửu Châu Luận Kiếm khai mạc',
-      `Tổ chức tại ${findCity(cityId)?.nameVi ?? ''} trong 12 ngày! Quán quân nhận 450 linh thạch, +80 EXP hội & +60 Danh.`,
-      cityId
-    );
-  }
+  if (!options?.skipTournament) tickTournamentDay(state);
 }
 
 /** Resolve a deterministic abode defense and apply bounded losses to passive stores. */
