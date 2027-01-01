@@ -16,7 +16,7 @@ import { findCity } from '../core/world-data.js';
 import { findItem } from './economy-data.js';
 import {
   buildChronicleView, chronicleCombatDelta, displayName, ensureChronicleFields, evaluateMilestones,
-  PROVENANCE_COMBAT_CAP, recordWeaponSmith, repairWeaponScar,
+  PROVENANCE_COMBAT_CAP, pushUpgradeLog, recordWeaponSmith, repairWeaponScar,
 } from './weapon-chronicle.js';
 
 export { displayName, PROVENANCE_COMBAT_CAP };
@@ -25,6 +25,7 @@ export const LEGENDS_CAP = 60;
 export const NPC_ARTIFACT_CAP = 24;
 export const MAX_NPC_TIER3_LEGENDS = 3;
 export const HISTORY_CAP = 12;
+const UPGRADE_DEED_TYPES = new Set(['refine', 'devour', 'repair', 'bond', 'inscribe', 'blueprint', 'fork', 'runeword', 'tribulation', 'realm_breakthrough']);
 export const ANONYMOUS_MAKER_VI = 'Vô Danh Cổ Tượng';
 
 export const QUALITY_TIERS = {
@@ -140,6 +141,7 @@ function legendEntryOf(record, status, slotKey = null, grade = 0) {
     status,
     slotKey,
     history: (record.history ?? []).slice(-4).map((h) => ({ ...h })),
+    upgradeLog: (Array.isArray(record.upgradeLog) ? record.upgradeLog : []).map((entry) => ({ day: entry.day, kind: entry.kind, text: entry.text })),
     tally: chronicle.tally,
     milestones: chronicle.milestones,
     scars: chronicle.scars,
@@ -431,7 +433,12 @@ export function recordGearDeed(state, slotKey, deed = {}) {
   record.battleCount = Math.max(0, Math.trunc(num(record.battleCount) + num(battleDelta)));
   const text = opponentName ? `${summary} (đối thủ: ${opponentName})` : String(summary || kind);
   pushHistory(record, { day: dayNow(state), kind: String(kind), text });
-  applyDeedTally(record, deed ?? {}, String(deed?.type ?? kind));
+  const deedType = String(deed?.type ?? kind);
+  const upgradeText = deed?.titleVi || deed?.text;
+  if (UPGRADE_DEED_TYPES.has(deedType) && upgradeText) {
+    pushUpgradeLog(record, { day: dayNow(state), kind: deedType, text: upgradeText });
+  }
+  applyDeedTally(record, deed ?? {}, deedType);
   const unlockedMilestones = evaluateMilestones(record, state.clock?.dayIndex ?? 0);
   const name = record.customName ? `${record.customName} (${itemName(record.itemId)})` : itemName(record.itemId);
   for (const milestone of unlockedMilestones) {
@@ -448,6 +455,15 @@ export function recordGearDeed(state, slotKey, deed = {}) {
   }
   syncLegend(state, record, 'equipped', slotKey);
   return { record, crossedTier, newTier, unlockedMilestones };
+}
+
+/** Record an upgrade entry on the currently worn item's provenance without changing combat or fame counters. */
+export function recordUpgradeLog(state, slotKey, { kind = 'upgrade', text = '' } = {}) {
+  if (!slotKey) return null;
+  const worn = Number(state?.player?.equipment?.[slotKey]);
+  if (!(worn > 0)) return null;
+  const record = ensureSlotProvenance(state, slotKey, worn);
+  return pushUpgradeLog(record, { day: state?.clock?.dayIndex ?? 0, kind, text });
 }
 
 const NAME_MIN = 2;

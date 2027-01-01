@@ -342,7 +342,7 @@ export function refineArtifactSlot(state, slotKey) {
   ].join(', ');
   const kiepVi = next.grade >= 3 ? ' Độ Khí Kiếp thành công!' : '';
   logChronicle(state, `Tế luyện ${next.nameVi}`, `${name} hấp thụ ${usedVi || 'linh khí'}, thăng lên ${next.nameVi}.${kiepVi}`);
-  recordGearDeed(state, slot.key, { kind: 'refine', summary: `Tế luyện thăng cấp ${next.nameVi}`, fameDelta: 6 + next.grade * 4 });
+  recordGearDeed(state, slot.key, { kind: 'refine', type: 'refine', titleVi: `Tế luyện ${ARTIFACT_GRADES[current].nameVi} → ${next.nameVi} (${usedVi || 'linh khí'})`, summary: `Tế luyện thăng cấp ${next.nameVi}`, fameDelta: 6 + next.grade * 4 });
   const xpVi = xp > 0 ? ` · +${xp} cống hiến Thần Binh` : '';
   // 3 -> 4 (Thiên Phẩm) and 4 -> 5 (Tiên Khí) both call down a thunder tribulation on the piece.
   const artifactTrib = next.grade >= 4
@@ -392,7 +392,7 @@ export function devourWeaponIntoSlot(state, slotKey, sacrificeItemId) {
   // recordGearDeed creates the worn piece's soul record when missing; the 'devour' deed adds kiUanDelta to record.kiUan,
   // counts tally.devoured, and unlocks the devourer milestone.
   recordGearDeed(state, slot.key, {
-    kind: 'devour', type: 'devour', summary: `Thực ${sacrificeName}${lotVi}`, fameDelta: fameGain, kiUanDelta: kiUanGain,
+    kind: 'devour', type: 'devour', titleVi: `Dung luyện ${sacrificeName}: +${kiUanGain} Khí Uẩn`, summary: `Thực ${sacrificeName}${lotVi}`, fameDelta: fameGain, kiUanDelta: kiUanGain,
   });
   if (record) ensureChronicleFields(record);
   const name = slotItemName(state, slot);
