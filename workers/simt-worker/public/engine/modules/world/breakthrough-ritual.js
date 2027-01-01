@@ -15,6 +15,7 @@ import { scaleHeartDemonGain, scalePillToxicity } from '../constitutions.js';
 import { computeResistanceBonuses, computeTitleBonuses, recordResistanceXp } from '../resistances-titles.js';
 import { getGuildRank } from '../guilds.js';
 import { treasureStat } from '../treasures.js';
+import { computeQiCircuitBonuses, inflictMeridianScar, QI_LANES } from '../qi-circuit.js';
 import { addFame, addFatigue, addQty, advanceClock, qiCap, qtyAt, readVisit, tierDef } from './shared.js';
 
 /** Base chance by target tier (index = tier being entered, 1..5). */
@@ -241,6 +242,18 @@ export function buildBreakthroughRitualView(state, selection = {}) {
     const pillPct = selectedDefs.reduce((sum, d) => sum + d.chancePct, 0);
     rows.push(row('pills', 'Đan phụ trợ', pillPct, selectedDefs.map((d) => `${d.nameVi} ${signed(d.chancePct)}`).join(' · ')));
   }
+  // Chu Thiên Khí Đồ: no row at all for saves without a configured circuit.
+  const qc = computeQiCircuitBonuses(s);
+  const qcPct = Number(qc.breakthroughPct) || 0;
+  if (qcPct !== 0) {
+    const qcNotes = [];
+    if (qc.smallCycleActive) qcNotes.push('Tiểu Chu Thiên vận chuyển');
+    if (qc.harmonyCount > 0) qcNotes.push(`${qc.harmonyCount} tương sinh`);
+    if (qc.clashCount > 0) qcNotes.push(`${qc.clashCount} xung khắc`);
+    if (qc.scarredCount > 0) qcNotes.push(`${qc.scarredCount} vết thương kinh mạch`);
+    const qcBonusNote = qcNotes.length ? qcNotes.join(' · ') : 'Huyệt vị hộ mạch thông suốt';
+    rows.push(row('qi_circuit', 'Chu Thiên Khí Đồ', qcPct, qcBonusNote));
+  }
   if (burn.key !== 'none') {
     rows.push(row('burn', 'Thiêu đốt thọ nguyên', burn.bonusPct, `-${burn.costYears} năm thọ nguyên vĩnh viễn${burn.isForced ? ' · cưỡng ép, phẩm chất -1 bậc' : ''}`));
   }
@@ -412,7 +425,15 @@ export function executeBreakthroughRitual(state, { pillIds = [], burnMode = 'non
   if (state.player) addFatigue(state, Math.round(12 * mult));
   const fatigueGain = (state.player?.fatigue || 0) - fatigueBefore;
   const backlash = { mult: round2(mult), expLoss, qiLoss, heartDemonGain: demonGain, foundationLoss, fatigueGain };
-  logChronicle(state, `Xung kích ${view.nextNameVi} thất bại`, `Kinh mạch phản phệ ${oddsNote}: mất ${expLoss} tu vi, ${qiLoss} linh khí, căn cơ -${foundationLoss}, tâm ma +${demonGain}. Đạo cơ chấn tổn ×${c.breakthroughAttempts}.`);
+  // Chu Thiên Khí Đồ: a failed breakthrough scars one open acupoint. Null (no mutation) without a circuit.
+  const meridianScar = inflictMeridianScar(state, { reason: 'breakthrough_fail', source: view.nextNameVi });
+  let scarNote = '';
+  if (meridianScar) {
+    backlash.meridianScar = meridianScar;
+    const laneVi = QI_LANES.find((l) => l.key === meridianScar.lane)?.nameVi ?? meridianScar.lane;
+    scarNote = ` Tổn thương kinh mạch: ${laneVi} #${meridianScar.slotIndex + 1}.`;
+  }
+  logChronicle(state, `Xung kích ${view.nextNameVi} thất bại`, `Kinh mạch phản phệ ${oddsNote}: mất ${expLoss} tu vi, ${qiLoss} linh khí, căn cơ -${foundationLoss}, tâm ma +${demonGain}. Đạo cơ chấn tổn ×${c.breakthroughAttempts}.${scarNote}`);
   return {
     ok: true,
     succeeded: false,
@@ -421,6 +442,6 @@ export function executeBreakthroughRitual(state, { pillIds = [], burnMode = 'non
     rawTotalPct: view.rawTotalPct,
     daysAdvanced,
     backlash,
-    message: `Xung kích ${view.nextNameVi} thất bại ${oddsNote}${pillNote}${burnNote}${protectorNote}. Phản phệ: -${expLoss} tu vi, -${qiLoss} linh khí, căn cơ -${foundationLoss}, tâm ma +${demonGain}, mệt +${fatigueGain}.`,
+    message: `Xung kích ${view.nextNameVi} thất bại ${oddsNote}${pillNote}${burnNote}${protectorNote}. Phản phệ: -${expLoss} tu vi, -${qiLoss} linh khí, căn cơ -${foundationLoss}, tâm ma +${demonGain}, mệt +${fatigueGain}.${scarNote}`,
   };
 }

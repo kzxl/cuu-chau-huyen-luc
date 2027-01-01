@@ -251,7 +251,7 @@ export function buildBreakthroughRitualView(state, selection = {}) {
     if (qc.harmonyCount > 0) qcNotes.push(`${qc.harmonyCount} tương sinh`);
     if (qc.clashCount > 0) qcNotes.push(`${qc.clashCount} xung khắc`);
     if (qc.scarredCount > 0) qcNotes.push(`${qc.scarredCount} vết thương kinh mạch`);
-    const qcBonusNote = qcNotes.length ? qcNotes.join(' · ') : 'Huyệt vị hộ mạch xung quan';
+    const qcBonusNote = qcNotes.length ? qcNotes.join(' · ') : 'Huyệt vị hộ mạch thông suốt';
     rows.push(row('qi_circuit', 'Chu Thiên Khí Đồ', qcPct, qcBonusNote));
   }
   if (burn.key !== 'none') {

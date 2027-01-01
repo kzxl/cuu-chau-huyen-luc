@@ -1149,5 +1149,5 @@ textarea,
 
 @media(max-width:480px){.dao-tabs{gap:.2rem}.dao-tab{padding-inline:.25rem;font-size:.9rem}.dao-quick-actions{padding-bottom:max(.5rem,env(safe-area-inset-bottom))}.dao-quick-actions .btn{min-height:44px;flex:1 1 42%}}
 @media(prefers-reduced-motion:reduce){.qi-circuit *{transition-duration:0.001ms;animation-duration:0.001ms}}
-@media(max-width:600px){.qi-lane{display:flex;flex-wrap:nowrap;min-width:max-content}.qi-lanes{overflow-x:auto}.qi-lane-name{width:6rem}.qi-lane-skill{width:7rem}.qi-lane .qi-flow{display:inline}.qi-lane .qi-slot{max-width:7rem}.qi-output{flex:none}}
+@media(max-width:600px){.qi-lane{display:flex;flex-wrap:nowrap;min-width:max-content}.qi-lanes{overflow-x:auto}.qi-lane-name{flex:0 0 6rem}.qi-lane-skill{flex:0 0 7rem}.qi-lane .qi-flow{display:inline}.qi-lane .qi-slot{flex:0 0 6.5rem;min-width:6.5rem;min-height:44px}.qi-swap,.qi-node,.qi-key,.qi-remove,.qi-heal,.qi-circuit-action,.qi-origin,.qi-focus{min-height:44px}.qi-output{flex:none}.qi-kpis{margin-left:0}}
 .qi-circuit button:focus-visible,.qi-circuit select:focus-visible,.qi-v2-teasers summary:focus-visible{outline:2px solid var(--seal);outline-offset:2px}

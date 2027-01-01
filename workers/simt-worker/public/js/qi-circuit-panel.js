@@ -41,23 +41,31 @@ export function renderQiCircuitPanel(dto, skills = {}, triggerCommand = () => {}
     select.addEventListener('change', () => fire(triggerCommand, `qi_circuit:origin:${select.value}`, `Đan Điền: ${ELEMENT_NAMES[select.value]}`));
     origin.append(select); head.append(origin);
     if (ev.smallCycleActive) head.append(el('span', 'qi-pill qi-active', 'Tiểu Chu Thiên'));
-    if (ev.keystone === 'reverse_cycle') head.append(el('span', 'qi-pill', ev.heartDemonBand === 'sweet' ? 'Ma Mạch 30–60' : Number(ev.heartDemon) > 60 ? 'Loạn Khí >60' : 'Thuận Đạo'));
+    if (ev.keystone === 'reverse_cycle') head.append(el('span', 'qi-pill', ev.heartDemonBand === 'sweet_spot' ? 'Ma Mạch 30–60' : ev.heartDemonBand === 'backlash' ? 'Loạn Khí >60' : 'Thuận Đạo'));
     const kpis = el('div', 'qi-kpis');
-    [['+Lực', ev.bonuses?.combatBonus], ['+Tu vi%', ev.bonuses?.expBonusPct], ['+Đột phá%', ev.bonuses?.breakthroughPct], ['Xung khắc', ev.clashCount], ['Sẹo', ev.scarredCount]].forEach(([k,v]) => kpis.append(el('span', 'qi-kpi', `${k} ${v ?? 0}`)));
-    head.append(kpis); root.append(head);
+    [['+Lực', ev.bonuses?.combatBonus], ['+Tu vi%', ev.bonuses?.expBonusPct], ['+Đột phá%', ev.bonuses?.breakthroughPct], ['Xung khắc', ev.clashCount], ['Sẹo', ev.scarredCount]].forEach(([k, v]) => kpis.append(el('span', 'qi-kpi tabular', `${k} ${v ?? 0}`)));
+    head.append(kpis);
+    root.append(head);
     const rows = el('div', 'qi-lanes');
     for (const lane of data.lanes || []) {
-      const row = el('div', 'qi-lane');
+      const row = el('div', `qi-lane${lane.lockedByKeystone ? ' is-locked' : ''}`);
       const skill = equipped[lane.skillSlot];
       const skillName = typeof skill === 'string' ? names.get(skill) : skill?.nameVi || skill?.name || names.get(skill?.id);
       row.append(el('div', 'qi-lane-name', lane.nameVi), el('div', 'qi-lane-skill', skillName || `Ô kỹ năng #${Number(lane.skillSlot) + 1}`));
       lane.slots.forEach((slot, i) => {
         if (i) row.append(el('span', 'qi-flow', '→'));
-        const chip = button(slot.nameVi || `Huyệt ${i + 1}`, `qi-slot${slot.scarred ? ' is-scarred' : ''}`, () => { selected = [lane.key, i]; drawPicker(); }, slot.summaryVi || 'Chọn huyệt');
+        const elCls = slot.element ? ` el-${slot.element}` : '';
+        const chip = button(slot.nameVi || `Huyệt ${i + 1}`, `qi-slot${slot.nodeId ? ' is-filled' : ''}${slot.scarred ? ' is-scarred' : ''}${elCls}`, () => { selected = [lane.key, i]; drawPicker(); }, slot.summaryVi || 'Chọn huyệt');
         row.append(chip);
-        if (i < 2 && lane.slots[i]?.nodeId && lane.slots[i + 1]?.nodeId) row.append(button(`${i}⇄${i+1}`, 'qi-swap', () => fire(triggerCommand, `qi_circuit:swap:${lane.key}:${i}:${i+1}`, 'Đổi vị trí huyệt')));
+        if (i < 2 && lane.slots[i]?.nodeId && lane.slots[i + 1]?.nodeId) {
+          const swapBtn = button('⇄', 'qi-swap', () => fire(triggerCommand, `qi_circuit:swap:${lane.key}:${i}:${i + 1}`, `Đổi chỗ huyệt ${i + 1} ⇄ ${i + 2}`), `Đổi vị trí huyệt ${i + 1} và ${i + 2}`);
+          swapBtn.setAttribute('aria-label', `Đổi vị trí huyệt ${i + 1} và ${i + 2}`);
+          row.append(swapBtn);
+        }
       });
-      row.append(el('span', 'qi-output', `Hệ ra · ${lane.outputElementVi || ELEMENT_NAMES[lane.outputElement] || '—'}`)); rows.append(row);
+      const outElCls = lane.outputElement ? ` el-${lane.outputElement}` : '';
+      row.append(el('span', `qi-output${outElCls}`, `Hệ ra · ${lane.outputElementVi || ELEMENT_NAMES[lane.outputElement] || '—'}`));
+      rows.append(row);
     }
     root.append(rows);
     const picker = el('div', 'qi-picker'); root.append(picker);
@@ -79,7 +87,13 @@ export function renderQiCircuitPanel(dto, skills = {}, triggerCommand = () => {}
       keyrow.append(b);
     }
     const focus = el('select', 'qi-focus'); for (const lane of data.lanes || []) { const o = el('option', '', lane.nameVi); o.value = lane.key; focus.append(o); }
-    focus.value = ev.focusLane || 'nham'; focus.addEventListener('change', () => fire(triggerCommand, `qi_circuit:keystone:converge_one:${focus.value}`, 'Hội Tụ Nhất Mạch')); keyrow.append(focus); root.append(keyrow);
+    focus.setAttribute('aria-label', 'Mạch hội tụ');
+    focus.value = ev.focusLane || 'nham';
+    focus.disabled = ev.keystone !== 'converge_one';
+    focus.addEventListener('change', () => fire(triggerCommand, `qi_circuit:keystone:converge_one:${focus.value}`, 'Hội Tụ Nhất Mạch'));
+    if (ev.keystone === 'converge_one') keyrow.append(focus);
+    root.append(keyrow);
+    if (ev.keystoneEffectVi) root.append(el('p', 'qi-keystone-note', ev.keystoneEffectVi));
   }
   const details = el('details', 'qi-v2-teasers'); details.append(el('summary', '', 'Lộ trình nối tiếp (V2)'));
   for (const item of data.v2Teasers || []) { const line = el('p', 'qi-teaser'); line.append(el('strong', '', item.labelVi), el('span', '', ` · ${item.hintVi}`)); details.append(line); }

@@ -48,6 +48,7 @@ import { computeWoundPenalties } from '../soul-puppets-wounds.js';
 import { advanceEquippedMethodsXp, computeMethodBonuses, tryDiscoverCultivationMethod } from '../cultivation-methods.js';
 import { computeWorkshopArtifactBonuses } from '../crafting-workshop.js';
 import { getLeisureBlessingBonuses } from '../leisure.js';
+import { computeQiCircuitBonuses } from '../qi-circuit.js';
 import { constitutionEffects, constitutionExpMult, scaleFatigueGain, scaleHeartDemonGain, scalePillToxicity } from '../constitutions.js';
 import { ITEMS, findItem } from '../economy-data.js';
 import { buildCityBestTradeHintsMap, getCityItemPrice, tickEconomyDays } from '../economy.js';
@@ -127,7 +128,8 @@ function seclusionBonusPct(state, woundPenalty = null) {
   const leisureExpPct = getLeisureBlessingBonuses(state).expBonusPct;
   const spiritOrWardExpPct = Math.max(spiritDisk.expBonusPct, abodeWardExpPct);
   return socketBonuses.expBonusPct + boardBonuses.expBonusPct + methodBonuses.expBonusPct
-    + workshopBonuses.expBonusPct + treasureStat(state, 'expPct') + spiritOrWardExpPct + leisureExpPct - penalty;
+    + workshopBonuses.expBonusPct + treasureStat(state, 'expPct') + spiritOrWardExpPct + leisureExpPct
+    + (computeQiCircuitBonuses(state).expBonusPct || 0) - penalty;
 }
 
 export function getSeclusionExpScale(rawBonusPct) {

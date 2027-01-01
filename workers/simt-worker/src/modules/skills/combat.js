@@ -189,7 +189,7 @@ export function selectCombatSkill(state, {
     const qiOverride = slotIdx >= 0 ? getQiCircuitSkillOverride(state, slotIdx) : null;
     const qiFields = {};
     if (qiOverride) {
-      if (qiOverride.elementLegacy && qiOverride.elementLegacy !== 'hư') {
+      if (qiOverride.transformed && qiOverride.elementLegacy && qiOverride.elementLegacy !== 'hư') {
         qiFields.originalElement = chosen.element;
         qiFields.element = qiOverride.elementLegacy;
         qiFields.meridianTransformedVi = qiOverride.noteVi;
