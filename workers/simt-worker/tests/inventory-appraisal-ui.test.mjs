@@ -41,7 +41,7 @@ test('curio inventory commands expose no hidden curio data before reveal', () =>
   for (const secret of Object.values(CURIO_DEFS).map((definition) => definition.revealedTitleVi)) {
     assert.equal(serialized.includes(secret), false, `unrevealed curio leaks ${secret}`);
   }
-  assert.equal(engine.getScreen('self.inventory').filterChips.length, 5);
+  assert.equal(engine.getScreen('self.inventory').filterChips.length, 6);
 });
 
 test('rare inventory exposes appraisal actions without trait data, then shows the revealed trait and value modifier', () => {

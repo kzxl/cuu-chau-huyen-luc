@@ -1048,6 +1048,9 @@ export function renderWorkshopRecipesSection(state) {
       ],
       commands,
       title: recipe.nameVi,
+      station: steady.isTal ? 'talisman' : 'forge',
+      icon: out?.code,
+      materials: stock.map((p) => ({ name: p.nameVi, have: p.have, need: p.need })),
       details: [
         { label: 'Phân loại', value: steady.isTal ? 'Chế Phù (Phù Đài)' : 'Luyện Khí (Lò Rèn)' },
         { label: 'Cách luyện', value: recipe.descVi },

@@ -25,8 +25,13 @@ export const RECIPE_SCROLL_SOURCES = Object.freeze({
   master: Object.freeze({ code: 'master', nameVi: 'Tàng Kinh Các', basePermille: 0 }),
   curio: Object.freeze({ code: 'curio', nameVi: 'Vật lạ giám định', basePermille: 1000 }),
   rift: Object.freeze({ code: 'rift', nameVi: 'Bí cảnh', basePermille: 80 }),
+  realm_explore: Object.freeze({ code: 'realm_explore', nameVi: 'Thám hiểm bí cảnh', basePermille: 180 }),
   hunt: Object.freeze({ code: 'hunt', nameVi: 'Săn yêu', basePermille: 60 }),
-  wild: Object.freeze({ code: 'wild', nameVi: 'Dã ngoại', basePermille: 35 }),
+  hunt_notice: Object.freeze({ code: 'hunt_notice', nameVi: 'Cáo thị săn yêu', basePermille: 120 }),
+  wild: Object.freeze({ code: 'wild', nameVi: 'Dã ngoại', basePermille: 60 }),
+  wild_lair: Object.freeze({ code: 'wild_lair', nameVi: 'Hang ổ yêu thú', basePermille: 250 }),
+  gate_boss: Object.freeze({ code: 'gate_boss', nameVi: 'Thủ lĩnh Liệt Phùng', basePermille: 350 }),
+  stroll_find: Object.freeze({ code: 'stroll_find', nameVi: 'Kỳ ngộ du ngoạn', basePermille: 150 }),
 });
 
 const PITY_STEP_PERMILLE = 30;
@@ -202,7 +207,9 @@ export function rollRecipeScrollDrop(state, { source, sourceKey = '', sourceTier
   }
   meta.dryStreak = 0;
   const grant = grantRecipeScroll(state, recipe.id, 1, def.nameVi);
-  return { dropped: true, chancePermille, roll, recipeId: recipe.id, itemId: grant.itemId };
+  const scrollName = findRecipeScrollItem(grant.itemId)?.nameVi || recipe.nameVi;
+  const noteVi = `Nhặt được ${scrollName} (${def.nameVi}).`;
+  return { dropped: true, chancePermille, roll, recipeId: recipe.id, itemId: grant.itemId, noteVi };
 }
 
 /** Where a player should look for this recipe's scroll. */

@@ -838,6 +838,9 @@ export function renderAlchemyFurnaceSection(state) {
       ],
       commands,
       title: recipe.nameVi,
+      station: 'alchemy',
+      icon: out?.code,
+      materials: stock.map((p) => ({ name: p.nameVi, have: p.have, need: p.need })),
       details: [
         { label: 'Đan phương', value: recipe.descVi },
         { label: 'Hỏa hầu', value: 'Văn Hỏa (an toàn) · Vũ Hỏa (+Thượng phẩm) · Linh Hỏa (tốn khí, dễ ra Cực Phẩm Đan Văn & giảm đan độc)' },

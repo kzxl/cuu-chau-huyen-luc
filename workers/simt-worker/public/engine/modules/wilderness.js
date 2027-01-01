@@ -16,6 +16,7 @@ import { findItem } from './economy-data.js';
 import { awardGuildXp, getGuildRank } from './guilds.js';
 import { bookmarkWildNode, evaluateHarvestReadiness, forceHarvestNode } from './wild-harvest-marks.js';
 import { riskCompanion, sharePartyLoot } from './party.js';
+import { rollRecipeScrollDrop } from './recipe-scrolls.js';
 import { applyDaoCombatTechnique, computeCombatBreakdown, daoCombatTechnique, formatDaoCombatNote, scaleDaoCombatFatigue } from './character-power.js';
 import {
   ELEMENT_LABELS_VI,
@@ -298,6 +299,12 @@ function settleWildRewards(state, session, noteVi = '') {
   for (const it of loot.items || []) {
     addBagItem(state, cityId, it.id, it.qty);
   }
+  const isLair = Boolean(session.lairId) || session.step >= 3;
+  const drop = rollRecipeScrollDrop(state, {
+    source: isLair ? 'wild_lair' : 'wild',
+    sourceKey: `${session.targetKey}:${session.visitIndex}`,
+    sourceTier: Math.max(0, (session.danger || 0) - 1),
+  });
   if ((session.danger || 0) >= 4 && (session.lairId || session.step >= 3)
     && hash32(`wild_longevity:${state.meta?.seed ?? 1}:${session.targetKey}:${session.visitIndex}`) % 100 < 10) {
     addBagItem(state, cityId, LONGEVITY_PILL_ID, 1);
@@ -324,7 +331,7 @@ function settleWildRewards(state, session, noteVi = '') {
       exp: Math.round(loot.exp || 0),
       itemLabels,
       shareNote: share.noteVi,
-      extras: noteVi,
+      extras: `${noteVi}${drop.noteVi ?? ''}`,
     }),
     daysAdvanced: 0,
   };

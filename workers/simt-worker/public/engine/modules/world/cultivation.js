@@ -46,6 +46,8 @@ import { treasureStat } from '../treasures.js';
 import { computeHeavenlyBoardBonuses } from '../heavenly-board.js';
 import { computeWoundPenalties } from '../soul-puppets-wounds.js';
 import { advanceEquippedMethodsXp, computeMethodBonuses, tryDiscoverCultivationMethod } from '../cultivation-methods.js';
+import { carryRecipeScrolls } from '../recipe-scroll-catalog.js';
+import { rollRecipeScrollDrop } from '../recipe-scrolls.js';
 import { computeWorkshopArtifactBonuses } from '../crafting-workshop.js';
 import { getLeisureBlessingBonuses } from '../leisure.js';
 import { computeQiCircuitBonuses } from '../qi-circuit.js';
@@ -360,11 +362,16 @@ function doExplore(state, codeOrId) {
   visit.exploreCount = (visit.exploreCount || 0) + 1;
   advanceClock(state, days);
   const discoveredMethod = tryDiscoverCultivationMethod(state, { source: 'explore', sourceLabelVi: `Kỳ ngộ ${realm.nameVi}` });
+  const recipeDrop = rollRecipeScrollDrop(state, {
+    source: 'realm_explore',
+    sourceKey: realm.id,
+    sourceTier: realm.minRealmTier + 1,
+  });
   const methodText = discoveredMethod?.learned ? ` Đốn ngộ tâm pháp ${discoveredMethod.method.nameVi}!` : '';
   const dropText = drop ? ` Nhặt được ${drop.nameVi}.` : '';
   const extraText = bonusNotes.length ? ` (${bonusNotes.join(' · ')})` : '';
   logChronicle(state, 'Khai mở bí cảnh', `${realm.nameVi}: +${exp} Tu Vi, +${qi} linh khí, +4 căn cơ, +1 ngộ đạo, ${cash} linh thạch.`);
-  return { message: `Từ ${realm.nameVi} trở về với ${exp} Tu Vi, ${qi} linh khí, +4 căn cơ, +1 ngộ đạo và ${cash} linh thạch.${dropText}${methodText}${extraText} Phong ấn ${EXPLORE_COOLDOWN} ngày.`, daysAdvanced: days };
+  return { message: `Từ ${realm.nameVi} trở về với ${exp} Tu Vi, ${qi} linh khí, +4 căn cơ, +1 ngộ đạo và ${cash} linh thạch.${dropText}${methodText}${recipeDrop.noteVi ?? ''}${extraText} Phong ấn ${EXPLORE_COOLDOWN} ngày.`, daysAdvanced: days };
 }
 
 function doMeditate(state, codeOrId) {
@@ -591,7 +598,9 @@ function doTeleport(state, cityId) {
   if ((state.ledger?.liquid ?? 0) < offer.feeCost) throw new SimError('ledger.insufficient', `Cần ${offer.feeCost} linh thạch cống phù.`);
   sink(state, offer.feeCost, 'mystic.teleport', `Phù phí thần hành tới ${dest.nameVi}`);
   state.cultivation.spiritQi = clamp((state.cultivation.spiritQi || 0) - offer.qiCost, 0, qiCap(state));
+  const fromCityId = state.player.currentCityId;
   state.player.currentCityId = dest.id;
+  carryRecipeScrolls(state, fromCityId, dest.id);
   leaveWildSite(state);
   revealAroundCity(state, dest.id, 1);
   gainExperiencePoints(state, 10);
