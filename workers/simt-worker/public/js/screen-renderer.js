@@ -6,6 +6,9 @@ import { previewEnabled } from './settings.js';
 import { cmdClass, planCommands, plannedCmdClass, progressBar, tagChip, rowFlag, pips, familyTree, splitDetails, attachTip, helpButton, hideTip, renderStatusIcons, skillTagIcon, renderLadder, renderActionChips, renderDestinyWheel, bagIcon, renderBagGrid as renderBagGridImpl, renderRowsSection as renderRowsSectionImpl, renderRelationSection as renderRelationSectionImpl, personCard as personCardImpl, renderCardsSection as renderCardsSectionImpl, renderPlannedCardActions as renderPlannedCardActionsImpl, sectionHeading, craftEmblem } from './screen-sections.js';
 import { t } from '../engine/core/i18n.js';
 import { renderWeaponChronicleCard } from './weapon-chronicle-card.js';
+import { renderCraftsRpgHeader, renderCraftsRpgSection } from './crafts-rpg-panel.js';
+
+const commandListForCrafts = (row) => (Array.isArray(row?.commands) ? row.commands : []).some((cmd) => /^(workshop:(upgrade|craft|study)|alchemy:(brew|study))/.test(String(cmd?.id || '')));
 
 /** Localized label with a Vietnamese fallback while the key is absent from the catalogs. */
 function tr(key, fallback, params) {
@@ -306,6 +309,7 @@ export class ScreenRenderer {
   render(screen, { keepSelection = false } = {}) {
     const scrollTop = keepSelection ? this.bodyEl.scrollTop : 0;
     this.screen = screen;
+    this.bodyEl.classList.toggle('is-rpg-crafts', screen?.screenId === 'trade.crafts');
     this.bodyEl.innerHTML = '';
 
     if (!keepSelection) {
@@ -342,8 +346,12 @@ export class ScreenRenderer {
     }
 
     const showSheet = screen.layout === 'dao-than' && screen.characterSheet && this.activeChip === 'tu' && !this.query;
+    const isRpgCraftsHeader = screen.screenId === 'trade.crafts' && screen.recommendationCollapsible;
+    const rpgHeaderScreen = isRpgCraftsHeader ? { ...screen, commands: commandsForChip(screen.commands, this.activeChip).filter((cmd) => !cmd.counter || cmd.counter === this.counter) } : screen;
     const metrics = screen.layout === 'dao-than' && this.activeChip !== 'tu' && !this.query ? [] : visibleMetrics(screen);
-    if (metrics.length > 0) {
+    if (isRpgCraftsHeader) {
+      this.bodyEl.appendChild(renderCraftsRpgHeader(rpgHeaderScreen, (cmd) => this.triggerCommand(cmd)));
+    } else if (metrics.length > 0) {
       const strip = el('div', 'metrics-strip');
       for (const m of metrics) {
         const box = el('div', `metric-box is-${m.tone || 'Neutral'}`);
@@ -360,7 +368,7 @@ export class ScreenRenderer {
       this.bodyEl.appendChild(strip);
     }
 
-    if (screen.recommendation) {
+    if (!isRpgCraftsHeader && screen.recommendation) {
       const advice = el('div', 'advice-bar', screen.recommendation);
       if (screen.adviceNotes?.length > 0) advice.appendChild(helpButton('chi tiết', screen.adviceNotes));
       this.bodyEl.appendChild(advice);
@@ -380,7 +388,7 @@ export class ScreenRenderer {
     if (screen.familyTree) this.bodyEl.appendChild(familyTree(screen.familyTree));
 
     const chipCommands = showSheet ? [] : commandsForChip(screen.commands, this.activeChip).filter((cmd) => !cmd.counter || cmd.counter === this.counter);
-    if (chipCommands.length > 0) {
+    if (!isRpgCraftsHeader && chipCommands.length > 0) {
       const bar = el('div', 'global-cmd-bar');
       for (const cmd of chipCommands) {
         const label = cmd.cost ? `${cmd.label} (${cmd.cost})` : cmd.label;
@@ -490,6 +498,11 @@ export class ScreenRenderer {
       });
 
       const renderItems = (items) => {
+        const isCraftRpgSection = screen.screenId === 'trade.crafts' && items.some((entry) => commandListForCrafts(entry.row));
+        if (isCraftRpgSection) return renderCraftsRpgSection({ ...sec, rows: items.map((entry) => entry.row) }, (cmd) => this.triggerCommand(cmd), (row) => {
+          const rowIdx = allRows.indexOf(row);
+          if (rowIdx >= 0) { this.selectedRow = row; this.selectedSectionIdx = sIdx; this.selectedRowIdx = rowIdx; this.highlightSelection(); this.renderAppraisalBar(); }
+        });
         if (sec.groupings) return this.renderRelationSection(sec, items, sIdx, isFiltering);
         if (sec.viewMode === 'RankingBoard') return this.renderRankingSection(items, sIdx);
         if (sec.viewMode === 'DestinyWheel') return renderDestinyWheel.call(this, sec, items, sIdx);

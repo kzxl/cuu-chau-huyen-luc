@@ -140,6 +140,39 @@
   color: var(--seal);
 }
 
+/* Quiet ink workshop for Bách Nghệ. */
+.is-rpg-crafts .cr-header { display: grid; gap: 8px; margin-bottom: 12px; }
+.is-rpg-crafts .cr-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.is-rpg-crafts .cr-kpi { min-width: 0; display: grid; gap: 2px; padding: 7px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-sunk); }
+.is-rpg-crafts .cr-kpi-label, .is-rpg-crafts .cr-kpi-hint { color: var(--ink-secondary); font-size: 10px; }
+.is-rpg-crafts .cr-kpi-value { overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+.is-rpg-crafts .crafts-guide { border-bottom: 1px solid var(--border); color: var(--ink-secondary); font-size: 12px; }
+.is-rpg-crafts .crafts-guide summary { padding: 5px 0; color: var(--ink); cursor: pointer; }
+.is-rpg-crafts .crafts-guide p { margin: 0 0 7px; }
+.is-rpg-crafts .cr-global-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.is-rpg-crafts .cr-section { display: grid; gap: 8px; }
+.is-rpg-crafts .cr-card { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 9px; padding: 9px; border: 1px solid var(--border); border-left: 2px solid var(--tier-common); border-radius: var(--radius-sm); background: var(--surface); cursor: pointer; }
+.is-rpg-crafts .cr-card.is-uncommon { border-left-color: var(--tier-uncommon); }
+.is-rpg-crafts .cr-card.is-rare { border-left-color: var(--tier-rare); }
+.is-rpg-crafts .cr-card.is-epic { border-left-color: var(--tier-epic); }
+.is-rpg-crafts .cr-card.is-legendary { border-left-color: var(--tier-legendary); }
+.is-rpg-crafts .cr-emblem { width: 36px; height: 36px; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-sunk); color: var(--ink-secondary); font-family: var(--font-brush); }
+.is-rpg-crafts .cr-emblem img { width: 100%; height: 100%; object-fit: cover; }
+.is-rpg-crafts .cr-card-copy { min-width: 0; display: grid; gap: 4px; }
+.is-rpg-crafts .cr-title { overflow-wrap: anywhere; font-size: 13px; }
+.is-rpg-crafts .cr-status { width: fit-content; padding: 1px 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-sunk); color: var(--ink-secondary); font-size: 10px; }
+.is-rpg-crafts .cr-status.is-ready { border-color: var(--jade); background: var(--jade-soft); color: var(--jade); }
+.is-rpg-crafts .cr-materials { display: flex; flex-wrap: wrap; gap: 4px; }
+.is-rpg-crafts .cr-material { padding: 2px 5px; border-radius: var(--radius-sm); background: var(--surface-sunk); color: var(--ink-secondary); font-size: 10px; font-variant-numeric: tabular-nums; }
+.is-rpg-crafts .cr-material.is-ready { background: var(--jade-soft); color: var(--jade); }
+.is-rpg-crafts .cr-secondary { background: var(--surface-sunk); color: var(--ink-secondary); }
+.is-rpg-crafts .cr-station { display: block; }
+.is-rpg-crafts .cr-station-head { display: flex; align-items: center; gap: 8px; color: var(--ink); }
+.is-rpg-crafts .cr-station-head svg { flex: 0 0 auto; color: var(--ink-secondary); }
+.is-rpg-crafts .cr-station-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+.is-rpg-crafts :focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .is-rpg-crafts *, .is-rpg-crafts *::before, .is-rpg-crafts *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
+
 .btn-sm {
   min-height: 26px;
   padding: 3px 9px;

@@ -584,6 +584,14 @@ textarea,
   scrollbar-width: none;
 }
 
+.is-rpg-crafts .cr-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.is-rpg-crafts .cr-kpi { padding: 6px; }
+.is-rpg-crafts .cr-card { grid-template-columns: 36px minmax(0, 1fr); }
+.is-rpg-crafts .cr-card > .btn { grid-column: 2; justify-self: start; min-height: 44px; }
+.is-rpg-crafts .cr-station-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.is-rpg-crafts .cr-station-actions .btn { min-height: 44px; white-space: normal; }
+.is-rpg-crafts .cr-global-actions .btn { min-height: 44px; }
+
 .metric-box {
   flex: 1 0 auto;
   min-width: 104px;
