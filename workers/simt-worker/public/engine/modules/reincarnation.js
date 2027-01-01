@@ -5,6 +5,8 @@ import { CULTIVATION_TIERS, STARTER_VILLAGE_IDS, findCity, findFaction } from '.
 import { SUB_STAGE_NAMES, getReputationTitle, getSpiritRootTier } from './character-data.js';
 import { MAX_EQUIPPED_SKILLS } from './skills/catalog.js';
 import { longestBondYears, recordBondOnRebirth } from './companion/core.js';
+import { natalItemId } from './gear-memory.js';
+import { ensureChronicleFields, evaluateMilestones } from './weapon-chronicle.js';
 
 export const PAST_LIVES_CAP = 24;
 export const REALM_BASE_SCORES = Object.freeze([8, 22, 48, 78, 104, 160]);
@@ -33,6 +35,7 @@ export const REINCARNATION_BOONS = Object.freeze([
   Object.freeze({ code: 'boon_keep_skill', nameVi: 'Túc Tuệ Tuyệt Kỹ', cost: 60, descVi: 'Giữ lại 1 tuyệt kỹ đang trang bị.' }),
   Object.freeze({ code: 'boon_dao_insight', nameVi: 'Tiền Kiếp Ngộ Đạo', cost: 50, descVi: '+2 Ngộ Đạo, +8 Căn Cơ.' }),
   Object.freeze({ code: 'boon_beast_egg', nameVi: 'Linh Thú Tiền Duyên', cost: 70, descVi: 'Khởi đầu với một Linh Thú Noãn thuộc huyết mạch mạnh nhất kiếp trước.' }),
+  Object.freeze({ code: 'boon_heirloom_weapon', nameVi: 'Tiền Kiếp Bội Binh', cost: 75, descVi: 'Mang theo binh khí bản mệnh (hoặc vũ khí đang cầm) sang kiếp mới, giữ nguyên Binh Lịch và danh vọng, giảm nửa phẩm cấp.' }),
   Object.freeze({ code: 'boon_lifespan', nameVi: 'Trường Sinh Túc Căn', cost: 55, descVi: '+15 năm thọ nguyên tối đa (cộng dồn qua các kiếp).' })
 ]);
 
@@ -368,6 +371,26 @@ function snapshotStrongestBeast(state) {
   return best ? { species: String(best.speciesCode), element: best.element ?? null, nameVi: String(best.speciesNameVi ?? best.nameVi ?? '') } : null;
 }
 
+function snapshotHeirloomWeapon(state) {
+  const p = state.player ?? {};
+  const natalId = natalItemId(state);
+  const equippedNatalId = natalId && Object.values(p.equipment ?? {}).some((id) => Number(id) === natalId) ? natalId : null;
+  const itemId = Number(equippedNatalId ?? p.equipment?.sword);
+  if (!Number.isInteger(itemId) || itemId <= 0) return null;
+  const slotKey = equippedNatalId
+    ? Object.keys(p.equipment ?? {}).find((key) => Number(p.equipment[key]) === itemId) ?? 'sword'
+    : 'sword';
+  const provenance = p.gearProvenance?.slots?.[slotKey]
+    ?? p.gearProvenance?.bagQueue?.[itemId]?.[0]
+    ?? null;
+  return {
+    itemId,
+    provenance: isPlainObject(provenance) ? structuredClone(provenance) : null,
+    grade: Math.max(0, int(p.artifacts?.grades?.[slotKey])),
+    tempered: Boolean(p.flameTrib?.thunderTemperedSlots?.[slotKey])
+  };
+}
+
 function resetLifeState(state, lifeNumber, newName) {
   const previousCityId = state.meta?.startCityId ?? state.player?.currentCityId;
   const pool = STARTER_VILLAGE_IDS.filter((id) => id !== Number(previousCityId));
@@ -390,6 +413,13 @@ function resetLifeState(state, lifeNumber, newName) {
 
   if (!isPlainObject(state.player)) state.player = {};
   const p = state.player;
+  const gp = isPlainObject(p.gearProvenance) ? p.gearProvenance : (p.gearProvenance = {});
+  if (!Array.isArray(gp.legends)) gp.legends = [];
+  for (const legend of gp.legends) {
+    if (legend && ['equipped', 'bag'].includes(legend.status)) legend.status = 'past_life';
+  }
+  gp.slots = {};
+  gp.bagQueue = {};
   p.currentCityId = rebirthCityId;
   const maxStamina = Math.max(1, int(p.maxStamina) || 120);
   Object.assign(p, {
@@ -476,6 +506,24 @@ function applyBoon(state, code, snapshots) {
       b.eggs.push({ id: b.nextId++, sourceKey: 'reincarnation', species: snapshots.beast.species, element: snapshots.beast.element, hatchDay: today + 3 });
       break;
     }
+    case 'boon_heirloom_weapon': {
+      const heirloom = snapshots.heirloom;
+      if (!heirloom) break;
+      const cityId = state.meta.startCityId;
+      state.bag[cityId] ??= {};
+      state.bag[cityId][heirloom.itemId] = (Number(state.bag[cityId][heirloom.itemId]) || 0) + 1;
+      if (heirloom.provenance) {
+        const record = structuredClone(heirloom.provenance);
+        ensureChronicleFields(record);
+        record.lives = (record.lives || 0) + 1;
+        evaluateMilestones(record, int(state.clock?.dayIndex));
+        state.player.gearProvenance.bagQueue[heirloom.itemId] = [record];
+      }
+      const memory = p.gearMemory = { natalItemId: heirloom.itemId, items: {}, stowed: {} };
+      memory.stowed[String(heirloom.itemId)] = [{ grade: Math.floor(heirloom.grade / 2), tempered: heirloom.tempered, natal: true }];
+      memory.items[String(heirloom.itemId)] = memory.stowed[String(heirloom.itemId)][0];
+      break;
+    }
     case 'boon_lifespan':
       c.reincarnationLifespanBonus = int(c.reincarnationLifespanBonus) + 15;
       break;
@@ -497,7 +545,8 @@ function validateRebirth(state, boonCodes) {
   const snapshots = {
     method: codes.includes('boon_keep_method') ? snapshotPrimaryMethod(state) : null,
     skill: codes.includes('boon_keep_skill') ? snapshotEquippedSkill(state) : null,
-    beast: codes.includes('boon_beast_egg') ? snapshotStrongestBeast(state) : null
+    beast: codes.includes('boon_beast_egg') ? snapshotStrongestBeast(state) : null,
+    heirloom: codes.includes('boon_heirloom_weapon') ? snapshotHeirloomWeapon(state) : null
   };
   if (codes.includes('boon_keep_method') && !snapshots.method) return { error: 'Không có tâm pháp chủ tu để lưu giữ.' };
   if (codes.includes('boon_keep_skill') && !snapshots.skill) return { error: 'Không có tuyệt kỹ đang trang bị để lưu giữ.' };

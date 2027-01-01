@@ -109,7 +109,7 @@ test('a runeword opened on the sword unlocks Trận Khai; an armor runeword does
   give(e, 39);
   give(e, 40);
   assert.equal(socketItemIntoSlot(e.state, 'sword', 39).activatedRuneword, null);
-  assert.equal(swordRecord(e).milestones.runeword_awakened, undefined);
+  assert.equal(swordRecord(e)?.milestones?.runeword_awakened, undefined);
   const res = socketItemIntoSlot(e.state, 'sword', 40);
   assert.equal(res.activatedRuneword.code, 'crimson_thunder');
   const record = swordRecord(e);

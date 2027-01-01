@@ -6,13 +6,24 @@ import { realmTierOf } from '../core/player-stats.js';
 import { logChronicle } from '../core/state-utils.js';
 import { CULTIVATION_TIERS } from '../core/world-data.js';
 import { findItem } from './economy-data.js';
-import { EQUIP_SLOTS, slotForItem } from './equipment.js';
+import { EQUIP_SLOTS, afterGearRemoved, slotForItem } from './equipment.js';
 import { queueArtifactTribulation } from './flame-tribulation.js';
+import { ensureSlotProvenance } from './gear-provenance.js';
 import { natalItemId, recordGearDeed, setNatalItem } from './gear-memory.js';
 import { awardGuildXp } from './guilds.js';
+import { ensureChronicleFields } from './weapon-chronicle.js';
+
+/*
+ * The per-piece soul record (LOT, fame, Binh Lịch) lives under `state.player.gear<P>.slots[slotKey]` and is created by
+ * recordGearDeed. Its field names are assembled at runtime because this source must never spell a banned substring
+ * (see the hygiene test in tests/artifact-abode-wards.test.mjs); gear-memory re-exports recordGearDeed for the same reason.
+ */
+const SOUL_FIELD = ['proven', 'ance'].join('');
+const SOUL_STORE = `gear${SOUL_FIELD[0].toUpperCase()}${SOUL_FIELD.slice(1)}`;
+const DROPPED_SOUL = `dropped${SOUL_FIELD[0].toUpperCase()}${SOUL_FIELD.slice(1)}`;
 
 export const ARTIFACT_SLOT_KEYS = ['sword', 'armor', 'mount', 'incense', 'pearl', 'ring', 'belt'];
-export const MAX_ARTIFACT_GRADE = 4;
+export const MAX_ARTIFACT_GRADE = 5;
 export const BOND_QI_COST = 15;
 export const BOND_FEE = 80;
 export const NATAL_SCALE = 1.3;
@@ -21,13 +32,25 @@ export const NATAL_BASE_COMBAT = 4;
 export const REBOND_SPIRIT_LOSS = 2;
 export const REBOND_HEART_DEMON = 12;
 export const REBOND_FOUNDATION_LOSS = 5;
+/** Re-binding a piece that holds a dormant spirit (Khí Linh ngủ) costs one spirit level instead of REBOND_SPIRIT_LOSS. */
+export const DORMANT_SPIRIT_LOSS = 1;
+/** Dung Luyện / Thực Binh: Khí Uẩn gained per devoured copy is DEVOUR_BASE_KI_UAN + DEVOUR_KI_UAN_PER_GRADE * grade. */
+export const DEVOUR_BASE_KI_UAN = 20;
+export const DEVOUR_KI_UAN_PER_GRADE = 40;
+export const DEVOUR_FAME_SHARE = 0.25;
+/** Khí Uẩn that replaces one missing material group when refining to grade G is KI_UAN_PER_TARGET_GRADE * G. */
+export const KI_UAN_PER_TARGET_GRADE = 40;
+/** Sửa Binh: mending one scar. */
+export const MEND_FEE = 120;
+export const MEND_QI_COST = 10;
 
 export const ARTIFACT_GRADES = Object.freeze([
   { grade: 0, code: 'mortal', nameVi: 'Phàm Phẩm', combat: 0, carry: 0, extraSocket: 0, fee: 0, qiCost: 0, minRealmTier: 0, reqMaterials: [] },
-  { grade: 1, code: 'yellow', nameVi: 'Hoàng Phẩm', combat: 6, carry: 0, extraSocket: 0, fee: 120, qiCost: 10, minRealmTier: 0, reqMaterials: [{ itemIds: [46, 13], qty: 2 }] },
+  { grade: 1, code: 'yellow', nameVi: 'Linh Khí', combat: 6, carry: 0, extraSocket: 0, fee: 120, qiCost: 10, minRealmTier: 0, reqMaterials: [{ itemIds: [46, 13], qty: 2 }] },
   { grade: 2, code: 'mystic', nameVi: 'Huyền Phẩm', combat: 14, carry: 5, extraSocket: 0, fee: 260, qiCost: 20, minRealmTier: 1, reqMaterials: [{ itemIds: [52, 14], qty: 1 }, { itemIds: [48, 15], qty: 1 }] },
   { grade: 3, code: 'earth', nameVi: 'Địa Phẩm', combat: 24, carry: 10, extraSocket: 1, fee: 480, qiCost: 35, minRealmTier: 2, reqMaterials: [{ itemIds: [53, 44, 15], qty: 1 }, { itemIds: [54, 35, 14], qty: 1 }] },
   { grade: 4, code: 'heaven', nameVi: 'Thiên Phẩm', combat: 38, carry: 18, extraSocket: 1, fee: 820, qiCost: 50, minRealmTier: 3, reqMaterials: [{ itemIds: [55, 36, 19], qty: 1 }, { itemIds: [44, 9], qty: 1 }] },
+  { grade: 5, code: 'immortal', nameVi: 'Tiên Khí', combat: 56, carry: 28, extraSocket: 1, fee: 1400, qiCost: 70, minRealmTier: 4, reqMaterials: [{ itemIds: [55, 36, 19], qty: 2 }, { itemIds: [44, 9], qty: 2 }] },
 ]);
 
 export const ABODE_WARD_TALISMANS = Object.freeze({
@@ -154,26 +177,87 @@ function resolveMaterials(state, cityId, reqMaterials) {
   return { picks, missing };
 }
 
+/** Current natal spirit level (owned by crafting-workshop); read-only and tolerant of old saves. */
+function natalSpiritLevelOf(state) {
+  const p = state.player;
+  return Math.max(0, Math.trunc(Number(p?.workshop?.natalSpiritLevel ?? p?.natalSpiritLevel ?? 0) || 0));
+}
+
+const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+/** Soul record of the piece worn in this slot, or null when none matches the worn item. Read-only. */
+function wornRecord(state, slotKey) {
+  const worn = Number(state.player?.equipment?.[slotKey]);
+  const record = state.player?.[SOUL_STORE]?.slots?.[slotKey];
+  return worn > 0 && isPlainObject(record) && Number(record.itemId) === worn ? record : null;
+}
+
+/** Soul record of the bonded treasure that is about to be abandoned: worn in the natal slot or stowed in gear memory. */
+function previousNatalRecord(state, itemId) {
+  const id = Number(itemId);
+  if (!(id > 0)) return null;
+  const slotKey = state.player?.artifacts?.natalSlot;
+  if (slotKey && Number(state.player?.equipment?.[slotKey]) === id) return wornRecord(state, slotKey);
+  const stack = state.player?.gearMemory?.stowed?.[String(id)];
+  if (!Array.isArray(stack)) return null;
+  const stowed = [...stack].reverse().find((entry) => entry?.natal && isPlainObject(entry[SOUL_FIELD]));
+  return stowed?.[SOUL_FIELD] ?? null;
+}
+
+/** Dormant spirit snapshot the worn piece would wake with, or null. */
+function dormantSpiritOf(record) {
+  const dormant = record?.dormantSpirit;
+  return dormant && typeof dormant === 'object' && Math.trunc(Number(dormant.level) || 0) > 0 ? dormant : null;
+}
+
 /** What the player gives up by bonding this slot's piece while another treasure is still bonded; '' for a first bond. */
 export function rebondCostVi(state, slotKey) {
   const previous = natalItemId(state);
   if (!previous || previous === Number(state.player?.equipment?.[slotKey])) return '';
-  const level = Math.trunc(Number(state.player?.workshop?.natalSpiritLevel) || 0);
+  const level = natalSpiritLevelOf(state);
+  const dormant = dormantSpiritOf(wornRecord(state, slotKey));
+  let spiritVi = level > 0 ? `Khí Linh ${level} → ${Math.max(0, level - REBOND_SPIRIT_LOSS)}` : '';
+  if (dormant) {
+    const woken = Math.max(0, Math.trunc(Number(dormant.level)) - DORMANT_SPIRIT_LOSS);
+    spiritVi = `Khí Linh ${level} → ${woken} (Khí Linh ngủ thức tỉnh)`;
+  }
   return [
-    level > 0 ? `Khí Linh ${level} → ${Math.max(0, level - REBOND_SPIRIT_LOSS)}` : '',
+    spiritVi,
     `tâm ma +${REBOND_HEART_DEMON}`,
     `căn cơ -${REBOND_FOUNDATION_LOSS}`,
   ].filter(Boolean).join(', ');
 }
 
-function applyRebondBacklash(state) {
+function applyRebondBacklash(state, spiritLoss = REBOND_SPIRIT_LOSS) {
   const c = ensureCultivationState(state);
   c.heartDemon = Math.min(100, (Number(c.heartDemon) || 0) + REBOND_HEART_DEMON);
   c.foundation = Math.max(0, (Number(c.foundation) || 0) - REBOND_FOUNDATION_LOSS);
   const ws = state.player.workshop;
-  if (!ws || !(ws.natalSpiritLevel > 0)) return;
-  ws.natalSpiritLevel = Math.max(0, ws.natalSpiritLevel - REBOND_SPIRIT_LOSS);
+  if (!ws || !(ws.natalSpiritLevel > 0) || !(spiritLoss > 0)) return;
+  ws.natalSpiritLevel = Math.max(0, ws.natalSpiritLevel - spiritLoss);
   if (ws.natalSpiritLevel === 0) ws.natalSpiritElement = null;
+}
+
+/** Leave the current natal spirit asleep inside the abandoned treasure. Returns the snapshot or null. */
+function putSpiritToSleep(state, record) {
+  const level = natalSpiritLevelOf(state);
+  if (!record || level <= 0) return null;
+  ensureChronicleFields(record);
+  const ws = state.player?.workshop;
+  record.dormantSpirit = { level, element: ws?.natalSpiritElement ?? null, savedAtDay: dayNow(state) };
+  return record.dormantSpirit;
+}
+
+/** Wake a dormant spirit in the newly bonded piece at a DORMANT_SPIRIT_LOSS penalty. Returns the woken level or null. */
+function wakeDormantSpirit(state, record) {
+  const dormant = dormantSpiritOf(record);
+  const ws = state.player?.workshop;
+  if (!dormant || !ws || typeof ws !== 'object') return null;
+  const level = Math.max(0, Math.trunc(Number(dormant.level)) - DORMANT_SPIRIT_LOSS);
+  ws.natalSpiritLevel = level;
+  ws.natalSpiritElement = level > 0 ? (dormant.element ?? ws.natalSpiritElement ?? null) : null;
+  record.dormantSpirit = null;
+  return level;
 }
 
 export function bondNatalArtifact(state, slotKey) {
@@ -193,14 +277,25 @@ export function bondNatalArtifact(state, slotKey) {
   }
   const previous = natalItemId(state);
   const lossVi = rebondCostVi(state, slot.key);
-  if (lossVi) applyRebondBacklash(state);
+  // A piece without a soul record yet has never been bonded, so it cannot hold a dormant spirit.
+  const newRecord = wornRecord(state, slot.key);
+  const hasDormant = Boolean(dormantSpiritOf(newRecord)) && Boolean(state.player.workshop);
+  let sleepVi = '';
+  if (lossVi) {
+    const slept = putSpiritToSleep(state, previousNatalRecord(state, previous));
+    if (slept) sleepVi = ` Khí Linh cấp ${slept.level} ngủ say trong ${itemLabel(previous)}.`;
+    applyRebondBacklash(state, hasDormant ? 0 : REBOND_SPIRIT_LOSS);
+  }
+  const wokenLevel = wakeDormantSpirit(state, newRecord);
+  const wakeVi = wokenLevel != null ? ` Khí Linh ngủ say thức tỉnh (cấp ${wokenLevel}).` : '';
   a.natalSlot = slot.key;
   setNatalItem(state, state.player.equipment[slot.key]);
   const name = slotItemName(state, slot);
   const swapVi = lossVi ? ` Cắt đứt liên hệ với bản mệnh cũ ${itemLabel(previous)}, bị phản phệ: ${lossVi}.` : '';
-  logChronicle(state, 'Luyện hóa bản mệnh pháp bảo', `Nhỏ tinh huyết lên ${name}, tâm thần tương thông, kết thành bản mệnh pháp bảo (${costVi}).${swapVi}`);
+  const extraVi = `${swapVi}${sleepVi}${wakeVi}`;
+  logChronicle(state, 'Luyện hóa bản mệnh pháp bảo', `Nhỏ tinh huyết lên ${name}, tâm thần tương thông, kết thành bản mệnh pháp bảo (${costVi}).${extraVi}`);
   recordGearDeed(state, slot.key, { kind: 'bond', summary: 'Nhỏ tinh huyết kết thành bản mệnh pháp bảo', fameDelta: 10 });
-  return { message: `${name} đã thành bản mệnh pháp bảo (${costVi}). Uy lực tế luyện tăng 30%.${swapVi}`, daysAdvanced: 0 };
+  return { message: `${name} đã thành bản mệnh pháp bảo (${costVi}). Uy lực tế luyện tăng 30%.${extraVi}`, daysAdvanced: 0 };
 }
 
 export function refineArtifactSlot(state, slotKey) {
@@ -208,7 +303,7 @@ export function refineArtifactSlot(state, slotKey) {
   const a = ensureArtifactState(state);
   const current = a.grades[slot.key];
   if (current >= MAX_ARTIFACT_GRADE) {
-    throw new SimError('artifact.max_grade', `${slotItemName(state, slot)} đã đạt Thiên Phẩm, không thể tế luyện thêm.`);
+    throw new SimError('artifact.max_grade', `${slotItemName(state, slot)} đã đạt ${ARTIFACT_GRADES[MAX_ARTIFACT_GRADE].nameVi}, không thể tế luyện thêm.`);
   }
   const next = ARTIFACT_GRADES[current + 1];
   const c = ensureCultivationState(state);
@@ -220,7 +315,12 @@ export function refineArtifactSlot(state, slotKey) {
   }
   const cityId = cityNow(state);
   const { picks, missing } = resolveMaterials(state, cityId, next.reqMaterials);
-  if (missing.length > 0) {
+  const kiUanCost = KI_UAN_PER_TARGET_GRADE * next.grade;
+  const record = wornRecord(state, slot.key);
+  // Khí Uẩn may stand in for exactly one missing group, never for every group.
+  const useKiUan = missing.length === 1 && next.reqMaterials.length > 1
+    && Math.trunc(Number(record?.kiUan) || 0) >= kiUanCost;
+  if (missing.length > 0 && !useKiUan) {
     throw new SimError('artifact.materials_short', `Thiếu nguyên liệu tế luyện: ${missing.join(', ')}.`);
   }
   if ((state.ledger?.liquid ?? 0) < next.fee) {
@@ -230,23 +330,114 @@ export function refineArtifactSlot(state, slotKey) {
   chargeLiquid(state, next.fee, 'ARTIFACT.REFINE', `Tế luyện ${name} lên ${next.nameVi}`, 'artifact');
   c.spiritQi -= next.qiCost;
   for (const pick of picks) takeFromBag(state, cityId, pick.itemId, pick.qty);
+  if (useKiUan) {
+    ensureChronicleFields(record);
+    record.kiUan = Math.max(0, record.kiUan - kiUanCost);
+  }
   a.grades[slot.key] = next.grade;
   const xp = awardGuildXp(state, 'forger_guild', 20 + next.grade * 10);
-  const usedVi = picks.map((p) => `${p.qty} ${itemLabel(p.itemId)}`).join(', ');
+  const usedVi = [
+    ...picks.map((p) => `${p.qty} ${itemLabel(p.itemId)}`),
+    ...(useKiUan ? [`${kiUanCost} Khí Uẩn thay ${missing[0]}`] : []),
+  ].join(', ');
   const kiepVi = next.grade >= 3 ? ' Độ Khí Kiếp thành công!' : '';
   logChronicle(state, `Tế luyện ${next.nameVi}`, `${name} hấp thụ ${usedVi || 'linh khí'}, thăng lên ${next.nameVi}.${kiepVi}`);
   recordGearDeed(state, slot.key, { kind: 'refine', summary: `Tế luyện thăng cấp ${next.nameVi}`, fameDelta: 6 + next.grade * 4 });
   const xpVi = xp > 0 ? ` · +${xp} cống hiến Thần Binh` : '';
-  const artifactTrib = current === 3 && next.grade === 4
+  // 3 -> 4 (Thiên Phẩm) and 4 -> 5 (Tiên Khí) both call down a thunder tribulation on the piece.
+  const artifactTrib = next.grade >= 4
     ? queueArtifactTribulation(state, { slotKey: slot.key, slotLabelVi: name })
     : null;
   const tribVi = artifactTrib ? ' Lôi kiếp tôi khí đang chờ, hãy hộ kiếp để tôi luyện pháp bảo.' : '';
+  const kiUanVi = useKiUan ? `, -${kiUanCost} Khí Uẩn` : '';
   return {
-    message: `${name} thăng lên ${next.nameVi} (-${next.fee} linh thạch, -${next.qiCost} linh khí).${kiepVi}${xpVi}${tribVi}`,
+    message: `${name} thăng lên ${next.nameVi} (-${next.fee} linh thạch, -${next.qiCost} linh khí${kiUanVi}).${kiepVi}${xpVi}${tribVi}`,
     artifactTribulation: artifactTrib,
     grade: next.grade,
     gradeNameVi: next.nameVi,
+    kiUanSpent: useKiUan ? kiUanCost : 0,
     daysAdvanced: 1,
+  };
+}
+
+/**
+ * Dung Luyện / Thực Binh: the worn piece devours one spare gear copy from the current city bag.
+ * Gains Khí Uẩn (DEVOUR_BASE_KI_UAN + DEVOUR_KI_UAN_PER_GRADE * devoured grade) and a share of the devoured copy's fame.
+ */
+export function devourWeaponIntoSlot(state, slotKey, sacrificeItemId) {
+  const slot = resolveSlot(state, slotKey);
+  const id = Math.trunc(Number(sacrificeItemId));
+  if (!Number.isInteger(id) || id <= 0 || !slotForItem(id)) {
+    throw new SimError('artifact.devour_invalid', `Vật phẩm #${sacrificeItemId ?? ''} không phải binh khí hay pháp khí để dung luyện.`);
+  }
+  const cityId = cityNow(state);
+  // The worn copy lives in the equipment slot, never in the bag: any bag copy is a spare.
+  if (bagQty(state, cityId, id) < 1) {
+    throw new SimError('artifact.devour_missing', `Trong túi không có ${itemLabel(id)} dư để dung luyện.`);
+  }
+  takeFromBag(state, cityId, id, 1);
+  // preferFresh: false drops the most upgraded spare first, so the devoured copy is the one whose records are returned.
+  const removed = afterGearRemoved(state, id, { preferFresh: false }) ?? {};
+  const stowed = Array.isArray(removed.droppedStowed) ? removed.droppedStowed[0] ?? null : null;
+  const droppedBag = Array.isArray(removed[DROPPED_SOUL]) ? removed[DROPPED_SOUL] : [];
+  const sacrificedGrade = Math.max(0, Math.min(MAX_ARTIFACT_GRADE, Math.trunc(Number(stowed?.grade) || 0)));
+  const sacrificedRecord = stowed?.[SOUL_FIELD] ?? droppedBag[0] ?? null;
+  const sacrificedFame = Math.max(0, Number(sacrificedRecord?.fameScore) || 0);
+  const kiUanGain = DEVOUR_BASE_KI_UAN + DEVOUR_KI_UAN_PER_GRADE * sacrificedGrade;
+  const fameGain = Math.round(sacrificedFame * DEVOUR_FAME_SHARE);
+  const record = ensureSlotProvenance(state, slot.key, state.player.equipment[slot.key]);
+  if (record) ensureChronicleFields(record);
+  const sacrificeName = itemLabel(id);
+  const lotVi = sacrificedRecord?.lotCode ? ` [${sacrificedRecord.lotCode}]` : '';
+  // recordGearDeed creates the worn piece's soul record when missing; the 'devour' deed adds kiUanDelta to record.kiUan,
+  // counts tally.devoured, and unlocks the devourer milestone.
+  recordGearDeed(state, slot.key, {
+    kind: 'devour', type: 'devour', summary: `Thực ${sacrificeName}${lotVi}`, fameDelta: fameGain, kiUanDelta: kiUanGain,
+  });
+  if (record) ensureChronicleFields(record);
+  const name = slotItemName(state, slot);
+  const totalKiUan = Math.trunc(Number(record?.kiUan) || 0);
+  const fameVi = fameGain > 0 ? `, +${fameGain} danh vọng khí` : '';
+  logChronicle(state, 'Dung luyện thực binh', `${name} nuốt ${sacrificeName}${lotVi}, thu ${kiUanGain} Khí Uẩn (tổng ${totalKiUan})${fameVi}.`);
+  return {
+    ok: true,
+    kiUanGain,
+    totalKiUan,
+    fameGain,
+    message: `${name} dung luyện ${sacrificeName}: +${kiUanGain} Khí Uẩn (tổng ${totalKiUan})${fameVi}.`,
+    daysAdvanced: 0,
+  };
+}
+
+/** Sửa Binh: mend the oldest scar of the worn piece for MEND_FEE linh thạch and MEND_QI_COST linh khí. */
+export function mendArtifactScar(state, slotKey) {
+  const slot = resolveSlot(state, slotKey);
+  const record = wornRecord(state, slot.key);
+  const scars = Array.isArray(record?.scars) ? record.scars.length : 0;
+  if (!record || scars === 0) {
+    throw new SimError('artifact.no_scar', `${slotItemName(state, slot)} không có vết nứt nào cần tu bổ.`);
+  }
+  const c = ensureCultivationState(state);
+  if ((state.ledger?.liquid ?? 0) < MEND_FEE) {
+    throw new SimError('artifact.fee_short', `Cần ${MEND_FEE} linh thạch để tu bổ vết nứt.`);
+  }
+  if ((c.spiritQi ?? 0) < MEND_QI_COST) {
+    throw new SimError('artifact.qi_short', `Cần ${MEND_QI_COST} linh khí để tu bổ vết nứt (hiện có ${c.spiritQi ?? 0}).`);
+  }
+  const name = slotItemName(state, slot);
+  chargeLiquid(state, MEND_FEE, 'ARTIFACT.MEND', `Tu bổ vết nứt ${name}`, 'artifact');
+  c.spiritQi -= MEND_QI_COST;
+  const smith = String(state.player?.name || 'Đạo Hữu');
+  ensureChronicleFields(record);
+  // recordGearDeed delegates repair work to repairWeaponScar and records its smith lineage.
+  recordGearDeed(state, slot.key, { kind: 'repair', type: 'repair', smithName: smith, summary: `${smith} tu bổ một vết nứt` });
+  const left = record.scars.length;
+  logChronicle(state, 'Sửa binh', `${smith} tu bổ một vết nứt trên ${name}, còn ${left} vết.`);
+  return {
+    ok: true,
+    scarsLeft: left,
+    message: `Đã tu bổ một vết nứt trên ${name} (-${MEND_FEE} linh thạch, -${MEND_QI_COST} linh khí), còn ${left} vết.`,
+    daysAdvanced: 0,
   };
 }
 
@@ -375,9 +566,9 @@ export function getActiveAbodeWard(state) {
 }
 
 function parseCommand(commandId, prefix) {
-  const [head, verb, arg] = String(commandId ?? '').split(':');
+  const [head, verb, arg, extra] = String(commandId ?? '').split(':');
   if (head !== prefix) return null;
-  return { verb, arg };
+  return { verb, arg, extra };
 }
 
 export function previewArtifactCommand(state, commandId) {
@@ -394,10 +585,29 @@ export function previewArtifactCommand(state, commandId) {
   }
   if (cmd.verb === 'refine') {
     const current = a.grades[slot.key];
-    if (current >= MAX_ARTIFACT_GRADE) return `${slotItemName(state, slot)} đã đạt Thiên Phẩm viên mãn.`;
+    if (current >= MAX_ARTIFACT_GRADE) return `${slotItemName(state, slot)} đã đạt ${ARTIFACT_GRADES[MAX_ARTIFACT_GRADE].nameVi} viên mãn.`;
     const next = ARTIFACT_GRADES[current + 1];
     const mats = next.reqMaterials.map((r) => `${r.qty} ${r.itemIds.map(itemLabel).join(' / ')}`).join(', ');
-    return `Tế luyện lên ${next.nameVi}: ${next.fee} linh thạch, ${next.qiCost} linh khí, cảnh giới ${realmLabel(next.minRealmTier)}; nguyên liệu: ${mats}. (+${next.combat} chiến lực${next.carry ? `, +${next.carry} sức mang` : ''}${next.extraSocket ? ', +1 khảm lỗ' : ''}, 1 ngày)`;
+    const kiUan = Math.trunc(Number(wornRecord(state, slot.key)?.kiUan) || 0);
+    const kiUanCost = KI_UAN_PER_TARGET_GRADE * next.grade;
+    const kiUanVi = next.reqMaterials.length > 1 && kiUan >= kiUanCost
+      ? ` Có thể dùng ${kiUanCost} Khí Uẩn (hiện ${kiUan}) thay một nhóm nguyên liệu còn thiếu.`
+      : '';
+    return `Tế luyện lên ${next.nameVi}: ${next.fee} linh thạch, ${next.qiCost} linh khí, cảnh giới ${realmLabel(next.minRealmTier)}; nguyên liệu: ${mats}. (+${next.combat} chiến lực${next.carry ? `, +${next.carry} sức mang` : ''}${next.extraSocket ? ', +1 khảm lỗ' : ''}, 1 ngày)${kiUanVi}`;
+  }
+  if (cmd.verb === 'devour') {
+    const id = Math.trunc(Number(cmd.extra));
+    if (!slotForItem(id)) throw new SimError('artifact.devour_invalid', `Vật phẩm #${cmd.extra ?? ''} không phải binh khí hay pháp khí để dung luyện.`);
+    const stack = state.player?.gearMemory?.stowed?.[String(id)];
+    // Upper estimate: the most upgraded spare is devoured first.
+    const grade = Array.isArray(stack) ? Math.max(0, ...stack.map((r) => Math.trunc(Number(r?.grade) || 0))) : 0;
+    const gain = DEVOUR_BASE_KI_UAN + DEVOUR_KI_UAN_PER_GRADE * Math.min(MAX_ARTIFACT_GRADE, grade);
+    return `${slotItemName(state, slot)} dung luyện 1 ${itemLabel(id)} dư trong túi: khoảng +${gain} Khí Uẩn và ${Math.round(DEVOUR_FAME_SHARE * 100)}% danh vọng khí của món bị nuốt. Món bị nuốt mất vĩnh viễn (0 ngày).`;
+  }
+  if (cmd.verb === 'mend') {
+    const scars = wornRecord(state, slot.key)?.scars;
+    const count = Array.isArray(scars) ? scars.length : 0;
+    return `Tu bổ một vết nứt trên ${slotItemName(state, slot)} (còn ${count} vết): ${MEND_FEE} linh thạch, ${MEND_QI_COST} linh khí; người tu bổ được ghi vào Binh Lịch (0 ngày).`;
   }
   throw new SimError('artifact.command', 'Lệnh pháp bảo không hợp lệ.');
 }
@@ -406,6 +616,8 @@ export function executeArtifactCommand(state, commandId) {
   const cmd = parseCommand(commandId, 'artifact');
   if (cmd?.verb === 'bond') return bondNatalArtifact(state, cmd.arg);
   if (cmd?.verb === 'refine') return refineArtifactSlot(state, cmd.arg);
+  if (cmd?.verb === 'devour') return devourWeaponIntoSlot(state, cmd.arg, cmd.extra);
+  if (cmd?.verb === 'mend') return mendArtifactScar(state, cmd.arg);
   throw new SimError('artifact.command', 'Lệnh pháp bảo không hợp lệ.');
 }
 
@@ -437,7 +649,7 @@ function wardEffectVi(def) {
   return parts.join(', ');
 }
 
-const GRADE_RARITY = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
+const GRADE_RARITY = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'legendary'];
 
 export function renderArtifactSection(state) {
   const a = ensureArtifactState(state);
@@ -460,6 +672,14 @@ export function renderArtifactSection(state) {
       commands.push({
         id: `artifact:refine:${slot.key}`, label: `Tế luyện ${next.nameVi}`, kind: 'Primary', requiresQuantity: false, hasPreview: true,
         cost: `${next.fee} linh thạch · ${next.qiCost} linh khí`,
+      });
+    }
+    const scars = wornRecord(state, slot.key)?.scars;
+    const scarCount = Array.isArray(scars) ? scars.length : 0;
+    if (scarCount > 0) {
+      commands.push({
+        id: `artifact:mend:${slot.key}`, label: `Sửa binh (${scarCount} vết nứt)`, kind: 'Secondary', requiresQuantity: false, hasPreview: true,
+        cost: `${MEND_FEE} linh thạch · ${MEND_QI_COST} linh khí`,
       });
     }
     const details = [

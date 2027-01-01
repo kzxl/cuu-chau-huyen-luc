@@ -14,6 +14,12 @@
 import { logChronicle } from '../core/state-utils.js';
 import { findCity } from '../core/world-data.js';
 import { findItem } from './economy-data.js';
+import {
+  buildChronicleView, chronicleCombatDelta, displayName, ensureChronicleFields, evaluateMilestones,
+  PROVENANCE_COMBAT_CAP, recordWeaponSmith, repairWeaponScar,
+} from './weapon-chronicle.js';
+
+export { displayName, PROVENANCE_COMBAT_CAP };
 
 export const LEGENDS_CAP = 60;
 export const NPC_ARTIFACT_CAP = 24;
@@ -99,7 +105,19 @@ function pushHistory(record, entry) {
   }
 }
 
-function legendEntryOf(record, status, slotKey = null) {
+/** Evolved display name of a provenance record (epithet + grade prefix + item name or 「customName」). */
+export function getRecordDisplayName(record, grade = 0) {
+  return isObject(record) ? displayName(record, grade, itemName(record.itemId)) : '';
+}
+
+/** Grade shown for a record: the live slot grade when worn, else the grade it was forged with. */
+function gradeOf(state, record, slotKey) {
+  const live = slotKey ? num(state?.player?.artifacts?.grades?.[slotKey]) : 0;
+  return Math.max(0, Math.trunc(live || num(record?.initialGrade)));
+}
+
+function legendEntryOf(record, status, slotKey = null, grade = 0) {
+  const chronicle = buildChronicleView(record, grade, itemName(record.itemId));
   return {
     instanceId: record.instanceId,
     itemId: record.itemId,
@@ -122,6 +140,15 @@ function legendEntryOf(record, status, slotKey = null) {
     status,
     slotKey,
     history: (record.history ?? []).slice(-4).map((h) => ({ ...h })),
+    tally: chronicle.tally,
+    milestones: chronicle.milestones,
+    scars: chronicle.scars,
+    thunderScars: chronicle.thunderScars,
+    smiths: chronicle.smiths,
+    kiUan: chronicle.kiUan,
+    lives: chronicle.lives,
+    titleVi: chronicle.titleVi,
+    displayNameVi: chronicle.displayNameVi,
   };
 }
 
@@ -148,7 +175,7 @@ function syncLegend(state, record, status, slotKey = null) {
   const gp = ensureProvenanceState(state);
   const index = gp.legends.findIndex((entry) => entry.instanceId === record.instanceId);
   if (index < 0 && !qualifiesForLegends(record)) return null;
-  const entry = legendEntryOf(record, status, slotKey);
+  const entry = legendEntryOf(record, status, slotKey, gradeOf(state, record, slotKey));
   if (index >= 0) gp.legends[index] = entry;
   else gp.legends.push(entry);
   trimLegends(gp);
@@ -365,20 +392,51 @@ export function ensureSlotProvenance(state, slotKey, itemId) {
   return record;
 }
 
+/** Map a deed's `type`/`kind` and flags onto the Binh Lịch tally of the record. */
+function applyDeedTally(record, deed, type) {
+  ensureChronicleFields(record);
+  const tally = record.tally;
+  const isBoss = type === 'boss_kill' || Boolean(deed.isBoss);
+  if (isBoss) tally.bossKills += 1;
+  if (isBoss || type === 'elite_kill' || Boolean(deed.isElite)) tally.eliteKills += 1;
+  if (type === 'tribulation') tally.tribs += 1;
+  if (type === 'near_death' || type === 'last_stand' || Boolean(deed.nearDeath) || Boolean(deed.lastStand)) tally.nearDeath += 1;
+  if (type === 'realm_breakthrough') tally.realms += 1;
+  if (type === 'devour') {
+    tally.devoured += 1;
+    record.kiUan += Math.max(0, Math.trunc(num(deed.kiUanDelta)));
+  }
+  if (type === 'runeword') tally.runewords += 1;
+  if (type === 'repair' && !repairWeaponScar(record, deed.smithName)) {
+    // No scar to mend: still a reforge by a smith, so it joins the lineage.
+    tally.repairs += 1;
+    recordWeaponSmith(record, deed.smithName);
+  }
+}
+
 /**
  * Record a deed of the worn piece. Crossing tier 2 or 3 is written to the chronicle and rewards player fame.
+ * `type` (falls back to `kind`) and the flags `isBoss` / `isElite` / `nearDeath` / `lastStand` feed the Binh Lịch tally;
+ * every newly unlocked milestone is written to the chronicle once.
  */
-export function recordGearDeed(state, slotKey, { kind = 'deed', summary = '', fameDelta = 0, killDelta = 0, battleDelta = 0, opponentName = null } = {}) {
+export function recordGearDeed(state, slotKey, deed = {}) {
+  const { kind = 'deed', summary = '', fameDelta = 0, killDelta = 0, battleDelta = 0, opponentName = null } = deed ?? {};
   const worn = Number(state.player?.equipment?.[slotKey]);
   let record = getSlotProvenance(state, slotKey);
   if (worn > 0 && (!record || Number(record.itemId) !== worn)) record = ensureSlotProvenance(state, slotKey, worn);
-  if (!record) return { record: null, crossedTier: false, newTier: 0 };
+  if (!record) return { record: null, crossedTier: false, newTier: 0, unlockedMilestones: [] };
   const before = num(record.legendTier);
   record.fameScore = Math.max(0, Math.round(num(record.fameScore) + num(fameDelta)));
   record.killCount = Math.max(0, Math.trunc(num(record.killCount) + num(killDelta)));
   record.battleCount = Math.max(0, Math.trunc(num(record.battleCount) + num(battleDelta)));
   const text = opponentName ? `${summary} (đối thủ: ${opponentName})` : String(summary || kind);
   pushHistory(record, { day: dayNow(state), kind: String(kind), text });
+  applyDeedTally(record, deed ?? {}, String(deed?.type ?? kind));
+  const unlockedMilestones = evaluateMilestones(record, state.clock?.dayIndex ?? 0);
+  const name = record.customName ? `${record.customName} (${itemName(record.itemId)})` : itemName(record.itemId);
+  for (const milestone of unlockedMilestones) {
+    logChronicle(state, `Binh Lịch · ${milestone.nameVi}`, `${name} [${record.lotCode}] khắc thêm dấu tích ${milestone.nameVi}.`);
+  }
   const newTier = getLegendTier(record.fameScore).tier;
   record.legendTier = newTier;
   const crossedTier = newTier > before && newTier >= 2;
@@ -386,11 +444,10 @@ export function recordGearDeed(state, slotKey, { kind = 'deed', summary = '', fa
     const tierDef = LEGEND_TIERS[newTier];
     const reward = (newTier >= 2 && before < 2 ? TIER_FAME_REWARD[2] : 0) + (newTier >= 3 && before < 3 ? TIER_FAME_REWARD[3] : 0);
     if (state.player) state.player.fame = Math.min(99999, num(state.player.fame) + reward);
-    const name = record.customName ? `${record.customName} (${itemName(record.itemId)})` : itemName(record.itemId);
     logChronicle(state, `Thần Binh Phổ · ${tierDef.nameVi}`, `${name} [${record.lotCode}] vang danh thành ${tierDef.nameVi} (danh vọng khí ${record.fameScore}). Chủ nhân được thêm ${reward} danh vọng.`);
   }
   syncLegend(state, record, 'equipped', slotKey);
-  return { record, crossedTier, newTier };
+  return { record, crossedTier, newTier, unlockedMilestones };
 }
 
 const NAME_MIN = 2;
@@ -423,7 +480,10 @@ export function inscribeWeaponName(state, slotKey, rawName) {
   return { ok: true, record, message: `Đã khắc danh 「${name}」 lên ${itemName(record.itemId)}.`, daysAdvanced: 0 };
 }
 
-/** Bonuses from every worn piece whose provenance still matches the worn item. */
+/**
+ * Bonuses from every worn piece whose provenance still matches the worn item.
+ * Combat includes Binh Lịch scars (-2) / Lôi Văn (+3) and is hard-capped at `PROVENANCE_COMBAT_CAP`.
+ */
 export function computeProvenanceBonuses(state) {
   const result = { combat: 0, daoHeart: 0, maxQi: 0, renownedCount: 0, masterSealedCount: 0 };
   const slots = state.player?.gearProvenance?.slots;
@@ -440,7 +500,9 @@ export function computeProvenanceBonuses(state) {
       result.masterSealedCount += 1;
       result.combat += MASTER_SEAL_COMBAT;
     }
+    result.combat += chronicleCombatDelta(record);
   }
+  result.combat = Math.min(PROVENANCE_COMBAT_CAP, result.combat);
   return result;
 }
 

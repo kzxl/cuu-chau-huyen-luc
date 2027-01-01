@@ -148,7 +148,7 @@ export function temperScarsToThunder(record) {
   const room = Math.max(0, MAX_WEAPON_SCARS - record.thunderScars);
   const converted = Math.min(room, record.scars.length);
   record.thunderScars += converted;
-  record.scars = [];
+  if (converted > 0) record.scars.splice(0, converted);
   return converted;
 }
 
