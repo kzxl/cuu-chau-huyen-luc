@@ -11,7 +11,7 @@ const baseState = () => ({
     equipment: { sword: 16, armor: null, mount: null, incense: null, pearl: null, ring: null, belt: null },
     artifacts: { grades: {} },
     gearProvenance: { seq: 1, slots: { sword: { itemId: 16, instanceId: 'eq_1', lotCode: 'T-1', history: [], fameScore: 0, killCount: 0, battleCount: 0 } }, bagQueue: {}, legends: [] },
-  }, clock: { dayIndex: 9 }, bag: { 1: {} }, chronicle: [], ledger: { liquid: 100000 }, cultivation: { spiritQi: 100000 },
+  }, clock: { dayIndex: 9 }, bag: { 1: {} }, chronicle: [], ledger: { liquid: 100000, entries: [] }, cultivation: { spiritQi: 100000 },
 });
 
 test('upgrade log caps at 24 and combat history does not evict entries', () => {
@@ -53,8 +53,9 @@ test('refinement records materials or Khí Uẩn used', () => {
   state.player.cultivation = { spiritQi: 100000 };
   state.cultivation = state.player.cultivation;
   state.ledger.liquid = 100000;
+  state.bag[1][46] = 2;
   refineArtifactSlot(state, 'sword');
-  assert.match(state.player.gearProvenance.slots.sword.upgradeLog[0].text, /Nâng lên .*\(.+\)/);
+  assert.match(state.player.gearProvenance.slots.sword.upgradeLog[0].text, /Tế luyện .*→ .*\(.+\)/);
 });
 
 test('equipment view lists spare weapon copies without changing bag quantities', () => {

@@ -147,7 +147,7 @@ test('equipmentView exposes chronicle and ascension DTOs without mutating state'
   assert.equal(sword.chronicle.titleVi, 'Hộ Chủ');
   assert.deepEqual(sword.ascension, {
     grade: 0, gradeNameVi: sword.gradeNameVi, nextGrade: 1, nextGradeNameVi: sword.ascension.nextGradeNameVi,
-    kiUan: 0, kiUanCost: 40, canRefine: true, isNatal: false, scarsCount: 0, thunderScars: 0,
+    kiUan: 0, kiUanCost: 40, canRefine: true, isNatal: false, scarsCount: 0, thunderScars: 0, devourChoices: [],
   });
   assert.equal(typeof sword.ascension.nextGradeNameVi, 'string');
 
