@@ -17,6 +17,23 @@ import { getGuildRank } from '../guilds.js';
 import { treasureStat } from '../treasures.js';
 import { computeQiCircuitBonuses, inflictMeridianScar, QI_LANES } from '../qi-circuit.js';
 import { addFame, addFatigue, addQty, advanceClock, qiCap, qtyAt, readVisit, tierDef } from './shared.js';
+import { recordGearDeed } from '../gear-memory.js';
+
+/** Binh Lịch: the worn sword witnesses its owner's breakthrough (Đồng Độ). Never blocks the breakthrough. */
+function recordRealmWitness(state, next) {
+  if (state.player?.equipment?.sword == null) return;
+  try {
+    recordGearDeed(state, 'sword', {
+      kind: 'realm_breakthrough',
+      type: 'realm_breakthrough',
+      titleVi: `Đồng độ ${next.nameVi}`,
+      summary: `Đồng độ ${next.nameVi}`,
+      fame: 0,
+    });
+  } catch {
+    // A broken weapon record must never undo a breakthrough.
+  }
+}
 
 /** Base chance by target tier (index = tier being entered, 1..5). */
 export const BREAKTHROUGH_BASE_CHANCE_PCT = Object.freeze([0, 65, 45, 25, 12, 5]);
@@ -395,6 +412,7 @@ export function executeBreakthroughRitual(state, { pillIds = [], burnMode = 'non
     addFame(state, 20 * next.tier + (rank === 3 ? 40 : 0));
     const shortfall = belowDesired ? ` Cầu ${findDesired(desiredQuality).labelVi} không thành, chỉ ngưng kết ${quality}.` : '';
     logChronicle(state, `Xung kích ${next.nameVi}`, `Lôi vân tan, dị tượng ${quality} hiện giữa trời; ngưng thành ${next.nameVi} ${oddsNote}.${shortfall}`);
+    recordRealmWitness(state, next);
     return {
       ok: true,
       succeeded: true,

@@ -3,11 +3,12 @@ import { SimError } from '../core/state.js';
 import { addBagItem, bagQty } from '../core/inventory-bag.js';
 import { findItem } from './economy-data.js';
 import { computeSocketBonuses, ensureSockets, getSlotSocketView } from './talisman-socketing.js';
-import { ARTIFACT_GRADES, computeArtifactBonuses, ensureArtifactState } from './artifact-abode-wards.js';
+import { ARTIFACT_GRADES, KI_UAN_PER_TARGET_GRADE, MAX_ARTIFACT_GRADE, computeArtifactBonuses, ensureArtifactState } from './artifact-abode-wards.js';
 import { computeWorkshopArtifactBonuses, syncWorkshopCachedBonuses } from './crafting-workshop.js';
 import { executeTreasureCommand, isTreasureCommand, previewTreasureCommand, treasureStat, treasureView } from './treasures.js';
 import { ensureGearMemory, purgeStowedGear, restoreGear, stowGear, stowedGrade } from './gear-memory.js';
-import { consumeBagProvenance, ensureSlotProvenance, registerCraftedProvenance, resaleMultiplierFor, setLegendStatus } from './gear-provenance.js';
+import { consumeBagProvenance, ensureSlotProvenance, getSlotProvenance, registerCraftedProvenance, resaleMultiplierFor, setLegendStatus } from './gear-provenance.js';
+import { buildChronicleView } from './weapon-chronicle.js';
 import { FLAME_FUSIONS, WILD_FLAMES } from './flame-tribulation.js';
 import { getGuildRank } from './guilds.js';
 
@@ -161,6 +162,34 @@ export function personalCarryCapacity(state) {
   return BASE_CARRY + storageCarryBonus(state) + computeSocketBonuses(state).carryBonus + computeArtifactBonuses(state).carryBonus + computeWorkshopArtifactBonuses(state).carryBonus;
 }
 
+/**
+ * Read-only lifelong weapon DTO of a worn slot: `chronicle` (Binh Lịch, only when the worn piece has a matching
+ * provenance record) and `ascension` (refinement summary). Empty for an empty slot. Never mutates state.
+ */
+function lifelongWeaponView(state, slotKey, worn, grade, isNatal, baseName) {
+  if (!worn) return {};
+  const raw = getSlotProvenance(state, slotKey);
+  const record = raw && Number(raw.itemId) === Number(worn.itemId) ? raw : null;
+  const safeGrade = Math.max(0, Math.min(MAX_ARTIFACT_GRADE, Math.trunc(Number(grade) || 0)));
+  const nextGrade = safeGrade < MAX_ARTIFACT_GRADE ? safeGrade + 1 : null;
+  const chronicle = record ? buildChronicleView(record, safeGrade, baseName) : null;
+  return {
+    ...(chronicle ? { chronicle } : {}),
+    ascension: {
+      grade: safeGrade,
+      gradeNameVi: ARTIFACT_GRADES[safeGrade]?.nameVi ?? null,
+      nextGrade,
+      nextGradeNameVi: nextGrade != null ? ARTIFACT_GRADES[nextGrade]?.nameVi ?? null : null,
+      kiUan: chronicle?.kiUan ?? 0,
+      kiUanCost: nextGrade != null ? KI_UAN_PER_TARGET_GRADE * nextGrade : null,
+      canRefine: safeGrade < MAX_ARTIFACT_GRADE,
+      isNatal: Boolean(isNatal),
+      scarsCount: chronicle?.scars.length ?? 0,
+      thunderScars: chronicle?.thunderScars ?? 0,
+    },
+  };
+}
+
 export function equipmentView(state) {
   const eq = ensureEquipment(state);
   ensureSockets(state);
@@ -210,6 +239,7 @@ export function equipmentView(state) {
         grade,
         gradeNameVi: gradeDef.nameVi,
         isNatal: equipped && artifacts.natalSlot === slot.key,
+        ...lifelongWeaponView(state, slot.key, worn, grade, artifacts.natalSlot === slot.key, shown?.nameVi ?? null),
         sockets: getSlotSocketView(state, slot.key),
         command: equipped ? { id: `unequip:${slot.key}`, label: 'Tháo' } : choices[0]?.command ?? null,
         choices,

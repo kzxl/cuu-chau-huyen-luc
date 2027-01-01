@@ -52,6 +52,7 @@ import { computeFlameCombatBonus } from '../flame-tribulation.js';
 import { computeWorkshopEvolutionBonuses, recordGearCombatUse } from '../workshop-evolution.js';
 import { computeProvenanceBonuses } from '../gear-provenance.js';
 import { recordGearDeed } from '../gear-memory.js';
+import { displayName as weaponDisplayName } from '../weapon-chronicle.js';
 import { ensureSocialDynamicsState, propagateFavorRipple, redeemExtendedFavor, swornBondWithNpc } from '../social-dynamics.js';
 import { resolveBeastThreatCut } from '../skills/combat.js';
 import {
@@ -731,7 +732,8 @@ export function fightFoe(state, foe, stance = 'steady') {
     addFatigue(state, fatigue); spendStamina(state, 6);
     const underdog = preFight.total < prep.threat ? recordTitleProgress(state, 'underdogWins', 1) : [];
     awardBeastBattleXp(state, { won: true });
-    titleNote = formatUnlockedTitlesNote([...underdog, ...evaluateAndUnlockTitles(state)]) + recordVictoryDeed(state, foe);
+    titleNote = formatUnlockedTitlesNote([...underdog, ...evaluateAndUnlockTitles(state)])
+      + recordVictoryDeed(state, foe, { margin: mitigation.effectivePlayerDamage - mitigation.effectiveEnemyThreat });
   }
   const head = won ? `[${label}] Hạ ${foe.nameVi}!` : `[${label}] ${foe.nameVi} áp đảo.`;
   const summaryVi = won
@@ -748,18 +750,38 @@ function isEliteFoe(foe) {
   return Boolean(foe?.isMajor || foe?.isBoss || foe?.isElite || foe?.isHero || foe?.isChampion);
 }
 
+/** Victory margin below which a win counts as narrow (Hộ Chủ). */
+const NEAR_DEATH_MARGIN = 15;
+/** Remaining HP share at or below which a win counts as near death (Hộ Chủ). */
+const NEAR_DEATH_HP_RATIO = 0.25;
+
+/** A win with a narrow margin or with HP at or below a quarter of max HP. */
+function isNearDeathWin(state, margin) {
+  const player = state.player ?? {};
+  const maxHp = Number(player.maxHp ?? player.maxStamina);
+  const lowHp = Number.isFinite(maxHp) && maxHp > 0 && getPlayerHp(state) <= maxHp * NEAR_DEATH_HP_RATIO;
+  const narrow = margin != null && Number.isFinite(Number(margin)) && Number(margin) < NEAR_DEATH_MARGIN;
+  return lowHp || narrow;
+}
+
 /**
  * A confirmed victory is written into the worn weapon's provenance (armor when no weapon is worn).
  * Only called on a win: defeats and retreats never count kills.
+ * A boss foe records `boss_kill` (Diệt Vương); a narrow or low-HP win records `near_death` (Hộ Chủ).
+ * `options.margin` is the fight's power minus effective threat; `options.nearDeath` overrides the check.
  */
-export function recordVictoryDeed(state, foe) {
+export function recordVictoryDeed(state, foe, options = {}) {
   const eq = state.player?.equipment ?? {};
   const slotKey = eq.sword != null ? 'sword' : eq.armor != null ? 'armor' : null;
   if (!slotKey) return '';
   const elite = isEliteFoe(foe);
+  const isBoss = Boolean(foe?.isBoss);
+  const nearDeath = typeof options?.nearDeath === 'boolean' ? options.nearDeath : isNearDeathWin(state, options?.margin);
   const name = foe?.nameVi ?? 'đối thủ';
   const { record, crossedTier } = recordGearDeed(state, slotKey, {
     kind: elite ? 'elite_kill' : 'kill',
+    ...(isBoss ? { type: 'boss_kill', isBoss: true } : {}),
+    ...(nearDeath ? { nearDeath: true } : {}),
     summary: elite ? `Trảm cường địch ${name}` : `Hạ ${name}`,
     killDelta: 1,
     battleDelta: 1,
@@ -767,7 +789,11 @@ export function recordVictoryDeed(state, foe) {
     opponentName: elite ? name : null,
   });
   if (!record) return '';
-  const itemName = record.customName ? `「${record.customName}」` : (findItem(record.itemId)?.nameVi ?? 'Pháp khí');
+  const baseName = findItem(record.itemId)?.nameVi ?? 'Pháp khí';
+  const grade = Number(state.player?.artifacts?.grades?.[slotKey]) || 0;
+  const itemName = slotKey === 'sword'
+    ? weaponDisplayName(record, grade, baseName)
+    : (record.customName ? `「${record.customName}」` : baseName);
   return crossedTier ? ` · ${itemName} vang danh Thần Binh Phổ (danh vọng khí ${record.fameScore})` : '';
 }
 
