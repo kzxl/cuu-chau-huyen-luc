@@ -18,6 +18,17 @@ export const MAX_LIFE_LOG = 16;
 export const LIFE_EVENT_PRIORITY = Object.freeze({
   passing: 100,
   bond: 90,
+  forge_masterwork: 72,
+  legacy: 75,
+  disciple: 65,
+  mentor: 65,
+  npc_bond: 62,
+  mate: 62,
+  heir: 64,
+  duel_win: 58,
+  duel: 58,
+  elixir: 55,
+  rival: 42,
   breakthrough: 80,
   weapon_legend: 70,
   opportunity: 60,
@@ -26,7 +37,7 @@ export const LIFE_EVENT_PRIORITY = Object.freeze({
   memorial: 40,
   deed: 30,
 });
-const MAJOR_TAGS = new Set(['passing', 'bond', 'breakthrough', 'weapon_legend', 'opportunity']);
+const MAJOR_TAGS = new Set(['passing', 'bond', 'breakthrough', 'weapon_legend', 'opportunity', 'forge_masterwork', 'legacy', 'disciple', 'mentor', 'npc_bond', 'mate', 'heir']);
 
 /** Minimum days between two logged war/hunt deeds of the same NPC. */
 export const DEED_LOG_COOLDOWN_DAYS = 90;
@@ -64,6 +75,25 @@ const LIFE_TEXT_VI = Object.freeze({
   'npc.life.keepsake.letter': 'Để lại một phong thư cuối.',
   'npc.life.token': 'Nhận tín vật {ref} từ {player}.',
   'npc.life.memorial': '{player} lập đàn tưởng niệm.',
+  'npc.life.passing_hero': 'Thọ nguyên đã tận, tọa hóa ở tuổi {age}.',
+  'npc.life.forge_masterwork': 'Rèn thành tuyệt phẩm {weapon} tại {city}.',
+  'npc.life.elixir': 'Luyện thành đan dược {item} tại {city}.',
+  'npc.life.disciple': 'Thu nhận đệ tử {name} tại {city}.',
+  'npc.life.npc_bond': 'Kết duyên đạo lữ cùng {name} tại {city}.',
+  'npc.life.mate': 'Kết duyên đạo lữ cùng {mate} tại {city}.',
+  'npc.life.heir_born': 'Hạ sinh hậu duệ {heir} tại {city}.',
+  'npc.life.apprenticed': 'Bái nhập môn hạ {mentor} tại {city}.',
+  'npc.life.took_apprentice': 'Thu nhận đệ tử {apprentice} tại {city}.',
+  'npc.life.rivalry': 'Kết mối kình địch cùng {rival}.',
+  'npc.life.duel_win': 'Quyết đấu thắng {rival} tại {city}.',
+  'npc.life.legacy': 'Di vật {weapon} hóa thành cổ tích tại {city}.',
+  'npc.life.rival': 'Kết mối kình địch cùng {name}.',
+  'npc.life.opportunity.master_ore': 'Tìm được linh khoáng hiếm tại {city}, thủ nghệ tinh tiến.',
+  'npc.life.opportunity.ancient_recipe': 'Phát hiện cổ phương luyện đan tại {city}.',
+  'npc.life.born_to_clan': 'Xuất thân danh môn tại {city}.',
+  'npc.life.joined_sect': 'Bái nhập tông môn tại {city}.',
+  'npc.life.origin': 'Bước vào con đường tu tiên tại {city}.',
+  'npc.life.promoted': 'Được thăng chức trong tông môn tại {city}.',
 });
 
 const YOUTH_QUIRKS = Object.freeze([
@@ -148,9 +178,11 @@ function npcStateOf(state, npcId) {
  * Returns the stored entry (or the existing duplicate), or null when the save has no worldSim.
  */
 export function recordNpcLifeEvent(state, npcId, entry = {}) {
-  const hero = findHero(int(npcId, 0));
-  if (!hero || !isObj(entry) || !entry.code) return null;
-  const st = npcStateOf(state, hero.id);
+  const id = int(npcId, 0);
+  const hero = findHero(id);
+  const dynamic = hero ? null : state?.worldSim?.dynamicNpcs?.find((n) => n?.id === id);
+  if ((!hero && !dynamic) || !isObj(entry) || !entry.code) return null;
+  const st = hero ? npcStateOf(state, hero.id) : dynamic;
   if (!st) return null;
   if (!Array.isArray(st.lifeLog)) st.lifeLog = [];
   const code = String(entry.code).slice(0, 80);
@@ -165,9 +197,10 @@ export function recordNpcLifeEvent(state, npcId, entry = {}) {
     tag: String(entry.tag || 'event').slice(0, 24),
   };
   st.lifeLog.push(stored);
-  while (st.lifeLog.length > MAX_LIFE_LOG) {
-    let drop = 0;
-    for (let i = 1; i < st.lifeLog.length; i += 1) {
+  const cap = dynamic ? 8 : MAX_LIFE_LOG;
+  while (st.lifeLog.length > cap) {
+    let drop = dynamic ? 1 : 0;
+    for (let i = dynamic ? 2 : 1; i < st.lifeLog.length; i += 1) {
       const a = st.lifeLog[i];
       const b = st.lifeLog[drop];
       const pa = tagPriority(a?.tag);
@@ -176,7 +209,11 @@ export function recordNpcLifeEvent(state, npcId, entry = {}) {
     }
     st.lifeLog.splice(drop, 1);
   }
-  st.lifeLog.sort((a, b) => int(a.dayIndex) - int(b.dayIndex));
+  if (dynamic) {
+    const origin = st.lifeLog[0];
+    st.lifeLog.splice(1, st.lifeLog.length - 1, ...st.lifeLog.slice(1).sort((a, b) => int(a.dayIndex) - int(b.dayIndex)));
+    if (origin && st.lifeLog[0] !== origin) st.lifeLog.unshift(origin);
+  } else st.lifeLog.sort((a, b) => int(a.dayIndex) - int(b.dayIndex));
   return stored;
 }
 
@@ -266,8 +303,20 @@ export function deriveNpcOriginHistory(npc, st = null) {
  * Each entry: `{ dayIndex, ageYears, code, params, cityId, cityNameVi, tag, textVi, source, isMajor }`.
  */
 export function getNpcLifeChronicle(state, npcId) {
-  const hero = findHero(int(npcId, 0));
-  if (!hero) return [];
+  const id = int(npcId, 0);
+  const hero = findHero(id);
+  if (!hero) {
+    const npc = state?.worldSim?.dynamicNpcs?.find((n) => n?.id === id);
+    const log = Array.isArray(npc?.lifeLog) ? npc.lifeLog.filter(isObj) : [];
+    return log.map((e) => {
+      const cityId = int(e.cityId, 0) || null;
+      const params = isObj(e.params) ? e.params : {};
+      return { dayIndex: int(e.dayIndex, 0), ageYears: 0, code: String(e.code || ''), params, cityId,
+        cityNameVi: cityId ? (findCity(cityId)?.nameVi ?? '') : '', tag: String(e.tag || 'event'),
+        textVi: lifeEventTextVi(e.code, { city: cityId ? findCity(cityId)?.nameVi ?? '' : '', ...params }, e.textVi),
+        source: 'log', isMajor: MAJOR_TAGS.has(e.tag) };
+    }).sort((a, b) => a.dayIndex - b.dayIndex);
+  }
   const sim = state?.worldSim;
   const st = isObj(sim?.npcStates) ? (sim.npcStates[hero.id] ?? sim.npcStates[String(hero.id)] ?? null) : null;
   const dayNow = Math.max(0, int(state?.clock?.dayIndex, 0));

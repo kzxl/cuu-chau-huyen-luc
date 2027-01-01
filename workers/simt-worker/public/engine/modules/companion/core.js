@@ -217,9 +217,10 @@ export function npcLifespan(state, npcId) {
   const baseMax = REALM_LIFESPAN_MAX[tier] ?? REALM_LIFESPAN_MAX[0];
   const bond = findBond(state, id);
   const former = bond ? null : findFormerBond(state, id);
-  const hasPassed = former?.passedDay != null;
+  const st = state?.worldSim?.npcStates?.[id] ?? state?.worldSim?.npcStates?.[String(id)] ?? null;
+  const hasPassed = former?.passedDay != null || st?.alive === false;
   const isBonded = Boolean(bond);
-  const lifespanBonus = Math.max(0, int(bond?.lifespanBonus, 0));
+  const lifespanBonus = Math.max(0, int(bond?.lifespanBonus, 0)) + Math.max(0, int(st?.lifespanBonus, 0));
   const graceYears = isBonded ? Math.max(0, int(bond?.graceYears, COMPANION_GRACE_YEARS))
     : hasPassed ? COMPANION_GRACE_YEARS : 0;
   const maxYears = baseMax + lifespanBonus + graceYears;
