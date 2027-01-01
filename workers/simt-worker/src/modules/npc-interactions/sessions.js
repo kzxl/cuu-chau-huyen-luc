@@ -13,6 +13,7 @@ import { pushSessionBeat } from '../event-beats.js';
 import { int, roll, qtyAt, addBagItem, adjustAffinity, adjustFavor, recordNpcMemory, pushWorldFeed, applyNpcRipple } from './shared.js';
 import { SPAR_ROLLS, settleSpar } from '../sparring.js';
 import { findProposal, removeProposal } from './proposals.js';
+import { settleCourtshipAction } from './courtship.js';
 
 function refreshCoopChoices(session) {
   session.choices = [
@@ -456,6 +457,10 @@ export function executeProposalAction(state, propId, action) {
   if (!prop) throw new SimError('npc.proposal_missing', 'Lời mời này đã hết hạn hoặc đã xử lý.');
   const persona = getNpcPersona(prop.npcId);
   const cityId = state.player?.currentCityId ?? 1;
+
+  if (prop.kind === 'courtship_gift' || prop.kind === 'courtship_propose') {
+    return settleCourtshipAction(state, prop, action);
+  }
 
   if (action === 'decline') {
     removeProposal(sim, prop.id);

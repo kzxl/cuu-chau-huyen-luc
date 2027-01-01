@@ -27,17 +27,26 @@ import { getActiveAbodeWard } from './artifact-abode-wards.js';
 import { computeAbodeSynergies } from './tactics-avatar-queue.js';
 
 const ABODE_FOUND_FEE = 600;
-const MAX_FACILITY_LV = 3;
+const MAX_FACILITY_LV = 5;
 const MAX_ASSIGNED_RETAINERS = 2;
 
 const FACILITY_META = {
   spiritArray: { nameVi: 'Tụ Linh Trận', matId: 13, descVi: '+8 Tu Vi & +4 linh khí/ngày/tầng · +4 Đạo tâm độ kiếp/tầng.' },
   herbGarden: { nameVi: 'Linh Dược Viên', matId: 5, descVi: '+1 Dược Thảo mỗi 4 ngày/tầng (tích trữ chờ thu hoạch).' },
   pillRoom: { nameVi: 'Địa Hỏa Đan Phòng', matId: 13, descVi: '-6% phí luyện & +10% tỷ lệ ra thêm thành phẩm/tầng.' },
-  wardArray: { nameVi: 'Hộ Sơn Đại Trận', matId: 13, descVi: '-25% xác suất bị phục kích sau Đấu Giá & +5 thủ lực/tầng.' },
+  wardArray: { nameVi: 'Hộ Sơn Đại Trận', matId: 13, descVi: '-25% xác suất bị phục kích sau Đấu Giá, +5 thủ lực/tầng và chống Yêu triều.' },
   beastPen: { nameVi: 'Linh Thú Viên', matId: 45, descVi: '+2 ô chứa Linh Thú, +6 EXP thú/ngày & tích trữ Yêu Tài mỗi 4 ngày/tầng.' }
 };
-const MAX_STORED_BEAST_MATS = 40;
+const RARE_ABODE_CATALYST_ID = 36;
+
+function facilityUpgradeCost(nextLv) {
+  if (nextLv <= 3) return { fee: 200 * nextLv, matNeed: 2, catalystNeed: 0 };
+  return {
+    fee: (nextLv === 4 ? 350 : 500) * nextLv,
+    matNeed: nextLv === 4 ? 3 : 4,
+    catalystNeed: nextLv === 4 ? 1 : 2
+  };
+}
 
 const COMMISSION_TEMPLATES = [
   { guildCode: 'alchemist_guild', titleVi: 'Cung cấp Linh Đan', itemId: 20, qty: 2, rewardCash: 260, rewardXp: 45, rewardFame: 15 },
@@ -146,15 +155,15 @@ export function tickAbodeAndEventsDays(state, days) {
     const mult = leyMult * retainerMult * (1 + readSpiritVein(state).abodeBonusPct / 100) * (1 + (ward.expMultBonus || 0)) * (1 + synergies.abodeExpBonusPct / 100) * yieldMult;
     const spiritLv = Math.max(0, Math.trunc(abode.facilities.spiritArray || 0));
     const gardenLv = Math.max(0, Math.trunc(abode.facilities.herbGarden || 0));
-    abode.storedExp = Math.min(800, Math.round((abode.storedExp || 0) + spiritLv * 8 * span * mult));
-    abode.storedQi = Math.min(300, Math.round((abode.storedQi || 0) + spiritLv * 4 * span * mult));
+    abode.storedExp = Math.min(800 + Math.max(0, spiritLv - 3) * 400, Math.round((abode.storedExp || 0) + spiritLv * 8 * span * mult));
+    abode.storedQi = Math.min(300 + Math.max(0, spiritLv - 3) * 150, Math.round((abode.storedQi || 0) + spiritLv * 4 * span * mult));
     if (gardenLv > 0) {
       const prevCarry = abode.gardenDayCarry || 0;
       const totalDays = prevCarry + span;
       const ticks = Math.floor(totalDays / 4);
       abode.gardenDayCarry = totalDays % 4;
       if (ticks > 0) {
-        abode.storedHerbs = Math.min(60, (abode.storedHerbs || 0) + Math.round(gardenLv * ticks * retainerMult * (1 + (ward.herbMultBonus || 0)) * yieldMult) + ticks * synergies.bonusHerbs);
+        abode.storedHerbs = Math.min(60 + Math.max(0, gardenLv - 3) * 30, (abode.storedHerbs || 0) + Math.round(gardenLv * ticks * retainerMult * (1 + (ward.herbMultBonus || 0)) * yieldMult) + ticks * synergies.bonusHerbs);
       }
     }
     const penLv = Math.max(0, Math.trunc(abode.facilities.beastPen || 0));
@@ -163,7 +172,7 @@ export function tickAbodeAndEventsDays(state, days) {
       const penTicks = Math.floor(totalPenDays / 4);
       abode.beastPenDayCarry = totalPenDays % 4;
       if (penTicks > 0) {
-        abode.storedBeastMats = Math.min(MAX_STORED_BEAST_MATS, (abode.storedBeastMats || 0) + Math.round(penLv * penTicks * yieldMult) + penTicks * synergies.bonusBeastMats);
+        abode.storedBeastMats = Math.min(40 + Math.max(0, penLv - 3) * 20, (abode.storedBeastMats || 0) + Math.round(penLv * penTicks * yieldMult) + penTicks * synergies.bonusBeastMats);
       }
     }
     abode.lastTickDay = dayNow;
@@ -179,7 +188,7 @@ export function tickAbodeAndEventsDays(state, days) {
   } else if (dayNow >= (t.nextDay ?? 20)) {
     const nextId = (t.id || 0) + 1;
     const kind = nextId % 2 === 1 ? 'alchemy' : 'martial';
-    const cities = [1, 15, 13, 12, 9];
+    const cities = [1, 15, 13, 12, 9, 90, 70, 65, 76, 81, 96, 61, 108, 103, 113];
     const cityId = cities[(nextId - 1) % cities.length];
     t.active = true;
     t.id = nextId;
@@ -196,6 +205,30 @@ export function tickAbodeAndEventsDays(state, days) {
       cityId
     );
   }
+}
+
+/** Resolve a deterministic abode defense and apply bounded losses to passive stores. */
+export function applyAbodeThreat(state, { severity = 1, sourceLabel = 'Yêu triều' } = {}) {
+  ensureAbodeAndEventsState(state);
+  const abode = state.abode;
+  const threat = Math.max(1, Math.min(5, Math.trunc(Number(severity) || 1)));
+  const wardLevel = abode.founded ? Math.max(0, Math.min(5, Math.trunc(Number(abode.facilities?.wardArray) || 0))) : 0;
+  const activeWard = getActiveAbodeWard(state);
+  const wardBonus = activeWard?.active ? Math.max(0, Number(activeWard.ambushReductionPct) || 0) * 0.2 : 0;
+  const mitigationPct = Math.min(100, wardLevel * 18 + wardBonus);
+  const defended = mitigationPct >= threat * 20;
+  const lossPct = defended ? 0 : Math.max(0, Math.round((threat * 8) * (1 - mitigationPct / 100)));
+  const lostExp = Math.min(Math.max(0, Math.trunc(Number(abode.storedExp) || 0)), Math.floor((Number(abode.storedExp) || 0) * lossPct / 100));
+  const lostHerbs = Math.min(Math.max(0, Math.trunc(Number(abode.storedHerbs) || 0)), Math.floor((Number(abode.storedHerbs) || 0) * lossPct / 100));
+  const lostBeastMats = Math.min(Math.max(0, Math.trunc(Number(abode.storedBeastMats) || 0)), Math.floor((Number(abode.storedBeastMats) || 0) * lossPct / 100));
+  abode.storedExp = Math.max(0, (Number(abode.storedExp) || 0) - lostExp);
+  abode.storedHerbs = Math.max(0, (Number(abode.storedHerbs) || 0) - lostHerbs);
+  abode.storedBeastMats = Math.max(0, (Number(abode.storedBeastMats) || 0) - lostBeastMats);
+  const message = defended
+    ? `${abode.nameVi || 'Động Phủ'} đẩy lui ${sourceLabel} (cấp ${threat}); Hộ Sơn Đại Trận bảo toàn kho tàng và môn đồ.`
+    : `${sourceLabel} (cấp ${threat}) làm thất thoát ${lostExp} Tu Vi, ${lostHerbs} Dược Thảo và ${lostBeastMats} Yêu Tài; nguy cơ môn đồ bị thương đã giảm ${mitigationPct}%.`;
+  logChronicle(state, defended ? 'Hộ Sơn Đại Trận đẩy lui yêu triều' : 'Động Phủ chịu yêu triều', message, abode.cityId);
+  return { defended, mitigationPct, lostExp, lostHerbs, lostBeastMats, message };
 }
 
 export function foundAbode(state) {
@@ -225,15 +258,19 @@ export function upgradeAbodeFacility(state, key) {
   const curLv = Math.max(0, Math.trunc(state.abode.facilities[key] || 0));
   if (curLv >= MAX_FACILITY_LV) throw new SimError('abode.max', `${meta.nameVi} đã đạt cấp tối đa ${MAX_FACILITY_LV}.`);
   const nextLv = curLv + 1;
-  const fee = 200 * nextLv;
-  const matNeed = 2;
+  const { fee, matNeed, catalystNeed } = facilityUpgradeCost(nextLv);
   const cityId = state.player?.currentCityId ?? 1;
   const matNameVi = findItem(meta.matId).nameVi;
+  const catalyst = findItem(RARE_ABODE_CATALYST_ID);
   if (qtyAt(state, cityId, meta.matId) < matNeed) {
     throw new SimError('abode.material', `Cần ${matNeed} ${matNameVi} tại thành hiện tại để nâng cấp ${meta.nameVi}.`);
   }
+  if (catalystNeed > 0 && qtyAt(state, cityId, RARE_ABODE_CATALYST_ID) < catalystNeed) {
+    throw new SimError('abode.catalyst', `Cần ${catalystNeed} ${catalyst.nameVi} làm chất dẫn để nâng cấp ${meta.nameVi}.`);
+  }
   chargeLiquid(state, fee, 'ABODE.UPGRADE', `Nâng cấp ${meta.nameVi} lên cấp ${nextLv}`, 'economy');
   addBagItem(state, cityId, meta.matId, -matNeed);
+  if (catalystNeed > 0) addBagItem(state, cityId, RARE_ABODE_CATALYST_ID, -catalystNeed);
   state.abode.facilities[key] = nextLv;
   state.abode.level = Math.max(1, Math.round(
     (state.abode.facilities.spiritArray + state.abode.facilities.herbGarden + state.abode.facilities.pillRoom + state.abode.facilities.wardArray + (state.abode.facilities.beastPen || 0)) / 2
@@ -550,7 +587,11 @@ export function renderAbodeSection(state) {
       rows.push({
         cells: [meta.nameVi, lv > 0 ? `Tầng ${lv}/${MAX_FACILITY_LV}` : 'Chưa dựng', meta.descVi],
         commands: lv < MAX_FACILITY_LV
-          ? [{ id: `abode:upgrade:${key}`, label: lv > 0 ? `Lên tầng ${nextLv}` : 'Dựng', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${200 * nextLv} linh thạch + 2 ${findItem(meta.matId).nameVi}` }]
+          ? (() => {
+            const cost = facilityUpgradeCost(nextLv);
+            const catalyst = cost.catalystNeed > 0 ? ` + ${cost.catalystNeed} ${findItem(RARE_ABODE_CATALYST_ID).nameVi}` : '';
+            return [{ id: `abode:upgrade:${key}`, label: lv > 0 ? `Lên tầng ${nextLv}` : 'Dựng', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${cost.fee} linh thạch + ${cost.matNeed} ${findItem(meta.matId).nameVi}${catalyst}` }];
+          })()
           : [],
         title: meta.nameVi,
         key: `facility:${key}`,

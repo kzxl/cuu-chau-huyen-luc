@@ -29,6 +29,7 @@ const REQUIRED_PUBLIC_FILES = [
   'assets/icons/crafting/legend_tier_divine.webp',
   'assets/icons/crafting/escrow_chest.webp',
   ...['farewell', 'moon', 'rain', 'bamboo', 'storm'].map((name) => `assets/scenes/dao-companion/letter-${name}.webp`),
+  'assets/scenes/breakthrough/tribulation-banner.webp',
   ...['low', 'mid', 'high'].map((tier) => `assets/icons/items/lifespan_elixir_${tier}.webp`),
   'js/legal-content.js',
   'styles/app.css',

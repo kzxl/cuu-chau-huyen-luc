@@ -120,5 +120,5 @@ test('saves keep the board; older saves get one the next day; a weaker new life 
 
   for (const hunt of engine.state.hunts.list) hunt.realmTier = 4;
   tickHunts(engine.state);
-  assert.ok(engine.state.hunts.list.length === 5 && engine.state.hunts.list.every((hunt) => hunt.realmTier === 0));
+  assert.ok(engine.state.hunts.list.length === 5 && engine.state.hunts.list.every((hunt) => hunt.realmTier <= 1));
 });

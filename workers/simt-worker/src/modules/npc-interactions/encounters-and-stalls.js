@@ -342,10 +342,15 @@ export function renderNpcProposalsSection(state) {
         if (!p.haggled) {
           cmds.push({ id: `npc_prop:haggle:${p.id}`, label: 'Mặc cả', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: '±15%' });
         }
+      } else if (p.kind === 'courtship_gift') {
+        cmds.push({ id: `npc_prop:accept:${p.id}`, label: 'Nhận tâm ý', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '+12 Hảo Cảm' });
+      } else if (p.kind === 'courtship_propose') {
+        cmds.push({ id: `npc_prop:accept:${p.id}`, label: 'Đồng ý kết duyên', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: 'Kết đạo lữ' });
       } else {
         cmds.push({ id: `npc_prop:accept:${p.id}`, label: p.kind === 'gate_coop' ? 'Nhận lời' : p.kind === 'rescue_sos' ? 'Ứng cứu ngay' : 'Nhận chiến thư', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '3 hồi' });
       }
-      cmds.push({ id: `npc_prop:decline:${p.id}`, label: 'Từ chối', kind: 'Ghost', requiresQuantity: false, hasPreview: true, cost: 'Đóng' });
+      const declineLabel = p.kind === 'courtship_gift' ? 'Từ chối khéo' : p.kind === 'courtship_propose' ? 'Chưa thể nhận lời' : 'Từ chối';
+      cmds.push({ id: `npc_prop:decline:${p.id}`, label: declineLabel, kind: 'Ghost', requiresQuantity: false, hasPreview: true, cost: 'Đóng' });
       return {
         cells: [p.npcNameVi, p.titleVi, p.rewardHintVi, `Còn ${left} ngày`],
         commands: cmds,
@@ -355,7 +360,9 @@ export function renderNpcProposalsSection(state) {
           { label: 'Tính cách', value: p.personaLabelVi },
           { label: 'Phần thưởng', value: p.rewardHintVi }
         ],
-        rarityHint: p.kind === 'rescue_sos' ? 'legendary' : p.kind === 'gate_coop' ? 'epic' : 'rare',
+        rarityHint: p.kind === 'courtship_propose' ? 'legendary'
+          : p.kind === 'courtship_gift' ? 'epic'
+            : p.kind === 'rescue_sos' ? 'legendary' : p.kind === 'gate_coop' ? 'epic' : 'rare',
         focusCityId: p.cityId || null,
         tags: ['proposal'],
         isMuted: false

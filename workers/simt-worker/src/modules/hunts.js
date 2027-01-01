@@ -64,8 +64,11 @@ function postHunt(state, rng, cityId, travelDays) {
   const isFresh = (epithet) => !board.list.some((hunt) => hunt.nameVi.endsWith(` ${epithet}`));
   const nameVi = `${family.minion.nameVi} ${rng.pick(EPITHETS.filter(isFresh))}`;
   const grade = missingGrade(board.list);
-  const realmTier = realmTierOf(state);
-  const pay = (base, perTier) => Math.round((base + realmTier * perTier) * GRADES[grade].pay);
+  const playerTier = realmTierOf(state);
+  const cityDanger = Math.max(1, Math.min(5, Math.trunc(Number(findCity(cityId)?.dangerLevel) || 1)));
+  const localTier = Math.max(0, Math.min(5, cityDanger - 1));
+  const effectiveTier = Math.max(0, Math.min(5, playerTier + 1, Math.round(localTier * 0.7 + playerTier * 0.3)));
+  const pay = (base, perTier) => Math.round((base + effectiveTier * perTier) * GRADES[grade].pay);
   const day = today(state);
   board.list.push({
     id: board.nextId++,
@@ -74,9 +77,11 @@ function postHunt(state, rng, cityId, travelDays) {
     nameVi,
     element: family.element,
     grade,
-    realmTier,
-    dangerLevel: Math.min(6, realmTier + 1),
-    recommendedWar: Math.round(warForTier(realmTier) * GRADES[grade].war),
+    realmTier: effectiveTier,
+    huntTier: effectiveTier,
+    postedForPlayerTier: playerTier,
+    dangerLevel: Math.min(6, effectiveTier + 1),
+    recommendedWar: Math.round(warForTier(effectiveTier) * GRADES[grade].war),
     postedDay: day,
     expiresDay: day + Math.max(rng.nextInt(10, 20), travelDays + 4),
     reward: { cash: pay(110, 106), exp: pay(40, 32), fame: pay(9, 8), qi: pay(8, 6), itemId: rng.pick(family.dropIds) },
@@ -89,7 +94,8 @@ export function tickHunts(state) {
   const day = today(state);
   const here = cityHere(state);
   // Notices meant for a stronger past life.
-  board.list = board.list.filter((hunt) => hunt.realmTier <= realmTierOf(state));
+  const playerTier = realmTierOf(state);
+  board.list = board.list.filter((hunt) => (hunt.postedForPlayerTier == null || hunt.postedForPlayerTier <= playerTier) && hunt.realmTier <= Math.min(5, playerTier + 1));
   const gone = board.list.find((hunt) => hunt.expiresDay < day);
   if (gone) {
     board.list = liveHunts(state);

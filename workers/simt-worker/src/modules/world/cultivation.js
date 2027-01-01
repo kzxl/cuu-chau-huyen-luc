@@ -30,9 +30,11 @@ import { ensureCultivationState, ensureWorldSimState, getEffectiveLifespan, sync
 import {
   ACTION_DAYS,
   BREAKTHROUGH_PREP_DAYS,
+  DAYS_PER_YEAR,
   SECLUSION_MAX_DAYS,
   accrueCultivationExp,
   baseExpPerDayForTier,
+  estimateYearsToBreakthrough,
   poolDrainPerDayForTier
 } from '../../core/time-balance.js';
 import { clampFinite as clamp, logChronicle } from '../../core/state-utils.js';
@@ -111,6 +113,63 @@ import { doTravel, teleportOffer } from './travel.js';
 import { computeAbodeSynergies, getActiveSpiritDiskBonus } from '../tactics-avatar-queue.js';
 import { getActiveAbodeWard } from '../artifact-abode-wards.js';
 
+export const SECLUSION_BONUS_CAP_PCT = 250;
+
+function seclusionBonusPct(state, woundPenalty = null) {
+  const socketBonuses = computeSocketBonuses(state);
+  const boardBonuses = computeHeavenlyBoardBonuses(state);
+  const methodBonuses = computeMethodBonuses(state);
+  const workshopBonuses = computeWorkshopArtifactBonuses(state);
+  const abodeWard = getActiveAbodeWard(state);
+  const spiritDisk = getActiveSpiritDiskBonus(state);
+  const penalty = woundPenalty ?? computeWoundPenalties(state, { mitigationPct: boardBonuses.woundMitigationPct }).expPenaltyPct;
+  const abodeWardExpPct = Math.round((abodeWard.expMultBonus || 0) * 100);
+  const leisureExpPct = getLeisureBlessingBonuses(state).expBonusPct;
+  const spiritOrWardExpPct = Math.max(spiritDisk.expBonusPct, abodeWardExpPct);
+  return socketBonuses.expBonusPct + boardBonuses.expBonusPct + methodBonuses.expBonusPct
+    + workshopBonuses.expBonusPct + treasureStat(state, 'expPct') + spiritOrWardExpPct + leisureExpPct - penalty;
+}
+
+export function getSeclusionExpScale(rawBonusPct) {
+  const cappedBonusPct = Math.max(-50, Math.min(SECLUSION_BONUS_CAP_PCT, Number(rawBonusPct) || 0));
+  return Math.max(0.5, Math.min(3.5, 1 + cappedBonusPct / 100));
+}
+
+function cappedSeclusionBonus(rawBonusPct) {
+  return Math.max(-50, Math.min(SECLUSION_BONUS_CAP_PCT, Number(rawBonusPct) || 0));
+}
+
+export function getCultivationPacingSummary(state) {
+  const c = ensureCultivationState(state);
+  const realmTier = Math.max(0, Math.trunc(Number(c.realmTier) || 0));
+  const isSummit = realmTier >= 5;
+  const lifespan = getEffectiveLifespan(state);
+  const rawBonusPct = seclusionBonusPct(state);
+  const cappedBonusPct = cappedSeclusionBonus(rawBonusPct);
+  const expScale = getSeclusionExpScale(rawBonusPct);
+  const abodeBonus = state.abode?.founded ? 1 + (state.abode.facilities?.spiritArray || 1) * 0.12 : 1;
+  const effectiveExpPerYear = baseExpPerDayForTier(realmTier) * DAYS_PER_YEAR * getSpiritRootTier(c.rootGrade).expMult
+    * constitutionExpMult(state) * expScale * abodeBonus * (lifespan.pressure?.expMult ?? 1);
+  const projection = estimateYearsToBreakthrough({ cultivation: c, lifespan }, effectiveExpPerYear / DAYS_PER_YEAR);
+  return {
+    realmTier,
+    isSummit,
+    rawBonusPct,
+    cappedBonusPct,
+    capPct: SECLUSION_BONUS_CAP_PCT,
+    expScale,
+    effectiveExpPerYear,
+    neededExp: isSummit ? 0 : projection.neededExp,
+    yearsToBreakthrough: isSummit ? 0 : projection.yearsNeeded,
+    remainingYears: lifespan.remainingYears,
+    atRisk: isSummit ? false : projection.atRisk,
+    warningLevel: lifespan.pressure?.warningLevel ?? 'none',
+    endgameStatusVi: isSummit
+      ? 'Đã đạt Hóa Thần: khám phá các Huyền Cảnh Tier-5, chinh phục Cổng S, sáng lập và bảo vệ tông môn, hoặc chuẩn bị Luân Hồi để mở hành trình mới.'
+      : ''
+  };
+}
+
 export function evaluateBreakthrough(state) {
   const c = ensureCultivationState(state);
   const current = tierDef(state);
@@ -143,6 +202,10 @@ export function evaluateBreakthrough(state) {
   const trialMod = Math.max(0, (computeResistanceBonuses(state).breakthroughBonus || 0) + (computeTitleBonuses(state).breakthroughBonus || 0));
   // Lifespan pressure (<20% remaining): a wavering dao heart (-5).
   const lifespanMod = Math.min(0, getEffectiveLifespan(state).pressure?.mindPenalty || 0);
+  const pacing = getCultivationPacingSummary(state);
+  const pacingNote = pacing.isSummit
+    ? pacing.endgameStatusVi
+    : `Dự kiến đột phá ${Number.isFinite(pacing.yearsToBreakthrough) ? `${pacing.yearsToBreakthrough.toFixed(1)} năm` : 'không đủ tốc độ'}; thọ nguyên còn ${pacing.remainingYears} năm${pacing.atRisk ? ' · nguy cơ không kịp đột phá' : ''}.`;
   const totalScore = baseScore + foundationMod + qiMod + protectorMod + locationMod + insightMod + pathMod + abodeMod + abodeSynergyMod + hiredMod + guildMod + methodMod + treasureMod + workshopMod + attemptMod + trialMod + lifespanMod - demonPenalty - toxicityPenalty;
   const target = next.tribulationTarget || (48 + current.tier * 16);
   const pillId = recommendedBreakthroughPillId(next.tier);
@@ -184,7 +247,7 @@ export function evaluateBreakthrough(state) {
     hasRecommendedPill,
     hasWardTalisman,
     projectedQuality,
-    breakdownVi: `Đạo tâm ${totalScore}/${target} (Nền ${baseScore} · Căn cơ ${foundationMod >= 0 ? '+' : ''}${foundationMod} · Khí +${qiMod} · Hộ pháp +${protectorMod}${abodeMod ? ` · Động phủ +${abodeMod}` : ''}${abodeSynergyMod ? ` · Cộng hưởng động phủ +${abodeSynergyMod}` : ''}${hiredMod ? ` · Trợ thủ +${hiredMod}` : ''}${guildMod ? ` · Trận minh +${guildMod}` : ''} · Địa linh +${locationMod} · Ngộ đạo +${insightMod}${pathMod ? ` · Đạo +${pathMod}` : ''}${attemptMod ? ` · Thử +${attemptMod}` : ''}${treasureMod ? ` · Kỳ trân +${treasureMod}` : ''}${trialMod > 0 ? ` · Kháng tính & Đạo hiệu +${trialMod}` : ''}${lifespanMod < 0 ? ` · Thọ nguyên cạn ${lifespanMod}` : ''}${demonPenalty ? ` · Tâm ma -${demonPenalty}` : ''}${toxicityPenalty ? ` · Đan độc -${toxicityPenalty}` : ''})`
+    breakdownVi: `Đạo tâm ${totalScore}/${target} (Nền ${baseScore} · Căn cơ ${foundationMod >= 0 ? '+' : ''}${foundationMod} · Khí +${qiMod} · Hộ pháp +${protectorMod}${abodeMod ? ` · Động phủ +${abodeMod}` : ''}${abodeSynergyMod ? ` · Cộng hưởng động phủ +${abodeSynergyMod}` : ''}${hiredMod ? ` · Trợ thủ +${hiredMod}` : ''}${guildMod ? ` · Trận minh +${guildMod}` : ''} · Địa linh +${locationMod} · Ngộ đạo +${insightMod}${pathMod ? ` · Đạo +${pathMod}` : ''}${attemptMod ? ` · Thử +${attemptMod}` : ''}${treasureMod ? ` · Kỳ trân +${treasureMod}` : ''}${trialMod > 0 ? ` · Kháng tính & Đạo hiệu +${trialMod}` : ''}${lifespanMod < 0 ? ` · Thọ nguyên cạn ${lifespanMod}` : ''}${demonPenalty ? ` · Tâm ma -${demonPenalty}` : ''}${toxicityPenalty ? ` · Đan độc -${toxicityPenalty}` : ''}) · ${pacingNote}`
   };
 }
 
@@ -542,14 +605,10 @@ function doSeclude(state, daysRaw) {
   const socketBonuses = computeSocketBonuses(state);
   const boardBonuses = computeHeavenlyBoardBonuses(state);
   const methodBonuses = computeMethodBonuses(state);
-  const workshopBonuses = computeWorkshopArtifactBonuses(state);
-  const abodeWard = getActiveAbodeWard(state);
-  const spiritDisk = getActiveSpiritDiskBonus(state);
   const woundPenalty = computeWoundPenalties(state, { mitigationPct: boardBonuses.woundMitigationPct }).expPenaltyPct;
-  const abodeWardExpPct = Math.round((abodeWard.expMultBonus || 0) * 100);
-  const leisureExpPct = getLeisureBlessingBonuses(state).expBonusPct;
-  const spiritOrWardExpPct = Math.max(spiritDisk.expBonusPct, abodeWardExpPct);
-  const expScale = Math.max(0.5, 1 + (socketBonuses.expBonusPct + boardBonuses.expBonusPct + methodBonuses.expBonusPct + workshopBonuses.expBonusPct + treasureStat(state, 'expPct') + spiritOrWardExpPct + leisureExpPct - woundPenalty) / 100);
+  const rawBonusPct = seclusionBonusPct(state, woundPenalty);
+  const cappedBonusPct = cappedSeclusionBonus(rawBonusPct);
+  const expScale = getSeclusionExpScale(rawBonusPct);
   const rootMult = getSpiritRootTier(c.rootGrade).expMult * constitutionExpMult(state) * expScale;
   const abodeBonus = state.abode?.founded ? 1 + (state.abode.facilities?.spiritArray || 1) * 0.12 : 1;
   const tier = Math.max(0, Math.trunc(c.realmTier || 0));
@@ -594,9 +653,12 @@ function doSeclude(state, daysRaw) {
     discoveredMethod?.learned ? ` Đốn ngộ tâm pháp ${discoveredMethod.method.nameVi}!` : '',
     methodUps.length > 0 ? ` Tâm pháp tinh tiến: ${methodUps.join(', ')}.` : '',
   ].join('');
+  const capNote = rawBonusPct > SECLUSION_BONUS_CAP_PCT
+    ? ` Hiệu suất bế quan chạm trần +${cappedBonusPct}% (bonus gốc +${Math.round(rawBonusPct)}%), lợi ích cộng thêm đã giảm dần.`
+    : '';
   logChronicle(state, `Bế quan ${days} ngày`, `Bế quan tại ${city.nameVi}: +${gainedExp} Tu Vi, +${gainedQi} linh khí. Lịch luyện còn ${pool}/100.`);
   return {
-    message: `Bế quan ${days} ngày tại ${city.nameVi}: +${gainedExp} Tu Vi, +${gainedQi} linh khí, Lịch luyện còn ${pool}/100.${methodNote}${warnNote}${secludeTrialNote}`,
+    message: `Bế quan ${days} ngày tại ${city.nameVi}: +${gainedExp} Tu Vi, +${gainedQi} linh khí, Lịch luyện còn ${pool}/100.${capNote}${methodNote}${warnNote}${secludeTrialNote}`,
     daysAdvanced: days
   };
 }

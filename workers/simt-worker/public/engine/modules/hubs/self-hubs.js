@@ -77,6 +77,7 @@ import {
   renderReputationScreen,
 } from '../character-power.js';
 import { evaluateBreakthrough, executeWorldCommand, readWonderDay } from '../world-mystic.js';
+import { getCultivationPacingSummary } from '../world/cultivation.js';
 import { executeGuildCommand, previewGuildCommand, renderGuildEstateSections } from '../guilds.js';
 import { executeAdventureCommand, previewAdventureCommand } from '../adventures.js';
 import { executeAuctionCommand, renderAuctionSection } from '../auction-nemesis.js';
@@ -541,6 +542,26 @@ export function renderCultivationHub(state) {
     tagRows(renderReincarnationSection(state), 'destiny'),
   ];
 
+  const pacing = getCultivationPacingSummary(state);
+  const pacingNotes = [];
+  if (pacing.isSummit && pacing.endgameStatusVi) {
+    pacingNotes.push(pacing.endgameStatusVi);
+  } else if (!canBreakthrough && pacing.neededExp > 0) {
+    const yrs = Number.isFinite(pacing.yearsToBreakthrough) ? pacing.yearsToBreakthrough.toFixed(1) : '∞';
+    pacingNotes.push(`Dự kiến ${yrs} năm bế quan để viên mãn (còn ${pacing.remainingYears} năm thọ nguyên).`);
+  }
+  if (pacing.rawBonusPct > pacing.capPct) {
+    pacingNotes.push(`Hiệu suất bế quan đang chạm trần +${pacing.capPct}% (hiện có +${pacing.rawBonusPct}%).`);
+  }
+  const baseAlerts = canBreakthrough
+    ? [{ message: `Tu Vi đã viên mãn! Dự kiến độ kiếp đạt [${forecast.projectedQuality}].`, level: 'Info', screenId: 'self.cultivation' }]
+    : [];
+  if (pacing.atRisk && !pacing.isSummit) {
+    baseAlerts.push({ message: `Cảnh báo thọ nguyên: thời gian tu luyện dự kiến vượt tuổi thọ còn lại (${pacing.remainingYears} năm)!`, level: 'Warning', screenId: 'self.cultivation' });
+  } else if (pacing.isSummit && pacing.endgameStatusVi) {
+    baseAlerts.push({ message: pacing.endgameStatusVi, level: 'Info', screenId: 'self.cultivation' });
+  }
+
   return {
     screenId: 'self.cultivation',
     title: 'Tu Luyện & Mệnh Cách',
@@ -549,8 +570,8 @@ export function renderCultivationHub(state) {
       ? `Đạo tâm ${forecast.totalScore}/${forecast.target}`
       : '',
     adviceNotes: canBreakthrough
-      ? [forecast.breakdownVi.replace(/^Đạo tâm \d+\/\d+\s*/, ''), 'Chọn phương thức độ kiếp phù hợp để ngưng phẩm chất cao.']
-      : [],
+      ? [forecast.breakdownVi.replace(/^Đạo tâm \d+\/\d+\s*/, ''), 'Chọn phương thức độ kiếp phù hợp để ngưng phẩm chất cao.', ...pacingNotes]
+      : pacingNotes,
     isUnlocked: true,
     lockCondition: '',
     lockAdvice: '',
@@ -568,9 +589,7 @@ export function renderCultivationHub(state) {
       { key: 'destiny', label: 'Mệnh cách' },
     ],
     metrics: [], // the character sheet right below already carries them
-    alerts: canBreakthrough
-      ? [{ message: `Tu Vi đã viên mãn! Dự kiến độ kiếp đạt [${forecast.projectedQuality}].`, level: 'Info', screenId: 'self.cultivation' }]
-      : [],
+    alerts: baseAlerts,
     commands,
     sections,
   };
