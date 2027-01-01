@@ -21,7 +21,7 @@ test('meridian graph and stylesheet follow safe SVG and motion contracts', async
   assert.match(css, /prefers-reduced-motion/);
   assert.doesNotMatch(js, /innerHTML|outerHTML|⇄/);
 
-  const keyframes = [...css.matchAll(/@keyframes\s+[\w-]+\s*\{([\s\S]*?)\n\}/g)];
+  const keyframes = [...css.matchAll(/@keyframes\s+[\w-]+\s*\{([^@\n]+)\}/g)];
   assert.ok(keyframes.length > 0, 'expected compositor-only keyframes');
   for (const [, body] of keyframes) {
     assert.doesNotMatch(body, /stroke-dashoffset/i);
