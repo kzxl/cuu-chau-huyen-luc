@@ -426,20 +426,20 @@ export function renderHeroesHub(state, { personId = null } = {}) {
 
     // isMain is the one recommended action; commands with a group go behind "Việc khác" on the client.
     const hasChatted = lastChatDay[hero.id] === (state.clock?.dayIndex ?? 0);
-    const mainVerb = escortPending ? 'help_npc_bt' : isNemesis ? 'appease_nemesis' : isHere ? 'npc_enc' : hasChatted ? 'gift' : 'chat';
+    const mainVerb = escortPending && isHere ? 'help_npc_bt' : isNemesis ? 'appease_nemesis' : isHere ? 'npc_enc' : hasChatted ? 'gift' : 'chat';
     const favorGroup = `Kết ân tình (đang có ${favor}/100, đủ 20 là nhờ vả được)`;
     const askGroup = 'Nhờ vả (tốn ân tình)';
     const joinGroup = isNemesis ? 'Chiêu mộ và quyết đấu' : 'Chiêu mộ';
     const commands = [
       { id: `chat:${hero.id}`, label: 'Đàm đạo', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: hasChatted ? 'mai gặp lại' : '1 lần/ngày' },
       { id: `gift:${hero.id}`, label: 'Tặng lễ', kind: 'Secondary', requiresQuantity: true, maxQuantity: Math.max(1, Math.ceil((100 - aff) / 15)), hasPreview: true, cost: '50 linh thạch/lễ' },
-      { id: `favor_pill:${hero.id}`, label: 'Tặng đan', kind: 'Secondary', group: favorGroup, requiresQuantity: false, hasPreview: true, cost: '1 đan dược' },
+      ...(isHere ? [{ id: `favor_pill:${hero.id}`, label: 'Tặng đan', kind: 'Secondary', group: favorGroup, requiresQuantity: false, hasPreview: true, cost: '1 đan dược' }] : []),
       { id: `favor_fund:${hero.id}`, label: 'Tiếp tế', kind: 'Secondary', group: favorGroup, requiresQuantity: false, hasPreview: true, cost: '220 linh thạch' },
     ];
-    if (escortPending) commands.unshift({ id: `help_npc_bt:${hero.id}`, label: 'Hộ Pháp Độ Kiếp', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '+35 ân tình' });
+    if (escortPending && isHere) commands.unshift({ id: `help_npc_bt:${hero.id}`, label: 'Hộ Pháp Độ Kiếp', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '+35 ân tình' });
     if (isHere) commands.unshift({ id: `npc_enc:meet:${hero.id}`, label: 'Gặp gỡ', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: null });
     if (isNemesis) commands.unshift({ id: `appease_nemesis:${hero.id}`, label: 'Hòa Giải', kind: 'Secondary', requiresQuantity: false, hasPreview: false, cost: isBloodFeud ? '500 linh thạch, oán hận -40' : '250 linh thạch, oán hận -40' });
-    if (!isSworn && aff >= 85 && respect >= 75 && (dyn?.grudge || 0) < 20) {
+    if (isHere && !isSworn && aff >= 85 && respect >= 75 && (dyn?.grudge || 0) < 20) {
       commands.push({ id: `sworn_bond:${hero.id}`, label: 'Kết Bái Đạo Minh', kind: 'Primary', group: favorGroup, requiresQuantity: false, hasPreview: true, cost: '+20 danh · hộ đạo' });
     }
     if (favor >= 20) commands.push({ id: `call_favor:${hero.id}:gather`, label: 'Nhờ gom nguyên liệu', kind: 'Primary', group: askGroup, requiresQuantity: false, hasPreview: true, cost: '20 ân' });
@@ -450,14 +450,14 @@ export function renderHeroesHub(state, { personId = null } = {}) {
     }
     if (favor >= 30) commands.push({ id: `call_favor:${hero.id}:recruit`, label: isRetainer ? 'Khích lệ trung thành' : 'Chiêu mộ -50%', kind: 'Primary', group: askGroup, requiresQuantity: false, hasPreview: true, cost: '30 ân' });
     if (favor >= 35 && !hasSkill) commands.push({ id: `call_favor:${hero.id}:teach`, label: 'Đòi tuyệt kỹ', kind: 'Primary', group: askGroup, requiresQuantity: false, hasPreview: true, cost: '35 ân' });
-    if (!hasSkill && aff >= 40) {
+    if (isHere && !hasSkill && aff >= 40) {
       commands.push({ id: `learn:${hero.id}`, label: 'Học tuyệt kỹ', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '1 ngày' });
     }
-    if (!isRetainer) {
+    if (isHere && !isRetainer) {
       const recruitCost = aff < 20 ? Math.round(hero.recruitFee * 1.3) : aff >= 50 ? Math.round(hero.recruitFee * 0.9) : hero.recruitFee;
       commands.push({ id: `recruit:${hero.id}`, label: 'Chiêu mộ', kind: 'Primary', group: joinGroup, requiresQuantity: false, hasPreview: true, cost: `${recruitCost} linh thạch` });
     }
-    if (isNemesis) commands.push({ id: `duel_nemesis:${hero.id}`, label: 'Quyết Đấu Tử Địch', kind: 'Danger', group: joinGroup, requiresQuantity: false, hasPreview: false, cost: '1 ngày' });
+    if (isHere && isNemesis) commands.push({ id: `duel_nemesis:${hero.id}`, label: 'Quyết Đấu Tử Địch', kind: 'Danger', group: joinGroup, requiresQuantity: false, hasPreview: false, cost: '1 ngày' });
     const invitation = isHere ? inviteCommand(state, hero.id) : null;
     if (invitation) commands.push(invitation);
     const bout = isHere ? sparCommand(state, hero.id) : null;
@@ -498,6 +498,7 @@ export function renderHeroesHub(state, { personId = null } = {}) {
         { label: 'Biệt hiệu', value: hero.aliasVi },
         { label: 'Danh hiệu', value: hero.titleVi },
         { label: 'Đang ở', value: isHere ? `${locName} · cùng thành với bạn` : locName },
+        ...(!isHere ? [{ label: 'Gợi ý', value: `Cần tới ${locName} để tương tác trực tiếp hoặc hộ pháp` }] : []),
         { label: 'Thế lực', value: faction?.nameVi ?? '—' },
         { label: 'Tính cách', value: persona.labelVi, help: { lines: [persona.voiceVi], command: null } },
         ...constitutionDetails(hero.id, constitutionForHero(hero).code, aff > 0 || favor > 0 || isRetainer, isHere),
@@ -679,7 +680,11 @@ export function renderLettersHub(state) {
     if (letter.kind === 'escort_request' && letter.senderNpcId) {
       const st = sim.npcStates?.[letter.senderNpcId] ?? sim.npcStates?.[String(letter.senderNpcId)];
       if (Number(st?.escortExpiresDay || 0) >= dayNow) {
-        cmds.push({ id: `help_npc_bt:${letter.senderNpcId}`, label: 'Hộ Pháp Độ Kiếp', kind: 'Primary', isMain: true, requiresQuantity: false, hasPreview: true, cost: '+35 ân tình' });
+        const senderHero = findHero(letter.senderNpcId);
+        const npcCityId = companionCityOf(state, senderHero);
+        const npcCityName = findCity(npcCityId)?.nameVi ?? '—';
+        const isHere = npcCityId === Number(state.player?.currentCityId ?? 1);
+        if (isHere) cmds.push({ id: `help_npc_bt:${letter.senderNpcId}`, label: 'Hộ Pháp Độ Kiếp', kind: 'Primary', isMain: true, requiresQuantity: false, hasPreview: true, cost: '+35 ân tình' });
       }
     }
     const age = Math.max(0, dayNow - Number(letter.dayIndex ?? dayNow));
@@ -701,7 +706,9 @@ export function renderLettersHub(state) {
       details: [
         { label: 'Người gửi', value: sender },
         { label: 'Nội dung', value: letter.bodyVi || '—' },
+        ...(letter.kind === 'escort_request' && letter.senderNpcId && !cmds.some(c => c.id.startsWith('help_npc_bt:')) ? [{ label: 'Gợi ý', value: `Cần tới ${findCity(companionCityOf(state, findHero(letter.senderNpcId)))?.nameVi ?? '—'} để hộ pháp` }] : []),
       ],
+      focusCityId: letter.kind === 'escort_request' && letter.senderNpcId && !cmds.some(c => c.id.startsWith('help_npc_bt:')) ? companionCityOf(state, findHero(letter.senderNpcId)) : null,
       rarityHint: letter.kind === 'escort_request' ? 'legendary' : letter.claimed ? 'common' : 'rare',
       tags: ['letter'],
       isMore: cmds.length === 0,
@@ -738,20 +745,26 @@ export function renderLettersHub(state) {
   const proposalRows = activeProposalCount === 0 ? [] : proposalsSec.rows.map((row) => {
     const [name, offer, reward, timeLeft] = row.cells;
     const proposal = proposalById.get(String(row.commands[0]?.id).split(':')[2]);
+    const physical = ['gate_coop', 'rescue_sos', 'spar_challenge'].includes(proposal?.kind);
+    const npcCityId = proposal ? companionCityOf(state, findHero(proposal.npcId)) : null;
+    const isHere = npcCityId === Number(state.player?.currentCityId ?? 1);
+    const npcCityName = findCity(npcCityId)?.nameVi ?? '—';
     return {
       ...row,
       key: `proposal:${row.commands[0]?.id ?? name}`,
       title: offer,
       subtitle: `${name} · ${timeLeft}`,
       text: row.details.find((d) => d.label === 'Lời nhắn')?.value ?? '',
-      note: reward ? `Thưởng: ${reward}` : '',
+      details: [...row.details, ...(physical && !isHere ? [{ label: 'Gợi ý', value: `Cần tới ${npcCityName}` }] : [])],
+      note: physical && !isHere ? `Cần tới ${npcCityName}` : reward ? `Thưởng: ${reward}` : '',
       portrait: portraitForHero(findHero(proposal?.npcId)),
-      focusCityId: proposal?.kind === 'trade_offer' ? null : row.focusCityId, // a trade is settled by letter, there is nowhere to go
+      focusCityId: proposal?.kind === 'trade_offer' ? null : (physical ? npcCityId : row.focusCityId), // trade is settled by letter
       commands: row.commands.map((c) => {
         const action = String(c.id).split(':')[1];
+        if (action === 'accept' && physical && !isHere) return null;
         if (action === 'accept') return { ...c, isMain: true };
         return action === 'decline' ? { ...c, cost: null } : c;
-      }),
+      }).filter(Boolean),
     };
   });
 
