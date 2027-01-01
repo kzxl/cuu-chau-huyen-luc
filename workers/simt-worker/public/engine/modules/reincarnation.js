@@ -4,6 +4,7 @@ import { logChronicle, pushBounded } from '../core/state-utils.js';
 import { CULTIVATION_TIERS, findCity, findFaction } from '../core/world-data.js';
 import { SUB_STAGE_NAMES, getReputationTitle, getSpiritRootTier } from './character-data.js';
 import { MAX_EQUIPPED_SKILLS } from './skills/catalog.js';
+import { longestBondYears, recordBondOnRebirth } from './companion/core.js';
 
 export const PAST_LIVES_CAP = 24;
 export const REALM_BASE_SCORES = Object.freeze([8, 22, 48, 78, 104, 160]);
@@ -94,6 +95,7 @@ export const LIFE_ACHIEVEMENTS = Object.freeze([
   { code: 'sect_elder', label: () => 'Trưởng lão', points: 20, test: (s) => int(s.court?.officeRank) >= 3 },
   { code: 'sect_ancestor', label: () => 'Lão tổ', points: 40, test: (s) => int(s.court?.officeRank) >= 5 },
   { code: 'has_spouse', label: () => 'Kết làm đạo lữ', points: 5, test: (s) => Boolean(s.worldSim?.lineage?.spouseNpcId) },
+  { code: 'bach_dau', label: () => 'Bạch đầu giai lão', points: 12, test: (s) => longestBondYears(s) >= 100 },
   { code: 'dan_master', label: () => 'Đan sư', points: 5, test: (s) => num(s.player?.alchemy?.masteryXp) >= 40 },
   { code: 'artifact_master', label: () => 'Khí sư', points: 5, test: (s) => num(s.player?.workshop?.forgeXp) >= 40 },
   { code: 'beast_tamer', label: () => 'Ngự thú sư', points: 8, test: (s) => arrLen(s.player?.beasts?.roster) >= 1 },
@@ -420,6 +422,7 @@ function resetLifeState(state, lifeNumber, newName) {
   if (isPlainObject(state.worldSim)) {
     state.worldSim.playerBank = null;
     state.worldSim.playerStalls = [];
+    recordBondOnRebirth(state);
     state.worldSim.lineage = null;
     state.worldSim.spies = [];
   }

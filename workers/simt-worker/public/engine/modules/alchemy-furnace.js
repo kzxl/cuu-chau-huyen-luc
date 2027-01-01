@@ -68,6 +68,8 @@ export const FIRE_MODES = Object.freeze({
 
 const BAG_SHORT_VI = 'Hành trang không đủ dược liệu.';
 export const NON_PILL_ALCHEMY_IDS = new Set([6, 8, 14]); // Talismans & Dragon Pearl shard use alchemy category in legacy table
+/** Lifespan pills are exposed through the same alchemy recipe registry as other pills. */
+export const LIFESPAN_ELIXIR_RECIPES = Object.freeze(RECIPES.filter((recipe) => [112, 113, 114].includes(recipe.outputItemId)));
 
 export const ALCHEMY_FLAMES = Object.freeze([
   {

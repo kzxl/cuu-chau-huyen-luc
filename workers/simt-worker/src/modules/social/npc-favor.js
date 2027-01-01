@@ -1,5 +1,6 @@
 /** NPC favors, bonds, hero interactions (chat, gifts, recruitment, skill teaching). */
 import { SimError, ensureCultivationState, ensureGuildAndFavorState } from '../../core/state.js';
+import { applyDailyGainCap } from '../../core/anti-spam.js';
 import { findItem } from '../economy-data.js';
 import { recordKarmaAction } from '../world-sim.js';
 import { buildNpcChatDialogue, saveNpcChatLog } from '../npc-dialogue.js';
@@ -220,8 +221,13 @@ export function giftHero(state, npcId, quantity) {
   const qty = normalizeQty(quantity);
   const fee = GIFT_FEE * qty;
   spendLinhThach(state, fee, 'social.gift', `Tặng lễ ${hero.nameVi}`);
-  const next = setAffinity(state, hero.id, affinityOf(state, hero.id) + 15 * qty);
-  return { message: `Lễ vật trị giá ${linhThach(fee)} đặt trước ${hero.nameVi}. Giao tình lên ${next}/100.`, daysAdvanced: 0 };
+  // Anti-spam: repeated gifts to the same hero on one day hit diminishing returns (full 15, half to 30, 20% to 45).
+  const rawDelta = 15 * qty;
+  const { applied, throttled } = applyDailyGainCap(state, 'npcAffinity', String(hero.id), rawDelta, { fullCap: 15, halfCap: 30, hardCap: 45 });
+  const gain = Math.max(0, Math.floor(applied));
+  const next = setAffinity(state, hero.id, Math.max(0, Math.min(100, affinityOf(state, hero.id) + gain)));
+  const note = throttled ? ` (Hôm nay đã nhận nhiều lễ, giao tình chỉ +${gain}.)` : '';
+  return { message: `Lễ vật trị giá ${linhThach(fee)} đặt trước ${hero.nameVi}. Giao tình lên ${next}/100.${note}`, daysAdvanced: 0 };
 }
 
 export function recruitHero(state, npcId) {

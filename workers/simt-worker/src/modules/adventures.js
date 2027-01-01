@@ -27,6 +27,7 @@ import { findItem } from './economy-data.js';
 import { computeCombatBreakdown } from './character-power.js';
 import { sacrificeAvatarForTribulation } from './tactics-avatar-queue.js';
 import { triggerLifeEnd } from './reincarnation.js';
+import { archiveBondsOnInheritance } from './companion/core.js';
 import {
   applyLoseFatigueCut,
   applySupportSkillEffect,
@@ -894,6 +895,7 @@ export function executeInheritance(state, heirIdRaw, isForced = false) {
   if (heir.id !== 0) {
     sim.lineage.heirs = heirs.filter((h) => h.id !== heir.id);
   }
+  archiveBondsOnInheritance(state);
   sim.lineage.spouseNpcId = null;
   sim.lineage.spouseNameVi = '';
   sim.lineage.marriedDay = null;

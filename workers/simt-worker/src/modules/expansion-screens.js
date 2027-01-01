@@ -4,13 +4,23 @@ import { chargeLiquid, payLiquid } from '../core/ledger.js';
 import { SimError, ensureCultivationState, ensureWorldSimState, getEffectiveLifespan, syncSubStage } from '../core/state.js';
 import { CITIES, CULTIVATION_TIERS, findCity } from '../core/world-data.js';
 import { EXP_CAP, accrueCultivationExp, baseExpPerDayForTier } from '../core/time-balance.js';
-import { HERO_NPCS, findHero } from './character-data.js';
+import { HERO_NPCS, findHero, getNpcPersona } from './character-data.js';
 import { heirPortrait, playerPortrait, portraitForHero } from './local-npcs.js';
 import { ITEMS, findItem } from './economy-data.js';
 import { VEIN_FEED_UNIT, VEIN_FLAG_FEE, VEIN_FLAG_UPKEEP, VEIN_FOUND_FEE, readSpiritVein } from './spirit-vein.js';
 import { getCityItemPrice } from './economy.js';
 import { pickNpcBuyerForPlayerStall } from './social-dynamics.js';
 import { computeHeavenlyBoardBonuses } from './heavenly-board.js';
+import { adjustAffinity } from './npc-interactions/shared.js';
+import {
+  COMPANION_GRACE_YEARS,
+  MAX_COMPANIONS,
+  activeBonds,
+  ensureCompanionState,
+  makeBond,
+  syncPrimary,
+  tickCompanionLifespans,
+} from './companion/core.js';
 
 const STALL_OPEN_FEE = 300;
 const STALL_DAILY_RENT = 5;
@@ -19,6 +29,18 @@ const MARRY_MIN_AFFINITY = 60;
 const ADOPT_HEIR_FEE = 300;
 const TRAIN_HEIR_FEE = 40;
 const MAX_HEIRS = 3;
+/** Affinity lost by each existing companion when a new one is bonded (proud companions take it harder). */
+const BOND_JEALOUSY = 10;
+const BOND_JEALOUSY_PROUD = 20;
+
+/** Bond fee doubles for every companion already bonded (200 → 400 → 800). */
+function marryFeeFor(existingBonds) {
+  return MARRY_FEE * (2 ** Math.max(0, Math.trunc(existingBonds) || 0));
+}
+
+function jealousyOf(npcId) {
+  return getNpcPersona(npcId).code === 'proud' ? BOND_JEALOUSY_PROUD : BOND_JEALOUSY;
+}
 
 /** Family passive cultivation: share of base tier pace per legacy point (spouse 3, heir 1 each). */
 const LINEAGE_PACE_PER_POINT = 0.05;
@@ -272,10 +294,13 @@ export function renderLineageScreen(state) {
   const lineage = sim.lineage;
   const heirs = Array.isArray(lineage.heirs) ? lineage.heirs : [];
 
-  const spouseHero = lineage.spouseNpcId ? findHero(lineage.spouseNpcId) : null;
-  const spouseName = spouseHero?.nameVi || lineage.spouseNameVi;
-  const spouseText = spouseName
-    ? `Đạo lữ: ${spouseName}`
+  const bonds = activeBonds(state);
+  const bondIds = new Set(bonds.map((b) => Number(b.npcId)));
+  const primaryBondId = bonds.find((b) => b.role === 'primary')?.npcId ?? null;
+  const nextFee = marryFeeFor(bonds.length);
+  const bondNames = bonds.map((b) => findHero(b.npcId)?.nameVi || b.nameVi).filter(Boolean);
+  const spouseText = bondNames.length > 0
+    ? `Đạo lữ: ${bondNames.join(', ')}`
     : 'Chưa có đạo lữ';
 
   const life = getEffectiveLifespan(state);
@@ -326,38 +351,41 @@ export function renderLineageScreen(state) {
   };
 
   let candidatesShown = 0;
+  const hasRoom = bonds.length < MAX_COMPANIONS;
   const byAffinity = [...HERO_NPCS].sort((a, b) =>
-    Number(b.id === lineage.spouseNpcId) - Number(a.id === lineage.spouseNpcId)
+    Number(b.id === primaryBondId) - Number(a.id === primaryBondId)
+    || Number(bondIds.has(b.id)) - Number(bondIds.has(a.id))
     || (state.social?.affinity?.[b.id] ?? 0) - (state.social?.affinity?.[a.id] ?? 0));
   const candidateRows = byAffinity.map((hero) => {
     const aff = state.social?.affinity?.[hero.id] ?? 0;
-    const isSpouse = lineage.spouseNpcId === hero.id;
-    const canMarry = !lineage.spouseNpcId && aff >= MARRY_MIN_AFFINITY;
-    // Show the spouse, everyone who can marry, and the three closest friends; the rest stay behind "Xem thêm".
-    const isShown = isSpouse || canMarry || (!lineage.spouseNpcId && aff > 0 && candidatesShown < 3);
+    const isSpouse = bondIds.has(hero.id);
+    const isPrimary = hero.id === primaryBondId;
+    const canMarry = !isSpouse && hasRoom && aff >= MARRY_MIN_AFFINITY;
+    // Show companions, everyone who can bond, and the three closest friends; the rest stay behind "Xem thêm".
+    const isShown = isSpouse || canMarry || (hasRoom && aff > 0 && candidatesShown < 3);
     if (isShown) candidatesShown += 1;
     return {
       cells: [
         hero.nameVi,
         hero.realmNameVi || hero.titleVi,
         `Hảo cảm ${aff}/100`,
-        isSpouse ? 'Đạo lữ' : aff >= MARRY_MIN_AFFINITY ? 'Có thể kết duyên' : `Cần ${MARRY_MIN_AFFINITY}`
+        isSpouse ? (isPrimary ? 'Đạo lữ' : 'Đạo lữ thứ') : aff >= MARRY_MIN_AFFINITY ? (hasRoom ? 'Có thể kết duyên' : `Đã đủ ${MAX_COMPANIONS} đạo lữ`) : `Cần ${MARRY_MIN_AFFINITY}`
       ],
       commands: canMarry
-        ? [{ id: `marry:${hero.id}`, label: 'Kết duyên đạo lữ', kind: 'Primary', isMain: true, requiresQuantity: false, hasPreview: true, cost: fmtLinhThach(MARRY_FEE) }]
+        ? [{ id: `marry:${hero.id}`, label: 'Kết duyên đạo lữ', kind: 'Primary', isMain: true, requiresQuantity: false, hasPreview: true, cost: fmtLinhThach(nextFee) }]
         : [],
       key: `match:${hero.id}`,
       portrait: portraitForHero(hero),
       title: hero.nameVi,
       subtitle: hero.aliasVi,
-      flag: isSpouse ? { text: 'Đạo lữ', tone: 'good' } : null,
-      text: isSpouse ? 'Song tu: +3 Tu Vi mỗi ngày.' : '',
+      flag: isSpouse ? { text: isPrimary ? 'Đạo lữ' : 'Đạo lữ thứ', tone: 'good' } : null,
+      text: isSpouse ? (isPrimary ? 'Song tu: +3 Tu Vi mỗi ngày.' : 'Song tu: +1 Tu Vi mỗi ngày.') : '',
       progress: isSpouse ? null : { value: Math.min(aff, MARRY_MIN_AFFINITY), max: MARRY_MIN_AFFINITY, label: canMarry ? 'Đủ giao tình' : 'Giao tình' },
       isMore: !isShown,
       details: [
         { label: 'Hảo cảm hiện tại', value: `${aff}/100` },
-        { label: 'Lễ vật kết duyên', value: fmtLinhThach(MARRY_FEE) },
-        { label: 'Lợi ích', value: 'Tăng truyền thừa Tu Vi thụ động mỗi ngày khi song tu.' }
+        { label: 'Lễ vật kết duyên', value: fmtLinhThach(nextFee) },
+        { label: 'Lợi ích', value: `Tăng truyền thừa Tu Vi thụ động mỗi ngày khi song tu; thọ nguyên đạo lữ thêm ${COMPANION_GRACE_YEARS} năm.` }
       ],
       iconHint: hero.code,
       rarityHint: isSpouse ? 'legendary' : canMarry ? 'rare' : 'common',
@@ -391,7 +419,7 @@ export function renderLineageScreen(state) {
         viewMode: 'DefaultTable'
       },
       {
-        heading: lineage.spouseNpcId ? 'Đạo lữ' : 'Kết duyên đạo lữ',
+        heading: bonds.length > 0 ? `Đạo lữ (${bonds.length}/${MAX_COMPANIONS})` : 'Kết duyên đạo lữ',
         columns: ['Danh sĩ', 'Cảnh giới', 'Hảo cảm', 'Trạng thái'],
         rows: candidateRows,
         emptyText: `Chưa quen ai. Đạt giao tình ${MARRY_MIN_AFFINITY} với một danh sĩ ở mục Anh Hùng để kết duyên.`,
@@ -420,7 +448,13 @@ export function previewExpansionCommand(state, screenId, commandId, quantity = 1
     if (commandId.startsWith('branch:')) return `Chi ${fmtLinhThach(VEIN_FLAG_FEE)} cắm trận kỳ: linh mạch sinh thêm 0,4% mỗi tháng, hao ${VEIN_FLAG_UPKEEP} linh thạch.`;
   }
   if (screenId === 'lineage.family') {
-    if (commandId.startsWith('marry:')) return `Chi ${fmtLinhThach(MARRY_FEE)} kết duyên đạo lữ (+${Math.round(3 * LINEAGE_PACE_PER_POINT * 100)}% tốc độ tu).`;
+    if (commandId.startsWith('marry:')) {
+      const bonds = activeBonds(state);
+      const fee = fmtLinhThach(marryFeeFor(bonds.length));
+      if (bonds.length === 0) return `Chi ${fee} kết duyên đạo lữ (+${Math.round(3 * LINEAGE_PACE_PER_POINT * 100)}% tốc độ tu, thọ nguyên đạo lữ +${COMPANION_GRACE_YEARS} năm).`;
+      const names = bonds.map((b) => findHero(b.npcId)?.nameVi || b.nameVi).join(', ');
+      return `Chi ${fee} kết duyên đạo lữ thứ ${bonds.length + 1}/${MAX_COMPANIONS} (+${Math.round(LINEAGE_PACE_PER_POINT * 100)}% tốc độ tu). ${names} sẽ ghen: hảo cảm -${BOND_JEALOUSY} (kẻ kiêu ngạo -${BOND_JEALOUSY_PROUD}).`;
+    }
     if (commandId === 'adopt_heir') return `Chi ${fmtLinhThach(ADOPT_HEIR_FEE)} thu nhận truyền nhân (+${Math.round(LINEAGE_PACE_PER_POINT * 100)}% tốc độ tu).`;
     if (commandId.startsWith('train_heir:')) return `Chi ${fmtLinhThach(TRAIN_HEIR_FEE)} & 1 ngày chỉ dạy (+12 Tu Vi cho cả hai).`;
   }
@@ -504,21 +538,42 @@ export function executeExpansionCommand(state, screenId, commandId, quantity = 1
   if (screenId === 'lineage.family') {
     const lineage = sim.lineage;
     if (commandId.startsWith('marry:')) {
-      if (lineage.spouseNpcId) throw new SimError('lineage.married', 'Đạo hữu đã kết duyên đạo lữ.');
+      const companions = ensureCompanionState(state);
       const npcId = Number(commandId.slice(6));
       const hero = findHero(npcId);
       if (!hero) throw new SimError('npc.not_found', 'Không tìm thấy danh sĩ.');
+      const bonds = activeBonds(state);
+      if (bonds.some((b) => Number(b.npcId) === hero.id)) throw new SimError('lineage.married', `Đạo hữu đã kết duyên cùng ${hero.nameVi}.`);
+      if (bonds.length >= MAX_COMPANIONS) throw new SimError('lineage.married', `Đạo hữu đã có đủ ${MAX_COMPANIONS} đạo lữ.`);
       const aff = state.social?.affinity?.[npcId] ?? 0;
       if (aff < MARRY_MIN_AFFINITY) {
         throw new SimError('lineage.affinity', `Cần hảo cảm ${MARRY_MIN_AFFINITY} với ${hero.nameVi} (hiện có ${aff}).`);
       }
-      chargeLiquid(state, MARRY_FEE, 'LINEAGE.MARRY', `Lễ kết duyên đạo lữ cùng ${hero.nameVi}`, 'character');
-      lineage.spouseNpcId = hero.id;
-      lineage.spouseNameVi = hero.nameVi;
-      lineage.marriedDay = state.clock.dayIndex;
-      lineage.legacyBonus = 3 + lineage.heirs.length;
-      state.player.fame += 60;
-      return { message: `Chúc mừng! Bạn đã kết duyên đạo lữ cùng ${hero.nameVi} (+60 Danh vọng, song tu trợ Tu Vi mỗi ngày).`, daysAdvanced: 0 };
+      const fee = marryFeeFor(bonds.length);
+      chargeLiquid(state, fee, 'LINEAGE.MARRY', `Lễ kết duyên đạo lữ cùng ${hero.nameVi}`, 'character');
+      const jealous = [];
+      for (const b of bonds) {
+        const loss = jealousyOf(b.npcId);
+        adjustAffinity(state, b.npcId, -loss);
+        jealous.push(`${findHero(b.npcId)?.nameVi || b.nameVi} -${loss}`);
+      }
+      const isPrimary = bonds.length === 0;
+      companions.bonds.push(makeBond({
+        npcId: hero.id,
+        nameVi: hero.nameVi,
+        role: isPrimary ? 'primary' : 'secondary',
+        bondedDay: state.clock.dayIndex,
+      }));
+      syncPrimary(state);
+      const fameGain = isPrimary ? 60 : 20;
+      state.player.fame += fameGain;
+      const jealousNote = jealous.length ? ` Đạo lữ cũ ghen tuông: hảo cảm ${jealous.join(', ')}.` : '';
+      return {
+        message: isPrimary
+          ? `Chúc mừng! Bạn đã kết duyên đạo lữ cùng ${hero.nameVi} (+${fameGain} Danh vọng, song tu trợ Tu Vi mỗi ngày).`
+          : `Đã kết duyên đạo lữ thứ ${bonds.length + 1} cùng ${hero.nameVi} (+${fameGain} Danh vọng).${jealousNote}`,
+        daysAdvanced: 0
+      };
     }
     if (commandId === 'adopt_heir') {
       if (lineage.heirs.length >= MAX_HEIRS) throw new SimError('lineage.full', `Tối đa ${MAX_HEIRS} truyền nhân.`);
@@ -527,7 +582,8 @@ export function executeExpansionCommand(state, screenId, commandId, quantity = 1
       const nameVi = HEIR_NAMES[(id - 1) % HEIR_NAMES.length];
       const talent = 58 + ((id * 13 + state.clock.dayIndex) % 35);
       lineage.heirs.push({ id, nameVi, talent, realmExp: 10, age: 12 });
-      lineage.legacyBonus = (lineage.spouseNpcId ? 3 : 0) + lineage.heirs.length;
+      ensureCompanionState(state);
+      syncPrimary(state);
       return { message: `Đã thu nhận truyền nhân ${nameVi} (tư chất ${talent}/100).`, daysAdvanced: 0 };
     }
     if (commandId.startsWith('train_heir:')) {
@@ -616,8 +672,14 @@ export function tickExpansionDays(state, days) {
     }
   }
 
-  // Lineage passive cultivation growth
-  const bonusPerDay = (sim.lineage.spouseNpcId ? 3 : 0) + (sim.lineage.heirs?.length ?? 0);
+  // Bonded companions age (30y grace window) and may pass away; unbonded heroes never do.
+  tickCompanionLifespans(state, state.clock?.dayIndex ?? 0);
+
+  // Lineage passive cultivation growth: primary +3, each secondary +1, each heir +1.
+  const bonds = activeBonds(state);
+  const bonusPerDay = (sim.lineage.spouseNpcId ? 3 : 0)
+    + bonds.filter((b) => Number(b.npcId) !== Number(sim.lineage.spouseNpcId)).length
+    + (sim.lineage.heirs?.length ?? 0);
   sim.lineage.legacyBonus = bonusPerDay;
   if (bonusPerDay > 0) {
     // Gentle: spouse ≈ +15%, each heir ≈ +5% of base tier pace; clamped to EXP_CAP + sub-stage synced.
