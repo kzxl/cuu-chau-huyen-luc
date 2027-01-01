@@ -279,7 +279,7 @@ export function renderChronicleHub(state) {
       ...(rankings.sections || []).map((s) => tagRows(s, 'ranking')),
       ...(chronicle.sections || []).map((s) => tagRows(s, 'chronicle')),
       ...lore.sections,
-      ...(state.player?.gearProvenance?.legends?.length ? [tagRows(renderWeaponLegendsSection(state), 'chronicle')] : []),
+      ...((state.player?.gearProvenance?.legends?.length || state.worldSim?.npcArtifacts?.length) ? [tagRows(renderWeaponLegendsSection(state), 'chronicle')] : []),
       wonders.section,
       tagRows(renderSketchbookSection(state), 'wonder'),
     ],
