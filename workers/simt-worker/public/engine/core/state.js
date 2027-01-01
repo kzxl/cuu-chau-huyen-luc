@@ -29,7 +29,37 @@ export class SimError extends ZeroError {
 // Re-exported so existing `import { REALM_LIFESPAN_MAX } from './state.js'` callers keep working.
 export { REALM_LIFESPAN_MAX };
 
+export function getPlayerHp(state) {
+  const player = state?.player;
+  if (!player || typeof player !== 'object') return 0;
+  const maxHp = Math.max(1, Number.isFinite(Number(player.maxHp ?? player.maxStamina)) ? Number(player.maxHp ?? player.maxStamina) : 120);
+  const hp = Number(player.hp ?? player.stamina);
+  return Math.max(0, Math.min(maxHp, Number.isFinite(hp) ? hp : 0));
+}
+
+export function setPlayerHp(state, hp, maxHp = state?.player?.maxHp ?? state?.player?.maxStamina ?? 120) {
+  if (!state?.player || typeof state.player !== 'object') return 0;
+  const parsedMax = Number(maxHp);
+  const safeMax = Math.max(1, Number.isFinite(parsedMax) ? parsedMax : 120);
+  const parsedHp = Number(hp);
+  const safeHp = Math.max(0, Math.min(safeMax, Number.isFinite(parsedHp) ? parsedHp : 0));
+  Object.assign(state.player, { hp: safeHp, maxHp: safeMax, stamina: safeHp, maxStamina: safeMax });
+  return safeHp;
+}
+
 export function ensureCultivationState(state) {
+  if (state.player && typeof state.player === 'object') {
+    const hasMaxHp = state.player.maxHp != null && Number.isFinite(Number(state.player.maxHp));
+    const hasHp = state.player.hp != null && Number.isFinite(Number(state.player.hp));
+    if (!hasMaxHp) {
+      const rawMax = Number(state.player.maxStamina);
+      state.player.maxHp = Math.max(1, Number.isFinite(rawMax) ? rawMax : 120);
+    }
+    if (!hasHp) {
+      const rawHp = Number(state.player.stamina);
+      state.player.hp = Math.max(0, Math.min(state.player.maxHp, Number.isFinite(rawHp) ? rawHp : 0));
+    }
+  }
   if (!state.cultivation || typeof state.cultivation !== 'object') {
     state.cultivation = {
       realmTier: 0,
@@ -181,7 +211,8 @@ export function syncSubStage(state, tierDefs) {
     const gained = stage - prev;
     c.subStage = stage;
     if (state.player) {
-      state.player.maxStamina = (state.player.maxStamina ?? 120) + 4 * gained;
+      const maxHp = (state.player.maxHp ?? state.player.maxStamina ?? 120) + 4 * gained;
+      setPlayerHp(state, state.player.hp ?? state.player.stamina ?? 0, maxHp);
       if (state.player.attributes) {
         state.player.attributes.wil = Math.min(150, (state.player.attributes.wil ?? 50) + gained);
         state.player.attributes.con = Math.min(150, (state.player.attributes.con ?? 50) + gained);
@@ -424,6 +455,8 @@ export function createCampaignState({ campaignId, name = 'Lữ Khách', scenario
       attributes: { war: 52, ldr: 50, int: 52, pol: 50, com: 52, wil: 52, con: 50, lck: 50 },
       stamina: 120,
       maxStamina: 120,
+      hp: 120,
+      maxHp: 120,
       fatigue: 0,
       stress: 0,
       fame: 100,

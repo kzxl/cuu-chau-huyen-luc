@@ -1,5 +1,5 @@
 /** Ngũ hành biome matchup, smart auto-skill selection, tactical threshold cuts, support effects, and clash DTO builder. */
-import { ensureCultivationState } from '../../core/state.js';
+import { ensureCultivationState, getPlayerHp, setPlayerHp } from '../../core/state.js';
 import { CULTIVATION_TIERS } from '../../core/world-data.js';
 import { findItem } from '../economy-data.js';
 import { ensureEquipment } from '../equipment.js';
@@ -113,8 +113,8 @@ export function computeElementalThresholdCut(baseThreshold, elemental) {
 
 function isPlayerStrained(state) {
   const fatigue = Number(state?.player?.fatigue ?? 0);
-  const stamina = Number(state?.player?.stamina ?? 100);
-  const maxStamina = Math.max(1, Number(state?.player?.maxStamina ?? 100));
+  const stamina = getPlayerHp(state);
+  const maxStamina = Math.max(1, Number(state?.player?.maxHp ?? state?.player?.maxStamina ?? 120));
   return fatigue >= 45 || stamina <= Math.round(maxStamina * 0.45);
 }
 
@@ -297,8 +297,8 @@ export function applySupportSkillEffect(state, autoSkill) {
     if (fatigueRelief > 0) state.player.fatigue = Math.max(0, (state.player.fatigue ?? 0) - fatigueRelief);
     if (fatigueGain > 0) state.player.fatigue = Math.min(100, (state.player.fatigue ?? 0) + fatigueGain);
     if (staminaGain > 0) {
-      const cap = state.player.maxStamina ?? 120;
-      state.player.stamina = Math.min(cap, (state.player.stamina ?? 0) + staminaGain);
+      const cap = state.player.maxHp ?? state.player.maxStamina ?? 120;
+      setPlayerHp(state, getPlayerHp(state) + staminaGain, cap);
     }
     if (stressRelief > 0) state.player.stress = Math.max(0, (state.player.stress ?? 0) - stressRelief);
   }

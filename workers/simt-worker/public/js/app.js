@@ -314,8 +314,12 @@ function updateHud(hud) {
   if (dom.hudLifespan && hud?.lifespan) {
     const left = Math.max(0, Math.trunc(Number(hud.lifespan.remainingYears) || 0));
     dom.hudLifespan.textContent = getLocale() === 'vi' ? `còn ${left} năm` : t('hud.lifespanLeft', { years: left });
-    dom.hudLifespan.title = t('hud.lifespanTip', { age: hud.lifespan.ageYears, max: hud.lifespan.maxYears, generation: hud.lifespan.generation });
-    dom.hudLifespan.closest('.hud-stat')?.classList.toggle('is-warn', left <= 15);
+    const pressure = hud.lifespan;
+    const eta = Number(pressure.yearsToBreakthrough);
+    dom.hudLifespan.title = `${t('hud.lifespanTip', { age: pressure.ageYears, max: pressure.maxYears, generation: pressure.generation })}${Number.isFinite(eta) ? ` · ~${eta} năm để đột phá` : ''}`;
+    const stat = dom.hudLifespan.closest('.hud-stat');
+    stat?.classList.toggle('is-warn', pressure.warningLevel === 'warn' || pressure.warningLevel === 'danger' || left <= 15);
+    stat?.classList.toggle('is-danger', pressure.warningLevel === 'critical');
   }
   if (!hud || !hud.hasActiveSave) {
     setGameChromeVisible(false);
@@ -621,41 +625,6 @@ async function executeCommand(screenId, commandId, qty) {
       toast(`Thu chi ${res.report.days} ngày: ${sign}${formatInt(Math.round(Number(res.report.net) || 0))} linh thạch`, res.report.net < 0 ? 'warn' : 'ok');
     }
     return res;
-  } catch (err) {
-    toast(err.message, 'error');
-  } finally {
-    state.busy = false;
-  }
-}
-
-async function advanceTime(days) {
-  if (state.busy) return;
-  state.busy = true;
-  const activeScreenId = state.activeScreenId;
-  const includeMap = !activeScreenId;
-  try {
-    const res = await Api.advance(days, { includeMap, activeScreenId });
-    if (res.state) updateHud(res.state);
-    if (res.map) {
-      state.mapDirty = false;
-      mapCanvas.render(res.map);
-    } else if (!includeMap) {
-      state.mapDirty = true;
-    }
-    if (activeScreenId) {
-      const screen = res.screen && res.screen.screenId === activeScreenId
-        ? res.screen
-        : await Api.getScreen(activeScreenId);
-      dom.drawerTitle.textContent = screen.title;
-      setDrawerStatus(screen.statusLine, screen.statusTip);
-      (await lazyScreenRenderer.get()).render(screen, { keepSelection: true });
-    }
-    const netText = res.report
-      ? ` · Ròng ${res.report.net >= 0 ? '+' : ''}${formatInt(Math.round(Number(res.report.net) || 0))} linh thạch`
-      : '';
-    if (res.session) showInteractiveModal(res.session, 'social.heroes');
-    if (res.lifeSummary) showLifeSummaryModal(res.lifeSummary, res.reincarnationView);
-    toast(`${res.message}${netText}`, res.ok === false ? 'warn' : 'ok');
   } catch (err) {
     toast(err.message, 'error');
   } finally {
@@ -1459,6 +1428,25 @@ async function enterCampaign(loader) {
   }
 }
 
+function openSecludeModal() {
+  const pool = state.hud?.cultivation?.experiencePoints ?? 100;
+  const grid = el('div', 'seclude-grid');
+  const presets = [[30, '1 tháng (30 ngày)'], [90, '3 tháng (90 ngày)'], [360, '1 năm (360 ngày)'], [1800, '5 năm'], [3600, '10 năm']];
+  presets.forEach(([days, label], idx) => {
+    const btn = el('button', idx === 0 ? 'btn btn-seal' : 'btn', label);
+    btn.type = 'button';
+    btn.addEventListener('click', async () => {
+      closeModal();
+      await executeCommand('self.cultivation', `mystic:seclude:${days}`, null);
+    });
+    grid.appendChild(btn);
+  });
+  showModal('Bế Quan Tu Luyện', `Lịch luyện hiện có: ${pool}/100`, [
+    el('p', 'session-narrative', 'Bế quan tiêu hao Lịch luyện theo bậc cảnh giới: bậc tu luyện càng cao, lượng tiêu hao mỗi ngày càng lớn. Thời gian bế quan cũng trừ trực tiếp vào thọ nguyên; hãy cân nhắc số năm còn lại và thời gian ước tính để đột phá.'),
+    grid
+  ]);
+}
+
 function bindUi() {
   if (dom.localModeBadge) {
     dom.localModeBadge.textContent = Api.mode === 'server'
@@ -1536,27 +1524,8 @@ function bindUi() {
   dom.btnToggleHeroCard?.addEventListener('click', () => {
     setHeroCollapsed(!dom.topHud?.classList.contains('is-collapsed'));
   });
-  dom.btnSeclude?.addEventListener('click', () => {
-    const pool = state.hud?.cultivation?.experiencePoints ?? 100;
-    const grid = el('div', 'seclude-grid');
-    for (const days of [7, 15, 30]) {
-      const btn = el('button', days === 7 ? 'btn btn-seal' : 'btn', `${days} ngày`);
-      btn.type = 'button';
-      btn.addEventListener('click', async () => {
-        closeModal();
-        await executeCommand('self.cultivation', `mystic:seclude:${days}`, null);
-      });
-      grid.appendChild(btn);
-    }
-    showModal(
-      'Bế Quan Tu Luyện',
-      `Lịch luyện hiện có: ${pool}/100`,
-      [
-        el('p', 'session-narrative', 'Trong lúc bế quan, Lịch luyện giảm 3 điểm/ngày. Còn ≥20 nhận 100% hiệu suất, cạn về 0 giảm còn 35%. Du hành, buôn bán, dọn Liệt Phùng và gặp gỡ danh sĩ sẽ làm đầy lại.'),
-        grid
-      ]
-    );
-  });
+  dom.btnSeclude?.addEventListener('click', openSecludeModal);
+  document.getElementById('btn-quick-seclude')?.addEventListener('click', openSecludeModal);
   const setHintHidden = (hidden, persist = false) => {
     dom.starterHintCard?.classList.toggle('hidden', hidden);
     dom.btnHintReopen?.classList.toggle('hidden', !hidden);
@@ -1602,31 +1571,6 @@ function bindUi() {
   document.getElementById('btn-quick-cult')?.addEventListener('click', () => openScreen('self.cultivation'));
   dom.btnBreakthrough.addEventListener('click', () => openScreen('self.cultivation'));
   document.getElementById('btn-rest').addEventListener('click', restDay);
-  document.getElementById('btn-advance-1').addEventListener('click', () => advanceTime(1));
-  const daySplit = document.getElementById('day-split');
-  const dayMenu = document.getElementById('day-split-menu');
-  const dayToggle = document.getElementById('btn-advance-more');
-  const setDayMenuOpen = (isOpen) => {
-    dayMenu.classList.toggle('hidden', !isOpen);
-    dayToggle.setAttribute('aria-expanded', String(isOpen));
-  };
-  dayToggle.addEventListener('click', () => setDayMenuOpen(dayMenu.classList.contains('hidden')));
-  document.getElementById('btn-advance-7').addEventListener('click', () => {
-    setDayMenuOpen(false);
-    advanceTime(7);
-  });
-  document.addEventListener('pointerdown', (e) => {
-    if (!daySplit.contains(e.target)) setDayMenuOpen(false);
-  });
-  daySplit.addEventListener('keydown', (e) => {
-    // Space presses the focused button here instead of running the global "pass one day" shortcut.
-    if (e.key === ' ') e.stopPropagation();
-    if (e.key === 'Escape' && !dayMenu.classList.contains('hidden')) {
-      e.stopPropagation();
-      setDayMenuOpen(false);
-      dayToggle.focus();
-    }
-  });
 
   document.getElementById('btn-drawer-close').addEventListener('click', closeDrawer);
   dom.drawerBackdrop.addEventListener('click', (e) => {
@@ -1672,12 +1616,7 @@ function bindUi() {
       return;
     }
 
-    if (e.key === ' ') {
-      e.preventDefault();
-      advanceTime(1);
-    } else if (e.key === 'w' || e.key === 'W') {
-      advanceTime(7);
-    } else if (e.key === 'r' || e.key === 'R') {
+    if (e.key === 'r' || e.key === 'R') {
       restDay();
     } else if (e.key === 't' || e.key === 'T') {
       exploreHere();

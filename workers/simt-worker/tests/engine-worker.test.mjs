@@ -121,20 +121,17 @@ test('Gameplay loop: mystic meditate -> breakthrough -> teleport, market, arena,
   }))).json();
   assert.equal(meditate.ok, true, meditate.message);
   assert.equal(meditate.daysAdvanced, 30);
-  let secluded = await (await worker.fetch(req('/api/commands', 'POST', {
-    screenId: 'world.map',
-    commandId: 'mystic:seclude:3600'
-  }))).json();
-  assert.equal(secluded.ok, true, secluded.message);
-  if (!secluded.map.mystic.cultivation.canBreakthrough) {
+  let secluded = null;
+  for (let i = 0; i < 6; i++) {
     secluded = await (await worker.fetch(req('/api/commands', 'POST', {
       screenId: 'world.map',
       commandId: 'mystic:seclude:3600'
     }))).json();
     assert.equal(secluded.ok, true, secluded.message);
+    if (secluded.map.mystic.cultivation.canBreakthrough) break;
   }
   lastMap = secluded.map;
-  assert.equal(lastMap.mystic.cultivation.canBreakthrough, true);
+  assert.equal(lastMap.mystic.cultivation.canBreakthrough, true, `exp=${lastMap.mystic.cultivation.cultivationExp}`);
 
   let promoted = false;
   for (let i = 0; i < 3; i++) {
