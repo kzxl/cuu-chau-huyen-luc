@@ -1,5 +1,6 @@
 /** Companion gameplay actions. Pure ES2022 state handlers. */
 import { REALM_EXP_PER_YEAR, REALM_LIFESPAN_MAX } from '../../core/time-balance.js';
+import { addCultivationExp } from '../../core/player-stats.js';
 import { findShortestPath } from '../../core/world-data.js';
 import { checkDailyActionLimit, applyDailyGainCap } from '../../core/anti-spam.js';
 import { findHero } from '../character-data.js';
@@ -28,7 +29,7 @@ export function dualCultivateWithCompanion(state, npcId) {
   if (d - Number(b.lastDualDay ?? -Infinity) < 90) throw new Error('Dual cultivation is on cooldown');
   const tier = Math.max(0, Math.min(4, Number(state.cultivation?.realmTier) || 0));
   const gain = REALM_EXP_PER_YEAR[tier] * 30 / 360 * 1.3;
-  state.cultivation.exp = Number(state.cultivation.exp || 0) + gain;
+  addCultivationExp(state, Math.round(gain));
   state.cultivation.heartDemon = Math.max(0, Number(state.cultivation.heartDemon || 0) - 5);
   b.lastDualDay = d; return { daysAdvanced: 30, exp: gain };
 }
