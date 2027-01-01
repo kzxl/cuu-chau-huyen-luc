@@ -11,11 +11,11 @@
 
 | World Map & 4-Corner HUD | Chu Thiên Khí Đồ (Meridian Circuit) |
 | :---: | :---: |
-| ![World Map and 4-Corner HUD](docs/screenshots/09_world_map_hud.png) | ![Chu Thiên Khí Đồ Meridian Circuit](docs/screenshots/10_chu_thien_khi_do.png) |
+| ![World Map and 4-Corner HUD](docs/screenshots/09_world_map_hud.png) | ![Chu Thiên Khí Đồ Meridian Circuit](docs/screenshots/10_qi_circuit_panel.png) |
 
 | Bách Nghệ RPG Workshop (Desktop) | Equipped Weapon Card (Mobile) | Bách Nghệ RPG Workshop (Mobile) |
 | :---: | :---: | :---: |
-| ![Bách Nghệ RPG Workshop](docs/screenshots/11_bach_nghe_rpg.png) | ![Equipped Weapon Chronicle Card](docs/screenshots/12_equipped_weapon_card.png) | ![Bách Nghệ RPG Workshop Mobile](docs/screenshots/13_bach_nghe_mobile.png) |
+| ![Bách Nghệ RPG Workshop](docs/screenshots/11_crafts_rpg_workshop.png) | ![Equipped Weapon Chronicle Card](docs/screenshots/12_equipped_weapon_card.png) | ![Bách Nghệ RPG Workshop Mobile](docs/screenshots/13_crafts_rpg_mobile.png) |
 
 ## Features
 
