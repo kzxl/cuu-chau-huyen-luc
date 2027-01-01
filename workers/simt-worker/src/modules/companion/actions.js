@@ -7,6 +7,7 @@ import { findHero } from '../character-data.js';
 import { findItem } from '../economy-data.js';
 import { claimBagProvenance, getSlotProvenance, transferProvenanceToNpc } from '../gear-provenance.js';
 import { recordNpcMemory } from '../npc-interactions/shared.js';
+import { clearMeridianScar } from '../qi-circuit.js';
 
 const day = (s) => Math.trunc(Number(s.clock?.dayIndex) || 0);
 const bondOf = (s, id) => (s.worldSim ??= {}, s.worldSim.lineage ??= {}, s.worldSim.lineage.bonds ??= {}, s.worldSim.lineage.bonds[id] ??= {});
@@ -31,7 +32,9 @@ export function dualCultivateWithCompanion(state, npcId) {
   const gain = REALM_EXP_PER_YEAR[tier] * 30 / 360 * 1.3;
   addCultivationExp(state, Math.round(gain));
   state.cultivation.heartDemon = Math.max(0, Number(state.cultivation.heartDemon || 0) - 5);
-  b.lastDualDay = d; return { daysAdvanced: 30, exp: gain };
+  b.lastDualDay = d;
+  const clearedScar = clearMeridianScar(state);
+  return { daysAdvanced: 30, exp: gain, ...(clearedScar ? { clearedScar } : {}) };
 }
 export function giveLifespanElixir(state, npcId, itemId) {
   const b = requireBond(state, npcId), item = findItem(itemId);

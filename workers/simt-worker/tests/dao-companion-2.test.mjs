@@ -28,3 +28,19 @@ test('dual cultivation grants canonical integer cultivation EXP', () => {
  assert.equal(state.cultivation.cultivationExp, 12);
  assert.equal(Object.hasOwn(state.cultivation, 'exp'), false);
 });
+test('dual cultivation clears one scarred meridian slot and reports it', () => {
+ const state = {
+  clock: { dayIndex: 100 },
+  player: { currentCityId: 1, qiCircuit: { lanes: { doc: [{ nodeId: 'amp_pierce', scarred: true, scarSource: 'breakthrough_fail' }] } } },
+  cultivation: { realmTier: 0, cultivationExp: 10, heartDemon: 20 },
+  worldSim: { npcLocations: { 1: 1 }, lineage: { bonds: { 1: {} } } },
+ };
+ const result = dualCultivateWithCompanion(state, 1);
+ assert.deepEqual(result, {
+  daysAdvanced: 30,
+  exp: 15 * 30 / 360 * 1.3,
+  clearedScar: { lane: 'doc', slotIndex: 0, nodeId: 'amp_pierce' },
+ });
+ assert.equal(state.player.qiCircuit.lanes.doc[0].scarred, false);
+ assert.equal(state.player.qiCircuit.lanes.doc[0].scarSource, '');
+});
