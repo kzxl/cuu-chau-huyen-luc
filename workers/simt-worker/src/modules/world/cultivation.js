@@ -116,6 +116,13 @@ import { getActiveAbodeWard } from '../artifact-abode-wards.js';
 
 export const SECLUSION_BONUS_CAP_PCT = 250;
 
+export function woundMitigationPctOf(state) {
+  const board = computeHeavenlyBoardBonuses(state).woundMitigationPct || 0;
+  const resistance = computeResistanceBonuses(state).woundMitigationPct || 0;
+  const title = computeTitleBonuses(state).woundMitigationPct || 0;
+  return Math.min(15, board + resistance + title);
+}
+
 function seclusionBonusPct(state, woundPenalty = null) {
   const socketBonuses = computeSocketBonuses(state);
   const boardBonuses = computeHeavenlyBoardBonuses(state);
@@ -123,7 +130,7 @@ function seclusionBonusPct(state, woundPenalty = null) {
   const workshopBonuses = computeWorkshopArtifactBonuses(state);
   const abodeWard = getActiveAbodeWard(state);
   const spiritDisk = getActiveSpiritDiskBonus(state);
-  const penalty = woundPenalty ?? computeWoundPenalties(state, { mitigationPct: boardBonuses.woundMitigationPct }).expPenaltyPct;
+  const penalty = woundPenalty ?? computeWoundPenalties(state, { mitigationPct: woundMitigationPctOf(state) }).expPenaltyPct;
   const abodeWardExpPct = Math.round((abodeWard.expMultBonus || 0) * 100);
   const leisureExpPct = getLeisureBlessingBonuses(state).expBonusPct;
   const spiritOrWardExpPct = Math.max(spiritDisk.expBonusPct, abodeWardExpPct);
@@ -377,11 +384,8 @@ function doMeditate(state, codeOrId) {
   if (expPoolBefore <= 0) expRaw *= 0.45;
   c.experiencePoints = Math.max(0, expPoolBefore - 4);
   const socketBonuses = computeSocketBonuses(state);
-  const boardBonuses = computeHeavenlyBoardBonuses(state);
-  const methodBonuses = computeMethodBonuses(state);
-  const workshopBonuses = computeWorkshopArtifactBonuses(state);
-  const woundPenalty = computeWoundPenalties(state, { mitigationPct: boardBonuses.woundMitigationPct }).expPenaltyPct;
-  const expScale = Math.max(0.5, 1 + (socketBonuses.expBonusPct + boardBonuses.expBonusPct + methodBonuses.expBonusPct + workshopBonuses.expBonusPct + treasureStat(state, 'expPct') - woundPenalty) / 100);
+  const woundPenalty = computeWoundPenalties(state, { mitigationPct: woundMitigationPctOf(state) }).expPenaltyPct;
+  const expScale = getSeclusionExpScale(seclusionBonusPct(state, woundPenalty));
   expRaw *= getSpiritRootTier(c.rootGrade).expMult * constitutionExpMult(state) * expScale;
   let qi = isAtAnchor ? 25 : 16;
   const gearQi = wornGearStat(state, 'meditationQi');
@@ -605,9 +609,8 @@ function doSeclude(state, daysRaw) {
   const c = ensureCultivationState(state);
   const secludeTrialNote = recordInnerTrial(state, c.pillToxicity ?? 0);
   const socketBonuses = computeSocketBonuses(state);
-  const boardBonuses = computeHeavenlyBoardBonuses(state);
   const methodBonuses = computeMethodBonuses(state);
-  const woundPenalty = computeWoundPenalties(state, { mitigationPct: boardBonuses.woundMitigationPct }).expPenaltyPct;
+  const woundPenalty = computeWoundPenalties(state, { mitigationPct: woundMitigationPctOf(state) }).expPenaltyPct;
   const rawBonusPct = seclusionBonusPct(state, woundPenalty);
   const cappedBonusPct = cappedSeclusionBonus(rawBonusPct);
   const expScale = getSeclusionExpScale(rawBonusPct);
