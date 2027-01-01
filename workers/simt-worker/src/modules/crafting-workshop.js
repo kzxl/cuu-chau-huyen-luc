@@ -6,6 +6,7 @@
 import { treasureStat } from './treasures.js';
 import { formatInt } from '@kzxl/zerojs/text';
 import { chargeLiquid } from '../core/ledger.js';
+import { assertRecipeScrollHeld, consumeRecipeScroll, recipeStudyCost, recipeScrollRowState } from './recipe-scrolls.js';
 import { ELEMENT, elementLabel, normalizeElement, toLegacyElement } from '../core/elements.js';
 import { InventoryBag, bagQty } from '../core/inventory-bag.js';
 import { addCultivationExp, realmTierOf } from '../core/player-stats.js';
@@ -153,8 +154,7 @@ function natalElementOf(raw) {
 
 /** Comprehension cost shared by preview, render, and execute. */
 export function workshopStudyCost(recipe) {
-  const tier = recipe?.minRealmTier ?? 0;
-  return { qiCost: 8 + tier * 4, fee: Math.max(20, Math.round((recipe?.fee ?? 0) * 1.4)) };
+  return recipeStudyCost(recipe);
 }
 let _slotMap = null;
 function slotMap() {
@@ -183,10 +183,12 @@ export function studyWorkshopRecipe(state, recipeId) {
   }
   const ws = ensureWorkshopState(state);
   if (isRecipeKnown(state, recipe)) throw new SimError('workshop.already_known', `Đã lĩnh ngộ ${recipe.nameVi} rồi.`);
+  assertRecipeScrollHeld(state, recipe);
   const c = ensureCultivationState(state);
   const { qiCost, fee } = workshopStudyCost(recipe);
   if ((c.spiritQi ?? 0) >= qiCost) c.spiritQi -= qiCost;
   else chargeLiquid(state, fee, 'WORKSHOP.STUDY', `Tham ngộ ${recipe.nameVi}`, 'economy');
+  consumeRecipeScroll(state, recipe);
   ws.learnedRecipeIds.push(recipe.id);
   const isTal = isTalismanRecipe(recipe);
   if (isTal) {
@@ -1019,8 +1021,10 @@ export function renderWorkshopRecipesSection(state) {
     const study = workshopStudyCost(recipe);
     const stationLabel = steady.isTal ? 'Phù Đài' : 'Lò Rèn';
     const canFire = known && isReady && !steady.stationBlocked;
+    const studyCommand = { id: `workshop:study:${recipe.id}`, label: 'Lĩnh ngộ đồ phổ', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: `${qi >= study.qiCost ? `${study.qiCost} khí` : `${study.fee} LT`} · 1 ngày` };
+    const scrollState = !known ? recipeScrollRowState(state, recipe, studyCommand) : null;
     const commands = !known
-      ? [{ id: `workshop:study:${recipe.id}`, label: 'Lĩnh ngộ đồ phổ', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: `${qi >= study.qiCost ? `${study.qiCost} khí` : `${study.fee} LT`} · 1 ngày` }]
+      ? scrollState.commands
       : canFire
       ? [
         { id: `workshop:craft:${recipe.id}:steady`, label: steady.isTal ? 'Tĩnh Tâm' : 'Bách Luyện', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: `${steady.fee} LT · thành ${steady.successPct}% · ${steady.craftDays} ngày` },
@@ -1028,7 +1032,7 @@ export function renderWorkshopRecipesSection(state) {
       ]
       : [];
     const condition = !known
-      ? (qi >= study.qiCost ? `${study.qiCost} khí · 1 ngày` : `${study.fee} LT · 1 ngày`)
+      ? (scrollState.conditionVi ?? (qi >= study.qiCost ? `${study.qiCost} khí · 1 ngày` : `${study.fee} LT · 1 ngày`))
       : steady.stationBlocked
       ? `Cần nâng ${stationLabel}`
       : isReady

@@ -2,6 +2,7 @@
 import { treasureStat } from './treasures.js';
 import { formatInt } from '@kzxl/zerojs/text';
 import { chargeLiquid } from '../core/ledger.js';
+import { assertRecipeScrollHeld, consumeRecipeScroll, recipeStudyCost, recipeScrollRowState } from './recipe-scrolls.js';
 import { applyDailyGainCap } from '../core/anti-spam.js';
 import { ELEMENT, elementLabel, normalizeElement } from '../core/elements.js';
 import { InventoryBag, bagQty } from '../core/inventory-bag.js';
@@ -201,8 +202,7 @@ function cityIdNow(state) {
 
 /** Comprehension cost shared by preview and execute. */
 export function pillStudyCost(recipe) {
-  const tier = recipe?.minRealmTier ?? 0;
-  return { qiCost: 8 + tier * 4, fee: Math.max(20, Math.round((recipe?.fee ?? 0) * 1.4)) };
+  return recipeStudyCost(recipe);
 }
 
 export function ensureAlchemyState(state) {
@@ -363,6 +363,7 @@ export function studyPillRecipe(state, recipeId) {
   if (isPillRecipeKnown(state, recipe)) {
     throw new SimError('alchemy.already_known', `Ngươi đã lĩnh ngộ ${recipe.nameVi} rồi.`);
   }
+  assertRecipeScrollHeld(state, recipe);
   const c = ensureCultivationState(state);
   const { qiCost, fee } = pillStudyCost(recipe);
   if ((c.spiritQi ?? 0) >= qiCost) {
@@ -370,6 +371,7 @@ export function studyPillRecipe(state, recipeId) {
   } else {
     chargeLiquid(state, fee, 'ALCHEMY.STUDY', `Tham ngộ ${recipe.nameVi}`, 'economy');
   }
+  consumeRecipeScroll(state, recipe);
   al.learnedRecipeIds.push(recipe.id);
   al.masteryXp += applyDailyGainCap(state, 'alchemyMastery', 'global', 10 + recipe.minRealmTier * 5, { fullCap: 20, halfCap: 40, hardCap: 60 }).applied;
   awardGuildXp(state, 'alchemist_guild', 14);
@@ -790,14 +792,15 @@ export function renderAlchemyFurnaceSection(state) {
     const commands = [];
     if (!known) {
       const { qiCost, fee } = pillStudyCost(recipe);
-      commands.push({
+      const studyCommand = {
         id: `alchemy:study:${recipe.id}`,
         label: 'Lĩnh ngộ đan phương',
         kind: 'Primary',
         requiresQuantity: false,
         hasPreview: true,
         cost: `${qi >= qiCost ? `${qiCost} khí` : `${fee} LT`} · 1 ngày`,
-      });
+      };
+      commands.push(...recipeScrollRowState(state, recipe, studyCommand).commands);
     } else if (hasIngredients) {
       const gentle = computeBrewOdds(state, recipe, 'gentle');
       const fierce = computeBrewOdds(state, recipe, 'fierce');
