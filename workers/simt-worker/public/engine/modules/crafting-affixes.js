@@ -1,0 +1,24 @@
+/** Deterministic, save-compatible prefix and suffix equipment affixes. */
+import { hash32 } from './skills/catalog.js';
+
+const rows = [
+  ['spirit_edge','prefix','attack_power','sword',{combat:4}],['keen_edge','prefix','crit_power','sword',{combat:3}],
+  ['elemental_edge','prefix','element_damage','sword',{combat:4}],['piercing_edge','prefix','armor_penetration','sword',{combat:3}],
+  ['delver_edge','prefix','delve_power','sword',{delveBonusPct:4}],
+  ['qi_reserve','suffix','max_qi','pearl',{maxQiBonus:4}],['cultivator_mark','suffix','exp_gain','ring',{expBonusPct:3}],
+  ['dao_focus','suffix','dao_heart','ring',{daoHeartBonus:3}],['spacious','suffix','carry_capacity','belt',{carryBonus:4}],
+  ['weary_less','suffix','fatigue_relief','mount',{fatigueReliefPct:5}],['camp_guard','suffix','ambush_guard','armor',{campAmbushReduction:5}],
+  ['recovery_seal','suffix','recovery_bonus','armor',{recoveryBonusPct:5}],['wound_ward','suffix','wound_mitigation','armor',{woundMitigationPct:5}],
+].map(([id,side,group,slot,bonuses])=>Object.freeze({id,side,group,allowedSlots:Object.freeze([slot]),bonuses:Object.freeze(bonuses)}));
+export const CRAFTING_AFFIXES = Object.freeze(rows);
+const byId = new Map(rows.map((a)=>[a.id,a]));
+const tierFor=(grade,realmTier)=>Math.max(1,Math.min(5,1+Math.min(4,Math.floor(Math.max(0,Number(grade)||0)/1),Math.floor(Math.max(0,Number(realmTier)||0)/1))));
+export function maxAffixBudgetsForGrade(grade){const g=Math.max(0,Math.min(5,Math.trunc(Number(grade)||0)));return g===0?{prefix:1,suffix:1}:g<=2?{prefix:2,suffix:1}:g<=4?{prefix:2,suffix:2}:{prefix:3,suffix:3};}
+export function normalizeAffixEntry(entry){const id=typeof entry==='string'?entry:String(entry?.id??'');const def=byId.get(id);if(!def)return null;return {...def,...(typeof entry==='object'&&entry?entry:{}),id,side:(entry?.side==='prefix'||entry?.side==='suffix')?entry.side:def.side,group:entry?.group||def.group,tier:Math.max(1,Math.min(5,Math.trunc(Number(entry?.tier)||1))),locked:Boolean(entry?.locked),bonuses:def.bonuses};}
+export function affixTierScale(tier){return [0,1,1.25,1.5,1.8,2.2][Math.max(1,Math.min(5,Math.trunc(Number(tier)||1)))];}
+export function rollAffixForSide({side,slot,grade=0,realmTier=0,existing=[],seed='' }={}){if(!['prefix','suffix'].includes(side))return null;const budget=maxAffixBudgetsForGrade(grade);const entries=(existing||[]).map(normalizeAffixEntry).filter(Boolean);if(entries.filter(a=>a.side===side).length>=budget[side])return null;const groups=new Set(entries.map(a=>a.group));const pool=rows.filter(a=>a.side===side&&a.allowedSlots.includes(slot)&&!groups.has(a.group));if(!pool.length)return null;return {...pool[hash32(`${seed}|${side}|${slot}|${grade}|${realmTier}`)%pool.length],tier:tierFor(grade,realmTier),locked:false};}
+export function reforgeAffixSide(entries,side,options={}){const list=(entries||[]).map(normalizeAffixEntry).filter(Boolean);const unlocked=list.filter(a=>a.side===side&&!a.locked);if(!unlocked.length)return {ok:false,affixes:list};const target=unlocked[hash32(`${options.seed??''}|reforge|${side}`)%unlocked.length];const kept=list.filter(a=>a!==target);const next=rollAffixForSide({...options,side,existing:kept});return next?{ok:true,affixes:[...kept,next]}:{ok:false,affixes:list};}
+export function toggleAffixLock(entries,index){const list=(entries||[]).map(normalizeAffixEntry).filter(Boolean);if(!list[index])return {ok:false,affixes:list};list[index]={...list[index],locked:!list[index].locked};return {ok:true,affixes:list};}
+export function upgradeAffixTier(entries,index,{grade=5,realmTier=5}={}){const list=(entries||[]).map(normalizeAffixEntry).filter(Boolean);const a=list[index];if(!a||a.tier>=tierFor(grade,realmTier))return {ok:false,affixes:list};list[index]={...a,tier:a.tier+1};return {ok:true,affixes:list};}
+export function purgeAffix(entries,index){const list=(entries||[]).map(normalizeAffixEntry).filter(Boolean);if(!list[index]||list[index].locked)return {ok:false,affixes:list};list.splice(index,1);return {ok:true,affixes:list};}
+export function computeExtendedAffixBonuses(state){const out={fatigueReliefPct:0,campAmbushReduction:0,recoveryBonusPct:0,woundMitigationPct:0,expBonusPct:0,maxQiBonus:0,daoHeartBonus:0,carryBonus:0,delveBonusPct:0};const equipment=state?.player?.equipment||{};const affixes=state?.player?.workshop?.slotAffixes||{};for(const [slot,item] of Object.entries(equipment)){if(item==null)continue;for(const raw of affixes[slot]||[]){const a=normalizeAffixEntry(raw);if(!a)continue;const scale=affixTierScale(a.tier);for(const [key,value] of Object.entries(a.bonuses))if(key in out)out[key]+=value*scale;}}for(const key of Object.keys(out))out[key]=Math.max(0,Math.min(key==='fatigueReliefPct'||key==='campAmbushReduction'||key==='recoveryBonusPct'?40:100,Math.round(out[key])));return out;}

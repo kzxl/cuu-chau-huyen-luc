@@ -59,6 +59,8 @@ import { executeCompanionCommand, previewCompanionCommand } from '../hubs/social
 import { resolveQuestChainAtCity } from '../world/quest-chains.js';
 import { buildBreakthroughRitualView, executeBreakthroughRitual } from '../world/breakthrough-ritual.js';
 import { executeQiCircuitCommand, previewQiCircuitCommand } from '../qi-circuit.js';
+import { executeRecipeScrollCommand, previewRecipeScrollCommand } from '../recipe-scrolls.js';
+import { executeCampCommand, previewCampCommand } from '../world/camp.js';
 
 /** Route order mirrors the engine's historical verb precedence; verbs are disjoint across routes. */
 export const COMMAND_ROUTES = Object.freeze([
@@ -106,6 +108,8 @@ export const COMMAND_ROUTES = Object.freeze([
   { verbs: ['formation'], handler: 'formation' },
   { verbs: ['breed'], handler: 'breed' },
   { verbs: ['qi_circuit'], handler: 'qi_circuit' },
+  { verbs: ['recipe_scroll'], handler: 'recipe_scroll' },
+  { verbs: ['camp'], handler: 'camp' },
 ]);
 
 function verbOf(commandId) {
@@ -548,6 +552,14 @@ export const ENGINE_COMMAND_HANDLERS = Object.freeze({
   qi_circuit: {
     preview: (id, { state }) => previewQiCircuitCommand(state, id),
     execute: (id, { state }) => executeQiCircuitCommand(state, id),
+  },
+  recipe_scroll: {
+    preview: (id, { state }) => previewRecipeScrollCommand(state, id),
+    execute: (id, { state }) => executeRecipeScrollCommand(state, id),
+  },
+  camp: {
+    preview: (id, { state }) => previewCampCommand(state, id),
+    execute: (id, { state }) => executeCampCommand(state, id),
   },
 });
 

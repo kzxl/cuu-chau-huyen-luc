@@ -19,9 +19,14 @@ test('panel uses el and exposes every qi circuit command verb and v2 teasers', a
   assert.match(source, /import\s*\{\s*el\s*\}\s*from\s*['"]\.\/dom-utils\.js['"]/);
   for (const verb of ['place', 'remove', 'swap', 'keystone', 'heal_scar', 'origin']) assert.ok(source.includes(`qi_circuit:${verb}:`), `missing ${verb}`);
   assert.match(source, /v2Teasers/);
+  assert.match(source, /qi-meridian-graph\.js/);
+  assert.match(source, /setAttribute\(\s*['"]role['"]\s*,\s*['"]radiogroup['"]\s*\)/);
+  assert.match(source, /aria-pressed/);
+  assert.doesNotMatch(source, /innerHTML|⇄/);
   assert.match(source, /Đại Chu Thiên/);
   assert.match(source, /qi-resonance-line/);
-  assert.match(source, /qi-temper-badge/);
+  const graphSource = await read('../public/js/qi-meridian-graph.js');
+  assert.match(graphSource, /qi-temper-badge/);
   assert.doesNotMatch(source, /#[\da-f]{3,8}\b/i);
 });
 

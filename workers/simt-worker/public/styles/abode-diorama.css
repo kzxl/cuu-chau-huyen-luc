@@ -1,0 +1,13 @@
+.abode-diorama{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:var(--radius-md);align-items:center}
+.abode-diorama-tile{display:flex;min-height:140px;flex-direction:column;align-items:center;justify-content:center;gap:.5rem;padding:.75rem;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface-elevated);color:var(--ink);text-align:center}
+.abode-diorama-title{margin:0;font:600 1rem serif}
+.abode-spiritfieldplots{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}.is-plot{aspect-ratio:1;border-radius:var(--radius-md);background:linear-gradient(145deg,var(--surface-sunk),var(--surface-elevated))}
+.is-ripe{border-color:var(--jade);box-shadow:0 0 18px var(--jade-soft)}.abode-plot-stage{color:var(--ink-secondary)}
+.is-medallion{border-radius:50%;aspect-ratio:1;border-color:var(--gold);background:radial-gradient(circle,var(--amber-soft),var(--surface-elevated) 68%)}
+.abode-gauge-value{font:700 1rem serif;color:var(--jade)}.abode-gauge-caption,.abode-disc-status{color:var(--ink-muted)}
+.is-disc{border-radius:50%;aspect-ratio:1;border:3px solid var(--border-strong)}.is-disc.is-active{border-color:var(--jade);box-shadow:inset 0 0 0 5px var(--jade-soft)}.abode-disc-stock{font:700 1.4rem serif;color:var(--gold)}
+.abode-diorama-action{min-height:44px;padding:.5rem .75rem;border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink);cursor:pointer}.abode-diorama-action.is-harvest{background:var(--jade);color:var(--surface-elevated)}.abode-diorama-action:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media(max-width:600px){.abode-diorama{grid-template-columns:repeat(2,minmax(0,1fr))}.abode-diorama-action{min-height:44px}}
+@media(prefers-reduced-motion:reduce){.abode-diorama-tile,.abode-diorama-action{scroll-behavior:auto;transition:none}}
+
+

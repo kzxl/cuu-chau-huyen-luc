@@ -1,5 +1,6 @@
 /** Trade-pillar hub screens: Phường Thị (bazaar), Động Phủ (estate), Bách Nghệ (crafts), and Kho Khố (treasury). */
 import { renderBookmarksSection } from '../wild-harvest-marks.js';
+import { recipeScrollBagRows } from '../recipe-scrolls.js';
 import { formatInt } from '@kzxl/zerojs/text';
 import { payLiquid } from '../../core/ledger.js';
 import { SimError, ensureCultivationState, ensureGuildAndFavorState, ensureWorldSimState, getEffectiveLifespan } from '../../core/state.js';
@@ -348,12 +349,12 @@ export function renderEstateHub(state) {
       tagRows(renderAbodeSection(state), 'abode'),
       tagRows(renderAbodeQueueSynergySection(state), 'abode'),
       tagRows(renderAbodeWardSection(state), 'abode'),
-      tagRows(renderSpiritVeinSection(state), 'vein'),
-      ...farm.sections.map((s) => tagRows(s, 'farm')),
+      tagRows({ ...renderSpiritVeinSection(state), viewMode: 'VeinGauge' }, 'vein'),
+      ...farm.sections.map((s) => tagRows({ ...s, viewMode: 'SpiritFieldPlots' }, 'farm')),
       tagRows(stones, 'vault'),
       ...vault.sections.map((s) => tagRows(s, 'vault')),
       foldedLedger(ledger),
-      tagRows(renderFormationStockSection(state), 'abode'),
+      tagRows({ ...renderFormationStockSection(state), viewMode: 'FormationDiscs' }, 'abode'),
       tagRows(renderBreederSection(state), 'abode'),
     ],
   };
@@ -573,7 +574,7 @@ function renderWorkshopEvolutionHubSection(state) {
     for (const itemId of deconstructIds) {
       const name = findItem(itemId)?.nameVi ?? `Vật phẩm #${itemId}`;
       const dangerous = [36, 55].includes(itemId) || hasUpgradedStowedGear(state, itemId);
-      rows.push({ cells: ['Phân giải (Tinh chất)', `${dangerous ? '⚠ Cẩn trọng · ' : ''}${name}`, `Còn ${bag[itemId]}`], commands: [hubCmd(`craft_evo:deconstruct:${itemId}:1`, dangerous ? 'Phân giải 1 · Cẩn trọng' : 'Phân giải 1')], title: name, details: dangerous ? [{ label: 'Cảnh báo', value: 'Vật phẩm có thể là di vật chưa thẩm định hoặc trang bị đã tôi luyện.' }] : [] });
+      rows.push({ cells: ['Phân giải (Tinh chất)', `${dangerous ? 'Cẩn trọng · ' : ''}${name}`, `Còn ${bag[itemId]}`], commands: [hubCmd(`craft_evo:deconstruct:${itemId}:1`, dangerous ? 'Phân giải 1 · Cẩn trọng' : 'Phân giải 1')], title: name, details: dangerous ? [{ label: 'Cảnh báo', value: 'Vật phẩm có thể là di vật chưa thẩm định hoặc trang bị đã tôi luyện.' }] : [] });
     }
   }
   return { ...sec, rows };
@@ -585,6 +586,8 @@ export function renderCraftsHub(state) {
   const [guilds, gathering, trips, guildExchange] = renderGuildEstateSections(state);
   const alchemySection = renderAlchemyFurnaceSection(state);
   const workshopSection = renderWorkshopRecipesSection(state);
+  const scrollRows = recipeScrollBagRows(state);
+  const scrollCount = scrollRows.reduce((total, row) => total + Number(String(row.cells?.[1] ?? '').replace(/^×/, '') || 0), 0);
   const readyAlchemy = alchemySection.rows.filter((r) => r.key?.startsWith('alchemy_recipe:') && r.commands.some((c) => c.id.startsWith('alchemy:brew:'))).length;
   const readyOther = workshopSection.rows.filter((r) => r.key?.startsWith('recipe:') && r.commands.some((c) => c.id.startsWith('workshop:craft:'))).length;
   const allRenown = Object.entries(computeAllCraftRenown(state));
@@ -613,6 +616,7 @@ export function renderCraftsHub(state) {
       { label: 'Danh Nghệ', value: String(Math.round(topData.score)), hint: `${getCraftStanding(state, topDiscipline).titleVi} · ${getCraftDisciplineLabelVi(topDiscipline)}`, tone: 'Positive' },
       { label: 'Khai lò đan', value: String(readyAlchemy), hint: 'Đủ dược liệu trong túi', tone: readyAlchemy > 0 ? 'Positive' : 'Neutral' },
       { label: 'Rèn & chế phù', value: String(readyOther), hint: 'Đủ nguyên liệu trong túi', tone: readyOther > 0 ? 'Positive' : 'Neutral' },
+      { label: 'Đồ phổ', value: `${scrollCount} quyển`, hint: 'Đang mang theo', tone: scrollCount > 0 ? 'Positive' : 'Neutral' },
     ],
     alerts: crafts.alerts || [],
     commands: crafts.commands,
@@ -655,4 +659,3 @@ export function renderTreasuryHub(state) {
     sections: [...bank.sections, renderSpiritVeinSection(state), foldedLedger(renderLedgerScreen(state).sections[0])],
   };
 }
-

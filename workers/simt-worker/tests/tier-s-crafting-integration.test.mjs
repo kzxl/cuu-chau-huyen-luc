@@ -1,3 +1,4 @@
+import { grantRecipeScroll } from '../src/modules/recipe-scrolls.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -122,6 +123,7 @@ test('S2 pill tribulation -> living pill seal/consume/sell; artifact tribulation
   e.state.cultivation.maxQiBonus = 300;
   e.state.cultivation.spiritQi = 300;
 
+  grantRecipeScroll(e.state, 11, 1, 'test');
   ok(e.executeCommand('trade.crafts', 'alchemy:study:11'));
   let queued = null;
   for (let i = 0; i < 15 && !queued; i += 1) {

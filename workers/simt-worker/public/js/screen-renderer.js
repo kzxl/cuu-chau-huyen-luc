@@ -7,6 +7,8 @@ import { cmdClass, planCommands, plannedCmdClass, progressBar, tagChip, rowFlag,
 import { t } from '../engine/core/i18n.js';
 import { renderWeaponChronicleCard } from './weapon-chronicle-card.js';
 import { renderCraftsRpgHeader, renderCraftsRpgSection } from './crafts-rpg-panel.js';
+import { renderRealmGateDeck } from './realm-gate-deck.js';
+import { renderAbodeDioramaSection } from './abode-diorama.js';
 
 const commandListForCrafts = (row) => (Array.isArray(row?.commands) ? row.commands : []).some((cmd) => /^(workshop:(upgrade|craft|study)|alchemy:(brew|study))/.test(String(cmd?.id || '')));
 
@@ -337,7 +339,7 @@ export class ScreenRenderer {
 
     if (screen.layout === 'dao-phap') {
       const qiCircuit = el('section', 'qi-circuit-wrap');
-      qiCircuit.appendChild(renderQiCircuitPanel(screen.qiCircuit, screen.skills, (cmd) => this.triggerCommand(cmd)));
+      qiCircuit.appendChild(renderQiCircuitPanel(screen.qiCircuit, screen.skills, (cmd) => this.triggerCommand(cmd), (cmd) => this.onPreview(screen.screenId, cmd.id, null)));
       this.bodyEl.append(this.renderDaoSkills(screen.skills), this.renderDaoMethods(screen.methods), qiCircuit);
       this.appraisalEl.classList.add('hidden');
       this.syncDrawerSearchChrome(0);
@@ -504,6 +506,8 @@ export class ScreenRenderer {
           if (rowIdx >= 0) { this.selectedRow = row; this.selectedSectionIdx = sIdx; this.selectedRowIdx = rowIdx; this.highlightSelection(); this.renderAppraisalBar(); }
         });
         if (sec.groupings) return this.renderRelationSection(sec, items, sIdx, isFiltering);
+        if (screen.layout === 'realm-atlas') return renderRealmGateDeck.call(this, sec, items, sIdx);
+        if (['SpiritFieldPlots', 'VeinGauge', 'FormationDiscs'].includes(sec.viewMode)) return renderAbodeDioramaSection.call(this, sec, items, sIdx);
         if (sec.viewMode === 'RankingBoard') return this.renderRankingSection(items, sIdx);
         if (sec.viewMode === 'DestinyWheel') return renderDestinyWheel.call(this, sec, items, sIdx);
         return this.detailMode === 'none' ? this.renderCardsSection(sec, items, sIdx) : this.renderRowsSection(sec, items, sIdx);

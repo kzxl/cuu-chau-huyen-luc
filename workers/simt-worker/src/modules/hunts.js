@@ -11,6 +11,7 @@ import { governorOf } from './local-npcs.js';
 import { adjustAffinity, pushWorldFeed } from './npc-interactions/shared.js';
 import { huntNoticeParts } from './notices.js';
 import { sharePartyLoot } from './party.js';
+import { rollRecipeScrollDrop } from './recipe-scrolls.js';
 
 const GRADES = {
   easy: { war: 0.85, pay: 0.7, affinity: 4 },
@@ -215,9 +216,15 @@ export function executeHuntCommand(state, commandId) {
   addFame(state, reward.fame);
   addQty(state, hunt.cityId, reward.itemId, 1);
   adjustAffinity(state, governor.id, GRADES[hunt.grade].affinity);
+  const drop = rollRecipeScrollDrop(state, {
+    source: 'hunt_notice',
+    sourceKey: hunt.id,
+    sourceTier: hunt.huntTier,
+    bonusPermille: 30 * (hunt.grade || 0),
+  });
   closeHunt(state, hunt);
   pushWorldFeed(state, { kind: 'hunt', cityId: hunt.cityId, npcId: governor.id, titleVi: 'Trừ được yêu thú', bodyVi: `${state.player.name} hạ ${hunt.nameVi}, ${governor.nameVi} trao thưởng tại ${findCity(hunt.cityId).nameVi}.` });
-  return { message: `${fight.summaryVi} ${governor.nameVi} trao ${rewardText(reward, cash)}.${loot.noteVi}${fight.noteVi}`, daysAdvanced: 1, clash: fight.clash };
+  return { message: `${fight.summaryVi} ${governor.nameVi} trao ${rewardText(reward, cash)}.${loot.noteVi}${drop.noteVi ?? ''}${fight.noteVi}`, daysAdvanced: 1, clash: fight.clash };
 }
 
 export function huntSignals(state) {

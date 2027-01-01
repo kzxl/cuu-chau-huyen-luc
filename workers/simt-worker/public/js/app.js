@@ -167,7 +167,6 @@ const lazyMapCanvas = createLazy(async () => {
     onOpenCityFinds: (city) => showCityFindsModal(city),
     onQuickAction: (action) => {
       if (action === 'explore') exploreHere();
-      else if (action === 'rest') restDay();
     }
   });
   mc.setTravellers(state.settings.travellers);
@@ -337,6 +336,7 @@ function updateHud(hud) {
   dom.quickCityName.textContent = hud.wildSiteNameVi || hud.currentCityName;
   dom.btnStroll.textContent = hud.wildSiteNameVi ? t('toolbar.explore') : t('toolbar.stroll');
   dom.btnStroll.title = hud.wildSiteNameVi ? t('toolbar.exploreTip') : t('toolbar.strollTip');
+  document.getElementById('btn-camp').hidden = !hud.wildSiteNameVi;
   dom.hudSeason.textContent = t('hud.season', { season: hud.seasonLabel });
   dom.hudTurn.textContent = t('hud.turn', { turn: hud.turn });
 
@@ -637,37 +637,7 @@ async function executeCommand(screenId, commandId, qty) {
   }
 }
 
-async function restDay() {
-  if (state.busy) return;
-  state.busy = true;
-  const activeScreenId = state.activeScreenId;
-  const includeMap = !activeScreenId;
-  try {
-    const res = await Api.rest({ includeMap, activeScreenId });
-    if (res.state) updateHud(res.state);
-    if (res.map) {
-      state.mapDirty = false;
-      mapCanvas.render(res.map);
-    } else if (!includeMap) {
-      state.mapDirty = true;
-    }
-    if (activeScreenId) {
-      const screen = res.screen && res.screen.screenId === activeScreenId
-        ? res.screen
-        : await Api.getScreen(activeScreenId);
-      dom.drawerTitle.textContent = screen.title;
-      setDrawerStatus(screen.statusLine, screen.statusTip);
-      (await lazyScreenRenderer.get()).render(screen, { keepSelection: true });
-    }
-    if (res.session) showInteractiveModal(res.session, 'social.heroes');
-    if (res.lifeSummary) showLifeSummaryModal(res.lifeSummary, res.reincarnationView);
-    toast(res.message, res.ok === false ? 'warn' : 'ok');
-  } catch (err) {
-    toast(err.message, 'error');
-  } finally {
-    state.busy = false;
-  }
-}
+
 
 async function triggerStroll() {
   if (state.busy) return;
@@ -1601,7 +1571,7 @@ function bindUi() {
   dom.btnStroll.addEventListener('click', exploreHere);
   document.getElementById('btn-quick-cult')?.addEventListener('click', () => openScreen('self.cultivation'));
   dom.btnBreakthrough.addEventListener('click', () => { openBreakthroughRitualModal().catch(() => openScreen('self.cultivation')); });
-  document.getElementById('btn-rest').addEventListener('click', restDay);
+  document.getElementById('btn-camp').addEventListener('click', () => executeCommand('world.map', 'camp:rest', null));
 
   document.getElementById('btn-drawer-close').addEventListener('click', closeDrawer);
   dom.drawerBackdrop.addEventListener('click', (e) => {
@@ -1647,9 +1617,7 @@ function bindUi() {
       return;
     }
 
-    if (e.key === 'r' || e.key === 'R') {
-      restDay();
-    } else if (e.key === 't' || e.key === 'T') {
+    if (e.key === 't' || e.key === 'T') {
       exploreHere();
     } else if (e.key === 'm' || e.key === 'M') {
       closeDrawer();

@@ -15,6 +15,7 @@ import { findCultivationMethod, ensureCultivationMethodsState, learnCultivationM
 import { ensureAlchemyState, getPillRecipes, isPillRecipeKnown } from './alchemy-furnace.js';
 import { linkUnlockedClueToChain } from './world/quest-chains.js';
 import { bumpAppraisalRenown, derivedAppraisalLevel } from './item-appraisal.js';
+import { grantRecipeScroll } from './recipe-scrolls.js';
 
 export const CURIO_ITEM_IDS = Object.freeze([115, 116, 117, 118, 119, 120, 121, 122]);
 
@@ -251,15 +252,13 @@ const OUTCOMES = {
   },
   lost_recipe(state) {
     const c = ensureCultivationState(state);
-    const al = ensureAlchemyState(state);
     const tier = Number(c.realmTier) || 0;
     const recipe = getPillRecipes()
       .filter((r) => (r.minRealmTier ?? 0) <= tier && !isPillRecipeKnown(state, r))
       .sort((a, b) => a.id - b.id)[0];
     if (recipe) {
-      al.learnedRecipeIds.push(recipe.id);
-      logChronicle(state, `Đan phương thất lạc: ${recipe.nameVi}`, `Dưới lớp khói ám là nét chữ của một đan sư, ghi trọn ${recipe.nameVi}.`);
-      return { rewards: { recipeId: recipe.id }, messageVi: `Khói ám tan đi, lộ nguyên một đan phương: ${recipe.nameVi}. Đã mở trên Lò Luyện Đan.` };
+      const scroll = grantRecipeScroll(state, recipe.id, 1, 'Vật lạ giám định');
+      return { rewards: { recipeId: recipe.id, itemId: scroll.itemId }, messageVi: `Khói ám tan đi, lộ Đồ Phổ ${recipe.nameVi}. Mang tới Bách Nghệ để lĩnh ngộ.` };
     }
     const exp = addExp(state, 30);
     addBagItem(state, cityNow(state), RARE_HERB_ITEM_ID, 1);

@@ -1,3 +1,4 @@
+import { grantRecipeScroll } from '../src/modules/recipe-scrolls.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SimEngine } from '../src/modules/engine.js';
@@ -63,6 +64,7 @@ test('study preview and execution unlock pill, forging, and talisman crafting', 
   const forge = RECIPES.find((recipe) => recipe.category === 'forging' && recipe.minRealmTier === 0);
   const talisman = RECIPES.find((recipe) => isWorkshopRecipe(recipe) && isTalismanRecipe(recipe));
   for (const recipe of [pill, forge, talisman]) addIngredients(state, recipe);
+  for (const recipe of [pill, forge, talisman]) grantRecipeScroll(state, recipe.id, 1, 'test');
 
   assert.match(engine.previewCommand('trade.crafts', `workshop:study:${forge.id}`), /1 ngày/);
   for (const [id, craft] of [
@@ -93,6 +95,7 @@ test('study rejects duplicates and realm-locked recipes before charging', () => 
 
   engine.state.cultivation.realmTier = recipe.minRealmTier;
   engine.state.cultivation.spiritQi = 0;
+  grantRecipeScroll(engine.state, recipe.id, 1, 'test');
   const beforePaidStudy = engine.state.ledger.liquid;
   const paidStudy = engine.executeCommand('trade.crafts', `workshop:study:${recipe.id}`);
   assert.equal(paidStudy.ok, true);
@@ -117,8 +120,8 @@ test('recipe screens show learning state and hide alternate craft routes', () =>
   const workshopRows = engine.getScreen('trade.crafts').sections.find((section) => section.heading === 'Rèn Khí & Chế Phù').rows;
   const forgeRow = workshopRows.find((row) => row.key === `recipe:${forge.id}`);
   assert.equal(forgeRow.flag.text, 'Chưa học');
-  assert.deepEqual(forgeRow.commands.map((command) => command.id), [`workshop:study:${forge.id}`]);
-  assert.equal(forgeRow.commands[0].label, 'Lĩnh ngộ đồ phổ');
+  assert.deepEqual(forgeRow.commands.map((command) => command.id), [`recipe_scroll:buy:${forge.id}`]);
+  assert.match(forgeRow.commands[0].label, /Mua đồ phổ/);
   assert.match(engine.getScreen('trade.crafts').statusLine, /0 đan phương · 0 khí/, 'a recipe still to learn is not ready to make');
 
   const professionRow = engine.getScreen('professions.trades').sections[0].rows.find((row) => row.key === `recipe:${forge.id}`);

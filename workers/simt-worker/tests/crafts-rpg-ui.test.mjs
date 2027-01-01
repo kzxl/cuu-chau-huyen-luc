@@ -21,6 +21,10 @@ test('Bách Nghệ cards use safe DOM, quiet unavailable actions and station act
   assert.match(source, /crafts-guide/);
   assert.match(source, /craftable \? 'btn-seal' : 'cr-secondary'/);
   assert.match(source, /cr-station-actions/);
+  assert.match(source, /createCraftStationGlyph/);
+  assert.match(source, /cr-reagent/);
+  assert.match(source, /cr-source-hint/);
+  assert.match(source, /actionCommands/);
   assert.match(source, /renderCraftsRpgSection/);
   const renderer = await read('js/screen-renderer.js');
   assert.match(renderer, /renderWeaponChronicleCard/);

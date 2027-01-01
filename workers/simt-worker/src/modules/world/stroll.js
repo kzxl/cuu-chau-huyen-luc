@@ -33,6 +33,7 @@ import { localNpcsForCity } from '../local-npcs.js';
 import { isEquipped, storageCarryBonus } from '../equipment.js';
 import { computeSocketBonuses } from '../talisman-socketing.js';
 import { tryDiscoverCultivationMethod } from '../cultivation-methods.js';
+import { rollRecipeScrollDrop } from '../recipe-scrolls.js';
 import { constitutionEffects, constitutionExpMult, scaleFatigueGain, scaleHeartDemonGain, scalePillToxicity } from '../constitutions.js';
 import { ITEMS, findItem } from '../economy-data.js';
 import { buildCityBestTradeHintsMap, getCityItemPrice, tickEconomyDays } from '../economy.js';
@@ -406,6 +407,13 @@ function visitFind(state, city, { kind, entry }) {
   if (discoveredMethod?.learned) {
     lines.push(`Đốn ngộ tâm pháp: ${discoveredMethod.method.nameVi}`);
   }
+  const realmTier = Math.max(0, Math.trunc(Number(state.cultivation?.realmTier) || 0));
+  const recipeDrop = rollRecipeScrollDrop(state, {
+    source: 'stroll_find',
+    sourceKey: entry.code,
+    sourceTier: Math.max(0, realmTier),
+  });
+  if (recipeDrop.noteVi) lines.push(recipeDrop.noteVi);
   writeCityMark(state, city.id, { code: entry.code, titleVi: name });
   const relic = findRelic(entry.relic);
   const rewardSummary = [`+${PLACE_REWARD.exp} Tu Vi, +${PLACE_REWARD.fame} danh, tâm -${12 + PLACE_REWARD.stress}, mệt +5`, ...lines].join(' · ');

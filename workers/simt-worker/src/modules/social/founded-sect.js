@@ -368,6 +368,7 @@ export function contributeSection(state) {
     const count = Math.trunc(Number(quantity) || 0);
     if (count <= 0) return [];
     const item = findItem(Number(itemId));
+    if (!item) return [];
     const gain = Math.max(2, Math.round((item?.basePrice ?? 10) / 10));
     return [row(
       [item?.nameVi ?? `Vật phẩm ${itemId}`, String(count), String(gain)],

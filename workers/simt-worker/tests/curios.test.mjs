@@ -141,7 +141,10 @@ test('(c) every curio reveals once with a real outcome', () => {
   // 117 / 118: method or recipe, else the fallback reward.
   assert.ok(results[117].res.rewards.methodCode || results[117].res.rewards.exp === 40);
   assert.ok(results[118].res.rewards.recipeId || results[118].res.rewards.exp === 30);
-  if (results[118].res.rewards.recipeId) assert.ok(state.player.alchemy.learnedRecipeIds.includes(results[118].res.rewards.recipeId));
+  if (results[118].res.rewards.recipeId) {
+    const rid = results[118].res.rewards.recipeId;
+    assert.equal(state.bag[state.player.currentCityId][1000 + rid], 1);
+  }
   // 119: heart demon spike with a faint Qi reward.
   assert.equal(results[119].res.rewards.heartDemon, 12);
   assert.ok(results[119].res.rewards.qi > 0);

@@ -14,27 +14,27 @@
   <script type="importmap">
   {
     "imports": {
-      "./js/boot-loader.js": "./js/boot-loader.js?v=72",
-      "./js/city-inspector.js": "./js/city-inspector.js?v=72",
-      "./js/dom-utils.js": "./js/dom-utils.js?v=72",
-      "./js/delta-chips.js": "./js/delta-chips.js?v=72",
-      "./js/clash-turns.js": "./js/clash-turns.js?v=72",
-      "./js/api.js": "./js/api.js?v=72",
-      "./js/local-store.js": "./js/local-store.js?v=72",
-      "./js/idb-store.js": "./js/idb-store.js?v=72",
-      "./js/settings.js": "./js/settings.js?v=72",
-      "./js/map-canvas.js": "./js/map-canvas.js?v=72",
-      "./js/map-engine.js": "./js/map-engine.js?v=72",
-      "./js/map-geography.js": "./js/map-geography.js?v=72",
-      "./js/map-events.js": "./js/map-events.js?v=72",
-      "./js/map-world-layers.js": "./js/map-world-layers.js?v=72",
-      "./js/map-screen-layers.js": "./js/map-screen-layers.js?v=72",
-      "./js/map-inspectors.js": "./js/map-inspectors.js?v=72",
-      "./js/screen-renderer.js": "./js/screen-renderer.js?v=72",
-      "./js/screen-sections.js": "./js/screen-sections.js?v=72",
-      "./js/app-modals.js": "./js/app-modals.js?v=72",
-      "./js/legal-content.js": "./js/legal-content.js?v=72",
-      "./js/site-url.js": "./js/site-url.js?v=72",
+      "./js/boot-loader.js": "./js/boot-loader.js?v=74",
+      "./js/city-inspector.js": "./js/city-inspector.js?v=74",
+      "./js/dom-utils.js": "./js/dom-utils.js?v=74",
+      "./js/delta-chips.js": "./js/delta-chips.js?v=74",
+      "./js/clash-turns.js": "./js/clash-turns.js?v=74",
+      "./js/api.js": "./js/api.js?v=74",
+      "./js/local-store.js": "./js/local-store.js?v=74",
+      "./js/idb-store.js": "./js/idb-store.js?v=74",
+      "./js/settings.js": "./js/settings.js?v=74",
+      "./js/map-canvas.js": "./js/map-canvas.js?v=74",
+      "./js/map-engine.js": "./js/map-engine.js?v=74",
+      "./js/map-geography.js": "./js/map-geography.js?v=74",
+      "./js/map-events.js": "./js/map-events.js?v=74",
+      "./js/map-world-layers.js": "./js/map-world-layers.js?v=74",
+      "./js/map-screen-layers.js": "./js/map-screen-layers.js?v=74",
+      "./js/map-inspectors.js": "./js/map-inspectors.js?v=74",
+      "./js/screen-renderer.js": "./js/screen-renderer.js?v=74",
+      "./js/screen-sections.js": "./js/screen-sections.js?v=74",
+      "./js/app-modals.js": "./js/app-modals.js?v=74",
+      "./js/legal-content.js": "./js/legal-content.js?v=74",
+      "./js/site-url.js": "./js/site-url.js?v=74",
       "@kzxl/zerojs/math": "./engine/vendor/zerojs/math.js",
       "@kzxl/zerojs/text": "./engine/vendor/zerojs/text.js",
       "@kzxl/zerojs/rng": "./engine/vendor/zerojs/rng.js",
@@ -52,18 +52,21 @@
     }
   }
   </script>
-  <link rel="modulepreload" href="./js/app.js?v=72" />
-  <link rel="modulepreload" href="./js/boot-loader.js?v=72" />
-  <link rel="modulepreload" href="./js/dom-utils.js?v=72" />
-  <link rel="modulepreload" href="./js/api.js?v=72" />
-  <link rel="modulepreload" href="./js/local-store.js?v=72" />
-  <link rel="modulepreload" href="./js/settings.js?v=72" />
+  <link rel="modulepreload" href="./js/app.js?v=74" />
+  <link rel="modulepreload" href="./js/boot-loader.js?v=74" />
+  <link rel="modulepreload" href="./js/dom-utils.js?v=74" />
+  <link rel="modulepreload" href="./js/api.js?v=74" />
+  <link rel="modulepreload" href="./js/local-store.js?v=74" />
+  <link rel="modulepreload" href="./js/settings.js?v=74" />
   <link rel="modulepreload" href="./engine/vendor/zerojs/lazy.js" />
-  <link rel="stylesheet" href="./styles/tokens.css?v=72" />
-  <link rel="stylesheet" href="./styles/app.css?v=72" />
-  <link rel="stylesheet" href="./styles/breakthrough-modal.css?v=72" />
-  <link rel="stylesheet" href="./styles/changelog-modal.css?v=72" />
-  <link rel="stylesheet" href="./styles/mobile.css?v=72" media="(max-width: 900px), (max-height: 480px)" />
+  <link rel="stylesheet" href="./styles/tokens.css?v=74" />
+  <link rel="stylesheet" href="./styles/app.css?v=74" />
+  <link rel="stylesheet" href="./styles/qi-meridian.css?v=74" />
+  <link rel="stylesheet" href="./styles/breakthrough-modal.css?v=74" />
+  <link rel="stylesheet" href="./styles/changelog-modal.css?v=74" />
+  <link rel="stylesheet" href="./styles/realm-gate-deck.css?v=74" />
+  <link rel="stylesheet" href="./styles/abode-diorama.css?v=74" />
+  <link rel="stylesheet" href="./styles/mobile.css?v=74" media="(max-width: 900px), (max-height: 480px)" />
 </head>
 <body>
   <main id="app-shell" class="app-shell" aria-label="Cửu Châu Huyền Lục" data-i18n-aria="chrome.titleName">
@@ -252,7 +255,7 @@
           <div id="city-quickbar" class="city-quickbar seal-frame">
             <span id="quick-city-name" class="city-quick-name">—</span>
             <button type="button" id="btn-stroll" class="btn btn-sm" data-i18n="toolbar.stroll">Du ngoạn</button>
-            <button type="button" id="btn-rest" class="btn btn-sm btn-seal" data-i18n="toolbar.rest">Tĩnh tọa</button>
+            <button type="button" id="btn-camp" class="btn btn-sm btn-seal" hidden>Hạ trại</button>
             <button type="button" id="btn-quick-seclude" class="btn btn-sm" title="Bế quan tu luyện theo tháng/năm">Bế quan</button>
           </div>
         </div>
@@ -359,6 +362,6 @@
   <!-- Toast Notifications -->
   <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=72"></script>
+  <script type="module" src="./js/app.js?v=74"></script>
 </body>
 </html>

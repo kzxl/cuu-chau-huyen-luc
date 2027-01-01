@@ -1,3 +1,4 @@
+import { grantRecipeScroll } from '../src/modules/recipe-scrolls.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -39,6 +40,8 @@ test('Alchemy Furnace: cauldron upgrade, recipe study, 3 fire modes, and Dan Mas
   // Both tier-0 and tier-1 recipes require comprehension.
   assert.equal(isPillRecipeKnown(e.state, RECIPES.find((r) => r.id === 1)), false);
   assert.equal(isPillRecipeKnown(e.state, RECIPES.find((r) => r.id === 3)), false);
+  grantRecipeScroll(e.state, 1, 1, 'test');
+  grantRecipeScroll(e.state, 3, 1, 'test');
   assert.equal(e.executeCommand('trade.crafts', 'alchemy:study:1').ok, true);
 
   // Brewing #3 before studying is blocked

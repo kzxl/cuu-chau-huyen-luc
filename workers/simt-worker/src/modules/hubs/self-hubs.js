@@ -14,6 +14,7 @@ import {
 import { resolvePlayerSect } from '../character/shared.js';
 import { DAO_PATHS, DESTINY_PERKS, HERO_NPCS, SUB_STAGE_NAMES, findDaoPath, findHero, getNpcPersona, getNpcRelations, getReputationTitle, getSpiritRootTier } from '../character-data.js';
 import { findTreasure } from '../treasures.js';
+import { recipeScrollBagRows } from '../recipe-scrolls.js';
 import { allLocalNpcs, localNpcsForCity, playerPortrait, portraitForHero } from '../local-npcs.js';
 import { executeNpcChatCommand, previewNpcChatCommand } from '../npc-dialogue.js';
 import {
@@ -714,6 +715,10 @@ export function renderInventoryHub(state) {
     .filter(Boolean)
     .sort((a, b) => a.order - b.order || String(a.title).localeCompare(String(b.title), 'vi'));
 
+  bagRows.push(...recipeScrollBagRows(state).map((row) => ({
+    ...row,
+    commands: row.isMuted ? [] : [{ id: `workshop:study:${Number(row.key.split(':')[1]) - 1000}`, label: 'Lĩnh ngộ', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '1 đồ phổ · 1 ngày' }],
+  })));
   const countOf = (key) => bagRows.filter((row) => row.tags.includes(key)).length;
   const overweight = equipment.overweight;
   return {
@@ -756,6 +761,7 @@ export function renderInventoryHub(state) {
       { key: 'material', label: 'Nguyên liệu', count: countOf('material') },
       { key: 'gear', label: 'Trang bị', count: countOf('gear') },
       { key: 'trade', label: 'Linh vật', count: countOf('trade') },
+      { key: 'scroll', label: 'Đồ phổ', count: countOf('recipe_scroll') },
     ],
     metrics: [],
     alerts: [],
