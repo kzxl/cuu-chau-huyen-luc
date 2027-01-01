@@ -116,6 +116,7 @@ import {
 } from '../expansion-screens.js';
 import { readSpiritVein } from '../spirit-vein.js';
 import { ensureCompanionState, getCompanionProfile, npcLifespan, syncPrimary } from '../companion/core.js';
+import { toggleCompanionAbode } from '../companion/sanctuary.js';
 import { composeCompanionLetter, travelBetween } from '../companion/letters.js';
 import { recordNpcLifeEvent } from '../companion/life-log.js';
 import { applyDailyGainCap, checkDailyActionLimit } from '../../core/anti-spam.js';
@@ -269,6 +270,7 @@ const COMPANION_PREVIEW_VI = {
   memorial: `Lập đàn tưởng niệm đạo lữ đã tọa hóa: Tâm ma -10 (${COMPANION_MEMORIAL_DAYS} ngày, mỗi năm một lần).`,
   send_token: `Trao binh khí có lai lịch làm tín vật định tình (Tâm ma +${COMPANION_TOKEN_HEART_DEMON} vì vướng bận).`,
   remote_letter: `Gửi thư thăm hỏi đạo lữ ở phương xa: +${COMPANION_LETTER_AFFINITY} hảo cảm (1 lá/ngày).`,
+  toggle_abode: 'Đón đạo lữ về cư trú Động Phủ (cần có Động Phủ và cùng thành) hoặc để đạo lữ tự do du hành.',
 };
 
 export function previewCompanionCommand(state, commandId) {
@@ -368,6 +370,19 @@ export function executeCompanionCommand(state, commandId) {
     const deliveryDays = Math.max(1, Math.ceil(travel.days / 3));
     recordNpcMemory(state, hero.id, 'remote_letter', 'Nhận thư thăm hỏi từ đạo lữ.');
     return { message: `Đã gửi thư cho ${hero.nameVi} (đến nơi sau ~${deliveryDays} ngày). Hảo cảm +${gain}.`, daysAdvanced: 0 };
+  }
+  if (action === 'toggle_abode') {
+    let movedIn;
+    try {
+      movedIn = toggleCompanionAbode(state, hero.id);
+    } catch (error) {
+      if (error instanceof SimError) throw error;
+      throw new SimError('companion.abode_blocked', error?.message || 'Chưa thể thay đổi nơi cư trú Động Phủ.');
+    }
+    return {
+      message: movedIn ? `${hero.nameVi} đã nhập trú Động Phủ cùng đạo hữu.` : `${hero.nameVi} đã rời Động Phủ đi du lịch bốn phương.`,
+      daysAdvanced: 0,
+    };
   }
   throw new SimError('companion.invalid', 'Lệnh đạo lữ không hợp lệ.');
 }

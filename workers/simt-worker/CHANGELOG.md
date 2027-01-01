@@ -2,6 +2,18 @@
 
 All notable changes to Cửu Châu Huyền Lục are documented here. This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses semantic versioning.
 
+## [1.5.1] - 2027-01-01
+
+### Added
+- Shared presence, location, and active-session guards (`src/core/presence-guards.js`) enforcing same-city checks for breakthrough escorts (`helpNpcBreakthrough`), fighting grand calamities (`supportGrandCalamity('fight')`), and local proposals (`gate_coop`, `rescue_sos`, `spar_challenge`).
+- **Dao Companion 3.0** (`src/modules/companion/sanctuary.js`): 4 bond stages (`first_vow`, `kindred_spirit`, `life_and_death`, `one_heart`), shared abode residence (`toggleCompanionAbode` / `companion:toggle_abode`, `computeCompanionAbodeAura`), capped combat/breakthrough/exp assist bonuses (`computeCompanionAssistBonuses`), keepsake & former-bond gallery (`buildCompanionKeepsakeGallery`), and enriched Sanctuary DTO (`buildCompanionSanctuaryDto`).
+- Sumi-e **Companion Sanctuary** card (`companion-sanctuary-card.js`, `companion-sanctuary.css`) mounted inside `lineage.family` with `transform`-only progress meter, `var(--font-display)` headings, zero raw hex colors, zero `innerHTML`, and `>= 44px` mobile tap targets.
+
+### Fixed
+- Split remote vs in-person actions across `social.heroes` and `social.letters` with `"Cần tới <thành>"` hints and `focusCityId` navigation while preserving remote chat, gifts, funds, favors, appeasement, letter claims, trade offers, and declines.
+- Normalized `lineage.bonds` array vs legacy keyed-object handling across `companion/actions.js` and `companion/core.js`.
+- Fixed duplicate city-name error wording in `supportGrandCalamity` and unified asset cache-bust version to `?v=75`.
+
 ## [1.5.0] - 2027-01-01
 
 ### Added

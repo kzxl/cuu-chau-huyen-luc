@@ -1,8 +1,24 @@
-export const GAME_VERSION = '1.5.0';
+export const GAME_VERSION = '1.5.1';
 export const GAME_RELEASE_DATE = '2027-01-01';
-export const GAME_VERSION_LABEL = 'v1.5.0';
+export const GAME_VERSION_LABEL = 'v1.5.1';
 
 export const CHANGELOG_ENTRIES = Object.freeze([
+  Object.freeze({
+    version: '1.5.1', date: '2027-01-01', titleVi: 'Khóa Vị Trí Nhân Duyên & Đạo Lữ 3.0',
+    summaryVi: 'Khóa chặt hành động theo vị trí giữa thư tín, hộ pháp, đại kiếp và quyết đấu để chặn thao tác từ xa phi lý; mở rộng Đạo Lữ 3.0 với Bậc Duyên Phận, Động Phủ Song Tu, Hộ Kiếp/Chiến Lực và giao diện Động Phủ Bạn Đạo thủy mặc.',
+    categories: Object.freeze({
+      added: Object.freeze([
+        'Bộ kiểm tra vị trí/phiên dùng chung (presence-guards.js): khóa hộ pháp độ kiếp, nghênh chiến đại kiếp, nhận hẹn gặp/giải cứu/tỉ thí ngoài thành khi khác thành hoặc đang có phiên hoạt động.',
+        'Đạo Lữ 3.0 (companion/sanctuary.js): 4 Bậc Duyên Phận (Sơ Kết → Tri Kỷ → Sinh Tử → Đồng Tâm), Động Phủ Song Tu (cư trú cộng hưởng Tu Vi, phòng thủ Động Phủ), bonus Chiến Lực / Hộ Kiếp / Tu Vi có trần an toàn và Bộ Sưu Tập Tín Vật.',
+        'Thẻ Động Phủ Bạn Đạo thủy mặc (companion-sanctuary-card.js, companion-sanctuary.css) gắn vào màn Gia Tộc & Đạo Lữ kèm lệnh companion:toggle_abode.'
+      ]),
+      fixed: Object.freeze([
+        'Tách rõ hành động từ xa (đàm đạo, tặng lễ, tiếp tế, gọi ân tình, hòa giải, nhận quà thư, giao dịch thư) và hành động trực tiếp cùng thành (gặp gỡ, tặng đan, học tuyệt kỹ, kết bái, chiêu mộ, hộ pháp, quyết đấu tử địch) kèm gợi ý "Cần tới <thành>" và focusCityId.',
+        'Chuẩn hóa đọc/ghi lineage.bonds dạng mảng và object cũ trong companion/actions.js và companion/core.js; sửa thông báo lỗi trùng tên thành khi nghênh chiến đại kiếp.',
+        'Đồng bộ cache-bust asset lên ?v=75.'
+      ])
+    })
+  }),
   Object.freeze({
     version: '1.5.0', date: '2027-01-01', titleVi: 'Khí Đồ Huyền Mạch, Đồ Phổ Săn Lùng & Sinh Tồn',
     summaryVi: 'Nâng cấp toàn diện giao diện game thủy mặc (Khí Đồ SVG, Bách Nghệ emblem, Huyền Cảnh Gate Deck, Động Phủ Diorama), đưa Đồ Phổ / Đan Phương thành vật phẩm thật trong túi, bỏ nút Tĩnh tọa miễn phí, thêm Hạ trại ngoài thành và đại tu Tiền Tố / Hậu Tố trang bị T1–T5.',

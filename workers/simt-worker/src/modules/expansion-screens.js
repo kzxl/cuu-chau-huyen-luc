@@ -22,6 +22,7 @@ import {
   syncPrimary,
   tickCompanionLifespans,
 } from './companion/core.js';
+import { buildCompanionSanctuaryDto } from './companion/sanctuary.js';
 
 const STALL_OPEN_FEE = 300;
 const STALL_DAILY_RENT = 5;
@@ -398,6 +399,7 @@ export function renderLineageScreen(state) {
     screenId: 'lineage.family',
     title: 'Gia Tộc & Đạo Lữ',
     familyTree,
+    companionSanctuary: buildCompanionSanctuaryDto(state),
     detailMode: 'none',
     statusLine: `${spouseText} · ${heirs.length}/${MAX_HEIRS} truyền nhân · ${life.ageYears}/${life.maxYears} tuổi${life.generation > 1 ? ` · Đời thứ ${life.generation}` : ''}${lineage.legacyBonus > 0 ? ` · Khí vận +${Math.round(lineage.legacyBonus * LINEAGE_PACE_PER_POINT * 100)}% tốc độ tu` : ''}`,
     recommendation: '',

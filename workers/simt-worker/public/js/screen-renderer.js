@@ -9,6 +9,7 @@ import { renderWeaponChronicleCard } from './weapon-chronicle-card.js';
 import { renderCraftsRpgHeader, renderCraftsRpgSection } from './crafts-rpg-panel.js';
 import { renderRealmGateDeck } from './realm-gate-deck.js';
 import { renderAbodeDioramaSection } from './abode-diorama.js';
+import { renderCompanionSanctuary } from './companion-sanctuary-card.js';
 
 const commandListForCrafts = (row) => (Array.isArray(row?.commands) ? row.commands : []).some((cmd) => /^(workshop:(upgrade|craft|study)|alchemy:(brew|study))/.test(String(cmd?.id || '')));
 
@@ -388,6 +389,9 @@ export class ScreenRenderer {
     }
 
     if (screen.familyTree) this.bodyEl.appendChild(familyTree(screen.familyTree));
+    if (screen.companionSanctuary) {
+      this.bodyEl.appendChild(renderCompanionSanctuary(screen.companionSanctuary, (cmd) => this.triggerCommand(cmd)));
+    }
 
     const chipCommands = showSheet ? [] : commandsForChip(screen.commands, this.activeChip).filter((cmd) => !cmd.counter || cmd.counter === this.counter);
     if (!isRpgCraftsHeader && chipCommands.length > 0) {
