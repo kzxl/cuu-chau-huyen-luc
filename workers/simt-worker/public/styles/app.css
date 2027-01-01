@@ -7391,6 +7391,17 @@ button:is(.city-governor, .urgent-row):focus-visible,
   background: var(--jade-soft);
   color: var(--jade);
 }
+.qi-pill.qi-grand {
+  border-color: var(--gold);
+  background: var(--mystic-gold-soft);
+  color: var(--gold);
+}
+.qi-resonance-line {
+  margin: 6px 0 8px;
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
 .qi-kpis {
   display: flex;
   flex-wrap: wrap;
@@ -7425,6 +7436,10 @@ button:is(.city-governor, .urgent-row):focus-visible,
 .qi-lane.is-locked {
   opacity: 0.62;
   background: var(--surface-sunk);
+}
+.qi-lane.is-resonant {
+  border-color: var(--jade);
+  box-shadow: inset 2px 0 0 var(--jade);
 }
 .qi-lane-name {
   flex: 0 0 82px;
@@ -7465,6 +7480,18 @@ button:is(.city-governor, .urgent-row):focus-visible,
   background: var(--surface-elevated);
   color: var(--ink);
   font-weight: 600;
+}
+.qi-temper-badge {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 5px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--ink-secondary);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  vertical-align: middle;
 }
 .qi-slot.is-scarred {
   border-color: var(--seal);

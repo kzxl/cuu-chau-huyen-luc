@@ -41,14 +41,17 @@ export function renderQiCircuitPanel(dto, skills = {}, triggerCommand = () => {}
     select.addEventListener('change', () => fire(triggerCommand, `qi_circuit:origin:${select.value}`, `Đan Điền: ${ELEMENT_NAMES[select.value]}`));
     origin.append(select); head.append(origin);
     if (ev.smallCycleActive) head.append(el('span', 'qi-pill qi-active', 'Tiểu Chu Thiên'));
+    if (ev.resonance?.grandCycleActive) head.append(el('span', 'qi-pill qi-grand', 'Đại Chu Thiên'));
     if (ev.keystone === 'reverse_cycle') head.append(el('span', 'qi-pill', ev.heartDemonBand === 'sweet_spot' ? 'Ma Mạch 30–60' : ev.heartDemonBand === 'backlash' ? 'Loạn Khí >60' : 'Thuận Đạo'));
     const kpis = el('div', 'qi-kpis');
     [['+Lực', ev.bonuses?.combatBonus], ['+Tu vi%', ev.bonuses?.expBonusPct], ['+Đột phá%', ev.bonuses?.breakthroughPct], ['Xung khắc', ev.clashCount], ['Sẹo', ev.scarredCount]].forEach(([k, v]) => kpis.append(el('span', 'qi-kpi tabular', `${k} ${v ?? 0}`)));
     head.append(kpis);
     root.append(head);
+    if (ev.resonance?.summaryVi) root.append(el('p', 'qi-resonance-line', ev.resonance.summaryVi));
     const rows = el('div', 'qi-lanes');
+    const activeLaneKeys = new Set(ev.resonance?.activeLaneKeys || []);
     for (const lane of data.lanes || []) {
-      const row = el('div', `qi-lane${lane.lockedByKeystone ? ' is-locked' : ''}`);
+      const row = el('div', `qi-lane${lane.lockedByKeystone ? ' is-locked' : ''}${activeLaneKeys.has(lane.key) ? ' is-resonant' : ''}`);
       const skill = equipped[lane.skillSlot];
       const skillName = typeof skill === 'string' ? names.get(skill) : skill?.nameVi || skill?.name || names.get(skill?.id);
       row.append(el('div', 'qi-lane-name', lane.nameVi), el('div', 'qi-lane-skill', skillName || `Ô kỹ năng #${Number(lane.skillSlot) + 1}`));
@@ -56,6 +59,7 @@ export function renderQiCircuitPanel(dto, skills = {}, triggerCommand = () => {}
         if (i) row.append(el('span', 'qi-flow', '→'));
         const elCls = slot.element ? ` el-${slot.element}` : '';
         const chip = button(slot.nameVi || `Huyệt ${i + 1}`, `qi-slot${slot.nodeId ? ' is-filled' : ''}${slot.scarred ? ' is-scarred' : ''}${elCls}`, () => { selected = [lane.key, i]; drawPicker(); }, slot.summaryVi || 'Chọn huyệt');
+        if (Number(slot.temper) > 0) chip.append(el('span', 'qi-temper-badge', `Tôi ×${slot.temper}`));
         row.append(chip);
         if (i < 2 && lane.slots[i]?.nodeId && lane.slots[i + 1]?.nodeId) {
           const swapBtn = button('⇄', 'qi-swap', () => fire(triggerCommand, `qi_circuit:swap:${lane.key}:${i}:${i + 1}`, `Đổi chỗ huyệt ${i + 1} ⇄ ${i + 2}`), `Đổi vị trí huyệt ${i + 1} và ${i + 2}`);
