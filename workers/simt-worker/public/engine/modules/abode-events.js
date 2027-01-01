@@ -215,7 +215,17 @@ export function applyAbodeThreat(state, { severity = 1, sourceLabel = 'Yêu tri�
   const wardLevel = abode.founded ? Math.max(0, Math.min(5, Math.trunc(Number(abode.facilities?.wardArray) || 0))) : 0;
   const activeWard = getActiveAbodeWard(state);
   const wardBonus = activeWard?.active ? Math.max(0, Number(activeWard.ambushReductionPct) || 0) * 0.2 : 0;
-  const mitigationPct = Math.min(100, wardLevel * 18 + wardBonus);
+  const retainers = state.social?.retainers || [];
+  const retainerMitigationPct = Math.min(30, (abode.assignedRetainerIds || []).reduce((total, npcId) => {
+    const npcState = state.worldSim?.npcStates?.[npcId] ?? state.worldSim?.npcStates?.[String(npcId)];
+    if (npcState?.alive === false || npcState?.dead === true) return total;
+    const hero = HERO_NPCS.find((candidate) => Number(candidate.id) === Number(npcId));
+    if (!hero) return total;
+    const war = Math.max(0, Number(hero.stats?.war) || 0);
+    const ldr = Math.max(0, Number(hero.stats?.ldr) || 0);
+    return total + Math.round(Math.max(4, ((war + ldr) / 2) * 0.16));
+  }, 0));
+  const mitigationPct = Math.min(100, wardLevel * 18 + wardBonus + retainerMitigationPct);
   const defended = mitigationPct >= threat * 20;
   const lossPct = defended ? 0 : Math.max(0, Math.round((threat * 8) * (1 - mitigationPct / 100)));
   const lostExp = Math.min(Math.max(0, Math.trunc(Number(abode.storedExp) || 0)), Math.floor((Number(abode.storedExp) || 0) * lossPct / 100));
@@ -224,11 +234,27 @@ export function applyAbodeThreat(state, { severity = 1, sourceLabel = 'Yêu tri�
   abode.storedExp = Math.max(0, (Number(abode.storedExp) || 0) - lostExp);
   abode.storedHerbs = Math.max(0, (Number(abode.storedHerbs) || 0) - lostHerbs);
   abode.storedBeastMats = Math.max(0, (Number(abode.storedBeastMats) || 0) - lostBeastMats);
+  const defenderNames = retainerMitigationPct > 0
+    ? (abode.assignedRetainerIds || []).flatMap((npcId) => {
+      const npcState = state.worldSim?.npcStates?.[npcId] ?? state.worldSim?.npcStates?.[String(npcId)];
+      if (npcState?.alive === false || npcState?.dead === true) return [];
+      const retainer = retainers.find((candidate) => Number(candidate.npcId) === Number(npcId));
+      return retainer?.nameVi ? [retainer.nameVi] : [];
+    })
+    : [];
+  const defenderNote = defenderNames.length ? ` Môn đồ ${defenderNames.join(', ')} cùng trấn thủ.` : '';
   const message = defended
-    ? `${abode.nameVi || 'Động Phủ'} đẩy lui ${sourceLabel} (cấp ${threat}); Hộ Sơn Đại Trận bảo toàn kho tàng và môn đồ.`
-    : `${sourceLabel} (cấp ${threat}) làm thất thoát ${lostExp} Tu Vi, ${lostHerbs} Dược Thảo và ${lostBeastMats} Yêu Tài; nguy cơ môn đồ bị thương đã giảm ${mitigationPct}%.`;
+    ? `${abode.nameVi || 'Động Phủ'} đẩy lui ${sourceLabel} (cấp ${threat}); Hộ Sơn Đại Trận bảo toàn kho tàng và môn đồ.${defenderNote}`
+    : `${sourceLabel} (cấp ${threat}) làm thất thoát ${lostExp} Tu Vi, ${lostHerbs} Dược Thảo và ${lostBeastMats} Yêu Tài; nguy cơ môn đồ bị thương đã giảm ${mitigationPct}%.${defenderNote}`;
+  const previousDefenseStats = abode.defenseStats && typeof abode.defenseStats === 'object' ? abode.defenseStats : {};
+  abode.defenseStats = {
+    repelled: Math.max(0, Math.trunc(Number(previousDefenseStats.repelled) || 0)) + (defended ? 1 : 0),
+    breached: Math.max(0, Math.trunc(Number(previousDefenseStats.breached) || 0)) + (defended ? 0 : 1),
+    lastThreatDay: state.clock?.dayIndex ?? 0,
+    lastSourceLabel: String(sourceLabel || 'Yêu triều')
+  };
   logChronicle(state, defended ? 'Hộ Sơn Đại Trận đẩy lui yêu triều' : 'Động Phủ chịu yêu triều', message, abode.cityId);
-  return { defended, mitigationPct, lostExp, lostHerbs, lostBeastMats, message };
+  return { defended, mitigationPct, retainerMitigationPct, defenderNames, lostExp, lostHerbs, lostBeastMats, message };
 }
 
 export function foundAbode(state) {

@@ -273,7 +273,8 @@ export function tickGateDays(state, days) {
       const candidate = HERO_NPCS.find((npc) => {
         const loc = Number(sim.npcLocations?.[npc.id] ?? sim.npcLocations?.[String(npc.id)] ?? npc.cityId ?? 0);
         const st = sim.npcStates?.[npc.id] ?? sim.npcStates?.[String(npc.id)];
-        return loc === g.anchorCityId && (st?.realmTier ?? 1) >= (g.minRealmTier ?? 0);
+        return loc === g.anchorCityId && st?.alive !== false && st?.dead !== true
+          && (st?.realmTier ?? 1) >= (g.minRealmTier ?? 0);
       });
       if (candidate && roll(state, 1, 100) <= 35) {
         const st = sim.npcStates?.[candidate.id] ?? sim.npcStates?.[String(candidate.id)];

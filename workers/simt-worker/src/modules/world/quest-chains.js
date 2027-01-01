@@ -100,7 +100,50 @@ export function advanceQuestChainAct(state, chainId, choiceKey = 'study') {
 }
 
 export function getActiveMapClues(state) {
-  return ensureQuestChainsState(state).active.flatMap((run) => run.clues.filter((c) => !c.verified && c.expiresDay >= (Number(state.clock?.dayIndex) || 0)).map(clueDto));
+  const active = state?.worldSim?.questChains?.active;
+  if (!Array.isArray(active)) return [];
+  const today = dayOf(state);
+  return active.flatMap((run) => Array.isArray(run?.clues)
+    ? run.clues.filter((c) => !c.verified && c.expiresDay >= today).map(clueDto)
+    : []);
+}
+
+/** Refreshes or archives active runs whose latest unverified clue has expired. */
+export function reconcileExpiredQuestChains(state, options = {}) {
+  if (!state || typeof state !== 'object') return [];
+  const store = ensureQuestChainsState(state);
+  const today = dayOf(state);
+  const changed = [];
+  for (const run of [...store.active]) {
+    const clues = Array.isArray(run?.clues) ? run.clues : [];
+    const clue = [...clues].reverse().find((item) => !item?.verified);
+    if (!clue || !(Number(clue.expiresDay) < today)) continue;
+    if (options.archive === true || (Number(run.refreshCount) || 0) >= 2) {
+      store.active.splice(store.active.indexOf(run), 1);
+      run.completed = false;
+      run.expiredDay = today;
+      run.status = 'stalled_archived';
+      store.archived.push(run);
+      store.archived = store.archived.slice(-12);
+      const def = QUEST_CHAINS.find((item) => item.id === run.chainId);
+      logChronicle(state, `Quest chain stalled: ${def?.titleVi || run.chainId}`, `Expired clue archived on day ${today}.`, clue.cityId);
+      changed.push(run);
+      continue;
+    }
+    clue.expired = true;
+    run.refreshCount = (Number(run.refreshCount) || 0) + 1;
+    const def = QUEST_CHAINS.find((item) => item.id === run.chainId);
+    const actDef = def?.acts?.[run.act - 1];
+    const refreshed = {
+      id: `${run.id}-a${run.act}-r${run.refreshCount}`, chainId: run.chainId, act: run.act,
+      totalActs: run.totalActs, titleVi: actDef?.titleVi || clue.titleVi, cityId: actDef?.cityId || clue.cityId,
+      reliability: reliability(state, run.act), verified: false, expiresDay: today + 45,
+      choices: [{ key: 'study', label: 'Khảo cứu kỹ' }, { key: 'rush', label: 'Tiến nhanh' }]
+    };
+    run.clues.push(refreshed);
+    changed.push(run);
+  }
+  return changed;
 }
 
 /**
@@ -125,6 +168,7 @@ export function matchChainForClue(clue) {
  */
 export function linkUnlockedClueToChain(state, clue) {
   if (!state || typeof state !== 'object') return null;
+  reconcileExpiredQuestChains(state);
   const def = matchChainForClue(clue);
   if (!def) return null;
   const store = ensureQuestChainsState(state);

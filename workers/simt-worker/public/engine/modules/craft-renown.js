@@ -1,6 +1,7 @@
 import { HERO_NPCS, findHero } from './character-data.js';
 import { adjustNpcGrudge } from './world-sim/npcs.js';
 import { transferProvenanceToNpc, claimBagProvenance } from './gear-provenance.js';
+import { chargeLiquid, payLiquid } from '../core/ledger.js';
 
 export const CRAFT_DISCIPLINES = Object.freeze(['forging', 'alchemy', 'talisman', 'cooking']);
 export const CRAFT_STANDING_TIERS = Object.freeze([
@@ -15,6 +16,20 @@ export const MAX_ACTIVE_REQUESTS = 2, MAX_PENDING_REQUESTS = 3, MAX_SEEKING_HERO
 export const NPC_REQUEST_COOLDOWN_DAYS = 30, RARE_REQUEST_COOLDOWN_DAYS = 10;
 const day = s => Math.max(0, Math.trunc(Number(s.clock?.dayIndex) || 0));
 const n = v => Number.isFinite(Number(v)) ? Number(v) : 0;
+function creditCraftReward(state, amount, code, desc) {
+  if (Number.isFinite(Number(state.ledger?.liquid)) && Array.isArray(state.ledger?.entries)) {
+    return payLiquid(state, amount, code, desc, 'craft_renown');
+  }
+  state.ledger ??= {};
+  state.ledger.cash = n(state.ledger.cash) + amount;
+}
+function debitCraftFee(state, amount, code, desc) {
+  if (Number.isFinite(Number(state.ledger?.liquid)) && Array.isArray(state.ledger?.entries)) {
+    return chargeLiquid(state, amount, code, desc, 'craft_renown');
+  }
+  state.ledger ??= {};
+  state.ledger.cash = n(state.ledger.cash) - amount;
+}
 export function ensureCraftRenownState(state) {
   state.player ??= {};
   const c = state.player.craftRenown ??= {};
@@ -74,7 +89,7 @@ export function tickCraftGravity(state) {
  const d=day(state); c.requests=c.requests.filter(r=>!['completed','failed','declined','expired'].includes(r.status)||d-r.expiresDay<=15);
  for(const r of c.requests) if(['pending','active'].includes(r.status)&&d>r.expiresDay){r.status='expired';c.rep[r.discipline]-=3;adjustNpcGrudge(state,r.npcId,10,'ủy thác quá hạn');}
  let count=0; for(const npc of HERO_NPCS){if(count>=MAX_SEEKING_HEROES)break; const st=world.npcStates[npc.id]; if(st?.goal==='seek_craft')count++;}
- if(count<MAX_SEEKING_HEROES) for(const discipline of CRAFT_DISCIPLINES){if(!computeGravityPull(state,discipline).active)continue;for(const npc of HERO_NPCS){const st=world.npcStates[npc.id];if(count>=MAX_SEEKING_HEROES)break;if(st?.goal==='seek_craft'||n(c.npcCooldowns[npc.id])+NPC_REQUEST_COOLDOWN_DAYS>d)continue; st.goal='seek_craft';st.goalTargetId=state.court?.founded&&computeCraftRenown(state,discipline).score>=60?state.court.founded.cityId:state.player.currentCityId;st.craftDiscipline=discipline;count++;break;}}
+ if(count<MAX_SEEKING_HEROES) for(const discipline of CRAFT_DISCIPLINES){if(!computeGravityPull(state,discipline).active)continue;for(const npc of HERO_NPCS){const st=world.npcStates[npc.id];if(count>=MAX_SEEKING_HEROES)break;if(st?.alive===false||st?.dead===true||st?.goal==='seek_craft'||(c.npcCooldowns[npc.id]!=null&&n(c.npcCooldowns[npc.id])+NPC_REQUEST_COOLDOWN_DAYS>d))continue; st.goal='seek_craft';st.goalTargetId=state.court?.founded&&computeCraftRenown(state,discipline).score>=60?state.court.founded.cityId:state.player.currentCityId;st.craftDiscipline=discipline;count++;break;}}
  return c.requests;
 }
 export function previewCraftRequestCommand(state,id){const [,action,key]=String(id).split(':');const r=(state.player?.craftRenown?.requests??[]).find(x=>x.id===key);return r?`${action} ủy thác ${r.npcNameVi} (${r.discipline}).`:'Không tìm thấy ủy thác.';}
@@ -82,8 +97,8 @@ export function executeCraftRequestCommand(state,id){const [,action,key]=String(
  if(action==='accept'){if(c.requests.filter(x=>x.status==='active').length>=MAX_ACTIVE_REQUESTS)return{ok:false,message:'Đã đủ ủy thác đang làm.'};r.status='active';r.expiresDay=day(state)+Math.max(30,21+(Number(r.tier)||0)*10);state.social??={};state.social.affinity??={};state.social.affinity[r.npcId]=Math.max(0,Math.min(100,(Number(state.social.affinity[r.npcId])||0)+2));}
  else if(action==='haggle'){const npc=findHero(r.npcId),traits=[npc?.trait,npc?.personality,npc?.temperament].join(' ').toLowerCase(),bias=/arrogant|scheming|kiêu|xảo/.test(traits)?-20:/generous|kind|hào sảng|nhân hậu/.test(traits)?12:0;const charm=n(state.player?.attributes?.cha??state.player?.charm??state.player?.attributes?.charm);const roll=((n(state.rngState)*1664525+1013904223)>>>0)%100;const success=roll<Math.max(15,Math.min(90,45+charm+bias));if(success){if(roll%2){r.rewardCash=Math.ceil(r.rewardCash*1.25);}else{r.rewardFame+=4;r.rewardGuildXp+=5;}}else if(/arrogant|scheming|kiêu|xảo/.test(traits))adjustNpcGrudge(state,r.npcId,5,'mặc cả thất lễ');}
  else if(action==='decline'){r.status='declined';adjustNpcGrudge(state,r.npcId,4*(r.patronTier==='elder'?2:r.isDemonic?1.5:1),'từ chối ủy thác');}
- else if(action==='abandon'||action==='compensate'){r.status='failed';if(action==='compensate')state.ledger.cash=n(state.ledger?.cash)-Math.ceil(n(r.escrowMaterial?.refValue)*1.5);else{c.rep[r.discipline]-=15;adjustNpcGrudge(state,r.npcId,15,'bỏ dở ủy thác');}}
- else if(action==='deliver'||action==='deliver_flawed'){if(action==='deliver_flawed'){const npc=findHero(r.npcId),int=n(npc?.intelligence??npc?.attributes?.int);const roll=((n(state.rngState)*1664525+1013904223)>>>0)%100;const detected=roll<Math.max(10,Math.min(95,45+int));r.status='failed';if(detected){adjustNpcGrudge(state,r.npcId,30,'phát hiện giao phẩm lỗi');c.rep[r.discipline]-=8;state.player.fame=Math.max(0,n(state.player.fame)-15);}else{state.karma??={};state.karma.virtue=n(state.karma.virtue)+(r.isDemonic?1:0);state.karma.sin=n(state.karma.sin)+(r.isDemonic?0:1);}}else{r.status='completed';c.completedCount=n(c.completedCount)+1;r.completedDay=day(state);state.bag??={};state.bag[r.itemId]=Math.max(0,n(state.bag[r.itemId])-r.qty);state.ledger??={};state.ledger.cash=n(state.ledger.cash)+r.rewardCash;state.player.fame=n(state.player.fame)+r.rewardFame;c.rep[r.discipline]+=6;if(r.requireMasterSeal){const rec=claimBagProvenance(state,r.itemId);if(rec)transferProvenanceToNpc(state,rec,{npcId:r.npcId,npcNameVi:r.npcNameVi});}if(r.discipline==='cooking')c.feastsServed++;}}
+ else if(action==='abandon'||action==='compensate'){r.status='failed';if(action==='compensate')debitCraftFee(state,Math.ceil(n(r.escrowMaterial?.refValue)*1.5),'CRAFT.COMPENSATE','Bồi thường ủy thác chế tác');else{c.rep[r.discipline]-=15;adjustNpcGrudge(state,r.npcId,15,'bỏ dở ủy thác');}}
+ else if(action==='deliver'||action==='deliver_flawed'){if(action==='deliver_flawed'){const npc=findHero(r.npcId),int=n(npc?.intelligence??npc?.attributes?.int);const roll=((n(state.rngState)*1664525+1013904223)>>>0)%100;const detected=roll<Math.max(10,Math.min(95,45+int));r.status='failed';if(detected){adjustNpcGrudge(state,r.npcId,30,'phát hiện giao phẩm lỗi');c.rep[r.discipline]-=8;state.player.fame=Math.max(0,n(state.player.fame)-15);}else{state.karma??={};state.karma.virtue=n(state.karma.virtue)+(r.isDemonic?1:0);state.karma.sin=n(state.karma.sin)+(r.isDemonic?0:1);}}else{r.status='completed';c.completedCount=n(c.completedCount)+1;r.completedDay=day(state);state.bag??={};const cityId=r.cityId??state.player.currentCityId;if(state.bag?.[cityId]?.[r.itemId]!=null&&state.bag[r.itemId]==null)state.bag[cityId][r.itemId]=Math.max(0,n(state.bag[cityId][r.itemId])-r.qty);else state.bag[r.itemId]=Math.max(0,n(state.bag[r.itemId])-r.qty);creditCraftReward(state,r.rewardCash,'CRAFT.REWARD','Phần thưởng ủy thác chế tác');state.player.fame=n(state.player.fame)+r.rewardFame;c.rep[r.discipline]+=6;if(r.requireMasterSeal){const rec=claimBagProvenance(state,r.itemId);if(rec)transferProvenanceToNpc(state,rec,{npcId:r.npcId,npcNameVi:r.npcNameVi});}if(r.discipline==='cooking')c.feastsServed++;}}
  return{ok:true,message:`Ủy thác ${r.status}.`};}
 export const CRAFT_PATRONAGE_HEADING = 'Khách Cầu Nghệ · Ủy Thác Danh Sư';
 /** Read-only screen section; empty (and hidden) until a patron request is pending or active. */
