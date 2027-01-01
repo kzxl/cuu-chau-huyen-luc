@@ -3,7 +3,7 @@ import { SimError } from '../core/state.js';
 import { addBagItem, bagQty } from '../core/inventory-bag.js';
 import { findItem } from './economy-data.js';
 import { computeSocketBonuses, ensureSockets, getSlotSocketView } from './talisman-socketing.js';
-import { ARTIFACT_GRADES, KI_UAN_PER_TARGET_GRADE, MAX_ARTIFACT_GRADE, computeArtifactBonuses, ensureArtifactState } from './artifact-abode-wards.js';
+import { ARTIFACT_GRADES, ARTIFACT_CHARGE_PER_TARGET_GRADE, MAX_ARTIFACT_GRADE, computeArtifactBonuses, ensureArtifactState } from './artifact-abode-wards.js';
 import { computeWorkshopArtifactBonuses, syncWorkshopCachedBonuses } from './crafting-workshop.js';
 import { executeTreasureCommand, isTreasureCommand, previewTreasureCommand, treasureStat, treasureView } from './treasures.js';
 import { ensureGearMemory, purgeStowedGear, restoreGear, stowGear, stowedGrade } from './gear-memory.js';
@@ -191,7 +191,7 @@ function lifelongWeaponView(state, slotKey, worn, grade, isNatal, baseName) {
       nextGrade,
       nextGradeNameVi: nextGrade != null ? ARTIFACT_GRADES[nextGrade]?.nameVi ?? null : null,
       kiUan: chronicle?.kiUan ?? 0,
-      kiUanCost: nextGrade != null ? KI_UAN_PER_TARGET_GRADE * nextGrade : null,
+      kiUanCost: nextGrade != null ? ARTIFACT_CHARGE_PER_TARGET_GRADE * nextGrade : null,
       canRefine: safeGrade < MAX_ARTIFACT_GRADE,
       isNatal: Boolean(isNatal),
       scarsCount: chronicle?.scars.length ?? 0,

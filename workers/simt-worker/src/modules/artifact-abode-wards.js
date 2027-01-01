@@ -34,12 +34,12 @@ export const REBOND_HEART_DEMON = 12;
 export const REBOND_FOUNDATION_LOSS = 5;
 /** Re-binding a piece that holds a dormant spirit (Khí Linh ngủ) costs one spirit level instead of REBOND_SPIRIT_LOSS. */
 export const DORMANT_SPIRIT_LOSS = 1;
-/** Dung Luyện / Thực Binh: Khí Uẩn gained per devoured copy is DEVOUR_BASE_KI_UAN + DEVOUR_KI_UAN_PER_GRADE * grade. */
-export const DEVOUR_BASE_KI_UAN = 20;
-export const DEVOUR_KI_UAN_PER_GRADE = 40;
+/** Dung Luyện / Thực Binh: Khí Uẩn gained per devoured copy is DEVOUR_BASE_ARTIFACT_CHARGE + DEVOUR_ARTIFACT_CHARGE_PER_GRADE * grade. */
+export const DEVOUR_BASE_ARTIFACT_CHARGE = 20;
+export const DEVOUR_ARTIFACT_CHARGE_PER_GRADE = 40;
 export const DEVOUR_FAME_SHARE = 0.25;
-/** Khí Uẩn that replaces one missing material group when refining to grade G is KI_UAN_PER_TARGET_GRADE * G. */
-export const KI_UAN_PER_TARGET_GRADE = 40;
+/** Khí Uẩn that replaces one missing material group when refining to grade G is ARTIFACT_CHARGE_PER_TARGET_GRADE * G. */
+export const ARTIFACT_CHARGE_PER_TARGET_GRADE = 40;
 /** Sửa Binh: mending one scar. */
 export const MEND_FEE = 120;
 export const MEND_QI_COST = 10;
@@ -315,7 +315,7 @@ export function refineArtifactSlot(state, slotKey) {
   }
   const cityId = cityNow(state);
   const { picks, missing } = resolveMaterials(state, cityId, next.reqMaterials);
-  const kiUanCost = KI_UAN_PER_TARGET_GRADE * next.grade;
+  const kiUanCost = ARTIFACT_CHARGE_PER_TARGET_GRADE * next.grade;
   const record = wornRecord(state, slot.key);
   // Khí Uẩn may stand in for exactly one missing group, never for every group.
   const useKiUan = missing.length === 1 && next.reqMaterials.length > 1
@@ -362,7 +362,7 @@ export function refineArtifactSlot(state, slotKey) {
 
 /**
  * Dung Luyện / Thực Binh: the worn piece devours one spare gear copy from the current city bag.
- * Gains Khí Uẩn (DEVOUR_BASE_KI_UAN + DEVOUR_KI_UAN_PER_GRADE * devoured grade) and a share of the devoured copy's fame.
+ * Gains Khí Uẩn (DEVOUR_BASE_ARTIFACT_CHARGE + DEVOUR_ARTIFACT_CHARGE_PER_GRADE * devoured grade) and a share of the devoured copy's fame.
  */
 export function devourWeaponIntoSlot(state, slotKey, sacrificeItemId) {
   const slot = resolveSlot(state, slotKey);
@@ -383,7 +383,7 @@ export function devourWeaponIntoSlot(state, slotKey, sacrificeItemId) {
   const sacrificedGrade = Math.max(0, Math.min(MAX_ARTIFACT_GRADE, Math.trunc(Number(stowed?.grade) || 0)));
   const sacrificedRecord = stowed?.[SOUL_FIELD] ?? droppedBag[0] ?? null;
   const sacrificedFame = Math.max(0, Number(sacrificedRecord?.fameScore) || 0);
-  const kiUanGain = DEVOUR_BASE_KI_UAN + DEVOUR_KI_UAN_PER_GRADE * sacrificedGrade;
+  const kiUanGain = DEVOUR_BASE_ARTIFACT_CHARGE + DEVOUR_ARTIFACT_CHARGE_PER_GRADE * sacrificedGrade;
   const fameGain = Math.round(sacrificedFame * DEVOUR_FAME_SHARE);
   const record = ensureSlotProvenance(state, slot.key, state.player.equipment[slot.key]);
   if (record) ensureChronicleFields(record);
@@ -589,7 +589,7 @@ export function previewArtifactCommand(state, commandId) {
     const next = ARTIFACT_GRADES[current + 1];
     const mats = next.reqMaterials.map((r) => `${r.qty} ${r.itemIds.map(itemLabel).join(' / ')}`).join(', ');
     const kiUan = Math.trunc(Number(wornRecord(state, slot.key)?.kiUan) || 0);
-    const kiUanCost = KI_UAN_PER_TARGET_GRADE * next.grade;
+    const kiUanCost = ARTIFACT_CHARGE_PER_TARGET_GRADE * next.grade;
     const kiUanVi = next.reqMaterials.length > 1 && kiUan >= kiUanCost
       ? ` Có thể dùng ${kiUanCost} Khí Uẩn (hiện ${kiUan}) thay một nhóm nguyên liệu còn thiếu.`
       : '';
@@ -601,7 +601,7 @@ export function previewArtifactCommand(state, commandId) {
     const stack = state.player?.gearMemory?.stowed?.[String(id)];
     // Upper estimate: the most upgraded spare is devoured first.
     const grade = Array.isArray(stack) ? Math.max(0, ...stack.map((r) => Math.trunc(Number(r?.grade) || 0))) : 0;
-    const gain = DEVOUR_BASE_KI_UAN + DEVOUR_KI_UAN_PER_GRADE * Math.min(MAX_ARTIFACT_GRADE, grade);
+    const gain = DEVOUR_BASE_ARTIFACT_CHARGE + DEVOUR_ARTIFACT_CHARGE_PER_GRADE * Math.min(MAX_ARTIFACT_GRADE, grade);
     return `${slotItemName(state, slot)} dung luyện 1 ${itemLabel(id)} dư trong túi: khoảng +${gain} Khí Uẩn và ${Math.round(DEVOUR_FAME_SHARE * 100)}% danh vọng khí của món bị nuốt. Món bị nuốt mất vĩnh viễn (0 ngày).`;
   }
   if (cmd.verb === 'mend') {
