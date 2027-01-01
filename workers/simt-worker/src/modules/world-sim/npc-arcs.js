@@ -11,6 +11,8 @@ import { createRng } from '../../core/rng.js';
 import { DAYS_PER_YEAR, REALM_LIFESPAN_MAX } from '../../core/time-balance.js';
 import { HERO_NPCS } from '../character-data.js';
 import { DEMONIC_FACTION_IDS } from '../craft-renown.js';
+import { findItem } from '../economy-data.js';
+import { MAX_NPC_TIER3_LEGENDS as MAX_TIER3_ARTIFACTS, QUALITY_TIERS } from '../gear-provenance.js';
 import { fnv1a, heroAgeAtCampaignStart } from '../companion/life-log.js';
 import { inferNpcDaoPath, parseNpcRealmTier } from './npcs.js';
 
@@ -88,6 +90,12 @@ const MAX_HEIRS_PER_PAIR = 2;
 const RIVAL_CHANCE = 0.02;
 const DUEL_CHANCE = 0.1;
 const DUEL_POWER_BUMP = 5;
+/** Power gap (pre-bump powerScore) at which a duel may turn lethal, and the chance it does. */
+const SLAY_POWER_GAP = 45;
+const SLAY_CHANCE = 0.2;
+/** Fame a plundered artifact gains when it changes hands; Tier-3 (divine) starts at TIER3_FAME. */
+const SLAY_ARTIFACT_FAME = 5;
+const TIER3_FAME = 100;
 
 const int = (value, fallback = 0) => {
   const n = Math.trunc(Number(value));
@@ -349,7 +357,7 @@ function fallbackPushLife(npc, entry) {
  * Uses an isolated RNG; never touches `state.rngState`. Returns per-kind counts.
  */
 export function reconcileNpcArcs(state, year, dayIndex, helpers = {}) {
-  const result = { year: int(year, 0), mates: 0, heirs: 0, mentors: 0, rivals: 0, duels: 0 };
+  const result = { year: int(year, 0), mates: 0, heirs: 0, mentors: 0, rivals: 0, duels: 0, slain: 0 };
   const world = state?.worldSim;
   if (!world || !Array.isArray(world.dynamicNpcs)) return result;
   const y = int(year, 0);
@@ -455,15 +463,125 @@ export function reconcileNpcArcs(state, year, dayIndex, helpers = {}) {
   // Duels between mutual living rivals.
   for (const a of living) {
     const b = a.rivalId != null ? byId.get(int(a.rivalId, 0)) : null;
-    if (!b || a.id > b.id || int(b.rivalId, 0) !== a.id) continue;
+    if (!b || !a.alive || !b.alive || a.id > b.id || int(b.rivalId, 0) !== a.id) continue;
     if (rng.next() >= DUEL_CHANCE) continue;
     const pa = int(a.powerScore, 0) + rng.nextInt(0, 60);
     const pb = int(b.powerScore, 0) + rng.nextInt(0, 60);
     const [winner, loser] = pa >= pb ? [a, b] : [b, a];
+    const gap = Math.abs(int(winner.powerScore, 0) - int(loser.powerScore, 0));
     winner.powerScore = int(winner.powerScore, 0) + DUEL_POWER_BUMP;
     log(winner, { code: 'npc.life.duel_win', params: { rivalId: loser.id, rival: loser.nameVi }, tag: 'duel' });
     result.duels += 1;
+    if (gap >= SLAY_POWER_GAP && rng.next() < SLAY_CHANCE) {
+      slayRival(world, winner, loser, y, log);
+      result.slain += 1;
+    }
   }
 
   return result;
+}
+
+/**
+ * A lopsided duel turns lethal: the loser dies, the winner plunders the loser's wielded NPC
+ * artifacts, and the loser's apprentices / mate / children swear vengeance on the winner.
+ */
+function slayRival(world, winner, loser, y, log) {
+  loser.alive = false;
+  loser.deathYear = y;
+  loser.deathCause = 'slain';
+  log(loser, { code: 'npc.life.slain_by', params: { rivalId: winner.id, rival: winner.nameVi }, tag: 'passing' });
+  log(winner, { code: 'npc.life.slew_rival', params: { rivalId: loser.id, rival: loser.nameVi }, tag: 'duel' });
+  if (int(winner.rivalId, 0) === loser.id) delete winner.rivalId;
+
+  // Artifact plunder: wielded artifacts change hands; fame bump respects the Tier-3 cap.
+  const artifacts = Array.isArray(world.npcArtifacts) ? world.npcArtifacts : [];
+  for (const art of artifacts) {
+    if (art?.st !== 'wielded' || int(art.w, 0) !== loser.id) continue;
+    const before = num(art.f, 0);
+    let fame = before + SLAY_ARTIFACT_FAME;
+    if (fame >= TIER3_FAME && before < TIER3_FAME
+      && artifacts.filter((x) => x && x !== art && x.st !== 'lost' && num(x.f, 0) >= TIER3_FAME).length >= MAX_TIER3_ARTIFACTS) {
+      fame = TIER3_FAME - 1;
+    }
+    art.w = winner.id;
+    art.wn = winner.nameVi;
+    art.f = fame;
+  }
+
+  // Generational vengeance: kin bound to the fallen swear a rivalry against the slayer.
+  for (const kin of world.dynamicNpcs) {
+    if (!kin || !kin.alive || kin.id === winner.id || kin.id === loser.id) continue;
+    const isApprentice = int(kin.mentorId, 0) === loser.id;
+    const isMate = int(kin.mateId, 0) === loser.id;
+    const isChild = Array.isArray(kin.parentNpcIds) && kin.parentNpcIds.includes(loser.id);
+    if (!isApprentice && !isMate && !isChild) continue;
+    if (isApprentice) delete kin.mentorId;
+    if (isMate) { delete kin.mateId; delete kin.mateYear; }
+    kin.rivalId = winner.id;
+    log(kin, { code: 'npc.life.sworn_vengeance', params: { rivalId: winner.id, rival: winner.nameVi, victim: loser.nameVi }, tag: 'rival' });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Read-only profile projection
+// ---------------------------------------------------------------------------
+
+function findHeroById(id) {
+  return HERO_NPCS.find((h) => h.id === id) ?? null;
+}
+
+/**
+ * Read-only profile projection for a hero or dynamic NPC: archetype, life stage, Dao wound,
+ * death cause, and works (forged NPC artifacts + held pills). Returns null for unknown ids.
+ * Never mutates state.
+ */
+export function getNpcProfileProjection(state, npcId) {
+  const id = int(npcId, 0);
+  if (id <= 0) return null;
+  const world = state?.worldSim ?? {};
+  const day = int(state?.clock?.dayIndex, 0);
+  const year = Math.floor(Math.max(0, day) / DAYS_PER_YEAR);
+  let actor = null;
+  if (id >= DYNAMIC_ID_BASE) {
+    const npc = Array.isArray(world.dynamicNpcs) ? world.dynamicNpcs.find((n) => n && n.id === id) : null;
+    if (!npc) return null;
+    actor = toDynamicActor(npc, year);
+  } else {
+    const hero = findHeroById(id);
+    if (!hero) return null;
+    actor = toHeroActor(state, hero, day, heroAlive(state, id));
+  }
+  const ref = actor.ref ?? null;
+  const works = [];
+  if (Array.isArray(world.npcArtifacts)) {
+    for (const art of world.npcArtifacts) {
+      if (!art || int(art.m, 0) !== id) continue;
+      works.push({
+        nameVi: findItem(int(art.t, 0))?.nameVi ?? 'Vô danh khí',
+        kind: 'weapon',
+        qualityNameVi: (QUALITY_TIERS[art.q] ?? QUALITY_TIERS.standard).nameVi,
+        lotCode: art.l ?? null,
+        status: art.st ?? null,
+      });
+    }
+  }
+  if (ref?.pills && typeof ref.pills === 'object' && !Array.isArray(ref.pills)) {
+    for (const [itemId, count] of Object.entries(ref.pills)) {
+      const n = int(count, 0);
+      if (n <= 0) continue;
+      works.push({ nameVi: findItem(int(itemId, 0))?.nameVi ?? `Đan #${itemId}`, kind: 'pill', qualityNameVi: `x${n}` });
+    }
+  }
+  const stage = actor.stage;
+  return {
+    id,
+    isHero: actor.isHero,
+    arc: actor.arc,
+    arcLabel: NPC_ARCHETYPES[actor.arc] ?? null,
+    stage,
+    stageLabel: LIFE_STAGES[stage] ?? null,
+    daoWoundYears: int(ref?.daoWoundYears, 0),
+    deathCause: ref?.deathCause ?? null,
+    works,
+  };
 }

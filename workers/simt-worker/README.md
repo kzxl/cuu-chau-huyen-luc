@@ -37,6 +37,13 @@ World-spawning gates have countdown timers and support Red Gate retreat locks, D
 
 Twenty heroes have personal names, with the older epithet kept as an alias (`src/modules/character-data.js`, `src/modules/npc-names.js`). They also have five personas, ally/rival ripple effects, memory tags, two-way proposals, proactive encounters, and roaming stalls (`src/modules/npc-interactions.js`). Deterministic quick Đàm đạo dialogue is provided by `src/modules/npc-dialogue.js`. Events expose structured multi-beat `beats[]` timelines through `src/modules/event-beats.js`.
 
+## NPC Life Arcs, Masterworks, Mortality & Legacy Tombs
+
+- Zero-byte derived 8 archetypes, 5 life stages, unified read-only actor projection (`getNpcProfileProjection`), sparse NPC–NPC bonds (`mateId`, `mentorId`, `rivalId`), and mortal rival duels with artifact plunder and generational vengeance (`src/modules/world-sim/npc-arcs.js`).
+- Natural old-age passing for non-companion heroes and dynamic NPCs, plus unescorted high-tier tribulation fatality and Dao wounds mitigated by pills or divine weapons (`src/modules/world-sim/npc-population.js`, `src/modules/world-sim/npcs.js`). Active Dao Companions remain managed by `src/modules/companion/core.js`.
+- Yearly NPC-forged divine weapons (`worldSim.npcArtifacts`, cap `24`, max `3` active Tier-3 legends) and high-tier alchemy (`26`/`27`/`112`–`114`, global cap `12`) with alchemist ally healing/gifting and surplus consignments (`src/modules/world-sim/npc-crafting.js`), merged into the shared `Thần Binh Phổ` with `[Người chơi]`/`[NPC]` badges and strict `creatorId === 'player'` renown/fame isolation (`src/modules/gear-provenance.js`, `src/modules/craft-renown.js`).
+- Estate inheritance, lost tomb relics (`worldSim.npcLegacies`, cap `6`), `npc_legacy_tomb` quest chain seeding, rival raiders, `duelNemesis` weapon seizure, consignment auction settlement with atomic seller wealth credits (`src/modules/world-sim/npc-legacy.js`, `src/modules/auction-nemesis.js`), and the read-only *Tiên Lộ Vẫn Lạc & Di Vật Cổ Mộ* chronicle section (`src/modules/hubs/chronicle-hub.js`).
+
 ## Court and a personal sect
 
 The court screen lets a cultivator found a named sect after reaching Kim Đan, 450 fame, and 2,000 linh thạch. The founder chooses the seat city. The system lives under `src/modules/social/` (`founded-sect.js`, `npc-directory.js`, `npc-favor.js`, `sect-office.js`) with thin compatibility re-exports in `src/modules/character/social-court.js`.
@@ -81,7 +88,7 @@ The local server listens at `http://127.0.0.1:5185/`. Use `http://127.0.0.1:5185
 
 ## Verification
 
-- `npm test`: **809 automated tests** covering deterministic engine behavior, Worker runtime constraints, the world catalogs, gameplay systems, crafting provenance & patronage, Dao Companion 2.0 & NPC life chronicles, Stroll & Exploration 2.0, next-gen dynamic NPC population & 4-tier sect rosters, time/lifespan balance & anti-spam, i18n parity, mobile layout invariants, browser storage, and save compatibility.
+- `npm test`: automated Node test suite (**809+** baseline tests plus `npc-arcs`, `npc-masterworks`, `npc-legacy-market`, and `npc-world-depth` suites) covering deterministic engine behavior, Worker runtime constraints, world catalogs, gameplay systems, crafting provenance & patronage, Dao Companion 2.0 & NPC life chronicles, Stroll & Exploration 2.0, next-gen dynamic NPC population & 4-tier sect rosters, NPC life arcs/mortality/tribulations/vendetta/masterworks/legacy tombs, time/lifespan balance & anti-spam, i18n parity, mobile layout invariants, browser storage, and save compatibility.
 - `npm run sync-assets`: verifies standalone assets and mirrors engine modules into `public/engine/` without deleting files.
 
 ## Deployment

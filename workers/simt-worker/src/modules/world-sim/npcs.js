@@ -327,6 +327,12 @@ export function simulateNpcs(state, world, rng, dayIndex) {
     const home = isCityId(npc.cityId) ? npc.cityId : 1;
     const roamable = citiesNear(home);
     const current = isCityId(world.npcLocations[npc.id]) ? int(world.npcLocations[npc.id], home) : home;
+    // Dao wounds heal one year per 360-day year boundary (sparse key deleted once healed).
+    if (st && st.daoWoundYears !== undefined && dayIndex % DAYS_PER_YEAR === 0) {
+      const left = int(st.daoWoundYears, 0) - 1;
+      if (left <= 0) delete st.daoWoundYears;
+      else st.daoWoundYears = left;
+    }
     if (st.goal === 'seek_craft') {
       if (current !== st.goalTargetId) world.npcLocations[npc.id] = stepTowardCity(current, st.goalTargetId);
       else { spawnCraftRequest(state, npc.id, st.craftDiscipline || 'forging'); st.goal = 'cultivate'; st.goalTargetId = home; }
@@ -372,7 +378,8 @@ export function simulateNpcs(state, world, rng, dayIndex) {
     // 3. Autonomous cultivation & breakthrough progression
     const tier = Math.min(4, Math.max(0, int(st.realmTier, 1)));
     const pathScale = st.daoPath === 'sword' || st.daoPath === 'body' ? 1.12 : st.daoPath === 'formation' ? 1.08 : 1;
-    st.expCarry = Math.max(0, Number(st.expCarry) || 0) + (REALM_EXP_PER_YEAR[tier] / 72) * 1.4 * pathScale * (0.7 + rng.next() * 0.8);
+    const woundScale = int(st.daoWoundYears, 0) > 0 ? 0.5 : 1;
+    st.expCarry = Math.max(0, Number(st.expCarry) || 0) + (REALM_EXP_PER_YEAR[tier] / 72) * 1.4 * pathScale * woundScale * (0.7 + rng.next() * 0.8);
     const expGain = Math.floor(st.expCarry);
     st.expCarry -= expGain;
     st.exp = int(st.exp, 0) + expGain;
@@ -450,6 +457,20 @@ export function simulateNpcs(state, world, rng, dayIndex) {
           } else {
             st.subStage = 3;
             st.exp = 40;
+            if (!hasActiveDaoCompanionBond(world, npc.id)) {
+              const stay = int(world.npcLocations[npc.id], home);
+              if (rollHeroTribulationDeath(state, world, npc, st, stay, dayIndex)) continue;
+              if (st.realmTier >= 2) {
+                st.daoWoundYears = st.realmTier >= 4 ? 2 : 1;
+                recordNpcLifeEvent(state, npc.id, {
+                  dayIndex,
+                  code: 'npc.life.dao_wound',
+                  params: { realm: NPC_REALM_NAMES[Math.min(5, st.realmTier)], years: st.daoWoundYears },
+                  cityId: stay,
+                  tag: 'dao_wound',
+                });
+              }
+            }
           }
         } else {
           st.subStage = 3;
@@ -517,6 +538,65 @@ function rollNpcOpportunity(state, world, npc, st, cityId, dayIndex, rng) {
   }
 }
 
+/** Hero tribulation mortality on an unescorted failed breakthrough, by realm tier (tiers < 3 are safe). */
+const HERO_TRIBULATION_DEATH_CHANCE = Object.freeze({ 3: 0.06, 4: 0.10 });
+
+/** True while the hero is bound to the player as an active (not yet passed) Dao Companion. */
+function hasActiveDaoCompanionBond(world, heroId) {
+  const bonds = world?.lineage?.bonds;
+  if (!Array.isArray(bonds)) return false;
+  return bonds.some((b) => int(b?.npcId, 0) === heroId && b?.passedDay == null);
+}
+
+/**
+ * Rolls Thiên Kiếp mortality for an unescorted failed breakthrough at realm tier >= 3. Uses an
+ * isolated RNG seeded from (npc.id, dayIndex) so the shared world `rng` stream is unchanged.
+ * On death, marks the sparse npcState deceased and publishes life log, chronicle, and world feed.
+ */
+function rollHeroTribulationDeath(state, world, npc, st, stay, dayIndex) {
+  const tier = int(st.realmTier, 1);
+  const chance = HERO_TRIBULATION_DEATH_CHANCE[Math.min(4, tier)] ?? 0;
+  if (tier < 3 || !(chance > 0)) return false;
+  if (createRng(fnv1a(`trib:${npc.id}:${dayIndex}`)).next() >= chance) return false;
+  st.alive = false;
+  st.deathYear = Math.floor(dayIndex / DAYS_PER_YEAR);
+  st.deathDay = dayIndex;
+  st.deathCause = 'tribulation';
+  st.goal = 'passed';
+  if (st.daoWoundYears !== undefined) delete st.daoWoundYears;
+  const realm = NPC_REALM_NAMES[Math.min(5, tier + 1)];
+  recordNpcLifeEvent(state, npc.id, {
+    dayIndex,
+    code: 'npc.life.tribulation_death',
+    params: { realm, tier },
+    cityId: stay,
+    tag: 'passing',
+  });
+  pushChronicle(state, {
+    dayIndex,
+    dateShort: dateShort(dayIndex),
+    title: `${npc.nameVi} vẫn lạc dưới Thiên Kiếp`,
+    narrative: `${npc.nameVi} độ kiếp ${realm} thất bại tại ${cityName(stay)}, thân tử đạo tiêu dưới lôi kiếp.`,
+    cityId: stay,
+    nameVi: cityName(stay),
+  });
+  if (!Array.isArray(world.worldFeed)) world.worldFeed = [];
+  const fid = Math.max(1, int(world.nextFeedId, 1));
+  world.nextFeedId = fid + 1;
+  world.worldFeed.push({
+    id: fid,
+    dayIndex,
+    dateShort: dateShort(dayIndex),
+    kind: 'passing',
+    cityId: stay,
+    npcId: npc.id,
+    titleVi: `${npc.nameVi} vẫn lạc`,
+    bodyVi: `Độ kiếp ${realm} thất bại, vẫn lạc dưới Thiên Kiếp tại ${cityName(stay)}.`,
+    tone: 'danger',
+  });
+  if (world.worldFeed.length > 24) world.worldFeed.splice(0, world.worldFeed.length - 24);
+  return true;
+}
 
 export function helpNpcBreakthrough(state, npcIdRaw) {
   const world = ensureCollections(state);
@@ -540,6 +620,8 @@ export function helpNpcBreakthrough(state, npcIdRaw) {
   st.exp = 0;
   st.escortExpiresDay = 0;
   st.goal = 'cultivate';
+  // Escorted breakthroughs are always safe and mend any lingering Dao wound.
+  if (st.daoWoundYears !== undefined) delete st.daoWoundYears;
   st.powerBonus = clampInt(int(st.powerBonus, 0) + 18, 0, 120);
 
   state.social.favors[npc.id] = clampInt(int(state.social.favors[npc.id] ?? state.social.favors[String(npc.id)], 0) + 35, 0, 100);

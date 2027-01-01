@@ -36,8 +36,15 @@ export const LIFE_EVENT_PRIORITY = Object.freeze({
   token: 45,
   memorial: 40,
   deed: 30,
+  tribulation_death: 100,
+  sworn_vengeance: 70,
+  slain: 100,
+  slew_rival: 68,
+  healed_by: 52,
+  gifted_pill: 50,
+  dao_wound: 48,
 });
-const MAJOR_TAGS = new Set(['passing', 'bond', 'breakthrough', 'weapon_legend', 'opportunity', 'forge_masterwork', 'legacy', 'disciple', 'mentor', 'npc_bond', 'mate', 'heir']);
+const MAJOR_TAGS = new Set(['passing', 'bond', 'breakthrough', 'weapon_legend', 'opportunity', 'forge_masterwork', 'legacy', 'disciple', 'mentor', 'npc_bond', 'mate', 'heir', 'tribulation_death', 'sworn_vengeance', 'slain', 'slew_rival']);
 
 /** Minimum days between two logged war/hunt deeds of the same NPC. */
 export const DEED_LOG_COOLDOWN_DAYS = 90;
@@ -76,6 +83,13 @@ const LIFE_TEXT_VI = Object.freeze({
   'npc.life.token': 'Nhận tín vật {ref} từ {player}.',
   'npc.life.memorial': '{player} lập đàn tưởng niệm.',
   'npc.life.passing_hero': 'Thọ nguyên đã tận, tọa hóa ở tuổi {age}.',
+  'npc.life.tribulation_death': 'Độ kiếp thất bại tại {city}, thân tử đạo tiêu ở tuổi {age}.',
+  'npc.life.dao_wound': 'Độ kiếp bất thành tại {city}, lưu lại đạo thương.',
+  'npc.life.slain_by': 'Bại dưới tay {rival} tại {city}, đạo tiêu thân tử.',
+  'npc.life.slew_rival': 'Trảm sát kình địch {rival} tại {city}.',
+  'npc.life.sworn_vengeance': 'Thề báo thù {rival} vì cái chết của {victim}.',
+  'npc.life.healed_by': 'Được {healer} tặng đan chữa lành đạo thương.',
+  'npc.life.gifted_pill': 'Được {healer} tặng {item} trợ lực tu hành.',
   'npc.life.forge_masterwork': 'Rèn thành tuyệt phẩm {weapon} tại {city}.',
   'npc.life.elixir': 'Luyện thành đan dược {item} tại {city}.',
   'npc.life.disciple': 'Thu nhận đệ tử {name} tại {city}.',
