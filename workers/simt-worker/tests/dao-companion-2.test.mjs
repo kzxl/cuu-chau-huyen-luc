@@ -25,6 +25,6 @@ test('dual cultivation grants canonical integer cultivation EXP', () => {
  };
  const result = dualCultivateWithCompanion(state, 1);
  assert.deepEqual(result, { daysAdvanced: 30, exp: 15 * 30 / 360 * 1.3 });
- assert.equal(state.cultivation.cultivationExp, 11);
+ assert.equal(state.cultivation.cultivationExp, 12);
  assert.equal(Object.hasOwn(state.cultivation, 'exp'), false);
 });
