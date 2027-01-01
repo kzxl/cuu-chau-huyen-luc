@@ -1,6 +1,6 @@
 # Cửu Châu Huyền Lục · SimT
 
-[![Tests](https://img.shields.io/badge/Tests-802%2F802%20Passed-emerald.svg)](workers/simt-worker/tests/)
+[![Tests](https://img.shields.io/badge/Tests-804%2F804%20Passed-emerald.svg)](workers/simt-worker/tests/)
 [![Runtime](https://img.shields.io/badge/Runtime-Local--First%20ES2022-blueviolet.svg)](workers/simt-worker/)
 [![Play](https://img.shields.io/badge/Play-GitHub%20Pages-blue.svg)](https://kzxl.github.io/cuu-chau-huyen-luc/)
 [![License](https://img.shields.io/badge/License-MIT-gray.svg)](LICENSE)
