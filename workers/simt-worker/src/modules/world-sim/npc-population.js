@@ -1,7 +1,8 @@
 /**
  * Next-generation dynamic NPC population and 4-tier sect rosters.
  *
- * - Static `HERO_NPCS` keep their ids (< DYNAMIC_ID_BASE) and never age here; dynamic NPCs
+ * - Static `HERO_NPCS` keep their ids (< DYNAMIC_ID_BASE) and only pass of old age (sparse
+ *   `npcStates[id].alive = false`, see reconcileHeroLifespans); dynamic NPCs
  *   (ids >= DYNAMIC_ID_BASE) are born, cultivate at Option B pace, age, and die.
  * - Every random draw uses an isolated RNG seeded from (campaignSeed, id/salt, year), so this
  *   module never advances `state.rngState` or the shared world-sim RNG.
@@ -11,7 +12,9 @@ import { CITIES, FACTIONS } from '../../core/world-data.js';
 import { createRng } from '../../core/rng.js';
 import { DAYS_PER_YEAR, REALM_EXP_PER_YEAR, REALM_LIFESPAN_MAX } from '../../core/time-balance.js';
 import { DAO_PATHS, HERO_NPCS, findHero } from '../character-data.js';
-import { currentDay, ensureCollections, int, isCityId } from './shared.js';
+import { cityName, currentDay, dateShort, ensureCollections, int, isCityId, pushChronicle } from './shared.js';
+import { deriveLifeStage, reconcileNpcArcs } from './npc-arcs.js';
+import { heroAgeAtCampaignStart, recordNpcLifeEvent } from '../companion/life-log.js';
 
 export const MAX_DYNAMIC_NPCS = 180;
 export const MAX_SPAWNS_PER_YEAR = 12;
@@ -72,7 +75,7 @@ function hashString(text) {
 }
 
 /** Mixes integers into a 32-bit seed (murmur3 finalizer per part). */
-function mixSeed(...parts) {
+export function mixSeed(...parts) {
   let h = 0x9e3779b9;
   for (const part of parts) {
     let k = (int(part, 0) >>> 0);
@@ -99,6 +102,8 @@ function pick(rng, list) {
 }
 
 function heroAlive(state, heroId) {
+  const npcStates = state?.worldSim?.npcStates;
+  if (npcStates?.[heroId]?.alive === false || npcStates?.[String(heroId)]?.alive === false) return false;
   const bonds = state?.worldSim?.lineage?.bonds;
   if (!Array.isArray(bonds)) return true;
   return !bonds.some((b) => int(b?.npcId, 0) === heroId && b?.passedDay != null);
@@ -340,23 +345,41 @@ function markDeceased(npc, year, dayIndex) {
   });
 }
 
-/** One year of Option B cultivation: EXP toward the realm span, breakthrough extends lifespan. */
-function advanceRealm(npc, rng, year, dayIndex) {
+/** EXP multiplier for youthful NPCs (derived stage, never stored). */
+const YOUTH_EXP_MULT = 1.2;
+/** EXP multiplier for NPCs with an active mentor (`npc.mentorId`). */
+const MENTOR_EXP_MULT = 1.1;
+
+/**
+ * One year of Option B cultivation: EXP toward the realm span, breakthrough extends lifespan.
+ * `opts.stage` overrides the derived life stage. A sparse `npc.breakthroughBoost` adds to the
+ * breakthrough chance and is consumed (key deleted) by the next breakthrough roll.
+ */
+function advanceRealm(npc, rng, year, dayIndex, opts = {}) {
   const tier = int(npc.realmTier, 1);
   if (tier >= 5) return;
   const talentMult = 0.7 + int(npc.talent, 60) / 100 * 0.6;
-  npc.exp = int(npc.exp, 0) + Math.max(1, Math.round(REALM_EXP_PER_YEAR[tier] * talentMult * (0.8 + rng.next() * 0.4)));
+  const stage = opts.stage ?? deriveLifeStage(npc, year);
+  const arcMult = (stage === 'youth' ? YOUTH_EXP_MULT : 1) * (npc.mentorId != null ? MENTOR_EXP_MULT : 1);
+  npc.exp = int(npc.exp, 0) + Math.max(1, Math.round(REALM_EXP_PER_YEAR[tier] * talentMult * arcMult * (0.8 + rng.next() * 0.4)));
   const span = REALM_SPAN[tier];
   npc.subStage = Math.max(0, Math.min(3, Math.floor((Math.min(npc.exp, span - 1) / span) * 4)));
   if (npc.exp < span) return;
-  if (rng.next() >= BREAKTHROUGH_CHANCE) {
+  const boost = Math.max(0, Number(npc.breakthroughBoost) || 0);
+  const roll = rng.next();
+  if (npc.breakthroughBoost !== undefined) delete npc.breakthroughBoost;
+  if (roll >= BREAKTHROUGH_CHANCE + boost) {
     npc.exp = span - 1;
     return;
   }
   npc.realmTier = tier + 1;
   npc.subStage = 0;
   npc.exp = 0;
-  npc.maxLifespanYears = Math.max(int(npc.maxLifespanYears, 0), Math.round(REALM_LIFESPAN_MAX[npc.realmTier] * (Number(npc.lifeFactor) || 0.9)));
+  const lifespanBonus = Math.max(0, Number(npc.lifespanBonus) || 0);
+  npc.maxLifespanYears = Math.max(
+    Number(npc.maxLifespanYears) || 0,
+    Math.round(REALM_LIFESPAN_MAX[npc.realmTier] * (Number(npc.lifeFactor) || 0.9)) + lifespanBonus,
+  );
   pushLife(npc, { dayIndex, code: 'npc.life.breakthrough', params: { tier: npc.realmTier }, cityId: npc.cityId, tag: 'breakthrough' });
 }
 
@@ -381,6 +404,74 @@ function promoteRoster(state, world, roster, dayIndex) {
       }
     }
   }
+}
+
+/**
+ * Natural old-age passing for static heroes. Active Dao Companions are skipped (their mortality
+ * and farewell letters stay owned by companion/core.js). Living heroes get no `alive` field.
+ */
+function reconcileHeroLifespans(state, world, year, day) {
+  if (!world.npcStates || typeof world.npcStates !== 'object') world.npcStates = {};
+  const bonds = Array.isArray(world.lineage?.bonds) ? world.lineage.bonds : [];
+  const startDay = int(state?.clock?.startDayIndex, 0);
+  const elapsedYears = Math.max(0, day - startDay) / DAYS_PER_YEAR;
+  let deaths = 0;
+  for (const hero of HERO_NPCS) {
+    let st = world.npcStates[hero.id] ?? world.npcStates[String(hero.id)];
+    if (st?.alive === false) continue;
+    if (bonds.some((b) => int(b?.npcId, 0) === hero.id)) {
+      // Passed bonds are already dead; active bonds belong to the companion module.
+      continue;
+    }
+    const age = heroAgeAtCampaignStart(hero) + elapsedYears;
+    const tier = heroRealmTier(world, hero);
+    const bonus = Math.max(0, Number(st?.lifespanBonus) || 0);
+    const maxYears = (REALM_LIFESPAN_MAX[tier] ?? REALM_LIFESPAN_MAX[0]) + bonus;
+    if (age < maxYears) continue;
+    if (!st || typeof st !== 'object') {
+      st = {};
+      world.npcStates[hero.id] = st;
+    }
+    st.alive = false;
+    st.deathYear = year;
+    st.deathDay = day;
+    st.deathCause = 'old_age';
+    st.goal = 'passed';
+    const stay = isCityId(world.npcLocations?.[hero.id]) ? int(world.npcLocations[hero.id], 1) : (isCityId(hero.cityId) ? int(hero.cityId, 1) : 1);
+    const years = Math.floor(age);
+    recordNpcLifeEvent(state, hero.id, {
+      dayIndex: day,
+      code: 'npc.life.passing_hero',
+      params: { age: years },
+      cityId: stay,
+      tag: 'passing',
+    });
+    pushChronicle(state, {
+      dayIndex: day,
+      dateShort: dateShort(day),
+      title: `${hero.nameVi} tọa hóa`,
+      narrative: `${hero.nameVi} thọ nguyên đã tận, tọa hóa tại ${cityName(stay)} hưởng thọ ${years} tuổi.`,
+      cityId: stay,
+      nameVi: cityName(stay),
+    });
+    if (!Array.isArray(world.worldFeed)) world.worldFeed = [];
+    const fid = Math.max(1, int(world.nextFeedId, 1));
+    world.nextFeedId = fid + 1;
+    world.worldFeed.push({
+      id: fid,
+      dayIndex: day,
+      dateShort: dateShort(day),
+      kind: 'passing',
+      cityId: stay,
+      npcId: hero.id,
+      titleVi: `${hero.nameVi} tọa hóa`,
+      bodyVi: `Thọ nguyên đã tận, hưởng thọ ${years} tuổi tại ${cityName(stay)}.`,
+      tone: 'info',
+    });
+    if (world.worldFeed.length > 24) world.worldFeed.splice(0, world.worldFeed.length - 24);
+    deaths += 1;
+  }
+  return deaths;
 }
 
 function pruneDeceased(world) {
@@ -423,8 +514,22 @@ export function reconcileWorldPopulation(state, dayIndex) {
     }
   }
 
-  // Drop dead or missing members from rosters, then promote and refill.
+  // Life arcs (mate / clan heir / mentor / rival) on an isolated RNG; heirs share the spawn cap.
   let spawned = 0;
+  if (!firstPass) {
+    const arcs = reconcileNpcArcs(state, year, day, {
+      mixSeed,
+      seed: campaignSeedOf(state, world),
+      pushLife,
+      spawnFn: (opts) => spawnNextGenNpc(state, opts),
+      spawnBudget: MAX_SPAWNS_PER_YEAR,
+    });
+    spawned += arcs.heirs;
+    // Hero old-age passings land before the roster sweep so succession and refill happen this pass.
+    deaths += reconcileHeroLifespans(state, world, year, day);
+  }
+
+  // Drop dead or missing members from rosters, then promote and refill.
   for (const faction of FACTIONS) {
     const key = String(faction.id);
     const roster = normalizeRoster(world.sectRosters[key]);

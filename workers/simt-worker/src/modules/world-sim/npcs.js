@@ -15,7 +15,8 @@ import { spawnCraftRequest } from '../craft-renown.js';
 import { recordNpcWieldedDeed } from '../gear-provenance.js';
 import { DAYS_PER_YEAR, REALM_EXP_PER_YEAR } from '../../core/time-balance.js';
 import { reconcileWorldPopulation } from './npc-population.js';
-import { DEED_LOG_COOLDOWN_DAYS, lastLifeEventDay, recordNpcLifeEvent } from '../companion/life-log.js';
+import { rollNpcArcAction, toHeroActor } from './npc-arcs.js';
+import { DEED_LOG_COOLDOWN_DAYS, fnv1a, lastLifeEventDay, recordNpcLifeEvent } from '../companion/life-log.js';
 import {
   applySupportSkillEffect,
   buildCombatClash,
@@ -54,8 +55,14 @@ export function affinityOf(state, npcId) {
   return int(book[npcId] ?? book[String(npcId)], 0);
 }
 
+/** True when a static hero has passed of old age (sparse `npcStates[id].alive === false`). */
+export function isHeroDead(world, heroId) {
+  return world?.npcStates?.[heroId]?.alive === false || world?.npcStates?.[String(heroId)]?.alive === false;
+}
+
 export function roamHeroes(state, world, rng, dayIndex) {
   for (const npc of HERO_NPCS) {
+    if (isHeroDead(world, npc.id)) continue;
     if (world.npcStates?.[npc.id]?.goal === 'seek_craft') continue;
     const home = isCityId(npc.cityId) ? npc.cityId : 1;
     const current = isCityId(world.npcLocations[npc.id]) ? int(world.npcLocations[npc.id], home) : home;
@@ -106,7 +113,10 @@ export const GOAL_LABELS = {
   hunt: 'Đang lịch luyện trừ yêu',
   breakthrough_prep: 'Sắp độ kiếp (mời hộ pháp)',
   war: 'Đang lên đường trợ trận',
-  auction: 'Đang dự Đấu Giá Hội'
+  auction: 'Đang dự Đấu Giá Hội',
+  forge_retreat: 'Đang bế quan rèn khí',
+  alchemy_retreat: 'Đang bế quan luyện đan',
+  passed: 'Đã tọa hóa'
 };
 export const PATH_GUILD_MAP = {
   alchemy: 'alchemist_guild',
@@ -173,7 +183,7 @@ export function ensureNpcStates(world) {
     if (!Array.isArray(st.memories)) st.memories = [];
   }
   world.nemesisIds = HERO_NPCS
-    .filter((npc) => int((world.npcStates[npc.id] ?? world.npcStates[String(npc.id)])?.grudge, 0) >= 50)
+    .filter((npc) => !isHeroDead(world, npc.id) && int((world.npcStates[npc.id] ?? world.npcStates[String(npc.id)])?.grudge, 0) >= 50)
     .map((npc) => npc.id);
   return world.npcStates;
 }
@@ -209,7 +219,9 @@ export function getNpcDynamicState(state, npcId) {
     escortExpiresDay: int(st.escortExpiresDay, 0),
     locationCityId: locId,
     memories: Array.isArray(st.memories) ? st.memories.slice(-5) : [],
-    lifeLog: Array.isArray(st.lifeLog) ? st.lifeLog.map((e) => ({ ...e, params: { ...(e?.params || {}) } })) : []
+    lifeLog: Array.isArray(st.lifeLog) ? st.lifeLog.map((e) => ({ ...e, params: { ...(e?.params || {}) } })) : [],
+    alive: st.alive !== false,
+    ...(st.alive === false ? { deathYear: st.deathYear, deathCause: st.deathCause } : {})
   };
 }
 
@@ -247,7 +259,7 @@ export function adjustNpcGrudge(state, npcId, delta, reasonVi = '', { ripple = t
   const after = clampInt(before + int(delta, 0), 0, 100);
   st.grudge = after;
   world.nemesisIds = HERO_NPCS
-    .filter((h) => int((world.npcStates[h.id] ?? world.npcStates[String(h.id)])?.grudge, 0) >= 50)
+    .filter((h) => !isHeroDead(world, h.id) && int((world.npcStates[h.id] ?? world.npcStates[String(h.id)])?.grudge, 0) >= 50)
     .map((h) => h.id);
   if (before < 50 && after >= 50) {
     pushChronicle(state, {
@@ -310,6 +322,7 @@ export function simulateNpcs(state, world, rng, dayIndex) {
   }
   const favorBook = state.social?.favors || {};
   for (const npc of HERO_NPCS) {
+    if (isHeroDead(world, npc.id)) continue;
     const st = world.npcStates[npc.id] ?? world.npcStates[String(npc.id)];
     const home = isCityId(npc.cityId) ? npc.cityId : 1;
     const roamable = citiesNear(home);
@@ -322,6 +335,7 @@ export function simulateNpcs(state, world, rng, dayIndex) {
     if ((dayIndex + npc.id) % 5 !== 0) continue;
 
     // 1. Goal deduction based on world events & Dao path
+    let arcRetreat = null;
     const factionWar = world.wars.find((w) => int(w.attackerId, 0) === npc.factionId || int(w.defenderId, 0) === npc.factionId);
     if (world.auction?.active && ['merchant', 'alchemy', 'forging', 'sword'].includes(st.daoPath) && rng.next() < 0.45) {
       st.goal = 'auction';
@@ -332,6 +346,10 @@ export function simulateNpcs(state, world, rng, dayIndex) {
     } else if (st.exp >= 90 && st.realmTier < 5) {
       st.goal = 'breakthrough_prep';
       st.goalTargetId = current;
+    } else if ((arcRetreat = rollArcRetreat(state, npc, dayIndex))) {
+      // Archetype-driven craft retreat (isolated RNG, so the shared world `rng` stream is unchanged).
+      st.goal = arcRetreat;
+      st.goalTargetId = home;
     } else if (st.daoPath === 'alchemy' || st.daoPath === 'beast') {
       st.goal = 'gather';
       st.goalTargetId = roamable[(npc.id * 7 + Math.floor(dayIndex / 15)) % roamable.length].id;
@@ -446,8 +464,25 @@ export function simulateNpcs(state, world, rng, dayIndex) {
     }
   }
   world.nemesisIds = HERO_NPCS
-    .filter((npc) => int((world.npcStates[npc.id] ?? world.npcStates[String(npc.id)])?.grudge, 0) >= 50)
+    .filter((npc) => !isHeroDead(world, npc.id) && int((world.npcStates[npc.id] ?? world.npcStates[String(npc.id)])?.grudge, 0) >= 50)
     .map((npc) => npc.id);
+}
+
+/**
+ * Archetype + life-stage weighted action for a hero's fallback goal. Returns `forge_retreat`
+ * (forge grandmasters rolling `forge`), `alchemy_retreat` (healer-alchemists rolling `brew`),
+ * or null to keep the Dao-path default. Uses an isolated RNG seeded from (npc.id, dayIndex).
+ */
+function rollArcRetreat(state, npc, dayIndex) {
+  const daoPath = (state.worldSim?.npcStates?.[npc.id] ?? state.worldSim?.npcStates?.[String(npc.id)])?.daoPath;
+  if (daoPath !== 'forging' && daoPath !== 'talisman' && daoPath !== 'alchemy') return null;
+  // toHeroActor derives `arc` (deriveNpcArchetype) and `stage` (deriveLifeStage) read-only.
+  const actor = toHeroActor(state, npc, dayIndex);
+  if (actor.arc !== 'forge_grandmaster' && actor.arc !== 'healer_alchemist') return null;
+  const action = rollNpcArcAction(actor, createRng(fnv1a(`arc:${npc.id}:${dayIndex}`)));
+  if (actor.arc === 'forge_grandmaster' && action === 'forge') return 'forge_retreat';
+  if (actor.arc === 'healer_alchemist' && action === 'brew') return 'alchemy_retreat';
+  return null;
 }
 
 function rollNpcOpportunity(state, world, npc, st, cityId, dayIndex, rng) {
@@ -458,6 +493,8 @@ function rollNpcOpportunity(state, world, npc, st, cityId, dayIndex, rng) {
     : st.daoPath === 'sword' || st.daoPath === 'body'
       ? ['beast_encounter', 'enlightenment', 'relic_find']
       : ['enlightenment', 'realm_glimpse', 'relic_find'];
+  if (st.daoPath === 'forging' || st.daoPath === 'talisman') choices.push('master_ore');
+  if (st.daoPath === 'alchemy') choices.push('ancient_recipe');
   const code = choices[rng.nextInt(0, choices.length - 1)];
   const memory = { dayIndex, code: `npc.mem.${code}`, params: { city: cityName }, textVi: '' };
   if (code === 'enlightenment') { st.exp += 8 + rng.nextInt(0, 8); memory.textVi = `Chợt ngộ đạo cơ bên ${cityName}.`; }
@@ -468,6 +505,8 @@ function rollNpcOpportunity(state, world, npc, st, cityId, dayIndex, rng) {
   }
   if (code === 'spirit_herb') { st.lifespanBonus = Math.min(40, int(st.lifespanBonus, 0) + 2); memory.textVi = `Hái được linh dược dưỡng thọ ở ${cityName}.`; }
   if (code === 'realm_glimpse') { memory.textVi = `Cảm nhận bí cảnh lay động tại ${cityName}.`; }
+  if (code === 'master_ore') { st.craftBonus = Math.min(20, (Number(st.craftBonus) || 0) + 5); memory.textVi = `Tìm được quặng tinh luyện thượng hạng ở ${cityName}.`; }
+  if (code === 'ancient_recipe') { st.alchemyBonus = Math.min(20, (Number(st.alchemyBonus) || 0) + 5); memory.textVi = `Đắc được cổ đan phương thất truyền tại ${cityName}.`; }
   st.memories ??= [];
   st.memories.push(memory);
   if (st.memories.length > 5) st.memories.splice(0, st.memories.length - 5);
@@ -485,6 +524,7 @@ export function helpNpcBreakthrough(state, npcIdRaw) {
   ensureGuildAndFavorState(state);
   const npc = findHero(int(npcIdRaw, 0));
   if (!npc) throw new SimError('npc.not_found', 'Không tìm thấy danh sĩ này.');
+  if (isHeroDead(world, npc.id)) throw new SimError('npc.deceased', `${npc.nameVi} đã tọa hóa.`);
   const st = world.npcStates[npc.id] ?? world.npcStates[String(npc.id)];
   const dayNow = currentDay(state);
   if (int(st.escortExpiresDay, 0) < dayNow) {
