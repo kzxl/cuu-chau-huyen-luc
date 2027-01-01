@@ -15,5 +15,8 @@ export const MESSAGES = {
   tiers: { nameless: 'Nameless', local: 'Locally Renowned', continental: 'Renowned Across the Continent', divine: 'Peerless Divine Arms' },
   slots: { sword: 'Sword', armor: 'Armor', mount: 'Mount', incense: 'Incense', pearl: 'Pearl', ring: 'Ring', belt: 'Belt' },
   status: { ready: 'Ready', loading: 'Loading…', success: 'Success', error: 'Something went wrong', confirmReset: 'Are you sure you want to reset?' },
-  currency: { stones: 'spirit stones' }
+  currency: { stones: 'spirit stones' },
+  daoProfile: { profile: 'Profile', relationship: 'Relationship', inventory: 'Keepsakes', life: 'Life chronicle', letter: 'A Letter from Your Companion', affinity: 'Closeness', partner: 'Dao companion', primary: 'Primary companion', pin: 'Pin profile', lifespan: 'Remaining lifespan', empty: 'No entries yet.' },
+  npc: { mem: { heading: 'Memories', empty: 'No memories yet.' }, life: { heading: 'Life Chronicle', origin: 'Origins', milestone: 'Life event', empty: 'No life events recorded.' } },
+  companion: { letter: { farewell: 'Farewell', moon: 'Beneath the Moon', rain: 'Rainy Day', bamboo: 'Bamboo Grove', storm: 'After the Storm', unread: 'Unread letter', expand: 'Read more' } },
 };

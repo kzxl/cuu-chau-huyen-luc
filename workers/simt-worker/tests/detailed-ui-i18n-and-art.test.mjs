@@ -38,7 +38,7 @@ test('crafting emblems are non-empty WebP files', () => {
 
 test('message dictionaries have full locale parity and Vietnamese avoids legacy currency spelling', () => {
   parity('messages', [vi, en, zh]);
-  assert.equal(/\bquan\b/i.test(flatten(vi).map(([, value]) => value).join(' ')), false);
+  assert.equal(/\bquan\b(?!\s+(?:trọng|hệ))/iu.test(flatten(vi).map(([, value]) => value).join(' ')), false);
 });
 
 test('catalog dictionaries cover every locale key with non-empty labels', () => {

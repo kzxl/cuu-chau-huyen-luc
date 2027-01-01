@@ -15,5 +15,8 @@ export const MESSAGES = {
   tiers: { nameless: '无名', local: '小有名气', continental: '名扬一洲', divine: '天下神兵' },
   slots: { sword: '剑', armor: '护甲', mount: '坐骑', incense: '香炉', pearl: '灵珠', ring: '戒指', belt: '腰带' },
   status: { ready: '就绪', loading: '载入中…', success: '成功', error: '发生错误', confirmReset: '确定要重置吗？' },
-  currency: { stones: '灵石' }
+  currency: { stones: '灵石' },
+  daoProfile: { profile: '档案', relationship: '关系', inventory: '随身物', life: '人生纪事', letter: '道侣寄语', affinity: '亲密度', partner: '道侣', primary: '正道侣', pin: '置顶档案', lifespan: '剩余寿元', empty: '暂无记录。' },
+  npc: { mem: { heading: '回忆', empty: '暂无回忆。' }, life: { heading: '人生纪事', origin: '出身', milestone: '人生经历', empty: '暂无人生事件。' } },
+  companion: { letter: { farewell: '临别寄语', moon: '月下', rain: '雨日', bamboo: '竹林', storm: '风雨之后', unread: '未读书信', expand: '继续阅读' } },
 };
