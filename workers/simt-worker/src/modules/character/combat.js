@@ -70,6 +70,7 @@ import {
   recordTitleProgress,
 } from '../resistances-titles.js';
 import { appraisalProgress } from '../appraisal.js';
+import { computeQiCircuitBonuses } from '../qi-circuit.js';
 
 import {
   addFame,
@@ -170,11 +171,13 @@ export function computeCombatBreakdown(state, { withParty = false } = {}) {
   const beastInfo = readBeastCombatBonus(state, tb.petPowerPct);
   const beastBonus = beastInfo.combatBonus || 0;
   const titleBonus = tb.combatBonus || 0;
+  // Chu Thiên Khí Đồ: zero for saves without a configured circuit.
+  const qiCircuitBonus = computeQiCircuitBonuses(state).combatBonus || 0;
   const woundInfo = computeWoundPenalties(state, {
     mitigationPct: (boardBonuses.woundMitigationPct || 0) + (resBonuses.woundMitigationPct || 0) + (tb.woundMitigationPct || 0),
   });
   // Flaw affixes may push the workshop line negative; the player's own total never drops below 1.
-  const preWoundTotal = Math.max(1, rawTotal + swordBonus + bodyBonus + constitutionBonus + puppetBonus + boardBonus + methodBonus + workshopBonus + provenanceBonus + comboBonus + beastBonus + titleBonus);
+  const preWoundTotal = Math.max(1, rawTotal + swordBonus + bodyBonus + constitutionBonus + puppetBonus + boardBonus + methodBonus + workshopBonus + provenanceBonus + comboBonus + beastBonus + titleBonus + qiCircuitBonus);
   const partyBonus = withParty ? partyPower(state) : 0;
   const total = partyBonus + (woundInfo.combatPenaltyPct > 0
     ? Math.max(1, Math.round(preWoundTotal * (1 - woundInfo.combatPenaltyPct / 100)))
@@ -199,6 +202,7 @@ export function computeCombatBreakdown(state, { withParty = false } = {}) {
     beastDuoSynergy: beastInfo.duoSynergy || 0,
     beastDeployedCount: beastInfo.deployedCount || 0,
     titleBonus,
+    qiCircuitBonus,
     partyBonus,
     woundPenaltyPct: woundInfo.combatPenaltyPct,
     gear,
