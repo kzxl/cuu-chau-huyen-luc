@@ -418,7 +418,8 @@ export function helpNpcBreakthrough(state, npcIdRaw) {
   st.powerBonus = clampInt(int(st.powerBonus, 0) + 18, 0, 120);
 
   state.social.favors[npc.id] = clampInt(int(state.social.favors[npc.id] ?? state.social.favors[String(npc.id)], 0) + 35, 0, 100);
-  state.social.affinity[npc.id] = clampInt(int(state.social.affinity[npc.id] ?? state.social.affinity[String(npc.id)], 0) + 20, 0, 100);
+  state.social.affinity[npc.id] = clampInt(int(state.social.affinity[npc.id] ?? state.social.affinity[String(npc.id)], 0), 0, 100);
+  state.social.affinity[npc.id] = clampInt(state.social.affinity[npc.id] + 20, 0, 100);
   state.player.fame = clampInt(int(state.player.fame, 0) + 30, 0, 99999);
   const cityId = playerCityId(state);
   if (!state.bag) state.bag = {};

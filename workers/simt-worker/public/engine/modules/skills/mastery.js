@@ -2,6 +2,7 @@
 import { chargeLiquid } from '../../core/ledger.js';
 import { SimError, ensureCultivationState } from '../../core/state.js';
 import { logChronicle } from '../../core/state-utils.js';
+import { applyDailyGainCap } from '../../core/anti-spam.js';
 import { CULTIVATION_TIERS } from '../../core/world-data.js';
 import {
   ATTR_LABELS_VI,
@@ -169,7 +170,8 @@ export function recordSkillUse(state, code, xpGain = 10) {
   const evo = SKILL_EVOLUTIONS[social.skillEvolutions[key]] ?? null;
   const comboXpPct = computeEquippedSkillCombos(state).masteryXpPct || 0;
   const xpPctBonus = rec.train.info.speedPct + (evo?.masteryXpPct || 0) + comboXpPct;
-  const gain = xpPctBonus > 0 ? Math.max(rawGain, Math.round(rawGain * (1 + xpPctBonus / 100))) : rawGain;
+  const requestedGain = xpPctBonus > 0 ? Math.max(rawGain, Math.round(rawGain * (1 + xpPctBonus / 100))) : rawGain;
+  const gain = applyDailyGainCap(state, 'skillMastery', key, requestedGain, { fullCap: 24, halfCap: 48, hardCap: 72 }).applied;
 
   const wasBelow = rec.xp < rec.mastery.info.maxXp;
   rec.uses += 1;
@@ -678,7 +680,7 @@ export function practiceSkill(state, skillCode) {
       throw new SimError('skill.train_max', `${learned.nameVi} đã Luyện Hóa.`);
     }
     spendPracticeVigor(state);
-    if (mastery.trainAtBottleneck) return attemptTrackBreakthrough(state, code, 'train');
+    if (mastery.trainAtBottleneck) return { ...attemptTrackBreakthrough(state, code, 'train'), daysAdvanced: 1 };
 
     const rec = readMasteryRecord(state, code);
     const before = rec.trainXp;
@@ -690,7 +692,7 @@ export function practiceSkill(state, skillCode) {
       : ` (${next.trainXp}/${next.trainMaxXp} ${next.trainNameVi}).`;
     return {
       message: `Khổ luyện ${learned.nameVi} (+15 luyện).${bottleNote}`,
-      daysAdvanced: 0,
+      daysAdvanced: 1,
       awakened: false,
       leveledUp: false,
       mastery: next,
@@ -715,7 +717,7 @@ export function practiceSkill(state, skillCode) {
     const update = recordSkillUse(state, code, 10);
     return {
       message: `Đốn ngộ thành công! Tự lĩnh hội ${basic.nameVi} (${basic.gradeVi}) — ${getSkillMeta(basic).roleLabelVi}.`,
-      daysAdvanced: 0,
+      daysAdvanced: 1,
       awakened: true,
       leveledUp: Boolean(update?.leveledUp),
       mastery: update,
@@ -727,7 +729,7 @@ export function practiceSkill(state, skillCode) {
   const pct = Math.round(getAwakeningChancePermille(state, code) / 10);
   return {
     message: `Chưa thể đốn ngộ ${basic.nameVi}. Tỉ lệ vẫn ${pct}% (+4 Tu Vi). Dùng chiêu cùng hệ ${ELEMENT_LABELS_VI[basic.element] || basic.element} để tăng cảm ngộ.`,
-    daysAdvanced: 0,
+    daysAdvanced: 1,
     awakened: false,
     leveledUp: false,
     mastery: null,

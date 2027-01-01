@@ -1,5 +1,7 @@
 import { addDays360, fromDayIndex360, toDayIndex360 } from '@kzxl/zerojs/math';
 
+export { DAYS_PER_YEAR, DAYS_PER_MONTH } from './time-balance.js';
+
 const SOLAR_TERMS = [
   'Tiểu Hàn', 'Đại Hàn', 'Lập Xuân', 'Vũ Thủy', 'Kinh Trập', 'Xuân Phân',
   'Thanh Minh', 'Cốc Vũ', 'Lập Hạ', 'Tiểu Mãn', 'Mang Chủng', 'Hạ Chí',

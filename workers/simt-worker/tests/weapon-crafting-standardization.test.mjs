@@ -240,7 +240,7 @@ test('multi-day recipes and infuse buttons show their real cost', () => {
   // A tier-3 recipe is blocked two station tiers below, and penalized one tier below.
   assert.match(previewWorkshopCommand(e.state, 'workshop:craft:41:steady'), /hai bậc trở lên/);
   ensureWorkshopState(e.state).forgeTier = 2;
-  assert.match(previewWorkshopCommand(e.state, 'workshop:craft:41:steady'), /3 ngày/);
+  assert.match(previewWorkshopCommand(e.state, 'workshop:craft:41:steady'), /9 ngày/);
   assert.match(previewWorkshopCommand(e.state, 'workshop:craft:41:steady'), /-12% thành công/);
   give(e, 108, 2);
   give(e, 31, 2);
@@ -252,8 +252,8 @@ test('multi-day recipes and infuse buttons show their real cost', () => {
   assert.match(infuse.cost, new RegExp(`${odds.fee} linh thạch \\+ ${odds.infuseQi} linh khí`));
   const day0 = e.state.clock.dayIndex;
   const res = ok(e.executeCommand('trade.crafts', 'workshop:craft:41:steady'));
-  assert.equal(res.daysAdvanced, 3);
-  assert.equal(e.state.clock.dayIndex - day0, 3);
+  assert.equal(res.daysAdvanced, 9);
+  assert.equal(e.state.clock.dayIndex - day0, 9);
 });
 
 test('salvage covers mounts and purges stowed memory; deconstruct covers new gear and purges too', () => {

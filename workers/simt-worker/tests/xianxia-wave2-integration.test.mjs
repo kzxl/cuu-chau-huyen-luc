@@ -171,15 +171,16 @@ test('Wave 2 E2E: Dao Wounds penalize combat & seclusion, surface HUD alert, and
   const hud = wounded.getHudState();
   assert.ok(hud.alerts.some((a) => /Đạo thương/i.test(a.message) && a.screenId === 'self.cultivation'));
 
-  // Seclusion yields less exp when wounded
-  healthy.executeCommand('self.cultivation', 'mystic:seclude:7');
-  wounded.executeCommand('self.cultivation', 'mystic:seclude:7');
+  // Seclusion yields less exp when wounded (2 years at Kim Đan under Option B gives clear integer separation)
+  healthy.executeCommand('self.cultivation', 'mystic:seclude:720');
+  wounded.executeCommand('self.cultivation', 'mystic:seclude:720');
   assert.ok(
     wounded.state.cultivation.cultivationExp < healthy.state.cultivation.cultivationExp,
     'wounded seclusion exp should be strictly lower than healthy'
   );
 
-  // Heal via pill (#25)
+  // Heal via pill (#25) on a freshly inflicted wound (2-year seclusion above lets the old wound self-heal)
+  inflictDaoWound(wounded.state, 'major', 'thử nghiệm đan chữa thương');
   addBag(wounded, 25, 1);
   const healRes = wounded.executeCommand('self.cultivation', 'wound:heal:pill');
   assert.equal(healRes.ok, true, healRes.message);

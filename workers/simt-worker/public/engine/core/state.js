@@ -4,6 +4,7 @@ import { createDate, formatDateShort, getEraTitle, toDayIndex } from './clock.js
 import { CITIES, FACTIONS, SCENARIOS, STARTER_VILLAGE_IDS, findCity, getConnectedCityIds } from './world-data.js';
 import { ensurePlayerConstitution } from '../modules/constitutions.js';
 import { CURRENT_SAVE_SCHEMA } from './code-migrate.js';
+import { DEFAULT_START_AGE, REALM_LIFESPAN_MAX, getLifespanPressure } from './time-balance.js';
 
 export function seedInitialDiscoveredCities(startCityId) {
   const start = Number(startCityId) || 1;
@@ -25,7 +26,8 @@ export class SimError extends ZeroError {
   }
 }
 
-export const REALM_LIFESPAN_MAX = [80, 140, 260, 520, 1100, 2500];
+// Re-exported so existing `import { REALM_LIFESPAN_MAX } from './state.js'` callers keep working.
+export { REALM_LIFESPAN_MAX };
 
 export function ensureCultivationState(state) {
   if (!state.cultivation || typeof state.cultivation !== 'object') {
@@ -45,7 +47,7 @@ export function ensureCultivationState(state) {
       daoInsights: 0,
       hiredProtectorBonus: 0,
       hiredProtectorLabel: '',
-      ageYears: 22,
+      ageYears: DEFAULT_START_AGE,
       ageDayCarry: 0,
       lifespanPenalty: 0,
       generation: 1,
@@ -69,7 +71,7 @@ export function ensureCultivationState(state) {
   if (c.daoInsights === undefined) c.daoInsights = 0;
   if (c.hiredProtectorBonus === undefined) c.hiredProtectorBonus = 0;
   if (c.hiredProtectorLabel === undefined) c.hiredProtectorLabel = '';
-  if (c.ageYears === undefined) c.ageYears = 22;
+  if (c.ageYears === undefined) c.ageYears = DEFAULT_START_AGE;
   if (c.ageDayCarry === undefined) c.ageDayCarry = 0;
   if (c.lifespanPenalty === undefined) c.lifespanPenalty = 0;
   if (c.generation === undefined) c.generation = 1;
@@ -86,10 +88,11 @@ export function getEffectiveLifespan(state) {
   const methodBonus = Math.max(0, Math.trunc(Number(c.methodLifespanBonus) || 0));
   const reincarnationBonus = Math.max(0, Math.trunc(Number(c.reincarnationLifespanBonus) || 0));
   const maxYears = Math.max(40, (REALM_LIFESPAN_MAX[tier] ?? 80) - penalty + bodyBonus + methodBonus + reincarnationBonus);
-  const ageYears = Math.max(12, Math.trunc(c.ageYears ?? 22));
+  const ageYears = Math.max(12, Math.trunc(c.ageYears ?? DEFAULT_START_AGE));
   const remainingYears = Math.max(0, maxYears - ageYears);
   const generation = Math.max(1, Math.trunc(c.generation || 1));
-  return { ageYears, maxYears, remainingYears, penalty, generation };
+  const pressure = getLifespanPressure({ maxYears, ageYears });
+  return { ageYears, maxYears, remainingYears, penalty, generation, pressure };
 }
 
 export function ensureInteractiveState(state) {
@@ -455,7 +458,7 @@ export function createCampaignState({ campaignId, name = 'Lữ Khách', scenario
       daoInsights: 0,
       hiredProtectorBonus: 0,
       hiredProtectorLabel: '',
-      ageYears: 22,
+      ageYears: DEFAULT_START_AGE,
       ageDayCarry: 0,
       lifespanPenalty: 0,
       generation: 1,

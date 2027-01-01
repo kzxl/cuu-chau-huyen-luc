@@ -158,9 +158,12 @@ test('P1: Seclude out-scales Meditate per day and Meditate drains Lịch luyện
   const rM = m.executeCommand('world.map', 'mystic:meditate:southern_ridge_grotto');
   assert.equal(rM.ok, true);
   assert.ok(m.state.cultivation.experiencePoints < 100);
-  const rS = s.executeCommand('world.map', 'mystic:seclude:7');
+  const rS = s.executeCommand('world.map', 'mystic:seclude:360');
   assert.equal(rS.ok, true);
-  assert.ok(s.state.cultivation.cultivationExp >= 50);
+  const medRate = m.state.cultivation.cultivationExp / 30;
+  const secRate = s.state.cultivation.cultivationExp / 360;
+  assert.ok(s.state.cultivation.cultivationExp > 0, 'year-long seclusion yields positive Tu Vi');
+  assert.ok(secRate >= medRate * 0.7, `seclude rate (${secRate.toFixed(4)}/d) should stay competitive with meditate (${medRate.toFixed(4)}/d)`);
 });
 
 test('P1: Delinquent bank debt garnishes safe, drops fame, and blocks borrow/invest', () => {

@@ -1,4 +1,5 @@
 import { SimError } from '../core/state.js';
+import { applyDailyGainCap, clampAffinity } from '../core/anti-spam.js';
 import { CITIES, findCity } from '../core/world-data.js';
 import { HERO_NPCS } from './character-data.js';
 import { governorPersonalName } from './governor-names.js';
@@ -284,7 +285,8 @@ export function chatWithLocal(state, npcId) {
   state.player.stamina -= 2;
   state.social.lastChatDay[npc.id] = today;
   const before = affinityOf(state, npc.id);
-  const next = Math.min(100, before + 3);
+  const gain = applyDailyGainCap(state, 'npcAffinity', String(npc.id), 3, { fullCap: 12, halfCap: 24, hardCap: 32 }).applied;
+  const next = clampAffinity(before + gain);
   state.social.affinity[String(npc.id)] = next;
   const noteVi = state.cityMarks?.[here]?.noteVi ?? state.cityMarks?.[String(here)]?.noteVi;
   const markVi = typeof noteVi === 'string' && noteVi.trim() ? ` ${noteVi.trim()}` : '';

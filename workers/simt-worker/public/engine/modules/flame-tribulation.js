@@ -1,5 +1,6 @@
 import { payLiquid } from '../core/ledger.js';
 import { logChronicle } from '../core/state-utils.js';
+import { EXP_CAP, SUPPRESSION_CAP_DAYS } from '../core/time-balance.js';
 import { hash32 } from './skills/catalog.js';
 import { findItem } from './economy-data.js';
 import { recordGearDeed } from './gear-provenance.js';
@@ -146,7 +147,7 @@ export function consumeLivingPill(state, livingId, options = {}) {
   const ft = ensureFlameTribState(state); const index = ft.livingPills.findIndex((entry) => entry.id === livingId); if (index < 0) return failure('Không tìm thấy đan linh.');
   const [pill] = ft.livingPills.splice(index, 1); const effect = findItem(pill.itemId)?.effect ?? {}; const c = state.cultivation ?? (state.cultivation = {}); const p = state.player;
   const apply = (key, current, cap, negative = false) => { const amount = Math.round((Number(effect[key]) || 0) * 1.5); if (negative) c[current] = Math.max(0, (Number(c[current]) || 0) - amount); else p[current] = Math.min(Number(p[cap]) || 120, (Number(p[current]) || 0) + amount); };
-  if (effect.exp) c.cultivationExp = Math.max(0, (Number(c.cultivationExp) || 0) + Math.round(effect.exp * 1.5));
+  if (effect.exp) c.cultivationExp = Math.max(0, Math.min(EXP_CAP, (Number(c.cultivationExp) || 0) + Math.round(effect.exp * 1.5)));
   const qiCap = Number(options.maxQi) || Number(c.maxQi) || Number.MAX_SAFE_INTEGER;
   if (effect.qi) c.spiritQi = Math.min(qiCap, (Number(c.spiritQi) || 0) + Math.round(effect.qi * 1.5));
   if (effect.stamina) apply('stamina', 'stamina', 'maxStamina');
@@ -157,7 +158,17 @@ export function consumeLivingPill(state, livingId, options = {}) {
 }
 export function sellLivingPill(state, livingId) { const ft = ensureFlameTribState(state); const index = ft.livingPills.findIndex((entry) => entry.id === livingId); if (index < 0) return failure('Không tìm thấy đan linh.'); const [pill] = ft.livingPills.splice(index, 1); const amount = Math.round((findItem(pill.itemId)?.basePrice || 120) * 2.2); payLiquid(state, amount, 'ALCHEMY.LIVING_PILL', `Bán ${pill.nameVi}`, 'alchemy'); return { ok: true, amount, daysAdvanced: 0 }; }
 export function tickFlameTribDays(state, days, { atRealmCap = false } = {}) { const ft = ensureFlameTribState(state); const today = state.clock?.dayIndex ?? 0; const expired = ft.livingPills.filter((pill) => !pill.sealed && today > pill.expiresDay); ft.livingPills = ft.livingPills.filter((pill) => pill.sealed || today <= pill.expiresDay); for (const pill of expired) chronicle(state, 'Đan linh tan biến', `${pill.nameVi} đã hết hạn.`); if (atRealmCap) ft.suppressionDays += Math.max(0, Math.trunc(days)); return { expired: expired.length, suppressionDays: ft.suppressionDays }; }
-export function computeRealmSuppressionBonus(state) { const suppressionDays = ensureFlameTribState(state).suppressionDays; return { suppressionDays, scoreBonus: Math.min(12, Math.floor(suppressionDays / 30) * 2) }; }
+/**
+ * Realm-suppression score bonus. First 180 days keep the original pace (+2 per 30 days → +12);
+ * multi-year suppression continues gently (+1 per 90 days) up to SUPPRESSION_CAP_DAYS (720 → +18).
+ */
+export function computeRealmSuppressionBonus(state) {
+  const suppressionDays = ensureFlameTribState(state).suppressionDays;
+  const counted = Math.max(0, Math.min(SUPPRESSION_CAP_DAYS, Math.trunc(Number(suppressionDays) || 0)));
+  const early = Math.min(12, Math.floor(Math.min(counted, 180) / 30) * 2);
+  const late = Math.floor(Math.max(0, counted - 180) / 90);
+  return { suppressionDays, scoreBonus: early + late };
+}
 export function resetRealmSuppression(state) { ensureFlameTribState(state).suppressionDays = 0; }
 export function evaluateTribulationSacrifice(state, { itemId = null, artifactGrade = 0, pillTier = 0 } = {}) {
   if (itemId != null && pillTier > 0) { if (!consumeBagItem(state, itemId)) return failure('Không đủ đan dược tế kiếp.'); return { ok: true, scoreGain: pillTier * 5, survived: false, temperedMark: false, consumed: true, message: 'Đan dược đã tế kiếp, tích lũy điểm độ kiếp.', daysAdvanced: 0 }; }
