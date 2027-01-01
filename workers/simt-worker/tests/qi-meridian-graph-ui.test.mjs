@@ -29,5 +29,5 @@ test('meridian graph and stylesheet follow safe SVG and motion contracts', async
     assert.ok(properties.length > 0);
     for (const property of properties) assert.ok(['opacity', 'transform'].includes(property), `unexpected animated property ${property}`);
   }
-  assert.match(html, /qi-meridian\.css\?v=73/);
+  assert.match(html, /qi-meridian\.css\?v=74/);
 });

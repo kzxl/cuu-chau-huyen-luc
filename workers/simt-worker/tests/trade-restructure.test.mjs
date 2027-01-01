@@ -162,5 +162,5 @@ test('Spirit rice and tea can be used raw, at the price of their side effects', 
   run(e, 'trade.bazaar', 'use:1', 1);
   run(e, 'trade.bazaar', 'use:2', 1);
   assert.equal(e.state.player.stamina, 56, '+10 from rice, -4 from chewing dry leaves');
-  assert.equal(e.state.player.fatigue, 18, '+4 from raw rice, -6 from tea');
+  assert.equal(e.state.player.fatigue, 14, '+4 from raw rice, -10 from tea');
 });

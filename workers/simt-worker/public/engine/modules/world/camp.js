@@ -1,6 +1,7 @@
 /** Wilderness camp command with a deterministic, save-stable ambush check. */
 import { SimError } from '../../core/state.js';
 import { advanceClock } from './shared.js';
+import { computeExtendedAffixBonuses } from '../crafting-affixes.js';
 
 export const CAMP_COMMAND_PREFIX = 'camp:';
 
@@ -17,8 +18,9 @@ function campContext(state) {
   const beast = Boolean(player.beasts?.deployed || state.player?.activeBeast || state.beasts?.active);
   const ward = Boolean(state.player?.abode?.ward || state.abode?.activeWard || state.player?.talismanWard);
   const wounded = Number(player.hp ?? 0) <= Number(player.maxHp ?? 1) * 0.4;
-  const chance = Math.max(5, Math.min(75, 15 + danger * 10 + (wounded ? 15 : 0) - retainers * 8 - (beast ? 10 : 0) - (ward ? 10 : 0)));
-  return { danger, retainers, beast, ward, wounded, chance };
+  const affixes = computeExtendedAffixBonuses(state);
+  const chance = Math.max(5, Math.min(75, 15 + danger * 10 + (wounded ? 15 : 0) - retainers * 8 - (beast ? 10 : 0) - (ward ? 10 : 0) - affixes.campAmbushReduction));
+  return { danger, retainers, beast, ward, wounded, chance, affixes };
 }
 
 export function previewCampCommand(state, commandId = 'camp:rest') {
@@ -33,16 +35,17 @@ export function executeCampCommand(state, commandId = 'camp:rest') {
   if (state.busy || state.session?.active || state.activeSession || state.player?.activeSession) throw new SimError('camp.busy', 'Đang có phiên hoạt động; hãy kết thúc trước khi hạ trại.');
   const player = state.player ?? {};
   if (player.wildSiteCityId == null && !player.isTravelling && !player.inWilderness) throw new SimError('camp.in_city', 'Trong thành hãy nghỉ tại Khách Điếm hoặc tìm Y Quán chữa thương.');
-  const { danger, chance } = campContext(state);
+  const { danger, chance, affixes } = campContext(state);
   const maxHp = Math.max(1, Number(player.maxHp) || 100);
   const heal = Math.min(maxHp - (Number(player.hp) || 0), Math.round(maxHp * 0.25));
   player.hp = Math.min(maxHp, Math.max(1, Number(player.hp) || 1) + Math.max(0, heal));
-  player.fatigue = Math.max(0, (Number(player.fatigue) || 0) - 20);
+  const fatigueRecovery = Math.round(20 * (1 + affixes.fatigueReliefPct / 100 + affixes.recoveryBonusPct / 100));
+  player.fatigue = Math.max(0, (Number(player.fatigue) || 0) - fatigueRecovery);
   player.stress = Math.max(0, (Number(player.stress) || 0) - 12);
   player.qi = Math.min(Number(player.maxQi) || Infinity, (Number(player.qi) || 0) + 8);
   const day = Number(state.clock?.dayIndex ?? 0);
   const ambushed = hash32(`${state.meta?.saveId ?? state.saveId ?? player.name ?? 'simt'}|${day}|${player.wildSiteCityId ?? 'road'}|camp`) % 100 < chance;
-  let message = `Ngươi dựng lều nép bên sườn núi, nhóm lửa nhỏ rồi điều tức qua một ngày. Sinh lực +${Math.max(0, player.hp - (Number(player.hp) - heal))}, mệt -20, tâm -12, linh khí +8.`;
+  let message = `Ngươi dựng lều nép bên sườn núi, nhóm lửa nhỏ rồi điều tức qua một ngày. Sinh lực +${Math.max(0, player.hp - (Number(player.hp) - heal))}, mệt -${fatigueRecovery}, tâm -12, linh khí +8.`;
   if (ambushed) {
     const raw = 1 + (hash32(`${day}|${player.wildSiteCityId ?? 'road'}|camp-damage`) % Math.max(1, Math.floor(maxHp * 0.25)));
     const damage = Math.min(Math.floor(maxHp * 0.25), Math.max(0, player.hp - 1), raw);

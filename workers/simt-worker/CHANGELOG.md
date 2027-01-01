@@ -2,6 +2,21 @@
 
 All notable changes to Cửu Châu Huyền Lục are documented here. This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses semantic versioning.
 
+## [1.5.0] - 2027-01-01
+
+### Added
+- Interactive SVG meridian graph for **Chu Thiên Khí Đồ** (`qi-meridian-graph.js`, `qi-meridian.css`): Nhâm/Đốc/Xung conduits, Dantian element radiogroup, tabbed acupoint picker with live delta previews, `converge_one` focus lane selector, and one-shot `.is-fresh` ignition animations.
+- Physical **Recipe Scroll** bag items (`recipe-scroll-catalog.js`, `recipe-scrolls.js`, IDs `1001–1051`, weight `0`, always carried across travel/teleport, excluded from ordinary markets). T0 basics are purchasable at Bách Nghệ; T1–T4 scrolls drop exclusively from hunting, wilderness lairs, rift gate bosses, mystic realms, stroll encounters, and curio 118.
+- **Wilderness Camp** (`src/modules/world/camp.js`, `camp:rest`): outdoor resting recovers bounded HP (`+25%`), fatigue (`-20`), stress (`-12`), and qi (`+8`) over 1 day with deterministic ambush chance reduced by retainers, beasts, wards, and `ambush_guard` affixes (never drops HP below `1`).
+- **Xianxia Prefix / Suffix Affix System (T1–T5)** (`src/modules/crafting-affixes.js`): independent prefix (`Thiên Văn`) / suffix (`Địa Văn`) budgets by artifact grade, exclusive stat groups, slot legality, lock/reforge-side/upgrade/purge helpers, and survival suffixes (`fatigue_relief`, `ambush_guard`, `recovery_bonus`).
+- Game-UI upgrades: **Realm Gate Deck** (`realm-gate-deck.js`), **Abode Diorama** (`abode-diorama.js`: `SpiritFieldPlots`, `VeinGauge`, `FormationDiscs`), and SVG station emblems + reagent pips + source hint chips on Bách Nghệ (`craft-station-glyphs.js`, `crafts-rpg-panel.js`).
+
+### Changed
+- Removed free `#btn-rest` (**Tĩnh tọa**) button, `R` hotkey, and `restDay()` UI calls from the quickbar (legacy API marked deprecated for test compatibility).
+- Boosted fatigue relief on teas, rations, and `clear_mind_pill` in `economy-data.js`.
+- Added `Đồ phổ` filter chip and scroll inspection rows in `Hành Trang`; added scroll count metric and removed decorative `⚠` chrome glyph in `Bách Nghệ`; filtered non-catalog scroll IDs from `founded-sect.js` contribute rows.
+- Unified asset cache-bust version to `?v=74`.
+
 ## [1.4.0] - 2027-01-01
 
 ### Added

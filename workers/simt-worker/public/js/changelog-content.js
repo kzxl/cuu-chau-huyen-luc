@@ -1,8 +1,27 @@
-export const GAME_VERSION = '1.4.0';
+export const GAME_VERSION = '1.5.0';
 export const GAME_RELEASE_DATE = '2027-01-01';
-export const GAME_VERSION_LABEL = 'v1.4.0';
+export const GAME_VERSION_LABEL = 'v1.5.0';
 
 export const CHANGELOG_ENTRIES = Object.freeze([
+  Object.freeze({
+    version: '1.5.0', date: '2027-01-01', titleVi: 'Khí Đồ Huyền Mạch, Đồ Phổ Săn Lùng & Sinh Tồn',
+    summaryVi: 'Nâng cấp toàn diện giao diện game thủy mặc (Khí Đồ SVG, Bách Nghệ emblem, Huyền Cảnh Gate Deck, Động Phủ Diorama), đưa Đồ Phổ / Đan Phương thành vật phẩm thật trong túi, bỏ nút Tĩnh tọa miễn phí, thêm Hạ trại ngoài thành và đại tu Tiền Tố / Hậu Tố trang bị T1–T5.',
+    categories: Object.freeze({
+      added: Object.freeze([
+        'Chu Thiên Khí Đồ SVG tương tác (qi-meridian-graph.js): sơ đồ Nhâm/Đốc/Xung, Đan Điền radiogroup, tab chọn huyệt kèm xem trước delta trực tiếp, chọn mạch Hội Tụ và tôi mạch Dị Hỏa.',
+        'Đồ Phổ / Đan Phương vật lý thật trong Hành Trang (ID 1001–1051, trọng lượng 0, luôn mang theo khi di chuyển/thần hành, không lộ ra chợ thường). Công thức T0 mua tại Bách Nghệ; T1–T4 bắt buộc săn yêu, bí cảnh, Liệt Phùng hoặc kỳ ngộ.',
+        'Hệ thống Hạ trại ngoài thành (camp:rest): hồi giới hạn HP/mệt/linh khí trong 1 ngày kèm xác suất tập kích tất định (giảm nhờ hộ vệ, linh thú và hậu tố ambush_guard).',
+        'Tiền Tố (Thiên Văn) / Hậu Tố (Địa Văn) T1–T5 (crafting-affixes.js): ngân sách độc lập theo phẩm cấp, nhóm loại trừ trùng, giới hạn ô trang bị, khóa/tẩy theo mặt/thăng bậc/trừ văn và mod giảm mệt & chống tập kích.',
+        'Giao diện game mới: Realm Gate Deck cho Huyền Cảnh, Abode Diorama cho Động Phủ (linh điền, linh mạch, trận bàn) và SVG station emblem + chip nguyên liệu/nơi tìm trên thẻ Bách Nghệ.'
+      ]),
+      changed: Object.freeze([
+        'Loại bỏ hoàn toàn nút Tĩnh tọa miễn phí (#btn-rest) và phím tắt R khỏi thanh nhanh để cân bằng với Khách Điếm, Y Quán và đan dược.',
+        'Tăng hiệu quả giảm mệt của trà linh, cơm lam và Thanh Tâm Đan (bamboo_dew_tea, mist_spirit_tea, brewed_dew_tea, brewed_mist_tea, clear_mind_pill).',
+        'Hành Trang thêm chip Đồ phổ và mục xem chi tiết công thức; Bách Nghệ hiển thị số quyển đang mang và bỏ ký tự trang trí ⚠.',
+        'Đồng bộ cache-bust asset lên ?v=74 và sửa hoàn toàn hiển thị công thức bị thiếu source drop.'
+      ])
+    })
+  }),
   Object.freeze({
     version: '1.4.0', date: '2027-01-01', titleVi: 'Tích Hợp Thực Chiến Trận Bàn & Kinh Tế',
     summaryVi: 'Nối hoàn chỉnh Trận Bàn, Thu Yêu Tài Linh Thú và Tín hiệu Cầu–Cung vào Động Phủ, Phường Thị và nhịp ngày.',

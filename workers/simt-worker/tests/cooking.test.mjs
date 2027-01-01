@@ -117,7 +117,7 @@ test('cooking then eating beats eating raw, and the skill survives a save', () =
   reloaded.state.player.fatigue = 50;
   const { stamina } = reloaded.state.player;
   assert.equal(reloaded.executeCommand('self.inventory', 'use:61', 1).ok, true);
-  assert.equal(reloaded.state.player.fatigue, 36);
+  assert.equal(reloaded.state.player.fatigue, 26);
   assert.equal(reloaded.state.player.stamina, stamina, 'brewed leaves no longer hurt');
   assert.equal(activeMeal(reloaded.state).demon, 0.8);
 });

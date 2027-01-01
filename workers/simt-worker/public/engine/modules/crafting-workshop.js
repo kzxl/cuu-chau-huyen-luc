@@ -28,6 +28,7 @@ import { computeHeavenlyBoardBonuses } from './heavenly-board.js';
 import { hash32 } from './skills/catalog.js';
 import { FORGE, bindForgeDiscipline } from './crafting/forge-discipline.js';
 import { TALISMAN, bindTalismanDiscipline } from './crafting/talisman-discipline.js';
+import { normalizeAffixEntry, maxAffixBudgetsForGrade, computeExtendedAffixBonuses, reforgeAffixSide, toggleAffixLock, upgradeAffixTier, purgeAffix } from './crafting-affixes.js';
 
 const TALISMAN_OUTPUT_IDS = new Set([17, 28, 39, 40, 41, 42, 43, 44]);
 const SALVAGE_CATEGORIES = new Set(['weapon', 'armor', 'mount', 'talisman', 'ring', 'belt', 'treasure']);
@@ -259,8 +260,8 @@ export function ensureWorkshopState(state) {
       continue;
     }
     const arr = ws.slotAffixes[key];
-    if (arr.length > 3 || arr.some((id) => !AFFIX_BY_ID.has(id))) {
-      ws.slotAffixes[key] = arr.filter((id) => AFFIX_BY_ID.has(id)).slice(0, 3);
+    if (arr.length > 6 || arr.some((id) => !(typeof id === 'string' ? AFFIX_BY_ID.has(id) : normalizeAffixEntry(id)))) {
+      ws.slotAffixes[key] = arr.filter((id) => (typeof id === 'string' ? AFFIX_BY_ID.has(id) : normalizeAffixEntry(id))).slice(0, 6);
     }
   }
   if (!ws.reforgeCounts || typeof ws.reforgeCounts !== 'object') ws.reforgeCounts = {};
@@ -932,6 +933,7 @@ export function executeWorkshopCommand(state, commandId) {
   const parts = String(commandId ?? '').split(':');
   if (parts[0] !== 'workshop') throw new SimError('workshop.command', 'Lệnh xưởng chế tác không hợp lệ.');
   const [, action, arg1, arg2] = parts;
+  if (['reforge_prefix','reforge_suffix','lock_affix','upgrade_affix','purge_affix'].includes(action)) return executeControlledAffixCommand(state, action, arg1, arg2, parts[4]);
   if (action === 'upgrade_forge') return upgradeForge(state);
   if (action === 'upgrade_desk') return upgradeDesk(state);
   if (action === 'study') return studyWorkshopRecipe(state, arg1);
@@ -947,6 +949,23 @@ export function executeWorkshopCommand(state, commandId) {
     return { ok: true, record: res.record, message: res.message, daysAdvanced: 0 };
   }
   throw new SimError('workshop.command', 'Lệnh xưởng chế tác không hợp lệ.');
+}
+
+function executeControlledAffixCommand(state, action, slotKey, indexRaw, sideRaw) {
+  const slot = slotMap().get(String(slotKey ?? ''));
+  if (!slot || state.player?.equipment?.[slot.key] == null) throw new SimError('workshop.slot', 'Ô trang bị không hợp lệ.');
+  const ws = ensureWorkshopState(state); const list = ws.slotAffixes[slot.key] ?? []; const index = Number(indexRaw);
+  const grade = ensureArtifactState(state).grades[slot.key] ?? 0; const tier = realmTierOf(state);
+  const side = action === 'reforge_prefix' ? 'prefix' : 'suffix';
+  const next = action.startsWith('reforge_') ? reforgeAffixSide(list, side, { slot: slot.key, grade, realmTier: tier, seed: `${state.meta?.saveId ?? ''}|${slot.key}|${ws.artifactEssence}|${action}` })
+    : action === 'lock_affix' ? toggleAffixLock(list, index)
+      : action === 'upgrade_affix' ? upgradeAffixTier(list, index, { grade, realmTier: tier }) : purgeAffix(list, index);
+  if (!next.ok) throw new SimError('workshop.affix', 'Không thể thay đổi Khí Văn này.');
+  const qiCost = action === 'upgrade_affix' ? 10 : 0; const essenceCost = action.startsWith('reforge_') ? 8 : action === 'upgrade_affix' ? 12 : action === 'purge_affix' ? 3 : 0;
+  const c = state.cultivation; const liquid = Number(state.ledger?.liquid) || 0;
+  if (ws.artifactEssence < essenceCost || (qiCost && Number(c?.spiritQi || 0) < qiCost)) throw new SimError('workshop.affix_cost', 'Không đủ Khí Tinh Hoa hoặc linh khí.');
+  ws.artifactEssence -= essenceCost; if (qiCost) c.spiritQi -= qiCost; ws.slotAffixes[slot.key] = next.affixes;
+  return { ok: true, daysAdvanced: 0, prefixCount: next.affixes.filter(a=>normalizeAffixEntry(a)?.side==='prefix').length, suffixCount: next.affixes.filter(a=>normalizeAffixEntry(a)?.side==='suffix').length, budgets: maxAffixBudgetsForGrade(grade), extendedBonuses: computeExtendedAffixBonuses(state), liquidAvailable: liquid };
 }
 
 /** Replaces legacy flat crafting rows under exact heading 'Rèn Khí & Chế Phù'. */
