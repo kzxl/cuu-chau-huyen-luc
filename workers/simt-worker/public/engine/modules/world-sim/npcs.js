@@ -13,7 +13,8 @@ import { biomeOfCity, buildWildPack } from '../bestiary-data.js';
 import { findItem } from '../economy-data.js';
 import { spawnCraftRequest } from '../craft-renown.js';
 import { recordNpcWieldedDeed } from '../gear-provenance.js';
-import { REALM_EXP_PER_YEAR } from '../../core/time-balance.js';
+import { DAYS_PER_YEAR, REALM_EXP_PER_YEAR } from '../../core/time-balance.js';
+import { reconcileWorldPopulation } from './npc-population.js';
 import { DEED_LOG_COOLDOWN_DAYS, lastLifeEventDay, recordNpcLifeEvent } from '../companion/life-log.js';
 import {
   applySupportSkillEffect,
@@ -299,8 +300,14 @@ export function stepTowardCity(fromId, targetId) {
   return best;
 }
 
+export { reconcileWorldPopulation };
+
 export function simulateNpcs(state, world, rng, dayIndex) {
   ensureNpcStates(world);
+  // Dynamic population: once per 360-day year, isolated RNG (never touches `rng`).
+  if (world.lastPopulationYear !== Math.floor(Math.max(0, int(dayIndex, 0)) / DAYS_PER_YEAR)) {
+    reconcileWorldPopulation(state, dayIndex);
+  }
   const favorBook = state.social?.favors || {};
   for (const npc of HERO_NPCS) {
     const st = world.npcStates[npc.id] ?? world.npcStates[String(npc.id)];

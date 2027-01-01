@@ -3,7 +3,8 @@ import { formatDateShort } from '../core/clock.js';
 import { chargeLiquid, payLiquid } from '../core/ledger.js';
 import { SimError, ensureCultivationState, ensureWorldSimState, getEffectiveLifespan, syncSubStage } from '../core/state.js';
 import { CITIES, CULTIVATION_TIERS, findCity } from '../core/world-data.js';
-import { EXP_CAP, accrueCultivationExp, baseExpPerDayForTier } from '../core/time-balance.js';
+import { DAYS_PER_YEAR, EXP_CAP, accrueCultivationExp, baseExpPerDayForTier } from '../core/time-balance.js';
+import { HEIR_GRADUATION_AGE, graduateHeirToWorldNpc } from './world-sim/npc-population.js';
 import { HERO_NPCS, findHero, getNpcPersona } from './character-data.js';
 import { heirPortrait, playerPortrait, portraitForHero } from './local-npcs.js';
 import { ITEMS, findItem } from './economy-data.js';
@@ -685,5 +686,15 @@ export function tickExpansionDays(state, days) {
     // Gentle: spouse ≈ +15%, each heir ≈ +5% of base tier pace; clamped to EXP_CAP + sub-stage synced.
     grantPacedExp(state, d, bonusPerDay * LINEAGE_PACE_PER_POINT);
     for (const h of sim.lineage.heirs) h.realmExp += d;
+  }
+
+  // Heirs age with the calendar; at 18 each graduates once into the living world population.
+  for (const h of Array.isArray(sim.lineage.heirs) ? sim.lineage.heirs : []) {
+    if (!h || typeof h !== 'object') continue;
+    const carry = Math.max(0, Math.trunc(Number(h.ageDays) || 0)) + d;
+    const years = Math.floor(carry / DAYS_PER_YEAR);
+    h.ageDays = carry - years * DAYS_PER_YEAR;
+    if (years > 0) h.age = (Math.trunc(Number(h.age)) || 0) + years;
+    if ((Math.trunc(Number(h.age)) || 0) >= HEIR_GRADUATION_AGE && h.worldNpcId == null) graduateHeirToWorldNpc(state, h);
   }
 }

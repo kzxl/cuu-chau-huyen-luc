@@ -1,0 +1,541 @@
+/**
+ * Next-generation dynamic NPC population and 4-tier sect rosters.
+ *
+ * - Static `HERO_NPCS` keep their ids (< DYNAMIC_ID_BASE) and never age here; dynamic NPCs
+ *   (ids >= DYNAMIC_ID_BASE) are born, cultivate at Option B pace, age, and die.
+ * - Every random draw uses an isolated RNG seeded from (campaignSeed, id/salt, year), so this
+ *   module never advances `state.rngState` or the shared world-sim RNG.
+ * - Pure ES2022, browser-safe, deterministic.
+ */
+import { CITIES, FACTIONS } from '../../core/world-data.js';
+import { createRng } from '../../core/rng.js';
+import { DAYS_PER_YEAR, REALM_EXP_PER_YEAR, REALM_LIFESPAN_MAX } from '../../core/time-balance.js';
+import { DAO_PATHS, HERO_NPCS, findHero } from '../character-data.js';
+import { currentDay, ensureCollections, int, isCityId } from './shared.js';
+
+export const MAX_DYNAMIC_NPCS = 180;
+export const MAX_SPAWNS_PER_YEAR = 12;
+export const SECT_ROLE_TARGETS = Object.freeze({ leader: 1, elder: 2, inner: 3, outer: 4 });
+export const SECT_ROLES = Object.freeze(['leader', 'elder', 'inner', 'outer']);
+export const DYNAMIC_ID_BASE = 10001;
+/** Deceased dynamic NPCs kept for lineage history; older ones are pruned. */
+export const DECEASED_ARCHIVE_CAP = 24;
+/** Roaming rogue cultivators (no sect) seeded at start and the soft cap kept by yearly replenishment. */
+export const INITIAL_ROGUES = 12;
+export const ROGUE_TARGET = 36;
+/** Life-log entries kept per dynamic NPC. */
+export const DYNAMIC_LIFE_LOG_CAP = 8;
+export const HEIR_GRADUATION_AGE = 18;
+/** Cap on missed years cultivated in one reconcile pass after a large clock jump. */
+const MAX_CATCHUP_YEARS = 10;
+
+/** Realm span (EXP between tiers) mirrors CULTIVATION_TIERS so NPCs share the Option B pace. */
+const REALM_SPAN = Object.freeze([100, 200, 400, 700, 1100]);
+/** Chance an NPC that filled its realm span breaks through that year (else it stalls and retries). */
+const BREAKTHROUGH_CHANCE = 0.6;
+/** Typical realm per sect role (leader Nguyên Anh … outer Luyện Khí). */
+const ROLE_BASE_TIER = Object.freeze({ leader: 4, elder: 3, inner: 2, outer: 1, rogue: 1, heir: 1 });
+
+export const NPC_NAME_POOLS = Object.freeze({
+  surnames: Object.freeze([
+    'Lâm', 'Tạ', 'Tiêu', 'Diệp', 'Hàn', 'Lục', 'Tô', 'Bạch', 'Vân', 'Lý', 'Triệu', 'Cố', 'Tần', 'Hoa',
+    'Liễu', 'Đường', 'Sở', 'Mạc', 'Thẩm', 'Tống', 'Phương', 'Kỷ', 'Ôn', 'Nhạc',
+    'Mộ Dung', 'Âu Dương', 'Thượng Quan', 'Nam Cung', 'Tư Mã', 'Công Tôn', 'Đoan Mộc', 'Hạ Hầu',
+  ]),
+  middle: Object.freeze({
+    male: Object.freeze(['Thiên', 'Vũ', 'Chí', 'Hạo', 'Kiếm', 'Huyền', 'Minh', 'Quân', 'Trường', 'Thế', 'Khải', 'Văn']),
+    female: Object.freeze(['Nguyệt', 'Tuyết', 'Ngọc', 'Thanh', 'Linh', 'Vân', 'Uyển', 'Tịnh', 'Mộng', 'Băng', 'Thủy', 'Hương']),
+  }),
+  given: Object.freeze({
+    male: Object.freeze(['Phong', 'Hàn', 'Dật', 'Trần', 'Long', 'Khiêm', 'Trạch', 'Viễn', 'Tiêu', 'Hiên', 'Thần', 'Kỳ', 'Nhạc', 'Lăng', 'Cương', 'Duệ']),
+    female: Object.freeze(['Dao', 'Nhi', 'Yên', 'Tâm', 'Hà', 'Lan', 'Sương', 'Điệp', 'Ly', 'Cầm', 'Vy', 'Hoa', 'Dung', 'Nghi', 'Thư', 'Diên']),
+  }),
+});
+
+// ---------------------------------------------------------------------------
+// Internal helpers
+// ---------------------------------------------------------------------------
+
+function yearOf(dayIndex) {
+  return Math.floor(Math.max(0, int(dayIndex, 0)) / DAYS_PER_YEAR);
+}
+
+/** 32-bit FNV-1a of a string. */
+function hashString(text) {
+  let h = 0x811c9dc5;
+  const s = String(text ?? '');
+  for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+/** Mixes integers into a 32-bit seed (murmur3 finalizer per part). */
+function mixSeed(...parts) {
+  let h = 0x9e3779b9;
+  for (const part of parts) {
+    let k = (int(part, 0) >>> 0);
+    k = Math.imul(k ^ (k >>> 16), 0x85ebca6b);
+    k = Math.imul(k ^ (k >>> 13), 0xc2b2ae35);
+    k ^= k >>> 16;
+    h = Math.imul(h ^ k, 0x27d4eb2d) + 0x165667b1;
+    h ^= h >>> 15;
+  }
+  return h >>> 0;
+}
+
+/** Stable per-campaign seed: derived once from the campaign id and stored on the world. */
+function campaignSeedOf(state, world) {
+  if (world.populationSeed != null && Number.isFinite(Number(world.populationSeed))) return Number(world.populationSeed) >>> 0;
+  const id = state?.meta?.campaignId;
+  const seed = id != null && id !== '' ? hashString(id) : 1840502;
+  world.populationSeed = seed;
+  return seed;
+}
+
+function pick(rng, list) {
+  return list[rng.nextInt(0, list.length - 1)];
+}
+
+function heroAlive(state, heroId) {
+  const bonds = state?.worldSim?.lineage?.bonds;
+  if (!Array.isArray(bonds)) return true;
+  return !bonds.some((b) => int(b?.npcId, 0) === heroId && b?.passedDay != null);
+}
+
+function heroRealmTier(world, hero) {
+  const st = world.npcStates?.[hero.id] ?? world.npcStates?.[String(hero.id)];
+  if (st && st.realmTier != null) return int(st.realmTier, 1);
+  const txt = String(hero.realmNameVi || '');
+  if (txt.includes('Hóa Thần')) return 5;
+  if (txt.includes('Nguyên Anh')) return 4;
+  if (txt.includes('Kim Đan')) return 3;
+  if (txt.includes('Trúc Cơ')) return 2;
+  return 1;
+}
+
+function computePowerScore(npc) {
+  return int(npc.realmTier, 0) * 100 + int(npc.subStage, 0) * 20 + Math.round(int(npc.talent, 50) / 5);
+}
+
+function emptyRoster() {
+  return { leader: [], elder: [], inner: [], outer: [] };
+}
+
+function normalizeRoster(raw) {
+  const roster = emptyRoster();
+  if (raw && typeof raw === 'object') {
+    for (const role of SECT_ROLES) {
+      if (Array.isArray(raw[role])) roster[role] = raw[role].map((id) => int(id, 0)).filter((id) => id > 0);
+    }
+  }
+  return roster;
+}
+
+function dynamicById(world, id) {
+  return world.dynamicNpcs.find((n) => n.id === id) ?? null;
+}
+
+function memberAlive(state, world, id) {
+  if (id >= DYNAMIC_ID_BASE) return Boolean(dynamicById(world, id)?.alive);
+  return Boolean(findHero(id)) && heroAlive(state, id);
+}
+
+function memberPower(world, id) {
+  if (id >= DYNAMIC_ID_BASE) return int(dynamicById(world, id)?.powerScore, 0);
+  const hero = findHero(id);
+  return hero ? heroRealmTier(world, hero) * 100 + 60 : 0;
+}
+
+function pushLife(npc, entry) {
+  if (!Array.isArray(npc.lifeLog)) npc.lifeLog = [];
+  npc.lifeLog.push({
+    dayIndex: int(entry.dayIndex, 0),
+    code: String(entry.code || ''),
+    params: { ...(entry.params || {}) },
+    cityId: int(entry.cityId, 0),
+    tag: String(entry.tag || ''),
+  });
+  if (npc.lifeLog.length > DYNAMIC_LIFE_LOG_CAP) npc.lifeLog.splice(1, npc.lifeLog.length - DYNAMIC_LIFE_LOG_CAP);
+}
+
+function factionCities(factionId) {
+  return CITIES.filter((c) => int(c.factionId, 0) === factionId);
+}
+
+function livingNames(world) {
+  const names = new Set(HERO_NPCS.map((h) => h.nameVi));
+  for (const n of world.dynamicNpcs) if (n.alive) names.add(n.nameVi);
+  return names;
+}
+
+function rollName(rng, gender, taken) {
+  let name = '';
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const sur = pick(rng, NPC_NAME_POOLS.surnames);
+    const mid = pick(rng, NPC_NAME_POOLS.middle[gender]);
+    const giv = pick(rng, NPC_NAME_POOLS.given[gender]);
+    // Two-syllable surnames read naturally with a single given name.
+    name = sur.includes(' ') ? `${sur} ${giv}` : `${sur} ${mid} ${giv}`;
+    if (!taken.has(name)) return name;
+  }
+  return name;
+}
+
+function livingDynamicCount(world) {
+  let n = 0;
+  for (const npc of world.dynamicNpcs) if (npc.alive) n += 1;
+  return n;
+}
+
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
+
+/** Spawns one dynamic NPC (pushed onto `world.dynamicNpcs`). Returns the NPC, or null at the cap. */
+export function spawnNextGenNpc(state, opts = {}) {
+  const world = ensureCollections(state);
+  ensurePopulationShape(world);
+  if (livingDynamicCount(world) >= MAX_DYNAMIC_NPCS) return null;
+  const dayIndex = opts.dayIndex != null ? int(opts.dayIndex, 0) : currentDay(state);
+  const year = yearOf(dayIndex);
+  const id = Math.max(DYNAMIC_ID_BASE, int(world.nextDynamicNpcId, DYNAMIC_ID_BASE));
+  world.nextDynamicNpcId = id + 1;
+  const rng = createRng(mixSeed(campaignSeedOf(state, world), id, year));
+
+  const factionId = Math.max(0, int(opts.factionId, 0));
+  const sectRole = factionId > 0 && SECT_ROLES.includes(opts.sectRole) ? opts.sectRole : null;
+  const origin = opts.origin || (sectRole ? 'joined_sect' : 'origin');
+  const gender = opts.gender === 'male' || opts.gender === 'female' ? opts.gender : (rng.next() < 0.5 ? 'male' : 'female');
+  const nameVi = opts.nameVi ? String(opts.nameVi) : rollName(rng, gender, livingNames(world));
+
+  const baseTier = ROLE_BASE_TIER[sectRole || (origin === 'born_to_clan' ? 'heir' : 'rogue')] ?? 1;
+  const tierJitter = rng.next();
+  const realmTier = opts.realmTier != null
+    ? Math.max(0, Math.min(5, int(opts.realmTier, baseTier)))
+    : Math.max(1, Math.min(5, baseTier + (tierJitter < 0.15 ? -1 : tierJitter > 0.9 ? 1 : 0)));
+  const subStage = opts.subStage != null ? Math.max(0, Math.min(3, int(opts.subStage, 0))) : rng.nextInt(0, 3);
+  const lifeFactor = 0.85 + rng.next() * 0.15;
+  const maxLifespanYears = Math.round(REALM_LIFESPAN_MAX[realmTier] * lifeFactor);
+  // Seniority drives age: leaders have lived long, outer disciples are young.
+  const ageShare = { leader: [0.45, 0.75], elder: [0.35, 0.65], inner: [0.2, 0.45], outer: [0.1, 0.3] }[sectRole] ?? [0.12, 0.5];
+  const ageYears = opts.ageYears != null
+    ? Math.max(0, int(opts.ageYears, 18))
+    : Math.max(16, Math.round(maxLifespanYears * (ageShare[0] + rng.next() * (ageShare[1] - ageShare[0]))));
+
+  let homeCityId = isCityId(opts.homeCityId) ? int(opts.homeCityId, 1) : 0;
+  if (!homeCityId) {
+    const seats = factionId > 0 ? factionCities(factionId) : [];
+    homeCityId = seats.length ? pick(rng, seats).id : CITIES[rng.nextInt(0, CITIES.length - 1)].id;
+  }
+  const daoPath = opts.daoPath && DAO_PATHS.some((p) => p.code === opts.daoPath) ? opts.daoPath : pick(rng, DAO_PATHS).code;
+  const talent = opts.talent != null ? Math.max(1, Math.min(100, int(opts.talent, 60))) : 40 + rng.nextInt(0, 55);
+
+  const npc = {
+    id,
+    code: `dyn_${id}`,
+    nameVi,
+    gender,
+    daoPath,
+    realmTier,
+    subStage,
+    exp: rng.nextInt(0, Math.max(0, (REALM_SPAN[Math.min(4, realmTier)] ?? 0) - 1)),
+    talent,
+    lifeFactor: Math.round(lifeFactor * 1000) / 1000,
+    birthYear: year - ageYears,
+    maxLifespanYears,
+    homeCityId,
+    cityId: homeCityId,
+    factionId,
+    sectRole,
+    parentNpcIds: Array.isArray(opts.parentNpcIds) ? opts.parentNpcIds.map((x) => int(x, 0)).filter((x) => x > 0) : [],
+    alive: true,
+    deathYear: null,
+    powerScore: 0,
+    origin,
+    lifeLog: [],
+  };
+  if (opts.heirId != null) npc.heirId = int(opts.heirId, 0);
+  npc.powerScore = computePowerScore(npc);
+  const tag = origin === 'born_to_clan' ? 'born_to_clan' : sectRole ? 'joined_sect' : 'origin';
+  pushLife(npc, {
+    dayIndex,
+    code: `npc.life.${tag}`,
+    params: sectRole ? { factionId, role: sectRole } : {},
+    cityId: homeCityId,
+    tag,
+  });
+  world.dynamicNpcs.push(npc);
+  return npc;
+}
+
+function ensurePopulationShape(world) {
+  if (!Array.isArray(world.dynamicNpcs)) world.dynamicNpcs = [];
+  world.nextDynamicNpcId = Math.max(DYNAMIC_ID_BASE, int(world.nextDynamicNpcId, DYNAMIC_ID_BASE));
+  if (!world.sectRosters || typeof world.sectRosters !== 'object' || Array.isArray(world.sectRosters)) world.sectRosters = {};
+  if (world.lastPopulationYear === undefined) world.lastPopulationYear = null;
+}
+
+/** Fills every empty slot of one faction roster with freshly spawned disciples (no spawn cap). */
+function fillRosterSlots(state, world, factionId, roster, dayIndex, budget = Infinity) {
+  let spawned = 0;
+  for (const role of SECT_ROLES) {
+    while (roster[role].length < SECT_ROLE_TARGETS[role] && spawned < budget) {
+      const npc = spawnNextGenNpc(state, { factionId, sectRole: role, dayIndex });
+      if (!npc) return spawned;
+      roster[role].push(npc.id);
+      spawned += 1;
+    }
+  }
+  return spawned;
+}
+
+/**
+ * Lazily initializes population fields and seeds the 4-tier rosters of every faction
+ * (existing heroes first, then dynamic NPCs). Idempotent: seeded factions are left untouched.
+ */
+export function ensureNpcPopulationState(state, dayIndexOpt = null) {
+  const world = ensureCollections(state);
+  ensurePopulationShape(world);
+  const dayIndex = dayIndexOpt != null ? int(dayIndexOpt, 0) : currentDay(state);
+  let seededAny = false;
+  for (const faction of FACTIONS) {
+    const key = String(faction.id);
+    if (world.sectRosters[key]) {
+      world.sectRosters[key] = normalizeRoster(world.sectRosters[key]);
+      continue;
+    }
+    const roster = emptyRoster();
+    const heroes = HERO_NPCS
+      .filter((h) => int(h.factionId, 0) === faction.id && heroAlive(state, h.id))
+      .sort((a, b) => heroRealmTier(world, b) - heroRealmTier(world, a) || a.id - b.id);
+    for (const hero of heroes) {
+      const role = SECT_ROLES.find((r) => roster[r].length < SECT_ROLE_TARGETS[r]) ?? 'outer';
+      roster[role].push(hero.id);
+    }
+    fillRosterSlots(state, world, faction.id, roster, dayIndex);
+    world.sectRosters[key] = roster;
+    seededAny = true;
+  }
+  if (seededAny && !world.dynamicNpcs.some((n) => !n.factionId)) {
+    for (let i = 0; i < INITIAL_ROGUES; i += 1) if (!spawnNextGenNpc(state, { dayIndex })) break;
+  }
+  return world;
+}
+
+function npcAge(npc, year) {
+  return year - int(npc.birthYear, year);
+}
+
+function markDeceased(npc, year, dayIndex) {
+  npc.alive = false;
+  npc.deathYear = year;
+  pushLife(npc, {
+    dayIndex,
+    code: 'npc.life.passing',
+    params: { age: npcAge(npc, year) },
+    cityId: npc.cityId,
+    tag: 'passing',
+  });
+}
+
+/** One year of Option B cultivation: EXP toward the realm span, breakthrough extends lifespan. */
+function advanceRealm(npc, rng, year, dayIndex) {
+  const tier = int(npc.realmTier, 1);
+  if (tier >= 5) return;
+  const talentMult = 0.7 + int(npc.talent, 60) / 100 * 0.6;
+  npc.exp = int(npc.exp, 0) + Math.max(1, Math.round(REALM_EXP_PER_YEAR[tier] * talentMult * (0.8 + rng.next() * 0.4)));
+  const span = REALM_SPAN[tier];
+  npc.subStage = Math.max(0, Math.min(3, Math.floor((Math.min(npc.exp, span - 1) / span) * 4)));
+  if (npc.exp < span) return;
+  if (rng.next() >= BREAKTHROUGH_CHANCE) {
+    npc.exp = span - 1;
+    return;
+  }
+  npc.realmTier = tier + 1;
+  npc.subStage = 0;
+  npc.exp = 0;
+  npc.maxLifespanYears = Math.max(int(npc.maxLifespanYears, 0), Math.round(REALM_LIFESPAN_MAX[npc.realmTier] * (Number(npc.lifeFactor) || 0.9)));
+  pushLife(npc, { dayIndex, code: 'npc.life.breakthrough', params: { tier: npc.realmTier }, cityId: npc.cityId, tag: 'breakthrough' });
+}
+
+/** Promotes from lower tiers into vacancies (elder -> leader, inner -> elder, outer -> inner). */
+function promoteRoster(state, world, roster, dayIndex) {
+  for (let r = 0; r < SECT_ROLES.length - 1; r += 1) {
+    const role = SECT_ROLES[r];
+    while (roster[role].length < SECT_ROLE_TARGETS[role]) {
+      const from = SECT_ROLES.slice(r + 1).find((lower) => roster[lower].length > 0);
+      if (!from) break;
+      const pool = roster[from];
+      let bestIdx = 0;
+      for (let i = 1; i < pool.length; i += 1) {
+        if (memberPower(world, pool[i]) > memberPower(world, pool[bestIdx])) bestIdx = i;
+      }
+      const [id] = pool.splice(bestIdx, 1);
+      roster[role].push(id);
+      const npc = id >= DYNAMIC_ID_BASE ? dynamicById(world, id) : null;
+      if (npc) {
+        npc.sectRole = role;
+        pushLife(npc, { dayIndex, code: 'npc.life.promoted', params: { factionId: npc.factionId, role }, cityId: npc.cityId, tag: 'promotion' });
+      }
+    }
+  }
+}
+
+function pruneDeceased(world) {
+  const dead = world.dynamicNpcs.filter((n) => !n.alive);
+  if (dead.length <= DECEASED_ARCHIVE_CAP) return;
+  const drop = new Set(
+    dead
+      .sort((a, b) => int(a.deathYear, 0) - int(b.deathYear, 0) || a.id - b.id)
+      .slice(0, dead.length - DECEASED_ARCHIVE_CAP)
+      .map((n) => n.id),
+  );
+  world.dynamicNpcs = world.dynamicNpcs.filter((n) => !drop.has(n.id));
+}
+
+/**
+ * Yearly population pass (no-op when the year was already reconciled): ages and cultivates
+ * dynamic NPCs, retires the dead, promotes sect hierarchies, and replenishes vacancies.
+ */
+export function reconcileWorldPopulation(state, dayIndex) {
+  const day = dayIndex != null ? int(dayIndex, 0) : currentDay(state);
+  const world = ensureNpcPopulationState(state, day);
+  const year = yearOf(day);
+  if (world.lastPopulationYear === year) return { year, reconciled: false, deaths: 0, spawned: 0 };
+  const firstPass = world.lastPopulationYear == null;
+  // A clock jump may skip years; cultivate each missed year (bounded) but age from birthYear.
+  const yearsElapsed = firstPass ? 0 : Math.max(1, Math.min(MAX_CATCHUP_YEARS, year - int(world.lastPopulationYear, year - 1)));
+  world.lastPopulationYear = year;
+
+  let deaths = 0;
+  if (!firstPass) {
+    const rng = createRng(mixSeed(campaignSeedOf(state, world), 0xa11ce, year));
+    for (const npc of world.dynamicNpcs) {
+      if (!npc.alive) continue;
+      for (let y = 0; y < yearsElapsed; y += 1) advanceRealm(npc, rng, year, day);
+      npc.powerScore = computePowerScore(npc);
+      if (npcAge(npc, year) >= int(npc.maxLifespanYears, 0)) {
+        markDeceased(npc, year, day);
+        deaths += 1;
+      }
+    }
+  }
+
+  // Drop dead or missing members from rosters, then promote and refill.
+  let spawned = 0;
+  for (const faction of FACTIONS) {
+    const key = String(faction.id);
+    const roster = normalizeRoster(world.sectRosters[key]);
+    for (const role of SECT_ROLES) roster[role] = roster[role].filter((id) => memberAlive(state, world, id));
+    promoteRoster(state, world, roster, day);
+    world.sectRosters[key] = roster;
+  }
+  for (const faction of FACTIONS) {
+    if (spawned >= MAX_SPAWNS_PER_YEAR) break;
+    const roster = world.sectRosters[String(faction.id)];
+    spawned += fillRosterSlots(state, world, faction.id, roster, day, MAX_SPAWNS_PER_YEAR - spawned);
+  }
+  let rogues = world.dynamicNpcs.filter((n) => n.alive && !n.factionId).length;
+  while (rogues < ROGUE_TARGET && spawned < MAX_SPAWNS_PER_YEAR && !firstPass) {
+    if (!spawnNextGenNpc(state, { dayIndex: day })) break;
+    rogues += 1;
+    spawned += 1;
+  }
+  pruneDeceased(world);
+  return { year, reconciled: true, deaths, spawned };
+}
+
+/** Turns a lineage heir aged >= 18 into a living dynamic NPC (idempotent via `heir.worldNpcId`). */
+export function graduateHeirToWorldNpc(state, heir) {
+  if (!heir || typeof heir !== 'object') return null;
+  if (int(heir.age, 0) < HEIR_GRADUATION_AGE) return null;
+  const world = ensureCollections(state);
+  ensurePopulationShape(world);
+  if (heir.worldNpcId != null) return dynamicById(world, int(heir.worldNpcId, 0));
+  const lineage = state.worldSim?.lineage ?? {};
+  const parents = [];
+  const spouse = int(lineage.spouseNpcId, 0);
+  if (spouse > 0) parents.push(spouse);
+  const tier = Math.max(1, Math.min(3, 1 + Math.floor(int(heir.realmExp, 0) / 200)));
+  const npc = spawnNextGenNpc(state, {
+    origin: 'born_to_clan',
+    nameVi: heir.nameVi,
+    realmTier: tier,
+    subStage: 0,
+    ageYears: int(heir.age, HEIR_GRADUATION_AGE),
+    talent: heir.talent,
+    homeCityId: state.player?.currentCityId,
+    parentNpcIds: parents,
+    heirId: heir.id,
+  });
+  if (!npc) return null;
+  heir.worldNpcId = npc.id;
+  return npc;
+}
+
+function heroView(world, hero) {
+  return {
+    id: hero.id,
+    code: hero.code,
+    nameVi: hero.nameVi,
+    gender: hero.gender,
+    realmTier: heroRealmTier(world, hero),
+    factionId: hero.factionId,
+    cityId: int(world.npcLocations?.[hero.id], hero.cityId || 1),
+    isHero: true,
+  };
+}
+
+function memberView(world, id) {
+  if (id >= DYNAMIC_ID_BASE) {
+    const npc = dynamicById(world, id);
+    return npc ? { ...npc, lifeLog: npc.lifeLog.map((e) => ({ ...e, params: { ...e.params } })), isHero: false } : null;
+  }
+  const hero = findHero(id);
+  return hero ? heroView(world, hero) : null;
+}
+
+export function getSectRosterView(state, factionId) {
+  const world = ensureNpcPopulationState(state);
+  const fid = int(factionId, 0);
+  const roster = normalizeRoster(world.sectRosters[String(fid)]);
+  const map = (role) => roster[role].filter((id) => memberAlive(state, world, id)).map((id) => memberView(world, id)).filter(Boolean);
+  const leader = map('leader')[0] ?? null;
+  const elders = map('elder');
+  const inner = map('inner');
+  const outer = map('outer');
+  return { factionId: fid, leader, elders, inner, outer, totalLiving: (leader ? 1 : 0) + elders.length + inner.length + outer.length };
+}
+
+export function getDynamicNpcsAtCity(state, cityId) {
+  const world = ensureNpcPopulationState(state);
+  const cid = int(cityId, 0);
+  return world.dynamicNpcs.filter((n) => n.alive && int(n.cityId, 0) === cid).map((n) => memberView(world, n.id));
+}
+
+export function getPopulationSummary(state) {
+  const world = ensureNpcPopulationState(state);
+  const heroCount = HERO_NPCS.filter((h) => heroAlive(state, h.id)).length;
+  let dynamicLiving = 0;
+  let dynamicDeceased = 0;
+  const byFaction = {};
+  for (const npc of world.dynamicNpcs) {
+    if (npc.alive) dynamicLiving += 1;
+    else dynamicDeceased += 1;
+  }
+  const byRole = { leader: 0, elder: 0, inner: 0, outer: 0, rogue: 0 };
+  for (const faction of FACTIONS) {
+    const roster = normalizeRoster(world.sectRosters[String(faction.id)]);
+    let count = 0;
+    for (const role of SECT_ROLES) {
+      const living = roster[role].filter((id) => memberAlive(state, world, id)).length;
+      byRole[role] += living;
+      count += living;
+    }
+    byFaction[faction.id] = count;
+  }
+  byRole.rogue = world.dynamicNpcs.filter((n) => n.alive && !n.factionId).length;
+  return { heroCount, dynamicLiving, dynamicDeceased, totalLiving: heroCount + dynamicLiving, byFaction, byRole };
+}
