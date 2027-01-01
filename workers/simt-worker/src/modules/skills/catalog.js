@@ -1,5 +1,6 @@
 /** Combat skill catalogs, basic early-game manuals, targeting roles, and visual/meta helpers. */
 import { findHero } from '../character-data.js';
+import { ELEMENT_COUNTERS_EXT, toLegacyElement } from '../../core/elements.js';
 
 export const MAX_EQUIPPED_SKILLS = 3;
 export const MAX_CUSTOM_SKILLS = 2;
@@ -297,15 +298,13 @@ export const SKILL_TARGETING = {
   basic_spring_circulation: 'support',
 };
 
-const ELEMENT_COUNTERS = {
-  kim: ['mộc'],
-  mộc: ['thổ'],
-  thổ: ['thủy', 'lôi'],
-  thủy: ['hỏa'],
-  hỏa: ['kim'],
-  lôi: ['thủy', 'mộc'],
-  nguyệt: ['hỏa', 'thổ'],
-};
+// Legacy Vietnamese-keyed view of the canonical combat table in core/elements.js.
+const ELEMENT_COUNTERS = Object.fromEntries(
+  Object.entries(ELEMENT_COUNTERS_EXT).map(([code, targets]) => [
+    toLegacyElement(code),
+    targets.map((target) => toLegacyElement(target)),
+  ])
+);
 
 const GATE_ELEMENT_MAP = {
   jade: 'mộc',

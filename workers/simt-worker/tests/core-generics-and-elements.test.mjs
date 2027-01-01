@@ -13,13 +13,18 @@ import { rollInt, withRng } from '../src/core/rng-roll.js';
 import { StationLadder, rankFor, realmNameVi } from '../src/core/rank-ladder.js';
 import { MAX_CULTIVATION_EXP, addCultivationExp, realmTierOf } from '../src/core/player-stats.js';
 import {
+  COLOR_TO_ELEMENT,
   ELEMENT,
+  ELEMENT_COUNTERS_EXT,
   LEGACY_ELEMENT_MAP,
   VALID_ELEMENT_CODES,
   elementLabel,
+  elementMatchup,
+  elementRelation,
   normalizeElement,
   toLegacyElement,
 } from '../src/core/elements.js';
+import { ELEMENT_COUNTERS as SKILL_ELEMENT_COUNTERS } from '../src/modules/skills/catalog.js';
 import { CURRENT_SAVE_SCHEMA, migrateElementFields, migrateSaveCodes } from '../src/core/code-migrate.js';
 import { SimError } from '../src/core/state.js';
 import {
@@ -211,4 +216,62 @@ test('spirit stone helpers keep their legacy aliases', () => {
   spendSpiritStones(e.state, 300, 'TEST.SPEND', 'Chi thử');
   assert.equal(e.state.ledger.liquid, 900);
   assert.throws(() => spendSpiritStones(e.state, 99999, 'TEST.SPEND', 'Chi quá'), (error) => error instanceof SimError);
+});
+
+test('skills ELEMENT_COUNTERS derived from ELEMENT_COUNTERS_EXT equals the legacy combat table', () => {
+  assert.deepEqual(SKILL_ELEMENT_COUNTERS, {
+    kim: ['mộc'],
+    'mộc': ['thổ'],
+    'thổ': ['thủy', 'lôi'],
+    'thủy': ['hỏa'],
+    'hỏa': ['kim'],
+    'lôi': ['thủy', 'mộc'],
+    'nguyệt': ['hỏa', 'thổ'],
+  });
+  assert.deepEqual(Object.keys(SKILL_ELEMENT_COUNTERS), ['kim', 'mộc', 'thổ', 'thủy', 'hỏa', 'lôi', 'nguyệt']);
+  assert.equal(Object.hasOwn(SKILL_ELEMENT_COUNTERS, 'hư'), false, 'void counters nothing');
+  assert.ok(Object.isFrozen(ELEMENT_COUNTERS_EXT));
+});
+
+test('elementMatchup follows the combat table including thunder and moon', () => {
+  assert.equal(elementMatchup('metal', 'wood'), 'advantage');
+  assert.equal(elementMatchup('wood', 'metal'), 'disadvantage');
+  assert.equal(elementMatchup('thunder', 'water'), 'advantage');
+  assert.equal(elementMatchup('lôi', 'mộc'), 'advantage');
+  assert.equal(elementMatchup('earth', 'thunder'), 'advantage');
+  assert.equal(elementMatchup('thunder', 'earth'), 'disadvantage');
+  assert.equal(elementMatchup('Nguyệt', 'hỏa'), 'advantage');
+  assert.equal(elementMatchup('moon', 'earth'), 'advantage');
+  assert.equal(elementMatchup('fire', 'moon'), 'disadvantage');
+  assert.equal(elementMatchup('void', 'fire'), 'neutral');
+  assert.equal(elementMatchup('fire', 'fire'), 'neutral');
+  assert.equal(elementMatchup('plasma', 'fire'), 'neutral');
+  for (const [attacker, targets] of Object.entries(ELEMENT_COUNTERS_EXT)) {
+    for (const target of targets) assert.equal(elementMatchup(attacker, target), 'advantage');
+  }
+});
+
+test('elementRelation keeps thunder, moon, and void neutral in meridian Qi-flow', () => {
+  assert.equal(elementRelation('metal', 'wood'), 'counter');
+  assert.equal(elementRelation('metal', 'water'), 'generate');
+  assert.equal(elementRelation('thunder', 'water'), 'neutral');
+  assert.equal(elementRelation('thunder', 'wood'), 'neutral');
+  assert.equal(elementRelation('earth', 'thunder'), 'neutral');
+  assert.equal(elementRelation('moon', 'fire'), 'neutral');
+  assert.equal(elementRelation('moon', 'earth'), 'neutral');
+  assert.equal(elementRelation('void', 'metal'), 'neutral');
+  assert.equal(elementRelation('thunder', 'lôi'), 'same');
+});
+
+test('COLOR_TO_ELEMENT resolves all six world-data colors to canonical elements', () => {
+  assert.ok(Object.isFrozen(COLOR_TO_ELEMENT));
+  assert.deepEqual(COLOR_TO_ELEMENT, {
+    jade: 'wood',
+    azure: 'water',
+    crimson: 'fire',
+    gold: 'metal',
+    amber: 'earth',
+    violet: 'thunder',
+  });
+  for (const code of Object.values(COLOR_TO_ELEMENT)) assert.ok(VALID_ELEMENT_CODES.includes(code));
 });
