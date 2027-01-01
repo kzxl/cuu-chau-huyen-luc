@@ -11,6 +11,7 @@ import { pushSessionBeat } from '../event-beats.js';
 import { evaluateNpcBond, getNpcTradePreference, npcAskMultiplier, npcBidMultiplier, sellDirectToNpc } from '../social-dynamics.js';
 import { STALL_STOCK_BY_PATH, int, roll, addBagItem, adjustAffinity, adjustFavor, recordNpcMemory, pushWorldFeed, applyNpcRipple, npcCityOf, reconcileNpcOutreach } from './shared.js';
 import { previewSpar, startSpar } from '../sparring.js';
+import { CURIO_ITEM_IDS, getCurioFacadeView } from '../curios.js';
 import { actCoopSession, actRescueSession, actSparSession, executeProposalAction } from './sessions.js';
 
 export function startCityEncounter(state, npcId, forcedMode = 'auto') {
@@ -222,6 +223,26 @@ export function checkProactiveCityEncounter(state, { trigger = 'travel' } = {}) 
   return startCityEncounter(state, target.id, 'auto');
 }
 
+/** One dusty curio per stall, rotated by day and stall owner; only the mundane facade, and only when affordable. */
+function curioStallOffer(state, npcId) {
+  const dayIndex = int(state.clock?.dayIndex, 0);
+  const curioId = CURIO_ITEM_IDS[Math.abs(dayIndex + int(npcId, 0)) % CURIO_ITEM_IDS.length];
+  const facade = getCurioFacadeView(curioId);
+  if (!facade) return null;
+  const unitPrice = Math.max(10, Math.round(facade.basePrice * npcAskMultiplier(state, npcId, facade.category)));
+  if (int(state.ledger?.liquid, 0) < unitPrice) return null;
+  return {
+    itemId: facade.itemId,
+    nameVi: facade.nameVi,
+    rarity: facade.rarity,
+    basePrice: facade.basePrice,
+    unitPrice,
+    discountPct: Math.round((1 - unitPrice / facade.basePrice) * 100),
+    descVi: facade.descVi,
+    isOddity: true
+  };
+}
+
 export function getCityNpcStalls(state, cityId = null) {
   const sim = ensureWorldSimState(state);
   ensureNpcStates(sim);
@@ -244,6 +265,8 @@ export function getCityNpcStalls(state, cityId = null) {
       })
       .filter(Boolean);
     const avgDiscount = items.length > 0 ? Math.round(items.reduce((sum, i) => sum + i.discountPct, 0) / items.length) : 0;
+    const oddity = curioStallOffer(state, hero.id);
+    if (oddity) items.push(oddity);
     const pref = getNpcTradePreference(hero, 'weapon', dyn?.daoPath);
     stalls.push({
       npcId: hero.id,
