@@ -567,7 +567,20 @@ export function duelNemesis(state, npcIdRaw) {
     payLiquid(state, 200, 'NEMESIS.WIN', `Hóa giải ân oán bằng kiếm với ${npc.nameVi}`, 'world');
     state.player.fame = Math.min(99999, (state.player.fame || 0) + 25);
     adjustNpcGrudge(state, npc.id, -35);
-    return { message: `Chiến thắng Tử Địch ${npc.nameVi} (${myPower} vs ${foePower})! +200 linh thạch, +25 Danh vọng, oán hận -35!`, daysAdvanced: 1 };
+    let message = `Chiến thắng Tử Địch ${npc.nameVi} (${myPower} vs ${foePower})! +200 linh thạch, +25 Danh vọng, oán hận -35!`;
+    const artifact = (Array.isArray(state.worldSim?.npcArtifacts) ? state.worldSim.npcArtifacts : [])
+      .filter((a) => a?.st === 'wielded' && Number(a.w) === npc.id)
+      .sort((a, b) => Number(b.f) - Number(a.f))[0];
+    if (artifact) {
+      artifact.st = 'bag';
+      const itemId = Number(artifact.t);
+      addBagItem(state, state.player?.currentCityId ?? 1, itemId, 1);
+      queueAcquiredArtifactProvenance(state, artifact);
+      const itemName = findItem(itemId)?.nameVi ?? artifact.l ?? 'Thần binh';
+      logChronicle(state, `Đoạt thần binh từ ${npc.nameVi}`);
+      message += ` Đoạt được thần binh ${itemName}!`;
+    }
+    return { message, daysAdvanced: 1 };
   }
   const fine = Math.min(120, state.ledger?.liquid ?? 0);
   if (fine > 0) chargeLiquid(state, fine, 'NEMESIS.LOSS', `Thất thế trước Tử Địch ${npc.nameVi}`, 'world');

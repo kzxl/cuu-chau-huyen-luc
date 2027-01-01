@@ -36,6 +36,8 @@ const MAX_CATCHUP_YEARS = 10;
 const REALM_SPAN = Object.freeze([100, 200, 400, 700, 1100]);
 /** Chance an NPC that filled its realm span breaks through that year (else it stalls and retries). */
 const BREAKTHROUGH_CHANCE = 0.6;
+/** Chance a failed breakthrough from realm tier N (index) is fatal (Thiên Kiếp); tiers < 3 never die. */
+export const TRIBULATION_DEATH_CHANCE = Object.freeze([0, 0, 0, 0.08, 0.14, 0.20]);
 /** Typical realm per sect role (leader Nguyên Anh … outer Luyện Khí). */
 const ROLE_BASE_TIER = Object.freeze({ leader: 4, elder: 3, inner: 2, outer: 1, rogue: 1, heir: 1 });
 
@@ -333,13 +335,14 @@ function npcAge(npc, year) {
   return year - int(npc.birthYear, year);
 }
 
-function markDeceased(npc, year, dayIndex) {
+function markDeceased(npc, year, dayIndex, cause = 'old_age') {
   npc.alive = false;
   npc.deathYear = year;
+  npc.deathCause = cause;
   pushLife(npc, {
     dayIndex,
-    code: 'npc.life.passing',
-    params: { age: npcAge(npc, year) },
+    code: cause === 'tribulation' ? 'npc.life.tribulation_death' : 'npc.life.passing',
+    params: { age: npcAge(npc, year), tier: int(npc.realmTier, 1) },
     cityId: npc.cityId,
     tag: 'passing',
   });
@@ -354,6 +357,9 @@ const MENTOR_EXP_MULT = 1.1;
  * One year of Option B cultivation: EXP toward the realm span, breakthrough extends lifespan.
  * `opts.stage` overrides the derived life stage. A sparse `npc.breakthroughBoost` adds to the
  * breakthrough chance and is consumed (key deleted) by the next breakthrough roll.
+ * A sparse `npc.daoWoundYears` halves EXP gain and heals one year per call. A failed breakthrough
+ * at tier >= 3 may be fatal (Thiên Kiếp, `TRIBULATION_DEATH_CHANCE`; halved by a pill boost,
+ * -0.03 with `opts.hasDivineWeapon`) and otherwise, at tier >= 2, leaves a Dao wound.
  */
 function advanceRealm(npc, rng, year, dayIndex, opts = {}) {
   const tier = int(npc.realmTier, 1);
@@ -361,7 +367,15 @@ function advanceRealm(npc, rng, year, dayIndex, opts = {}) {
   const talentMult = 0.7 + int(npc.talent, 60) / 100 * 0.6;
   const stage = opts.stage ?? deriveLifeStage(npc, year);
   const arcMult = (stage === 'youth' ? YOUTH_EXP_MULT : 1) * (npc.mentorId != null ? MENTOR_EXP_MULT : 1);
-  npc.exp = int(npc.exp, 0) + Math.max(1, Math.round(REALM_EXP_PER_YEAR[tier] * talentMult * arcMult * (0.8 + rng.next() * 0.4)));
+  const woundYears = int(npc.daoWoundYears, 0);
+  const woundMult = woundYears > 0 ? 0.5 : 1;
+  if (woundYears > 0) {
+    if (woundYears - 1 <= 0) delete npc.daoWoundYears;
+    else npc.daoWoundYears = woundYears - 1;
+  } else if (npc.daoWoundYears !== undefined) {
+    delete npc.daoWoundYears;
+  }
+  npc.exp = int(npc.exp, 0) + Math.max(1, Math.round(REALM_EXP_PER_YEAR[tier] * talentMult * arcMult * woundMult * (0.8 + rng.next() * 0.4)));
   const span = REALM_SPAN[tier];
   npc.subStage = Math.max(0, Math.min(3, Math.floor((Math.min(npc.exp, span - 1) / span) * 4)));
   if (npc.exp < span) return;
@@ -370,6 +384,17 @@ function advanceRealm(npc, rng, year, dayIndex, opts = {}) {
   if (npc.breakthroughBoost !== undefined) delete npc.breakthroughBoost;
   if (roll >= BREAKTHROUGH_CHANCE + boost) {
     npc.exp = span - 1;
+    if (tier >= 3) {
+      const fatalChance = (TRIBULATION_DEATH_CHANCE[tier] ?? 0) * (boost > 0 ? 0.5 : 1) - (opts.hasDivineWeapon ? 0.03 : 0);
+      if (fatalChance > 0 && rng.next() < fatalChance) {
+        markDeceased(npc, year, dayIndex, 'tribulation');
+        return;
+      }
+    }
+    if (tier >= 2) {
+      npc.daoWoundYears = tier >= 4 ? 2 : 1;
+      pushLife(npc, { dayIndex, code: 'npc.life.dao_wound', params: { tier, years: npc.daoWoundYears }, cityId: npc.cityId, tag: 'dao_wound' });
+    }
     return;
   }
   npc.realmTier = tier + 1;
@@ -503,10 +528,16 @@ export function reconcileWorldPopulation(state, dayIndex) {
   let deaths = 0;
   if (!firstPass) {
     const rng = createRng(mixSeed(campaignSeedOf(state, world), 0xa11ce, year));
+    const artifacts = Array.isArray(world.npcArtifacts) ? world.npcArtifacts : [];
     for (const npc of world.dynamicNpcs) {
       if (!npc.alive) continue;
-      for (let y = 0; y < yearsElapsed; y += 1) advanceRealm(npc, rng, year, day);
+      const hasDivineWeapon = artifacts.some((a) => a?.st === 'wielded' && a.w === npc.id);
+      for (let y = 0; y < yearsElapsed && npc.alive; y += 1) advanceRealm(npc, rng, year, day, { hasDivineWeapon });
       npc.powerScore = computePowerScore(npc);
+      if (!npc.alive) {
+        deaths += 1;
+        continue;
+      }
       if (npcAge(npc, year) >= int(npc.maxLifespanYears, 0)) {
         markDeceased(npc, year, day);
         deaths += 1;

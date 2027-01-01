@@ -37,7 +37,7 @@ import {
   relicHolders,
 } from '../stroll-lore/index.js';
 import { constitutionForHero, npcConstitutionDetails, npcConstitutionLabel, playerConstitutionView } from '../constitutions.js';
-import { CATEGORY_VI, ITEMS, RARITY_VI, itemGroup } from '../economy-data.js';
+import { CATEGORY_VI, ITEMS, RARITY_VI, findItem, itemGroup } from '../economy-data.js';
 import {
   EQUIP_SLOTS,
   equipmentView,
@@ -225,6 +225,54 @@ function renderLoreSections(state) {
   };
 }
 
+const DEATH_CAUSE_VI = { tribulation: 'Độ kiếp thất bại', slain: 'Tử trận' };
+
+/** Fallen named heroes and unclaimed entombed relics. Read-only: never creates missing state. */
+function renderFallenAndRelicsSection(state) {
+  const npcStates = state?.worldSim?.npcStates;
+  const stateOf = (id) => npcStates?.[id] ?? npcStates?.[String(id)];
+  const fallenRows = HERO_NPCS.filter((h) => stateOf(h.id)?.alive === false).map((hero) => {
+    const st = stateOf(hero.id);
+    const causeVi = DEATH_CAUSE_VI[st.deathCause] ?? 'Thọ nguyên đã tận';
+    const city = findCity(Number(hero.cityId ?? 0));
+    const yearNote = Number.isFinite(Number(st.deathYear)) ? ` · Năm ${formatInt(Number(st.deathYear))}` : '';
+    return {
+      cells: [hero.nameVi, 'Vẫn lạc', city?.nameVi ?? '—', `${causeVi}${yearNote}`],
+      commands: [],
+      title: hero.nameVi,
+      details: [{ label: 'Nguyên do', value: causeVi }],
+      rarityHint: 'epic',
+      isMuted: true,
+      ...(city ? { focusCityId: city.id } : {}),
+    };
+  });
+
+  const legacies = Array.isArray(state?.worldSim?.npcLegacies) ? state.worldSim.npcLegacies : [];
+  const relicRows = legacies.filter((r) => r && !r.claimed).map((relic) => {
+    const itemNameVi = findItem(Number(relic.itemId ?? 0))?.nameVi ?? `Di vật #${relic.itemId ?? '?'}`;
+    const city = findCity(Number(relic.cityId ?? 0));
+    const maker = relic.makerNameVi || 'Danh sư';
+    return {
+      cells: [itemNameVi, 'Di vật cổ mộ', city?.nameVi ?? '—', `Do ${maker} rèn · Chưa có chủ`],
+      commands: [],
+      title: itemNameVi,
+      details: [{ label: 'Nguồn gốc', value: `Cổ mộ ${maker}` }],
+      rarityHint: 'legendary',
+      ...(city ? { focusCityId: city.id } : {}),
+    };
+  });
+
+  return {
+    code: 'fallen_and_relics',
+    titleVi: 'Tiên Lộ Vẫn Lạc & Di Vật',
+    heading: 'Tiên Lộ Vẫn Lạc & Di Vật Cổ Mộ',
+    columns: ['Tên', 'Loại', 'Địa điểm', 'Ghi chú'],
+    rows: [...fallenRows, ...relicRows],
+    isHiddenWhenEmpty: true,
+    viewMode: 'DefaultTable',
+  };
+}
+
 export function renderChronicleHub(state) {
   const rankings = renderRankingsScreen(state);
   const chronicle = renderChronicleScreen(state);
@@ -246,6 +294,7 @@ export function renderChronicleHub(state) {
   const myRankRow = rankRows.find((r) => r.isSelf);
   const rankLabel = myRankRow ? `Hạng #${myRankRow.cells[0]}/${rankRows.length}` : `—/${rankRows.length}`;
   const tagRows = (sec, tag) => ({ ...sec, rows: (sec.rows || []).map((r) => ({ ...r, tags: [tag] })) });
+  const fallen = renderFallenAndRelicsSection(state);
 
   return {
     screenId: 'world.chronicle',
@@ -280,6 +329,7 @@ export function renderChronicleHub(state) {
       ...(chronicle.sections || []).map((s) => tagRows(s, 'chronicle')),
       ...lore.sections,
       ...((state.player?.gearProvenance?.legends?.length || state.worldSim?.npcArtifacts?.length) ? [tagRows(renderWeaponLegendsSection(state), 'chronicle')] : []),
+      ...(fallen.rows.length ? [tagRows(fallen, 'chronicle')] : []),
       wonders.section,
       tagRows(renderSketchbookSection(state), 'wonder'),
     ],

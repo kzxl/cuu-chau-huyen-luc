@@ -310,6 +310,57 @@ function consumeFor(actor, record, year, result) {
   }
 }
 
+function aidAlliesFor(state, world, day, year, actor, record, actors, result) {
+  if (!record || !isObj(record.pills)) return;
+  const factionAllies = actors.filter((ally) => ally.id !== actor.id && ally.alive
+    && int(ally.factionId, 0) === int(actor.factionId, 0));
+  const byId = new Map(factionAllies.map((ally) => [ally.id, ally]));
+  const ordered = [];
+  const add = (id) => { const ally = byId.get(int(id, 0)); if (ally && !ordered.includes(ally)) ordered.push(ally); };
+  add(actor.ref?.mateId);
+  add(actor.ref?.mentorId);
+  const roster = world.sectRosters?.[String(int(actor.factionId, 0))];
+  add(Array.isArray(roster?.leader) ? roster.leader[0] : roster?.leader);
+  add(Array.isArray(roster?.elder) ? roster.elder[0] : roster?.elder);
+  for (const ally of factionAllies) add(ally.id);
+
+  for (const ally of ordered) {
+    const allyRef = ally.ref;
+    if (!allyRef) continue;
+    if (int(allyRef.daoWoundYears, 0) > 0) {
+      const id = NPC_PILL_IDS.find((pid) => pillCountOf(record, pid) > 0);
+      if (id != null) {
+        delete allyRef.daoWoundYears;
+        adjustPills(record, id, -1);
+        result.healed += 1;
+        recordNpcLifeEvent(state, ally.id, { code: 'npc.life.healed_by', dayIndex: day,
+          cityId: ally.cityId, params: { healer: actor.nameVi }, tag: 'healed_by' });
+      }
+    }
+
+    for (const id of LONGEVITY_PILL_IDS) {
+      if (ally.stage !== 'twilight' || pillCountOf(record, id) - selfNeed(actor, record, id) <= 0) continue;
+      if (!applyPillBoost(allyRef, findItem(id), year).applied) continue;
+      adjustPills(record, id, -1);
+      result.gifted += 1;
+      recordNpcLifeEvent(state, ally.id, { code: 'npc.life.gifted_pill', dayIndex: day,
+        cityId: ally.cityId, params: { healer: actor.nameVi, item: findItem(id)?.nameVi ?? '' }, tag: 'gifted_pill' });
+      break;
+    }
+
+    if (isBreakthroughReady(ally, allyRef)) {
+      const id = breakthroughPillFor(ally);
+      if (id != null && pillCountOf(record, id) - selfNeed(actor, record, id) > 0
+        && applyPillBoost(allyRef, id, year).applied) {
+        adjustPills(record, id, -1);
+        result.gifted += 1;
+        recordNpcLifeEvent(state, ally.id, { code: 'npc.life.gifted_pill', dayIndex: day,
+          cityId: ally.cityId, params: { healer: actor.nameVi, item: findItem(id)?.nameVi ?? '' }, tag: 'gifted_pill' });
+      }
+    }
+  }
+}
+
 function consignFor(world, day, actor, record, result) {
   if (!record || !isObj(record.pills)) return;
   for (const itemId of NPC_PILL_IDS) {
@@ -346,6 +397,7 @@ function runAlchemy(state, world, rng, day, year, actors, result) {
     const record = pillRecordOf(world, actor, false);
     if (!record || !isObj(record.pills)) continue;
     consumeFor(actor, record, year, result);
+    if (actor.daoPath === 'alchemy' || sumPills(record) > 0) aidAlliesFor(state, world, day, year, actor, record, actors, result);
     consignFor(world, day, actor, record, result);
   }
 }
@@ -368,7 +420,7 @@ function campaignSeedOf(state, world) {
 export function reconcileNpcCrafting(state, dayIndex) {
   const day = Math.max(0, int(dayIndex, int(state?.clock?.dayIndex, 0)));
   const year = Math.floor(day / DAYS_PER_YEAR);
-  const result = { year, reconciled: false, forged: 0, brewed: 0, consumed: 0, consigned: 0 };
+  const result = { year, reconciled: false, forged: 0, brewed: 0, consumed: 0, consigned: 0, healed: 0, gifted: 0 };
   const world = state?.worldSim;
   if (!isObj(world) || world.lastCraftYear === year) return result;
   world.lastCraftYear = year;
