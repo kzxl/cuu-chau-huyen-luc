@@ -21,6 +21,16 @@ export const FLAME_FUSIONS = Object.freeze([
 const wildByCode = new Map(WILD_FLAMES.map((flame) => [flame.code, flame]));
 const fusionByCode = new Map(FLAME_FUSIONS.map((flame) => [flame.code, flame]));
 
+/** Read-only tempering cap for the currently active wild or fused flame. */
+export function activeFlameTemperCap(state) {
+  const ft = state?.player?.flameTrib;
+  const active = ft?.activeFlameId ?? ft?.activeWildFlame ?? null;
+  if (!active) return 0;
+  if (fusionByCode.has(active) || ft?.fusedFlames?.includes(active)) return 2;
+  if (wildByCode.has(active) && (ft?.ownedWildFlames?.includes(active) || ft?.activeFlameId === active || ft?.activeWildFlame === active)) return 1;
+  return 0;
+}
+
 /** Fused flames reuse the first wild flame that went into them; only the three wild flames have drawings. */
 export function flameArtCode(code) {
   if (wildByCode.has(code)) return code;

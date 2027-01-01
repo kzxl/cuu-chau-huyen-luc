@@ -83,6 +83,7 @@ export function renderQiCircuitPanel(dto, skills = {}, triggerCommand = () => {}
         picker.append(group);
       }
       if (slot?.nodeId) picker.append(button('Tháo huyệt', 'qi-remove', () => fire(triggerCommand, `qi_circuit:remove:${laneKey}:${idx}`, 'Tháo huyệt')));
+      if (slot?.nodeId && Number(slot.temper || 0) < 2) picker.append(button('Tôi mạch (Dị Hỏa)', 'qi-temper', () => fire(triggerCommand, `qi_circuit:temper:${laneKey}:${idx}`, `Tôi mạch ${lane.nameVi} #${idx + 1}`)));
       if (slot?.scarred) picker.append(button('Chữa sẹo (15 linh khí)', 'qi-heal', () => fire(triggerCommand, `qi_circuit:heal_scar:${laneKey}:${idx}`, 'Chữa sẹo', data.healScarCost ?? 15)));
     }
     const keyrow = el('div', 'qi-keystones'); keyrow.append(el('strong', '', 'Kỳ Huyệt'));

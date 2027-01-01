@@ -18,6 +18,7 @@ import { fromDayIndex, getSolarTerm, getSolarTermElement } from '../core/clock.j
 import { LEY_LINES, WORLD_CANVAS, findCity, getCelestialPhenomenon } from '../core/world-data.js';
 import { hash32 } from './skills/catalog.js';
 import { peekSpiritVein } from './spirit-vein.js';
+import { inflictDaoWound } from './soul-puppets-wounds.js';
 
 export const SLOTS_PER_LANE = 3;
 /** Slot tempering (V2): each level adds a flat lane combat bonus. */
@@ -629,6 +630,34 @@ function healScarPreconditions(state, cfg, parts) {
   return { lane, idx, slot };
 }
 
+const WILD_FLAME_TEMPER = Object.freeze({ azure_lotus_flame: 55, fallen_heart_flame: 78, bone_chill_flame: 96 });
+const FUSED_FLAME_TEMPER = Object.freeze({ lotus_frost_fusion: 82, heart_lotus_fusion: 88, tri_flame_lotus: 94 });
+
+function temperPreconditions(state, cfg, parts) {
+  const lane = requireLane(parts[1]);
+  const idx = parseSlotIndex(parts[2]);
+  const slot = cfg.lanes[lane.key][idx];
+  if (!slot.nodeId) throw new SimError('qi_circuit.empty_slot', `${lane.nameVi} #${idx + 1} đang trống.`);
+  if (slot.temper >= MAX_SLOT_TEMPER) throw new SimError('qi_circuit.temper_max', `${lane.nameVi} #${idx + 1} đã tôi mạch tối đa.`);
+  const ft = state?.player?.flameTrib;
+  const flameId = ft?.activeFlameId ?? ft?.activeWildFlame ?? null;
+  const isFused = Boolean(flameId && (FUSED_FLAME_TEMPER[flameId] || ft?.fusedFlames?.includes(flameId)));
+  const isWild = Boolean(flameId && WILD_FLAME_TEMPER[flameId] && (ft?.ownedWildFlames?.includes(flameId) || ft?.activeFlameId === flameId || ft?.activeWildFlame === flameId));
+  if (!isFused && !isWild) throw new SimError('qi_circuit.temper_no_flame', 'Cần vận dụng Dị Hỏa còn hoạt tính để tôi mạch.');
+  const cap = isFused ? 2 : 1;
+  if (slot.temper >= cap) throw new SimError('qi_circuit.temper_flame_cap', 'Dị Hỏa hiện tại không đủ sức tôi mạch thêm cấp này.');
+  const cultivation = state?.cultivation ?? {};
+  const rawDaoHeart = Number(cultivation.daoHeart);
+  const heartDemon = Math.max(0, Number(cultivation.heartDemon) || 0);
+  const effectiveDaoHeart = Number.isFinite(rawDaoHeart)
+    ? Math.max(0, rawDaoHeart)
+    : Math.round((Number(cultivation.foundation ?? 50) * 0.6) + (Number(state?.player?.attributes?.wil ?? 50) * 0.4));
+  const difficulty = isFused ? (FUSED_FLAME_TEMPER[flameId] || 90) : WILD_FLAME_TEMPER[flameId];
+  const roll = hash32(`qi_temper|${flameId}|${lane.key}|${idx}|${slot.temper}|${effectiveDaoHeart}|${heartDemon}`) % 15;
+  const score = effectiveDaoHeart + Math.floor(Math.max(0, 100 - heartDemon) / 4) + roll;
+  return { lane, idx, slot, flameId, score, difficulty, succeeds: score >= difficulty };
+}
+
 export function previewQiCircuitCommand(state, commandId) {
   const parts = parseCommandParts(commandId);
   try {
@@ -641,6 +670,13 @@ export function previewQiCircuitCommand(state, commandId) {
       const after = evaluateQiCircuit(state, cfgAfter);
       const delta = diffEvaluations(before, after);
       return `Chữa thương ${lane.nameVi} #${idx + 1}: tốn ${HEAL_SCAR_QI_COST} linh khí, -${HEAL_SCAR_HEART_DEMON_RELIEF} Tâm Ma. ${formatDeltaVi(before, after, delta, lane.key)}`;
+    }
+    if (parts[0] === 'temper') {
+      const cfg = readConfig(state?.player?.qiCircuit, playerOrigin(state));
+      const result = temperPreconditions(state, cfg, parts);
+      return result.succeeds
+        ? `Tôi mạch ${result.lane.nameVi} #${result.idx + 1}: Dị Hỏa ${result.flameId} áp chế được hỏa tính (${result.score}/${result.difficulty}); thành công +${TEMPER_COMBAT_PER_LEVEL} Lực.`
+        : `Tôi mạch ${result.lane.nameVi} #${result.idx + 1}: hỏa tính Dị Hỏa vượt tâm lực (${result.score}/${result.difficulty}); thất bại sẽ để lại sẹo kinh mạch.`;
     }
     const cfg = readConfig(state?.player?.qiCircuit, playerOrigin(state));
     const { laneKey, messageVi } = applyConfigAction(cfg, parts);
@@ -674,6 +710,23 @@ export function executeQiCircuitCommand(state, commandId) {
       message: `Đã chữa thương ${lane.nameVi} #${idx + 1} (-${HEAL_SCAR_QI_COST} linh khí, -${HEAL_SCAR_HEART_DEMON_RELIEF} Tâm Ma).`,
       daysAdvanced: 0,
     };
+  }
+  if (parts[0] === 'temper') {
+    const cfg = readConfig(state?.player?.qiCircuit, playerOrigin(state));
+    const result = temperPreconditions(state, cfg, parts);
+    const qc = ensureQiCircuit(state);
+    const slot = qc.lanes[result.lane.key][result.idx];
+    if (result.succeeds) {
+      slot.temper = Math.min(MAX_SLOT_TEMPER, result.slot.temper + 1);
+      return { ok: true, succeeded: true, temper: slot.temper, message: `Đã tôi mạch ${result.lane.nameVi} #${result.idx + 1} lên cấp ${slot.temper} (+${TEMPER_COMBAT_PER_LEVEL} Lực).`, daysAdvanced: 0 };
+    }
+    slot.scarred = true;
+    slot.scarSource = 'flame_temper_fail';
+    qc.scarsCount = (Number(qc.scarsCount) || 0) + 1;
+    const cultivation = ensureCultivationState(state);
+    cultivation.heartDemon = (Number(cultivation.heartDemon) || 0) + 3;
+    const wound = inflictDaoWound(state, 'major', 'tôi mạch Dị Hỏa thất bại');
+    return { ok: true, succeeded: false, scarred: true, wound, message: `Tôi mạch thất bại; ${result.lane.nameVi} #${result.idx + 1} lưu sẹo, Tâm Ma +3 và chịu Đạo Thương.`, daysAdvanced: 0 };
   }
   const cfg = readConfig(state?.player?.qiCircuit, playerOrigin(state));
   const { messageVi } = applyConfigAction(cfg, parts);
