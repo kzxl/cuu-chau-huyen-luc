@@ -16,6 +16,7 @@ import {
 } from '../core/state.js';
 import { CULTIVATION_TIERS, MYSTIC_REALMS, findCity } from '../core/world-data.js';
 import { logChronicle } from '../core/state-utils.js';
+import { getActiveFormationBonuses } from './formations.js';
 import { HERO_NPCS } from './character-data.js';
 import { findItem } from './economy-data.js';
 import { awardGuildXp, findGuild, getGuildRank } from './guilds.js';
@@ -218,6 +219,7 @@ export function applyAbodeThreat(state, { severity = 1, sourceLabel = 'Yêu tri�
   ensureAbodeAndEventsState(state);
   const abode = state.abode;
   const threat = Math.max(1, Math.min(5, Math.trunc(Number(severity) || 1)));
+  const formationDefensePct = Math.max(0, Number(getActiveFormationBonuses(state).abodeDefensePct) || 0);
   const wardLevel = abode.founded ? Math.max(0, Math.min(5, Math.trunc(Number(abode.facilities?.wardArray) || 0))) : 0;
   const activeWard = getActiveAbodeWard(state);
   const wardBonus = activeWard?.active ? Math.max(0, Number(activeWard.ambushReductionPct) || 0) * 0.2 : 0;
@@ -231,7 +233,7 @@ export function applyAbodeThreat(state, { severity = 1, sourceLabel = 'Yêu tri�
     const ldr = Math.max(0, Number(hero.stats?.ldr) || 0);
     return total + Math.round(Math.max(4, ((war + ldr) / 2) * 0.16));
   }, 0));
-  const mitigationPct = Math.min(100, wardLevel * 18 + wardBonus + retainerMitigationPct);
+  const mitigationPct = Math.min(100, wardLevel * 18 + wardBonus + retainerMitigationPct + formationDefensePct);
   const defended = mitigationPct >= threat * 20;
   const lossPct = defended ? 0 : Math.max(0, Math.round((threat * 8) * (1 - mitigationPct / 100)));
   const lostExp = Math.min(Math.max(0, Math.trunc(Number(abode.storedExp) || 0)), Math.floor((Number(abode.storedExp) || 0) * lossPct / 100));
@@ -260,7 +262,7 @@ export function applyAbodeThreat(state, { severity = 1, sourceLabel = 'Yêu tri�
     lastSourceLabel: String(sourceLabel || 'Yêu triều')
   };
   logChronicle(state, defended ? 'Hộ Sơn Đại Trận đẩy lui yêu triều' : 'Động Phủ chịu yêu triều', message, abode.cityId);
-  return { defended, mitigationPct, retainerMitigationPct, defenderNames, lostExp, lostHerbs, lostBeastMats, message };
+  return { defended, mitigationPct, retainerMitigationPct, formationDefensePct, defenderNames, lostExp, lostHerbs, lostBeastMats, message };
 }
 
 export function foundAbode(state) {

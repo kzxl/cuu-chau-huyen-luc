@@ -1,8 +1,23 @@
-export const GAME_VERSION = '1.3.0';
+export const GAME_VERSION = '1.4.0';
 export const GAME_RELEASE_DATE = '2027-01-01';
-export const GAME_VERSION_LABEL = 'v1.3.0';
+export const GAME_VERSION_LABEL = 'v1.4.0';
 
 export const CHANGELOG_ENTRIES = Object.freeze([
+  Object.freeze({
+    version: '1.4.0', date: '2027-01-01', titleVi: 'Tích Hợp Thực Chiến Trận Bàn & Kinh Tế',
+    summaryVi: 'Nối hoàn chỉnh Trận Bàn, Thu Yêu Tài Linh Thú và Tín hiệu Cầu–Cung vào Động Phủ, Phường Thị và nhịp ngày.',
+    categories: Object.freeze({
+      added: Object.freeze([
+        'Động Phủ hiển thị mục Trận Bàn Tiêu Hao (chế/triển khai 4 trận đồ, theo dõi thời hạn) và mục Thu Yêu Tài Linh Thú (tự ẩn khi chưa có linh thú).',
+        'Phường Thị hiển thị bảng Tín Hiệu Cầu–Cung Thành Trấn chỉ đọc (mức cầu từng nghề, độ khan hiếm, chỉ báo giá thị trường).',
+        'Route lệnh breed:harvest:<beastId> và breed:demand qua SimEngine.'
+      ]),
+      changed: Object.freeze([
+        'Tích hợp tickCityEconomyDay trực tiếp vào vòng lặp ngày của engine.js (giữ nguyên chuẩn 30×1 = 1×30, không chạm rngState).',
+        'Áp dụng bonus phòng thủ từ Hộ Sơn Trận / Phong Ma Trận trực tiếp vào applyAbodeThreat.'
+      ])
+    })
+  }),
   Object.freeze({
     version: '1.3.0', date: '2027-01-01', titleVi: 'Trận Bàn, Linh Thú & Thế Giới Độc Lập',
     summaryVi: 'Hoàn thiện chuỗi liên kết Trận Pháp, vòng thu yêu tài từ Linh Thú và nền tảng World-First Pha 3–4.',

@@ -42,9 +42,8 @@ import { certainFind } from './stroll-lore/index.js';
 import { buildMapScene, executeWorldCommand, getStaticWorldAtlas, resolveStrollChoice, triggerStroll } from './world-mystic.js';
 import { executeEspionageCommand, previewEspionageCommand, renderEspionageScreen, tickLivingWorld } from './world-sim.js';
 import { executeExpansionCommand, previewExpansionCommand, renderLineageScreen, renderPlayerBankScreen, renderPlayerStallScreen, tickExpansionDays } from './expansion-screens.js';
-import { tickGuildDays } from './guilds.js';
-import { tickLifespanDays } from './adventures.js';
-import { tickAuctionDays } from './auction-nemesis.js';
+import { tickGuildDays } from './guilds.js'; import { tickLifespanDays } from './adventures.js';
+import { tickAuctionDays } from './auction-nemesis.js'; import { tickCityEconomyDay } from './world-sim/city-economy.js';
 import { tickAbodeAndEventsDays, tickTournamentDay } from './abode-events.js';
 import { awaitingCare, renderPartySection, tickParty } from './party.js';
 import { jobBoardView, lateJobAlerts, tickJobs } from './town-jobs.js';
@@ -780,6 +779,7 @@ export class SimEngine {
         this.state.clock.dayIndex = day;
         tickAuctionDays(this.state, 1);
         tickTournamentDay(this.state);
+        tickCityEconomyDay(this.state);
       }
     } finally {
       this.state.clock.dayIndex = finalDayIndex;

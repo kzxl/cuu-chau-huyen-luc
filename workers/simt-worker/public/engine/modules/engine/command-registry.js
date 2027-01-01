@@ -20,6 +20,7 @@ import { appraisalProgress, executeAppraisalCommand, previewAppraisalCommand } f
 import { executeCurioCommand, previewCurioCommand, requireCurioOk } from '../curios.js';
 import { executeItemAppraisalCommand, previewItemAppraisalCommand, requireItemAppraisalOk } from '../item-appraisal.js';
 import { executeFormationCommand, previewFormationCommand, requireFormationOk } from '../formations.js';
+import { executeProfessionEcoCommand, previewProfessionEcoCommand } from '../profession-economy.js';
 import { executeCookingCommand, previewCookingCommand } from '../cooking.js';
 import { executeLeisureCommand, previewLeisureCommand } from '../leisure.js';
 import { executeWildMarkCommand, previewWildMarkCommand } from '../wild-harvest-marks.js';
@@ -102,6 +103,7 @@ export const COMMAND_ROUTES = Object.freeze([
   { verbs: ['curio'], handler: 'curio' },
   { verbs: ['item_appraise'], handler: 'item_appraise' },
   { verbs: ['formation'], handler: 'formation' },
+  { verbs: ['breed'], handler: 'breed' },
 ]);
 
 function verbOf(commandId) {
@@ -315,6 +317,7 @@ function requireOk(code, fallbackVi, pickMessage = (res) => res?.message) {
 const okCraftRequest = requireOk('craft_request.invalid', 'Ủy thác không thành.');
 const okIntelAuction = requireOk('intel_auc.invalid', 'Lệnh đấu giá tin tức không thành.');
 const okReincarnation = requireOk('reincarnation.invalid', 'Lệnh luân hồi không thành.');
+const okBreed = requireOk('breed.invalid', 'Lệnh linh thú không thành.');
 
 export const ENGINE_COMMAND_HANDLERS = Object.freeze({
   craft_request: {
@@ -534,6 +537,10 @@ export const ENGINE_COMMAND_HANDLERS = Object.freeze({
   formation: {
     preview: (id, { state }) => previewFormationCommand(state, id),
     execute: (id, { state }) => requireFormationOk(executeFormationCommand(state, id)),
+  },
+  breed: {
+    preview: (id, { state }) => previewProfessionEcoCommand(state, id),
+    execute: (id, { state }) => okBreed(executeProfessionEcoCommand(state, id)),
   },
 });
 

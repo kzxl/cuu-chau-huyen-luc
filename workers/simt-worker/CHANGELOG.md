@@ -2,6 +2,17 @@
 
 All notable changes to Cửu Châu Huyền Lục are documented here. This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses semantic versioning.
 
+## [1.4.0] - 2027-01-01
+
+### Added
+- Estate hub sections for consumable formations (`Trận Bàn Tiêu Hao`) and spirit-beast reagent harvesting (`Thu Yêu Tài Linh Thú`, hidden when empty).
+- Bazaar hub read-only section (`Tín Hiệu Cầu–Cung Thành Trấn`) surfacing profession demand and LOD city economy stock readouts.
+- Command registry route `breed` (`breed:harvest:<beastId>`, `breed:demand`).
+
+### Changed
+- Called `tickCityEconomyDay` inside `engine.js` daily replay loop (preserving `30×1 === 1×30` and zero `rngState` mutation).
+- Wired active formation `abodeDefensePct` bonuses directly into `applyAbodeThreat`.
+
 ## [1.3.0] - 2027-01-01
 
 ### Added

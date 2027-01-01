@@ -209,7 +209,7 @@ test('bonus and catalog reads stay read-only on fresh saves and cap tampered bon
 
 test('engine routes formation:craft / deploy / status', () => {
   assert.equal(COMMAND_ROUTES[0].verbs[0], 'craft_req');
-  assert.deepEqual(COMMAND_ROUTES.at(-1), { verbs: ['formation'], handler: 'formation' });
+  assert.ok(COMMAND_ROUTES.some((route) => route.handler === 'formation'));
   assert.equal(resolveCommandRoute(COMMAND_ROUTES, 'formation:status').handler, 'formation');
   assert.equal(typeof ENGINE_COMMAND_HANDLERS.formation.preview, 'function');
   assert.equal(typeof ENGINE_COMMAND_HANDLERS.formation.execute, 'function');

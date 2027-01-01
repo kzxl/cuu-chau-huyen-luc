@@ -138,6 +138,9 @@ import {
 } from '../workshop-evolution.js';
 
 import { REALM_TIER_NAMES, foldLongSideRows, tagRows, verbOf } from './shared.js';
+import { getFormationCatalogView } from '../formations.js';
+import { getBreederOverview, getCityProfessionDemand } from '../profession-economy.js';
+import { getCityEconomyView } from '../world-sim/city-economy.js';
 
 function localPriceStatus(city) {
   const factor = city?.priceFactorPermille ?? 1000;
@@ -276,6 +279,7 @@ export function renderBazaarHub(state) {
     loan,
   ].filter(Boolean).map((sec, index) => (index <= 1 ? sec : tagRows(foldLongSideRows(sec), 'trade')));
   sections.splice(2, 0, renderWantedSection(state));
+  sections.push(tagRows(renderCityDemandSection(state, city?.id ?? 1), 'trade'));
 
   const debt = state.bank?.debt ?? 0;
   return {
@@ -349,7 +353,101 @@ export function renderEstateHub(state) {
       tagRows(stones, 'vault'),
       ...vault.sections.map((s) => tagRows(s, 'vault')),
       foldedLedger(ledger),
+      tagRows(renderFormationStockSection(state), 'abode'),
+      tagRows(renderBreederSection(state), 'abode'),
     ],
+  };
+}
+
+const signedPct = (n) => `${n > 0 ? '+' : ''}${n}%`;
+
+/** Read-only: the four consumable arrays, their stock, and which one is running. */
+function renderFormationStockSection(state) {
+  const view = getFormationCatalogView(state);
+  const rows = view.entries.map((f) => {
+    const status = f.isActive
+      ? `Đang vận hành · còn ${view.active.daysLeft} ngày`
+      : f.canCraft ? 'Khắc được' : (f.craftBlockVi ?? 'Chưa khắc được');
+    return {
+      key: `formation:${f.code}`,
+      cells: [f.nameVi, `×${f.owned}`, status],
+      title: f.nameVi,
+      subtitle: `${f.durationDays} ngày · ${f.qiCost} linh khí`,
+      flag: f.isActive ? { text: `Còn ${view.active.daysLeft} ngày`, tone: 'good' } : (f.canDeploy ? { text: 'Sẵn trong kho', tone: 'good' } : null),
+      details: [
+        { label: 'Hiệu quả', value: f.descVi },
+        { label: 'Nguyên liệu', value: f.inputs.map((i) => `${i.nameVi} ${i.owned}/${i.qty}`).join(', ') },
+      ],
+      commands: [
+        hubCmd(`formation:craft:${f.code}`, 'Khắc trận', f.canCraft ? 'Primary' : 'Secondary', `${f.qiCost} linh khí`),
+        hubCmd(`formation:deploy:${f.code}`, 'Bày trận', f.canDeploy ? 'Primary' : 'Secondary', `${f.durationDays} ngày`),
+      ],
+      isMuted: !f.canCraft && !f.canDeploy && !f.isActive,
+    };
+  });
+  return {
+    heading: 'Trận Bàn Tiêu Hao',
+    columns: ['Trận đồ', 'Tồn kho', 'Trạng thái'],
+    rows,
+    viewMode: 'DefaultTable',
+    emptyText: 'Chưa có trận đồ nào.',
+  };
+}
+
+/** Read-only: reagents the tamed beasts can yield; hidden for characters without beasts. */
+function renderBreederSection(state) {
+  const rows = getBreederOverview(state).map((b) => ({
+    key: `breed:${b.beastId}`,
+    cells: [
+      b.nameVi,
+      b.reagentNameVi || '—',
+      b.canHarvest ? 'Thu được' : (b.cooldownDaysLeft > 0 ? `Hồi phục ${b.cooldownDaysLeft} ngày` : b.reasonVi),
+    ],
+    title: b.nameVi,
+    commands: b.canHarvest ? [hubCmd(`breed:harvest:${b.beastId}`, 'Thu linh tài', 'Primary')] : [],
+    flag: b.canHarvest ? { text: 'Thu được', tone: 'good' } : null,
+    isMuted: !b.canHarvest,
+  }));
+  return {
+    heading: 'Thu Yêu Tài Linh Thú',
+    columns: ['Linh thú', 'Nguyên liệu', 'Trạng thái'],
+    rows,
+    viewMode: 'DefaultTable',
+    isHiddenWhenEmpty: true,
+  };
+}
+
+const DEMAND_LEVEL_VI = { high: 'Cao', mid: 'Vừa', low: 'Thấp' };
+const MARKET_SCARCITY_VI = { surplus: 'Dư thừa', balanced: 'Cân bằng', scarce: 'Khan hiếm' };
+
+/** Read-only: which crafts this city wants, plus its overall market stock level. */
+function renderCityDemandSection(state, cityId) {
+  const demand = getCityProfessionDemand(state, cityId);
+  const econ = getCityEconomyView(state, demand.cityId);
+  const marketVi = MARKET_SCARCITY_VI[econ.scarcityTag] ?? MARKET_SCARCITY_VI.balanced;
+  return {
+    heading: 'Tín Hiệu Cầu–Cung Thành Trấn',
+    columns: ['Ngành nghề', 'Mức cầu', 'Độ khan hiếm'],
+    note: `Thị trường ${demand.cityNameVi}: ${marketVi} · giá ${signedPct(econ.priceHintPct)}`,
+    scarcityTag: econ.scarcityTag,
+    priceHintPct: econ.priceHintPct,
+    rows: [
+      {
+        key: `market:${demand.cityId}`,
+        cells: ['Thị trường chung', marketVi, `Giá ${signedPct(econ.priceHintPct)}`],
+        commands: [],
+        isMuted: econ.scarcityTag === 'balanced',
+      },
+      ...demand.demands.map((d) => ({
+        key: `demand:${d.discipline}`,
+        cells: [d.labelVi, DEMAND_LEVEL_VI[d.demandLevel] ?? DEMAND_LEVEL_VI.low, signedPct(d.scarcityPct)],
+        commands: [],
+        flag: d.demandLevel === 'high' ? { text: 'Đang cần', tone: 'good' } : null,
+        isMuted: d.demandLevel === 'low',
+      })),
+    ],
+    commands: [],
+    viewMode: 'DefaultTable',
   };
 }
 
