@@ -1,0 +1,15 @@
+.realm-gate-deck{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--radius-md)}
+.realm-gate-card{position:relative;display:flex;min-height:330px;overflow:hidden;flex-direction:column;align-items:center;justify-content:flex-end;gap:var(--radius-md);padding:1rem;text-align:center;border:1px solid var(--border);border-radius:var(--radius-md);background:linear-gradient(180deg,var(--surface-sunk),var(--surface-elevated));color:var(--ink)}
+.realm-gate-art{position:absolute;inset:0 0 30% 0;display:grid;place-items:center;font:5rem serif;color:var(--mystic-jade);opacity:.72;background:radial-gradient(ellipse,var(--jade-soft),transparent 70%)}
+.realm-gate-card.is-resonant .realm-gate-art{color:var(--gold);text-shadow:0 0 24px var(--amber-soft)}
+.realm-gate-card.is-cooling .realm-gate-art{opacity:.38}
+.realm-gate-tier,.realm-gate-title,.realm-gate-resonance,.realm-gate-cooldown,.realm-gate-cta{position:relative;z-index:1;margin:0}
+.realm-gate-tier{padding:.35rem .6rem;border-radius:var(--radius-sm);background:var(--seal-soft);color:var(--seal)}
+.realm-gate-title{font:700 1.2rem serif}
+.realm-gate-resonance{color:var(--jade)}.realm-gate-cooldown{color:var(--amber)}
+.realm-gate-mist{position:absolute;inset:0;z-index:2;display:grid;place-items:center;background:var(--surface);opacity:.78;color:var(--ink-secondary)}
+.realm-gate-cta{min-height:44px;width:100%;border:0;border-radius:var(--radius-sm);background:var(--seal);color:var(--surface-elevated);cursor:pointer}
+.realm-gate-cta:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+@media(max-width:600px){.realm-gate-deck{grid-template-columns:repeat(2,minmax(0,1fr))}.realm-gate-card{min-height:300px}.realm-gate-cta{min-height:44px}}
+@media(prefers-reduced-motion:reduce){.realm-gate-card,.realm-gate-cta{scroll-behavior:auto;transition:none}}
+

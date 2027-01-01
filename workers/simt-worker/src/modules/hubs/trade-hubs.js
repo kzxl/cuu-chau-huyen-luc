@@ -349,12 +349,12 @@ export function renderEstateHub(state) {
       tagRows(renderAbodeSection(state), 'abode'),
       tagRows(renderAbodeQueueSynergySection(state), 'abode'),
       tagRows(renderAbodeWardSection(state), 'abode'),
-      tagRows(renderSpiritVeinSection(state), 'vein'),
-      ...farm.sections.map((s) => tagRows(s, 'farm')),
+      tagRows({ ...renderSpiritVeinSection(state), viewMode: 'VeinGauge' }, 'vein'),
+      ...farm.sections.map((s) => tagRows({ ...s, viewMode: 'SpiritFieldPlots' }, 'farm')),
       tagRows(stones, 'vault'),
       ...vault.sections.map((s) => tagRows(s, 'vault')),
       foldedLedger(ledger),
-      tagRows(renderFormationStockSection(state), 'abode'),
+      tagRows({ ...renderFormationStockSection(state), viewMode: 'FormationDiscs' }, 'abode'),
       tagRows(renderBreederSection(state), 'abode'),
     ],
   };
@@ -659,4 +659,3 @@ export function renderTreasuryHub(state) {
     sections: [...bank.sections, renderSpiritVeinSection(state), foldedLedger(renderLedgerScreen(state).sections[0])],
   };
 }
-
