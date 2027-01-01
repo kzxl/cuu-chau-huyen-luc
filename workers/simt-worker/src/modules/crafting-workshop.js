@@ -1028,7 +1028,7 @@ export function renderWorkshopRecipesSection(state) {
       ]
       : [];
     const condition = !known
-      ? 'Chưa học'
+      ? (qi >= study.qiCost ? `${study.qiCost} khí · 1 ngày` : `${study.fee} LT · 1 ngày`)
       : steady.stationBlocked
       ? `Cần nâng ${stationLabel}`
       : isReady
