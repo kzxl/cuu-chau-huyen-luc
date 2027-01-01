@@ -121,6 +121,26 @@ export function drawTravellersScreen(ctx, p) {
   }
 }
 
+/** Small map pins for persistent archaeological clues. */
+export function drawArchaeologicalCluesScreen(ctx, p) {
+  const clues = this.scene?.clues || this.scene?.questClues || [];
+  if (!Array.isArray(clues) || !clues.length) return;
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const clue of clues) {
+    const city = this.cityById?.get(Number(clue.cityId));
+    if (!city) continue;
+    const { sx, sy } = this.worldToScreen(city.x + this.offsetX, city.y + this.offsetY);
+    if (sx < -20 || sx > this.viewW + 20 || sy < -20 || sy > this.viewH + 20) continue;
+    const color = clue.reliability === 'high' ? p.gold : clue.reliability === 'low' ? p.inkMuted : p.jade;
+    ctx.globalAlpha = 0.78; ctx.fillStyle = p.surfaceElevated; ctx.strokeStyle = color; ctx.lineWidth = 1.25;
+    ctx.beginPath(); ctx.arc(sx, sy - 13, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = color; ctx.font = `400 9px ${p.fontBrush}`; ctx.fillText('古', sx, sy - 13);
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+
 export function drawRealmsScreen(ctx, p) {
   const realms = this.scene.mystic?.realms || [];
   const showLabelGlobal = this.cam.zoom >= 0.55;

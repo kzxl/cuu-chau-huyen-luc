@@ -51,6 +51,7 @@ import { computeResistanceBonuses, computeTitleBonuses, evaluateAndUnlockTitles,
 import { consumeFieldFormationForCombat } from './tactics-avatar-queue.js';
 import { endingRewardVi, pushSessionBeat } from './event-beats.js';
 import { recordKarmaAction } from './world-sim.js';
+import { recordGearDeed } from './gear-memory.js';
 import { applyNpcRipple, recordNpcMemory } from './npc-interactions.js';
 import {
   MEATLESS_FAMILIES,
@@ -68,6 +69,7 @@ export { buildWildPack };
 const MAX_DAILY_TRIPS = 4;
 const MAX_VISITS = 40;
 const MAX_BESTIARY_ENTRIES = 64;
+const LONGEVITY_PILL_ID = 112;
 
 function roll(state, min, max) {
   const rng = createRng((state.rngState ?? 1) >>> 0 || 1);
@@ -296,12 +298,15 @@ function settleWildRewards(state, session, noteVi = '') {
   for (const it of loot.items || []) {
     addBagItem(state, cityId, it.id, it.qty);
   }
+  if ((session.danger || 0) >= 4 && (session.lairId || session.step >= 3)
+    && hash32(`wild_longevity:${state.meta?.seed ?? 1}:${session.targetKey}:${session.visitIndex}`) % 100 < 10) {
+    addBagItem(state, cityId, LONGEVITY_PILL_ID, 1);
+  }
   c.experiencePoints = Math.min(100, (c.experiencePoints ?? 100) + 12);
   awardGuildXp(state, 'gatherer_guild', 18);
   if (session.kills?.length > 0) {
     awardGuildXp(state, 'forger_guild', 14);
   }
-  advanceClockLocal(state, 1);
   state.activeSession = null;
 
   const itemLabels = (loot.items || []).map((it) => `${it.qty} ${findItem(it.id)?.nameVi || `#${it.id}`}`);
@@ -321,7 +326,7 @@ function settleWildRewards(state, session, noteVi = '') {
       shareNote: share.noteVi,
       extras: noteVi,
     }),
-    daysAdvanced: 1,
+    daysAdvanced: 0,
   };
 }
 
@@ -542,6 +547,7 @@ export function enterWild(state, targetRaw = '') {
 }
 
 function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutRatio = 0, bonusRescueHeroId = null } = {}) {
+  advanceClockLocal(state, 1);
   const c = ensureCultivationState(state);
   const biome = BIOMES[session.biomeCode] || BIOMES.forest;
   const lair = session.lairId ? findWildLair(session.lairId) : null;
@@ -800,10 +806,11 @@ function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutR
 
   if (session.step >= session.totalSteps) {
     const settled = settleWildRewards(state, session, `Đại thắng!${rescueNote}${fightTail}`);
-    return { ...settled, clash };
+    return { ...settled, daysAdvanced: 1, clash };
   }
+  recordGearDeed(state, 'weapon', { kind: 'battle', summary: `Thắng trận hoang dã tại ${session.titleVi}`, killDelta: enemies.length, battleDelta: 1 });
   refreshWildView(state, session);
-  return { message: `Hạ gục bầy yêu nhịp ${session.step} (${droppedNames.join(', ')}).${rescueNote}${fightTail}`, daysAdvanced: 0, clash };
+  return { message: `Hạ gục bầy yêu nhịp ${session.step} (${droppedNames.join(', ')}).${rescueNote}${fightTail}`, daysAdvanced: 1, clash };
 }
 
 export function actWild(state, choiceKeyRaw) {
@@ -825,6 +832,7 @@ export function actWild(state, choiceKeyRaw) {
   if (key === 'advance_deep') {
     if (!enc.resolved) throw new SimError('wild.unresolved', 'Hãy giải quyết biến cố hiện tại trước khi đi tiếp.');
     if (session.step >= session.totalSteps) return settleWildRewards(state, session, 'Đã thám hiểm hết chuyến đi.');
+    advanceClockLocal(state, 1);
     session.step += 1;
     session.encounter = buildStepEncounter(state, session);
     session.narrativeVi = encounterNarrative(session);
@@ -837,7 +845,7 @@ export function actWild(state, choiceKeyRaw) {
       deltaVi: `Uy áp tăng dần`,
     });
     refreshWildView(state, session);
-    return { message: `Tiến sâu tới nhịp ${session.step}/${session.totalSteps}.`, daysAdvanced: 0 };
+    return { message: `Tiến sâu tới nhịp ${session.step}/${session.totalSteps}.`, daysAdvanced: 1 };
   }
 
   if (key === 'fight' || key === 'skill_strike') {
@@ -866,7 +874,9 @@ export function actWild(state, choiceKeyRaw) {
 
   if (key === 'force_gather') {
     if (enc.resolved || enc.kind !== 'node') throw new SimError('wild.invalid_choice', 'Không có mỏ linh liệu nào để hái.');
+    advanceClockLocal(state, 1);
     const res = forceHarvestNode(state, enc.itemId);
+    recordGearDeed(state, 'tool', { kind: 'harvest', summary: `Cưỡng hái ${enc.itemNameVi} tại ${session.titleVi}`, battleDelta: 0 });
     enc.resolved = true;
     pushSessionBeat(session, {
       step: session.step,
@@ -876,9 +886,9 @@ export function actWild(state, choiceKeyRaw) {
       textVi: res.message,
       deltaVi: res.intact ? 'May mắn!' : 'Hao tổn',
     });
-    if (session.step >= session.totalSteps) return settleWildRewards(state, session, res.message);
+    if (session.step >= session.totalSteps) return { ...settleWildRewards(state, session, res.message), daysAdvanced: 1 };
     refreshWildView(state, session);
-    return { message: res.message, daysAdvanced: 0 };
+    return { message: res.message, daysAdvanced: 1 };
   }
 
   if (key === 'gather_node') {
@@ -887,10 +897,13 @@ export function actWild(state, choiceKeyRaw) {
     if (!readiness.ready) {
       throw new SimError('wild.tools_missing', `${readiness.summaryVi} Hãy đánh dấu mật tọa hoặc cưỡng ép hái tay không.`);
     }
+    advanceClockLocal(state, 1);
     const gRank = getGuildRank(state, 'gatherer_guild');
     const bonus = (state.cultivation?.daoPath === 'beast' || gRank >= 2) ? 1 : 0;
     const qty = 1 + bonus;
     addLootItem(session.loot, enc.itemId, qty);
+    recordGearDeed(state, 'tool', { kind: 'harvest', summary: `Thu hoạch ${enc.itemNameVi} tại ${session.titleVi}` });
+    if (session.danger >= 4 && hash32(`longevity:${state.meta?.seed ?? 1}:${session.targetKey}:${session.visitIndex}:${session.step}`) % 100 < 8) addLootItem(session.loot, LONGEVITY_PILL_ID, 1);
     state.player.stamina = Math.max(0, (state.player.stamina || 0) - 6);
     const guardianRoll = hash32(`guard:${state.meta?.seed ?? 1}:${session.targetKey}:${session.visitIndex}:${session.step}`) % 100;
     if (guardianRoll < 30) {
@@ -905,7 +918,7 @@ export function actWild(state, choiceKeyRaw) {
         deltaVi: `+${qty} ${enc.itemNameVi}`,
       });
       refreshWildView(state, session);
-      return { message: `Thu ${qty} ${enc.itemNameVi} — gặp thú hộ mỏ!`, daysAdvanced: 0 };
+      return { message: `Thu ${qty} ${enc.itemNameVi} — gặp thú hộ mỏ!`, daysAdvanced: 1 };
     }
     enc.resolved = true;
     pushSessionBeat(session, {
@@ -916,9 +929,9 @@ export function actWild(state, choiceKeyRaw) {
       textVi: `Thu hoạch an toàn ${qty} ${enc.itemNameVi} nơi khe đá.`,
       deltaVi: `+${qty} ${enc.itemNameVi}`,
     });
-    if (session.step >= session.totalSteps) return settleWildRewards(state, session, 'Hoàn tất thu thập.');
+    if (session.step >= session.totalSteps) return { ...settleWildRewards(state, session, 'Hoàn tất thu thập.'), daysAdvanced: 1 };
     refreshWildView(state, session);
-    return { message: `Thu hoạch ${qty} ${enc.itemNameVi}!`, daysAdvanced: 0 };
+    return { message: `Thu hoạch ${qty} ${enc.itemNameVi}!`, daysAdvanced: 1 };
   }
 
   if (key === 'npc_chat') {
