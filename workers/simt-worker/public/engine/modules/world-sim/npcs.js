@@ -13,6 +13,8 @@ import { biomeOfCity, buildWildPack } from '../bestiary-data.js';
 import { findItem } from '../economy-data.js';
 import { spawnCraftRequest } from '../craft-renown.js';
 import { recordNpcWieldedDeed } from '../gear-provenance.js';
+import { REALM_EXP_PER_YEAR } from '../../core/time-balance.js';
+import { DEED_LOG_COOLDOWN_DAYS, lastLifeEventDay, recordNpcLifeEvent } from '../companion/life-log.js';
 import {
   applySupportSkillEffect,
   buildCombatClash,
@@ -141,10 +143,11 @@ export function ensureNpcStates(world) {
   if (!Array.isArray(world.nemesisIds)) world.nemesisIds = [];
   for (const npc of HERO_NPCS) {
     let st = world.npcStates[npc.id] ?? world.npcStates[String(npc.id)];
-    if (!st || typeof st !== 'object') {
+    const needsInit = !st || typeof st !== 'object';
+    if (needsInit || st.realmTier == null) {
       const realmTier = parseNpcRealmTier(npc.realmNameVi);
       const daoPath = inferNpcDaoPath(npc);
-      st = {
+      const defaults = {
         realmTier,
         subStage: npc.id % 3,
         exp: (npc.id * 17) % 60,
@@ -158,10 +161,15 @@ export function ensureNpcStates(world) {
         escortExpiresDay: 0,
         memories: []
       };
-      world.npcStates[npc.id] = st;
-    } else if (!Array.isArray(st.memories)) {
-      st.memories = [];
+      if (needsInit) {
+        st = defaults;
+        world.npcStates[npc.id] = st;
+      } else {
+        // A stub created early (e.g. by the life log) keeps its fields and gains the cultivation defaults.
+        for (const [k, v] of Object.entries(defaults)) if (st[k] === undefined) st[k] = v;
+      }
     }
+    if (!Array.isArray(st.memories)) st.memories = [];
   }
   world.nemesisIds = HERO_NPCS
     .filter((npc) => int((world.npcStates[npc.id] ?? world.npcStates[String(npc.id)])?.grudge, 0) >= 50)
@@ -186,6 +194,7 @@ export function getNpcDynamicState(state, npcId) {
     subStage: clampInt(st.subStage, 0, 3),
     realmNameVi: `${baseRealm} · ${subName}`,
     exp: int(st.exp, 0),
+    expCarry: Number(st.expCarry) || 0,
     daoPath: st.daoPath,
     guildCode: st.guildCode,
     guildRank: clampInt(st.guildRank, 1, 6),
@@ -198,8 +207,33 @@ export function getNpcDynamicState(state, npcId) {
     escortPending: int(st.escortExpiresDay, 0) >= dayNow,
     escortExpiresDay: int(st.escortExpiresDay, 0),
     locationCityId: locId,
-    memories: Array.isArray(st.memories) ? st.memories.slice(-5) : []
+    memories: Array.isArray(st.memories) ? st.memories.slice(-5) : [],
+    lifeLog: Array.isArray(st.lifeLog) ? st.lifeLog.map((e) => ({ ...e, params: { ...(e?.params || {}) } })) : []
   };
+}
+
+/** Log a war/hunt deed at most once per DEED_LOG_COOLDOWN_DAYS so the life log is not flooded. */
+function logNpcDeed(state, npc, st, goal, cityId, dayIndex) {
+  if (dayIndex - lastLifeEventDay(st, 'deed') < DEED_LOG_COOLDOWN_DAYS) return;
+  recordNpcLifeEvent(state, npc.id, { dayIndex, code: `npc.life.deed.${goal}`, params: {}, cityId, tag: 'deed' });
+}
+
+/** Records an NPC-wielded legend deed and logs a `weapon_legend` milestone when the weapon ranks up. */
+function recordWieldedDeedWithLegend(state, npc, summary, fameDelta, cityId, dayIndex) {
+  const gp = state.player?.gearProvenance;
+  const held = Array.isArray(gp?.npcWielded) ? gp.npcWielded.find((x) => int(x?.npcId, 0) === npc.id) : null;
+  const before = held && Array.isArray(gp?.legends) ? int(gp.legends.find((x) => x.instanceId === held.instanceId)?.legendTier, 0) : null;
+  const entry = recordNpcWieldedDeed(state, npc.id, { summary, fameDelta });
+  if (entry && before != null && int(entry.legendTier, 0) > before) {
+    recordNpcLifeEvent(state, npc.id, {
+      dayIndex,
+      code: 'npc.life.weapon_legend',
+      params: { weapon: entry.customName || entry.itemNameVi || '' },
+      cityId,
+      tag: 'weapon_legend',
+    });
+  }
+  return entry;
 }
 
 export function adjustNpcGrudge(state, npcId, delta, reasonVi = '', { ripple = true } = {}) {
@@ -311,10 +345,19 @@ export function simulateNpcs(state, world, rng, dayIndex) {
     }
 
     // 3. Autonomous cultivation & breakthrough progression
-    const expGain = rng.nextInt(10, 22);
+    const tier = Math.min(4, Math.max(0, int(st.realmTier, 1)));
+    const pathScale = st.daoPath === 'sword' || st.daoPath === 'body' ? 1.12 : st.daoPath === 'formation' ? 1.08 : 1;
+    st.expCarry = Math.max(0, Number(st.expCarry) || 0) + (REALM_EXP_PER_YEAR[tier] / 72) * 1.4 * pathScale * (0.7 + rng.next() * 0.8);
+    const expGain = Math.floor(st.expCarry);
+    st.expCarry -= expGain;
     st.exp = int(st.exp, 0) + expGain;
+    rollNpcOpportunity(state, world, npc, st, current, dayIndex, rng);
     st.powerBonus = clampInt(int(st.powerBonus, 0) + (st.goal === 'hunt' ? 1 : 0), 0, 120);
-    if (st.goal === 'hunt' || st.goal === 'war') recordNpcWieldedDeed(state, npc.id, { summary: `${npc.nameVi} lập chiến công`, fameDelta: 3 });
+    if (st.goal === 'hunt' || st.goal === 'war') {
+      const deedCity = int(world.npcLocations[npc.id], current);
+      recordWieldedDeedWithLegend(state, npc, `${npc.nameVi} lập chiến công`, 3, deedCity, dayIndex);
+      logNpcDeed(state, npc, st, st.goal, deedCity, dayIndex);
+    }
     if (st.exp >= 100) {
       st.exp -= 100;
       st.subStage = int(st.subStage, 0) + 1;
@@ -349,6 +392,13 @@ export function simulateNpcs(state, world, rng, dayIndex) {
             st.powerBonus = clampInt(int(st.powerBonus, 0) + 12, 0, 120);
             if (st.guildRank < 6 && st.realmTier >= st.guildRank) st.guildRank += 1;
             const stay = int(world.npcLocations[npc.id], home);
+            recordNpcLifeEvent(state, npc.id, {
+              dayIndex,
+              code: 'npc.life.breakthrough',
+              params: { realm: NPC_REALM_NAMES[st.realmTier] },
+              cityId: stay,
+              tag: 'breakthrough',
+            });
             pushChronicle(state, {
               dayIndex,
               dateShort: dateShort(dayIndex),
@@ -393,6 +443,34 @@ export function simulateNpcs(state, world, rng, dayIndex) {
     .map((npc) => npc.id);
 }
 
+function rollNpcOpportunity(state, world, npc, st, cityId, dayIndex, rng) {
+  if (rng.next() >= 0.03) return;
+  const cityName = findCity(cityId)?.nameVi ?? 'địa phương';
+  const choices = st.daoPath === 'alchemy' || st.daoPath === 'beast'
+    ? ['spirit_herb', 'beast_encounter', 'relic_find']
+    : st.daoPath === 'sword' || st.daoPath === 'body'
+      ? ['beast_encounter', 'enlightenment', 'relic_find']
+      : ['enlightenment', 'realm_glimpse', 'relic_find'];
+  const code = choices[rng.nextInt(0, choices.length - 1)];
+  const memory = { dayIndex, code: `npc.mem.${code}`, params: { city: cityName }, textVi: '' };
+  if (code === 'enlightenment') { st.exp += 8 + rng.nextInt(0, 8); memory.textVi = `Chợt ngộ đạo cơ bên ${cityName}.`; }
+  if (code === 'relic_find' || code === 'beast_encounter') {
+    st.powerBonus = clampInt(int(st.powerBonus, 0) + 2, 0, 120);
+    memory.textVi = code === 'relic_find' ? `Đào được di vật nhỏ tại ${cityName}.` : `Đánh lui hung thú gần ${cityName}.`;
+    recordWieldedDeedWithLegend(state, npc, `${npc.nameVi}: ${memory.textVi}`, 2, cityId, dayIndex);
+  }
+  if (code === 'spirit_herb') { st.lifespanBonus = Math.min(40, int(st.lifespanBonus, 0) + 2); memory.textVi = `Hái được linh dược dưỡng thọ ở ${cityName}.`; }
+  if (code === 'realm_glimpse') { memory.textVi = `Cảm nhận bí cảnh lay động tại ${cityName}.`; }
+  st.memories ??= [];
+  st.memories.push(memory);
+  if (st.memories.length > 5) st.memories.splice(0, st.memories.length - 5);
+  recordNpcLifeEvent(state, npc.id, { dayIndex, code: `npc.life.opportunity.${code}`, params: {}, cityId, tag: 'opportunity' });
+  if (state.worldSim?.lineage?.bonds?.[npc.id] || state.worldSim?.lineage?.bonds?.[String(npc.id)]) {
+    if (rng.next() < 0.25) st.memories.push({ dayIndex, code: 'npc.mem.bond_warmth', params: {}, textVi: 'Nhớ đến đạo lữ, lòng thêm ấm áp.' });
+    if (st.memories.length > 5) st.memories.splice(0, st.memories.length - 5);
+  }
+}
+
 
 export function helpNpcBreakthrough(state, npcIdRaw) {
   const world = ensureCollections(state);
@@ -427,6 +505,13 @@ export function helpNpcBreakthrough(state, npcIdRaw) {
   state.bag[cityId][25] = (state.bag[cityId][25] ?? 0) + 1;
 
   const realmLabel = NPC_REALM_NAMES[st.realmTier];
+  recordNpcLifeEvent(state, npc.id, {
+    dayIndex: dayNow,
+    code: 'npc.life.breakthrough_escorted',
+    params: { realm: realmLabel, helper: String(state.player?.name || 'Đạo hữu') },
+    cityId: int(world.npcLocations?.[npc.id], npc.cityId || 1),
+    tag: 'breakthrough',
+  });
   pushChronicle(state, {
     dayIndex: dayNow,
     dateShort: dateShort(dayNow),

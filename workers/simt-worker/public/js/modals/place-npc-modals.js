@@ -269,7 +269,50 @@ export function createPlaceNpcModals(shared) {
     }
     actions.appendChild(modalButton(onBack ? 'Quay lại' : 'Đóng', 'btn btn-ghost', onBack ?? closeModal));
     plainCard();
-    showModal(row.title, row.place, [head, facts, ...(bio && bio !== '—' ? [el('p', 'session-narrative', bio)] : []), actions]);
+    const profile = row.companionProfile;
+    if (profile) {
+      const tablist = el('div', 'dao-tabs');
+      tablist.setAttribute('role', 'tablist');
+      tablist.setAttribute('aria-label', 'Hồ sơ đạo lữ');
+      const panel = el('section', 'dao-profile-panel');
+      panel.setAttribute('role', 'tabpanel');
+      const tabs = [['profile', 'Hồ sơ'], ['relationship', 'Quan hệ'], ['inventory', 'Hành trang']];
+      const renderTab = (key) => {
+        panel.replaceChildren();
+        const section = profile[key] || (key === 'profile' ? profile : {});
+        if (key === 'profile') {
+          const letter = section.letterCard || profile.letterCard;
+          if (letter) {
+            const card = el('article', 'dao-letter-card');
+            const banner = document.createElement('img');
+            banner.className = 'dao-letter-banner'; banner.alt = ''; banner.src = `./assets/scenes/dao-companion/${letter.bannerCode}.webp`;
+            banner.addEventListener('error', () => { banner.removeAttribute('src'); card.classList.add('is-banner-fallback'); }, { once: true });
+            card.append(banner, el('h3', '', 'Lời nhắn của đạo lữ'), el('p', 'dao-letter-copy', letter.text || letter.textVi || ''));
+            panel.appendChild(card);
+          }
+          const life = section.lifeChronicle || profile.lifeChronicle;
+          const timeline = el('section', 'dao-life-timeline');
+          timeline.appendChild(el('h3', '', 'Lịch sử cuộc đời · Bình Sinh Ký'));
+          const events = Array.isArray(life) ? life : (life?.events || []);
+          if (events.length) for (const event of events) timeline.appendChild(el('p', 'dao-life-event', `${event.date || event.year || ''} ${event.text || event.label || event.textVi || ''}`.trim()));
+          else timeline.appendChild(el('p', 'dao-profile-empty', 'Chưa ghi lại biến cố trong đời.'));
+          panel.appendChild(timeline);
+        } else {
+          const entries = Array.isArray(section) ? section : Object.entries(section);
+          if (entries.length) for (const entry of entries) panel.appendChild(el('p', 'dao-profile-fact', Array.isArray(entry) ? `${entry[0]} · ${entry[1]}` : String(entry)));
+          else panel.appendChild(el('p', 'dao-profile-empty', 'Chưa có ghi chép.'));
+        }
+      };
+      tabs.forEach(([key, label], index) => {
+        const tab = el('button', 'dao-tab', label); tab.type = 'button'; tab.setAttribute('role', 'tab'); tab.setAttribute('aria-selected', String(index === 0)); tab.tabIndex = index === 0 ? 0 : -1;
+        tab.addEventListener('click', () => { [...tablist.children].forEach((node) => { node.setAttribute('aria-selected', 'false'); node.tabIndex = -1; }); tab.setAttribute('aria-selected', 'true'); tab.tabIndex = 0; renderTab(key); });
+        tab.addEventListener('keydown', (event) => { if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') { event.preventDefault(); const next = (index + (event.key === 'ArrowRight' ? 1 : 2)) % 3; tablist.children[next].focus(); tablist.children[next].click(); } });
+        tablist.appendChild(tab);
+      });
+      renderTab('profile');
+      actions.classList.add('dao-quick-actions');
+      showModal(row.title, row.place, [head, tablist, panel, facts, actions]);
+    } else showModal(row.title, row.place, [head, facts, ...(bio && bio !== '—' ? [el('p', 'session-narrative', bio)] : []), actions]);
   }
 
   function buildNpcChatBubble(msg, dialogue) {

@@ -27,7 +27,7 @@ test('Living NPC simulator evolves states, issues escort request, helps breakthr
   engine.advanceDays(30);
 
   const after = getNpcDynamicState(engine.state, 1);
-  assert.ok(after.exp !== before.exp || after.subStage !== before.subStage || after.realmTier !== before.realmTier);
+  assert.ok(after.exp !== before.exp || (after.expCarry ?? 0) !== (before.expCarry ?? 0) || after.subStage !== before.subStage || after.realmTier !== before.realmTier);
 
   // Force NPC 2 into escort-pending state and redeem help_npc_bt
   const st2 = engine.state.worldSim.npcStates[2];

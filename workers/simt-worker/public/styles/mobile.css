@@ -1147,3 +1147,4 @@ textarea,
   grid-template-columns: 1fr;
 }
 
+@media(max-width:480px){.dao-tabs{gap:.2rem}.dao-tab{padding-inline:.25rem;font-size:.9rem}.dao-quick-actions{padding-bottom:max(.5rem,env(safe-area-inset-bottom))}.dao-quick-actions .btn{min-height:44px;flex:1 1 42%}}

@@ -115,6 +115,9 @@ export const ITEMS = [
   { id: 109, code: 'five_color_soil', nameVi: 'Ngũ Sắc Thổ', category: 'ore', rarity: 'rare', basePrice: 85, originCityIds: [16, 50, 45], descVi: 'Đất năm màu nặn khuôn đúc đỉnh, giữ lửa rất lâu.' },
   { id: 110, code: 'moon_dew_bottle', nameVi: 'Nguyệt Hoa Lộ', category: 'herb', rarity: 'rare', basePrice: 110, originCityIds: [23, 59, 60], descVi: 'Sương hứng dưới trăng rằm, mát lạnh và tĩnh tâm.', effect: { qi: 12, heartDemonRelief: 6 }, sideEffect: { fatigue: 4 }, sideVi: 'Âm khí nặng, uống vào buồn ngủ', refineBy: 'alchemy' },
   { id: 111, code: 'spirit_wine', nameVi: 'Bách Hoa Linh Tửu', category: 'wine', rarity: 'rare', basePrice: 80, originCityIds: [54, 46, 50], descVi: 'Rượu ủ trăm loài hoa linh, giải mệt và ấm người.', effect: { fatigueRelief: 14, heartDemonRelief: 4 }, sideEffect: { stamina: 8 }, sideVi: 'Hơi men làm chân tay rã rời', refineBy: 'alchemy' },
+  { id: 112, code: 'lifespan_elixir_low', nameVi: 'Thọ Nguyên Đan (Hạ)', category: 'pill', rarity: 'uncommon', basePrice: 260, originCityIds: [54], lifespanYears: 30, descVi: 'Linh đan kéo dài thọ nguyên cho Đạo Lữ đã kết duyên (+30 năm, dùng tối đa 3 viên).' },
+  { id: 113, code: 'lifespan_elixir_mid', nameVi: 'Thọ Nguyên Đan (Trung)', category: 'pill', rarity: 'epic', basePrice: 780, originCityIds: [46], lifespanYears: 120, descVi: 'Linh đan quý kéo dài thọ nguyên cho Đạo Lữ đã kết duyên (+120 năm, giảm dần mỗi lần).' },
+  { id: 114, code: 'lifespan_elixir_high', nameVi: 'Thọ Nguyên Đan (Thượng)', category: 'pill', rarity: 'legendary', basePrice: 2400, originCityIds: [50], lifespanYears: 400, descVi: 'Thần đan thượng phẩm kéo dài thọ nguyên cho Đạo Lữ đã kết duyên (+400 năm, giảm dần mỗi lần).' },
 ];
 
 // Overseas cities sell their own local goods at the origin discount.
@@ -173,6 +176,9 @@ export const RECIPES = [
   { id: 46, code: 'recipe_mountain_seal', nameVi: 'Khắc Trấn Sơn Ấn', category: 'forging', outputItemId: 93, outputQty: 1, fee: 48, ingredients: [{ itemId: 108, qty: 1 }, { itemId: 109, qty: 1 }, { itemId: 48, qty: 1 }], descVi: 'Dồn sức nặng của thiên thạch vào một con ấn vừa lòng bàn tay.', minRealmTier: 2 },
   { id: 47, code: 'recipe_binding_rope', nameVi: 'Bện Khốn Yêu Tác', category: 'forging', outputItemId: 96, outputQty: 1, fee: 36, ingredients: [{ itemId: 107, qty: 1 }, { itemId: 23, qty: 1 }], descVi: 'Xe Long Lân với ngân ti thành dây, yêu khí càng mạnh dây càng siết.', minRealmTier: 2 },
   { id: 48, code: 'recipe_ice_silk', nameVi: 'Dệt Băng Hồn Lăng', category: 'forging', outputItemId: 98, outputQty: 1, fee: 34, ingredients: [{ itemId: 23, qty: 2 }, { itemId: 53, qty: 1 }], descVi: 'Ngâm ngân ti trong hàn khí Hàn Băng Lân rồi dệt thành lăng.', minRealmTier: 2 },
+  { id: 49, code: 'recipe_lifespan_low', nameVi: 'Bổ Thọ Hạ Giai Phương', category: 'alchemy', outputItemId: 112, outputQty: 1, fee: 90, ingredients: [{ itemId: 101, qty: 1 }, { itemId: 100, qty: 1 }], minRealmTier: 1 },
+  { id: 50, code: 'recipe_lifespan_mid', nameVi: 'Bổ Thọ Trung Giai Phương', category: 'alchemy', outputItemId: 113, outputQty: 1, fee: 240, ingredients: [{ itemId: 102, qty: 2 }, { itemId: 103, qty: 1 }], minRealmTier: 2 },
+  { id: 51, code: 'recipe_lifespan_high', nameVi: 'Bổ Thọ Thượng Giai Phương', category: 'alchemy', outputItemId: 114, outputQty: 1, fee: 1350, ingredients: [{ itemId: 101, qty: 2 }, { itemId: 104, qty: 2 }, { itemId: 103, qty: 1 }], minRealmTier: 4 },
 ];
 
 /** What turns a raw item into something without its side effect. */

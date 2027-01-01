@@ -36,7 +36,7 @@ import {
   relicHolders,
 } from '../stroll-lore/index.js';
 import { constitutionForHero, npcConstitutionDetails, npcConstitutionLabel, playerConstitutionView } from '../constitutions.js';
-import { CATEGORY_VI, ITEMS, RARITY_VI, itemGroup } from '../economy-data.js';
+import { CATEGORY_VI, ITEMS, RARITY_VI, findItem, itemGroup } from '../economy-data.js';
 import {
   EQUIP_SLOTS,
   equipmentView,
@@ -114,6 +114,13 @@ import {
   renderSpiritVeinSection,
 } from '../expansion-screens.js';
 import { readSpiritVein } from '../spirit-vein.js';
+import { ensureCompanionState, getCompanionProfile, npcLifespan, syncPrimary } from '../companion/core.js';
+import { composeCompanionLetter, travelBetween } from '../companion/letters.js';
+import { recordNpcLifeEvent } from '../companion/life-log.js';
+import { applyDailyGainCap, checkDailyActionLimit } from '../../core/anti-spam.js';
+import { EXP_CAP, accrueCultivationExp, baseExpPerDayForTier } from '../../core/time-balance.js';
+import { claimBagProvenance, transferProvenanceToNpc } from '../gear-provenance.js';
+import { addBagItem, adjustAffinity, recordNpcMemory } from '../npc-interactions/shared.js';
 
 import { REALM_TIER_NAMES, cityBagQty, verbOf } from './shared.js';
 
@@ -160,6 +167,208 @@ function relationGroups(rows, axis, defs) {
       isOpen: nobodyKnown || members.some(isKnown),
     };
   }).filter((g) => g.count > 0);
+}
+
+// ---------------------------------------------------------------------------
+// Dao Companion 2.0 profile DTO + `companion:*` commands (canonical array bonds on worldSim.lineage).
+// ---------------------------------------------------------------------------
+
+const COMPANION_DUAL_COOLDOWN_DAYS = 90;
+const COMPANION_DUAL_DAYS = 30;
+const COMPANION_DUAL_EXP_MULT = 1.3;
+const COMPANION_MAX_PILLS = 3;
+const COMPANION_MEMORIAL_COOLDOWN_DAYS = 360;
+const COMPANION_MEMORIAL_DAYS = 3;
+const COMPANION_LETTER_AFFINITY = 6;
+const COMPANION_TOKEN_HEART_DEMON = 8;
+
+const companionDay = (state) => Math.max(0, Math.trunc(Number(state.clock?.dayIndex) || 0));
+const companionCityOf = (state, hero) => Number(state.worldSim?.npcLocations?.[hero.id] ?? hero.cityId ?? 1) || 1;
+
+/**
+ * Profile DTO attached to hero rows: header/tabs/letterCard/lifeChronicle/lifespan/quickActions.
+ * Read-only (letters are composed purely). Unbonded NPCs get the overview + Bình Sinh Ký tabs;
+ * companions (living or departed) also get the bond tab and the illustrated letter card.
+ */
+export function buildCompanionProfileDto(state, npcId) {
+  const profile = getCompanionProfile(state, npcId);
+  if (!profile) return null;
+  const hero = findHero(npcId);
+  const passed = profile.presenceStatus === 'passed';
+  const letter = profile.isBonded || passed ? composeCompanionLetter(state, hero.id) : null;
+  // Tab keys mirror the `daoProfile.*` locale group; the Bình Sinh Ký block (`npc.life.heading`) shows for everyone.
+  const tabs = profile.isBonded || passed
+    ? [
+      { key: 'profile', labelKey: 'daoProfile.profile', labelVi: 'Hồ sơ' },
+      { key: 'relationship', labelKey: 'daoProfile.relationship', labelVi: 'Quan hệ' },
+      { key: 'inventory', labelKey: 'daoProfile.inventory', labelVi: 'Hành trang' },
+    ]
+    : [{ key: 'profile', labelKey: 'daoProfile.profile', labelVi: 'Hồ sơ' }];
+  const quickActions = [...profile.quickActions];
+  if (profile.isBonded) {
+    const here = Number(state.player?.currentCityId ?? 1);
+    for (const item of ITEMS) {
+      if (item.lifespanYears && cityBagQty(state, here, item.id) > 0) {
+        quickActions.push({ id: `companion:give_elixir:${hero.id}:${item.id}`, labelKey: 'companion.action.give_elixir', labelVi: `Tặng ${item.nameVi}` });
+      }
+    }
+  }
+  return {
+    ...profile,
+    tabs,
+    letterCard: letter ? {
+      titleKey: 'daoProfile.letter',
+      titleVi: 'Lời nhắn của đạo lữ',
+      bannerCode: letter.bannerCode,
+      imageCode: `dao-companion/${letter.bannerCode}`,
+      tone: letter.tone,
+      ctx: letter.ctx,
+      seenKey: letter.seenKey,
+      lines: letter.lines,
+      viFallbackText: letter.viFallbackText,
+    } : null,
+    lifeChronicleHeadingKey: 'npc.life.heading',
+    quickActions,
+  };
+}
+
+function companionHeroOf(rawId) {
+  const hero = findHero(Number(rawId));
+  if (!hero) throw new SimError('npc.not_found', 'Không tìm thấy danh sĩ này.');
+  return hero;
+}
+
+/** Live bond object inside the (array-normalized) save, so mutations persist. */
+function requireLiveBond(state, hero) {
+  const lineage = ensureCompanionState(state);
+  const bond = lineage?.bonds.find((b) => Number(b.npcId) === hero.id && b.passedDay == null);
+  if (!bond) throw new SimError('companion.not_bonded', `${hero.nameVi} chưa kết duyên đạo lữ cùng đạo hữu.`);
+  return { lineage, bond };
+}
+
+function requirePassedBond(state, hero) {
+  const lineage = ensureCompanionState(state);
+  const list = lineage?.formerBonds ?? [];
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    if (Number(list[i]?.npcId) === hero.id && list[i].passedDay != null) return list[i];
+  }
+  throw new SimError('companion.not_passed', `${hero.nameVi} không phải đạo lữ đã tọa hóa.`);
+}
+
+function parseCompanionCommand(commandId) {
+  const [, action = '', npcRaw = '', ...rest] = String(commandId ?? '').split(':');
+  return { action, npcRaw, arg: rest.join(':') };
+}
+
+const COMPANION_PREVIEW_VI = {
+  set_primary: 'Lập làm chính thất đạo lữ (0 ngày).',
+  pin: 'Ghim/bỏ ghim đạo lữ lên đầu danh sách (0 ngày).',
+  dual_cultivate: `Song tu ${COMPANION_DUAL_DAYS} ngày cùng đạo lữ ở cùng thành: Tu Vi ×${COMPANION_DUAL_EXP_MULT}, Tâm ma -5 (mỗi ${COMPANION_DUAL_COOLDOWN_DAYS} ngày một lần).`,
+  give_elixir: `Tặng Thọ Nguyên Đan kéo dài thọ nguyên đạo lữ (tối đa ${COMPANION_MAX_PILLS} viên, hiệu lực giảm dần).`,
+  memorial: `Lập đàn tưởng niệm đạo lữ đã tọa hóa: Tâm ma -10 (${COMPANION_MEMORIAL_DAYS} ngày, mỗi năm một lần).`,
+  send_token: `Trao binh khí có lai lịch làm tín vật định tình (Tâm ma +${COMPANION_TOKEN_HEART_DEMON} vì vướng bận).`,
+  remote_letter: `Gửi thư thăm hỏi đạo lữ ở phương xa: +${COMPANION_LETTER_AFFINITY} hảo cảm (1 lá/ngày).`,
+};
+
+export function previewCompanionCommand(state, commandId) {
+  const { action, npcRaw } = parseCompanionCommand(commandId);
+  const base = COMPANION_PREVIEW_VI[action];
+  if (!base) return 'Lệnh đạo lữ không hợp lệ.';
+  const hero = findHero(Number(npcRaw));
+  return hero ? `${hero.nameVi}: ${base}` : base;
+}
+
+export function executeCompanionCommand(state, commandId) {
+  const { action, npcRaw, arg } = parseCompanionCommand(commandId);
+  const hero = companionHeroOf(npcRaw);
+  const day = companionDay(state);
+  const here = Number(state.player?.currentCityId ?? 1);
+
+  if (action === 'set_primary') {
+    const { lineage, bond } = requireLiveBond(state, hero);
+    for (const b of lineage.bonds) if (b.passedDay == null) b.role = b === bond ? 'primary' : 'secondary';
+    syncPrimary(state);
+    return { message: `${hero.nameVi} nay là chính thất đạo lữ.`, daysAdvanced: 0 };
+  }
+  if (action === 'pin') {
+    const { bond } = requireLiveBond(state, hero);
+    bond.pinned = !bond.pinned;
+    return { message: bond.pinned ? `Đã ghim ${hero.nameVi}.` : `Đã bỏ ghim ${hero.nameVi}.`, daysAdvanced: 0 };
+  }
+  if (action === 'dual_cultivate') {
+    const { bond } = requireLiveBond(state, hero);
+    if (companionCityOf(state, hero) !== here) throw new SimError('companion.apart', `${hero.nameVi} không ở cùng thành, chưa thể song tu.`);
+    const last = Number.isFinite(Number(bond.lastDualDay)) ? Number(bond.lastDualDay) : -Infinity;
+    if (day - last < COMPANION_DUAL_COOLDOWN_DAYS) {
+      throw new SimError('companion.dual_cooldown', `Song tu cần cách ${COMPANION_DUAL_COOLDOWN_DAYS} ngày (còn ${COMPANION_DUAL_COOLDOWN_DAYS - (day - last)} ngày).`);
+    }
+    const c = ensureCultivationState(state);
+    const gained = accrueCultivationExp(c, baseExpPerDayForTier(c.realmTier) * COMPANION_DUAL_DAYS * COMPANION_DUAL_EXP_MULT, EXP_CAP);
+    c.heartDemon = Math.max(0, Math.trunc(Number(c.heartDemon) || 0) - 5);
+    bond.lastDualDay = day;
+    bond.lastSeenDay = Math.max(Number(bond.lastSeenDay) || 0, day);
+    return { message: `Song tu cùng ${hero.nameVi} ${COMPANION_DUAL_DAYS} ngày: Tu Vi +${gained}, Tâm ma -5.`, daysAdvanced: COMPANION_DUAL_DAYS };
+  }
+  if (action === 'give_elixir') {
+    const { bond } = requireLiveBond(state, hero);
+    const item = findItem(Number(arg));
+    if (!item?.lifespanYears) throw new SimError('companion.not_elixir', 'Vật phẩm này không phải Thọ Nguyên Đan.');
+    if (cityBagQty(state, here, item.id) < 1) throw new SimError('bag.insufficient', `Hành trang tại đây không có ${item.nameVi}.`);
+    const taken = Math.max(0, Math.trunc(Number(bond.pillsTaken) || 0));
+    if (taken >= COMPANION_MAX_PILLS) throw new SimError('companion.pill_limit', `${hero.nameVi} đã dùng đủ ${COMPANION_MAX_PILLS} viên Thọ Nguyên Đan.`);
+    const life = npcLifespan(state, hero.id);
+    const room = Math.floor(life.baseMaxYears * 0.5) - Math.max(0, Math.trunc(Number(bond.lifespanBonus) || 0));
+    const bonus = Math.min(Math.floor(item.lifespanYears * 0.5 ** taken), room);
+    if (bonus <= 0) throw new SimError('companion.lifespan_cap', `Thọ nguyên của ${hero.nameVi} đã chạm giới hạn đan dược.`);
+    addBagItem(state, here, item.id, -1);
+    bond.lifespanBonus = Math.max(0, Math.trunc(Number(bond.lifespanBonus) || 0)) + bonus;
+    bond.pillsTaken = taken + 1;
+    recordNpcMemory(state, hero.id, 'elixir', `Được đạo lữ tặng ${item.nameVi}, thọ nguyên thêm ${bonus} năm.`);
+    return { message: `${hero.nameVi} dùng ${item.nameVi}: thọ nguyên +${bonus} năm (${bond.pillsTaken}/${COMPANION_MAX_PILLS}).`, daysAdvanced: 0 };
+  }
+  if (action === 'memorial') {
+    const former = requirePassedBond(state, hero);
+    const last = Number.isFinite(Number(former.lastMemorialDay)) ? Number(former.lastMemorialDay) : -Infinity;
+    if (day - last < COMPANION_MEMORIAL_COOLDOWN_DAYS) throw new SimError('companion.memorial_cooldown', 'Năm nay đã lập đàn tưởng niệm.');
+    former.lastMemorialDay = day;
+    const c = ensureCultivationState(state);
+    c.heartDemon = Math.max(0, Math.trunc(Number(c.heartDemon) || 0) - 10);
+    recordNpcLifeEvent(state, hero.id, {
+      dayIndex: day, code: 'npc.life.memorial', params: { player: String(state.player?.name || 'Đạo hữu') }, cityId: here, tag: 'memorial',
+    });
+    return { message: `Lập đàn tưởng niệm ${hero.nameVi}. Tâm ma -10.`, daysAdvanced: COMPANION_MEMORIAL_DAYS };
+  }
+  if (action === 'send_token') {
+    const { bond } = requireLiveBond(state, hero);
+    if (!/^\d+$/.test(arg)) throw new SimError('companion.token_equipped', 'Hãy tháo binh khí về hành trang rồi trao tín vật theo mã vật phẩm.');
+    const itemId = Number(arg);
+    if (cityBagQty(state, here, itemId) < 1) throw new SimError('bag.insufficient', 'Hành trang tại đây không có vật phẩm này.');
+    const record = claimBagProvenance(state, itemId);
+    if (!record) throw new SimError('companion.token_no_provenance', 'Chỉ binh khí có lai lịch mới làm tín vật được.');
+    addBagItem(state, here, itemId, -1);
+    transferProvenanceToNpc(state, record, { npcId: hero.id, npcNameVi: hero.nameVi });
+    bond.tokenInstanceId = record.instanceId;
+    const c = ensureCultivationState(state);
+    c.heartDemon = Math.min(100, Math.trunc(Number(c.heartDemon) || 0) + COMPANION_TOKEN_HEART_DEMON);
+    const tokenName = record.customName || record.itemNameVi || findItem(itemId)?.nameVi || '';
+    recordNpcLifeEvent(state, hero.id, {
+      dayIndex: day, code: 'npc.life.token', params: { ref: tokenName, player: String(state.player?.name || 'Đạo hữu') }, cityId: companionCityOf(state, hero), tag: 'token',
+    });
+    return { message: `Đã trao ${tokenName} làm tín vật cho ${hero.nameVi}. Tâm ma +${COMPANION_TOKEN_HEART_DEMON}.`, daysAdvanced: 0 };
+  }
+  if (action === 'remote_letter') {
+    requireLiveBond(state, hero);
+    const limit = checkDailyActionLimit(state, 'companionLetter', String(hero.id), 1, day);
+    if (!limit.allowed) throw new SimError('companion.letter_limit', `Hôm nay đã gửi thư cho ${hero.nameVi}.`);
+    limit.markUsed();
+    const gain = Math.round(applyDailyGainCap(state, 'bondAffinity', String(hero.id), COMPANION_LETTER_AFFINITY, { fullCap: 6, halfCap: 12, hardCap: 18, currentDay: day }).applied);
+    if (gain > 0) adjustAffinity(state, hero.id, gain);
+    const travel = travelBetween(here, companionCityOf(state, hero));
+    const deliveryDays = Math.max(1, Math.ceil(travel.days / 3));
+    recordNpcMemory(state, hero.id, 'remote_letter', 'Nhận thư thăm hỏi từ đạo lữ.');
+    return { message: `Đã gửi thư cho ${hero.nameVi} (đến nơi sau ~${deliveryDays} ngày). Hảo cảm +${gain}.`, daysAdvanced: 0 };
+  }
+  throw new SimError('companion.invalid', 'Lệnh đạo lữ không hợp lệ.');
 }
 
 /** `personId` adds one more city resident to the list, however far away and unknown. */
@@ -305,6 +514,7 @@ export function renderHeroesHub(state, { personId = null } = {}) {
       isMuted: false,
       focusCityId: isHere ? null : locId,
       tags,
+      companionProfile: buildCompanionProfileDto(state, hero.id),
     };
   });
   const localPool = [

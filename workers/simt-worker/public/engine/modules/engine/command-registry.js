@@ -51,6 +51,7 @@ import { computeHeavenlyBoardBonuses, executeBoardCommand, previewBoardCommand }
 import { ensureAlchemyState, executeAlchemyCommand, getAlchemyRank, previewAlchemyCommand } from '../alchemy-furnace.js';
 import { executeWorkshopCommand, previewWorkshopCommand } from '../crafting-workshop.js';
 import { executeMethodCommand, previewMethodCommand } from '../cultivation-methods.js';
+import { executeCompanionCommand, previewCompanionCommand } from '../hubs/social-hubs.js';
 
 /** Route order mirrors the engine's historical verb precedence; verbs are disjoint across routes. */
 export const COMMAND_ROUTES = Object.freeze([
@@ -90,6 +91,7 @@ export const COMMAND_ROUTES = Object.freeze([
   { verbs: ['place'], handler: 'place' },
   { verbs: ['haggle'], handler: 'haggle' },
   { verbs: ['help_npc_bt', 'calamity'], handler: 'espionage' },
+  { verbs: ['companion'], handler: 'companion' },
 ]);
 
 function verbOf(commandId) {
@@ -461,6 +463,11 @@ export const ENGINE_COMMAND_HANDLERS = Object.freeze({
   haggle: { execute: (id, { state }) => executeHaggleCommand(state, id) },
   espionage: {
     execute: (id, { state, quantity }) => executeEspionageCommand(state, id, quantity ?? 1, espionageCombatOptions(state)),
+  },
+  // companion:<set_primary|pin|dual_cultivate|give_elixir|memorial|send_token|remote_letter>:<npcId>[:<arg>]
+  companion: {
+    preview: (id, { state }) => previewCompanionCommand(state, id),
+    execute: (id, { state }) => executeCompanionCommand(state, id),
   },
 });
 

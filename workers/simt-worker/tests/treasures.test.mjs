@@ -46,7 +46,7 @@ test('every item has an icon, a unique code, a real home city, and the new ones 
     if (item.id < 71) continue;
     assert.ok(item.originCityIds.length > 0 && item.originCityIds.every((id) => cityIds.has(id)), item.code);
     assert.ok(isSoldAt(item, item.originCityIds[0]), item.code);
-    assert.ok(findGear(item.id) || findTreasure(item.id) || used.has(item.id), `${item.code} has no use`);
+    assert.ok(findGear(item.id) || findTreasure(item.id) || used.has(item.id) || item.lifespanYears > 0, `${item.code} has no use`);
   }
 });
 

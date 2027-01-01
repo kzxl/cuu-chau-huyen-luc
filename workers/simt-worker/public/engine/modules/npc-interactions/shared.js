@@ -73,17 +73,24 @@ export function adjustFavor(state, npcId, delta) {
   return next;
 }
 
-export function recordNpcMemory(state, npcId, tag, textVi) {
+/**
+ * Append a memory to an NPC. `textVi` stays the rendered fallback for old saves/callers; the optional
+ * `{ code, params }` lets new callers store an i18n-ready memory alongside it.
+ */
+export function recordNpcMemory(state, npcId, tag, textVi, { code = null, params = null } = {}) {
   const sim = ensureWorldSimState(state);
   ensureNpcStates(sim);
   const st = sim.npcStates[npcId] ?? sim.npcStates[String(npcId)];
   if (!st) return;
   if (!Array.isArray(st.memories)) st.memories = [];
-  st.memories.push({
+  const memory = {
     dayIndex: state.clock?.dayIndex ?? 0,
     tag: String(tag || 'event'),
     textVi: String(textVi || '').slice(0, 140)
-  });
+  };
+  if (code) memory.code = String(code).slice(0, 80);
+  if (params && typeof params === 'object' && !Array.isArray(params)) memory.params = { ...params };
+  st.memories.push(memory);
   if (st.memories.length > MAX_MEMORIES) {
     st.memories.splice(0, st.memories.length - MAX_MEMORIES);
   }

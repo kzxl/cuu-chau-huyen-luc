@@ -451,7 +451,7 @@ test('handles minimal/empty state without throwing', () => {
 test('web purity: only allowed imports, no Node globals, no RNG', () => {
   const src = readFileSync(SRC_PATH, 'utf8');
   const imports = [...src.matchAll(/from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
-  const allowed = new Set(['../core/state.js', '../core/state-utils.js', '../core/world-data.js', './character-data.js', './skills/catalog.js']);
+  const allowed = new Set(['../core/state.js', '../core/state-utils.js', '../core/world-data.js', './character-data.js', './skills/catalog.js', './companion/core.js']);
   assert.ok(imports.length > 0);
   for (const i of imports) assert.ok(allowed.has(i), `disallowed import ${i}`);
   assert.doesNotMatch(src, /node:|\bprocess\b|\bBuffer\b|\brequire\(|__dirname|Math\.random|rngState|createRng/);

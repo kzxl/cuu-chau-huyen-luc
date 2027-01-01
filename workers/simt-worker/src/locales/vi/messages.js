@@ -15,5 +15,8 @@ export const MESSAGES = {
   tiers: { nameless: 'Vô Danh', local: 'Tiểu Hữu Danh Khí', continental: 'Lưu Danh Châu Lục', divine: 'Thiên Hạ Thần Binh' },
   slots: { sword: 'Kiếm', armor: 'Giáp', mount: 'Tọa kỵ', incense: 'Hương', pearl: 'Châu', ring: 'Nhẫn', belt: 'Đai' },
   status: { ready: 'Sẵn sàng', loading: 'Đang tải…', success: 'Thành công', error: 'Đã xảy ra lỗi', confirmReset: 'Bạn chắc chắn muốn đặt lại?' },
-  currency: { stones: 'linh thạch' }
+  currency: { stones: 'linh thạch' },
+  daoProfile: { profile: 'Hồ sơ', relationship: 'Quan hệ', inventory: 'Hành trang', life: 'Lịch sử cuộc đời', letter: 'Lời nhắn của đạo lữ', affinity: 'Thân thiết', partner: 'Đạo lữ', primary: 'Đạo lữ chính', pin: 'Ghim hồ sơ', lifespan: 'Thọ nguyên', empty: 'Chưa có ghi chép.' },
+  npc: { mem: { heading: 'Ký ức', empty: 'Chưa có ký ức.' }, life: { heading: 'Bình Sinh Ký', origin: 'Xuất thân', milestone: 'Biến cố cuộc đời', empty: 'Chưa ghi lại biến cố trong đời.' } },
+  companion: { letter: { farewell: 'Lời từ biệt', moon: 'Dưới trăng', rain: 'Ngày mưa', bamboo: 'Rừng trúc', storm: 'Qua giông bão', unread: 'Thư chưa đọc', expand: 'Đọc tiếp' } },
 };

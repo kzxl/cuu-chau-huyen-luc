@@ -64,8 +64,8 @@ test('modal modules are browser-pure and keep the new currency wording', async (
     const src = await read(file);
     assert.doesNotMatch(src, /from ['"]node:/, `${file} imports a node: builtin`);
     assert.doesNotMatch(src, /import\(['"]node:/, `${file} imports a node: builtin`);
-    // "quan trọng" (important) is ordinary Vietnamese, not the retired currency word.
-    assert.doesNotMatch(src, /\bquan\b(?!\s+trọng)/iu, `${file} uses the old currency word`);
+    // "quan trọng" (important) and "quan hệ" (relationship) are ordinary Vietnamese, not the retired currency word.
+    assert.doesNotMatch(src, /\bquan\b(?!\s+(?:trọng|hệ))/iu, `${file} uses the old currency word`);
   }
 });
 
