@@ -328,7 +328,7 @@ const ROAD_GOAL_VI = {
   breakthrough_prep: 'đang tìm nơi độ kiếp',
   war: 'đang lên đường trợ trận',
   auction: 'đang tới Đấu Giá Hội',
-  seek_craft: 'đang tìm thợ rèn luyện khí'
+  seek_craft: 'đang tìm danh sư chế tác / giám định'
 };
 
 function heroesOnPath(state, pathNodeIds, originId) {

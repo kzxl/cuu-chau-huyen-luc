@@ -7,6 +7,7 @@ import { SimError, ensureCultivationState, ensureWorldSimState } from '../core/s
 import { findHero } from './character-data.js';
 import { constitutionForHero, constitutionTraitLines, findConstitution, npcConstitutionLabel } from './constitutions.js';
 import { findLocalNpc, localCityOf } from './local-npcs.js';
+import { countRevealedCurios, countSelfAppraisedItems } from './item-appraisal.js';
 
 /** Points needed to reach level 1, 2, 3, 4 and 5. A city holds about three people, so mastery takes a lifetime of travel. */
 export const APPRAISAL_LEVEL_POINTS = Object.freeze([0, 15, 45, 100, 180]);
@@ -28,11 +29,15 @@ export function hasLearnedAppraisal(state) {
   return Boolean(state?.player?.appraisal?.learned);
 }
 
-/** Level 0 means the skill is not learned yet; points already earned wait for it. */
+/**
+ * Level 0 means the skill is not learned yet; points already earned wait for it. Read-only.
+ * Points: people studied, relic stages, revealed curios (x2) and items the player appraised alone (x2).
+ */
 export function appraisalProgress(state) {
   const relicPoints = Object.values(state?.player?.craftEvo?.appraisals ?? {})
     .reduce((sum, record) => sum + (RELIC_STAGE_POINTS[record?.stage] ?? 0), 0);
-  const points = studiedPeople(state).length + relicPoints;
+  const points = studiedPeople(state).length + relicPoints
+    + countRevealedCurios(state) * 2 + countSelfAppraisedItems(state) * 2;
   if (!hasLearnedAppraisal(state)) return { points, level: 0, nextPoints: null };
   const level = APPRAISAL_LEVEL_POINTS.filter((needed) => points >= needed).length;
   return { points, level, nextPoints: APPRAISAL_LEVEL_POINTS[level] ?? null };
@@ -93,8 +98,13 @@ function findPerson(state, npcId) {
   return local ? { id: local.id, name: local.nameVi, code: local.constitutionCode, cityId: localCityOf(state, local) } : null;
 }
 
+/** Rewrites the skill record while keeping sibling data such as appraised `items`. */
+function writeAppraisal(state, people) {
+  state.player.appraisal = { ...(state.player.appraisal ?? {}), people, learned: true };
+}
+
 function markLearned(state) {
-  state.player.appraisal = { people: studiedPeople(state), learned: true };
+  writeAppraisal(state, studiedPeople(state));
 }
 
 function learnAppraisal(state, teacherId) {
@@ -179,7 +189,7 @@ export function executeAppraisalCommand(state, commandId, { isFree = false } = {
   if ((cultivation.spiritQi ?? 0) < cost) throw new SimError('appraisal.qi_insufficient', `Cần ${cost} linh khí để quan sát.`);
 
   cultivation.spiritQi -= cost;
-  state.player.appraisal = { people: [...people, person.id], learned: true };
+  writeAppraisal(state, [...people, person.id]);
 
   const { level } = appraisalProgress(state);
   const seen = canSeeThrough(state, person.code)

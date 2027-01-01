@@ -14,6 +14,7 @@ import { HERO_NPCS } from './character-data.js';
 import { findCultivationMethod, ensureCultivationMethodsState, learnCultivationMethod } from './cultivation-methods.js';
 import { ensureAlchemyState, getPillRecipes, isPillRecipeKnown } from './alchemy-furnace.js';
 import { linkUnlockedClueToChain } from './world/quest-chains.js';
+import { bumpAppraisalRenown, derivedAppraisalLevel } from './item-appraisal.js';
 
 export const CURIO_ITEM_IDS = Object.freeze([115, 116, 117, 118, 119, 120, 121, 122]);
 
@@ -23,9 +24,8 @@ const QUEST_CLUE_CAP = 32;
 const MAX_RUMORS = 12;
 const INSIGHT_CAP = 99;
 const FAME_CAP = 99999;
-/** Mirror of appraisal.js level thresholds; used only when the caller does not pass `appraisalLevel`. */
-const APPRAISAL_LEVEL_POINTS = Object.freeze([0, 15, 45, 100, 180]);
-const RELIC_STAGE_POINTS = Object.freeze({ examined: 1, understood: 2 });
+/** Appraisal renown gained each time the skill (not Qi) opens a curio. */
+const CURIO_APPRAISE_REP_GAIN = 2;
 /** Methods a jade slip may hold, in preference order. */
 const SLIP_METHOD_CODES = Object.freeze(['clear_heart_mantra', 'green_wood_longevity', 'basic_qi_breath', 'tai_xuan_sword']);
 /** A remnant yields this core when the bearer can hold it; otherwise the raw essence. */
@@ -78,15 +78,6 @@ export function ensureCurioState(state) {
 function isRevealed(state, itemId) {
   const keys = state?.curios?.revealedKeys;
   return Array.isArray(keys) && keys.includes(keyOf(itemId));
-}
-
-function appraisalLevelOf(state) {
-  const people = state?.player?.appraisal?.people;
-  if (!state?.player?.appraisal?.learned) return 0;
-  const relicPoints = Object.values(state?.player?.craftEvo?.appraisals ?? {})
-    .reduce((sum, record) => sum + (RELIC_STAGE_POINTS[record?.stage] ?? 0), 0);
-  const points = (Array.isArray(people) ? people.length : 0) + relicPoints;
-  return APPRAISAL_LEVEL_POINTS.filter((needed) => points >= needed).length;
 }
 
 function revealHintVi(rule) {
@@ -341,7 +332,7 @@ export function revealCurio(state, itemId, { method = 'auto', appraisalLevel = n
   const c = ensureCultivationState(state);
   const rule = def.revealRule;
   if ((Number(c.realmTier) || 0) < rule.minRealmTier) return fail('curio.realm_low', `Cảnh giới còn thấp, chưa chịu nổi khí tức trong ${item.nameVi}.`, id);
-  const level = Number.isFinite(Number(appraisalLevel)) && appraisalLevel !== null ? Number(appraisalLevel) : appraisalLevelOf(state);
+  const level = Number.isFinite(Number(appraisalLevel)) && appraisalLevel !== null ? Number(appraisalLevel) : derivedAppraisalLevel(state);
   const qi = Math.max(0, Number(c.spiritQi) || 0);
   const canAppraise = level >= rule.appraisalLv;
   const canQi = qi >= rule.qiCost;
@@ -366,6 +357,7 @@ export function revealCurio(state, itemId, { method = 'auto', appraisalLevel = n
     const exp = addExp(state, 8);
     outcome = { rewards: { exp }, messageVi: `${item.nameVi} này cùng loại với món ngươi từng khai mở, chỉ còn dư âm nhạt (+${exp} Tu Vi).` };
   }
+  if (path === 'appraise') bumpAppraisalRenown(state, CURIO_APPRAISE_REP_GAIN);
   const pathVi = path === 'appraise' ? 'Thẩm định' : (rule.cleanse ? `Vận ${rule.qiCost} linh khí gột bụi` : `Vận ${rule.qiCost} linh khí dò xét`);
   logChronicle(state, `Khai mở vật lạ: ${def.revealedTitleVi}`, `${pathVi} ${item.nameVi}. ${outcome.messageVi}`, cityId);
   pushHistory(state, { kind: 'reveal', itemId: id, secretKind: def.secretKind, repeat: !firstTime });

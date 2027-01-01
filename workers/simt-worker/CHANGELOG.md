@@ -7,8 +7,9 @@ All notable changes to Cửu Châu Huyền Lục are documented here. This proje
 ### Added
 - Breakthrough ritual with transparent odds, up to two auxiliary pills, weak-pill lockout and waste warnings, permanent lifespan sacrifice, prayer selection, and an ink-wash tribulation background.
 - Autonomous NPC courtship with configurable gender preference, eligibility checks, gift offering at 35 affinity, and confession at 60 affinity.
-- Eight anonymous Dust-Covered Oddities (IDs 115–122), identifiable through appraisal or spiritual-energy cleansing and auctionable in their original state.
-- Twelve clue-linked quest chains, two tier-five realms (Eternal Night Imperial Abyss and Feathered Serpent Heavenly Ruins), tier-four and tier-five cave abodes, an intercontinental tournament rotation, and five crafting/alchemy reputation ranks with VIP auctions at 70 reputation.
+- Eight anonymous Dust-Covered Oddities (IDs 115–122) with sumi-e item icons and Hanzi catalog names, identifiable through appraisal or spiritual-energy cleansing and auctionable in their original state.
+- Interlocking Appraiser profession (`item-appraisal.js`): selective hidden traits on rare+ items and curios (self-appraisal or NPC appraiser fee through ledger), unified appraisal progress across people/relics/curios/items, and `appraisal` as the 5th craft renown discipline so NPCs seek out renowned appraisers.
+- Twelve clue-linked quest chains, two tier-five realms (Eternal Night Imperial Abyss and Feathered Serpent Heavenly Ruins), tier-four and tier-five cave abodes, an intercontinental tournament rotation, and five crafting/alchemy/appraisal reputation ranks with VIP auctions at 70 reputation.
 
 ### Changed
 - World-event clocks use day-based cadence for auctions, tournaments, and spatial rifts.

@@ -10,8 +10,9 @@ export const CHANGELOG_ENTRIES = Object.freeze([
       added: Object.freeze([
         'Nghi thức Xung Kích Đột Phá: bảng tỉ lệ minh bạch, tối đa 2 đan phụ trợ, khóa đan dược lực yếu và cảnh báo lãng phí; thiêu đốt thọ nguyên vĩnh viễn, chọn cầu phẩm và tranh nền thủy mặc thiên kiếp.',
         'NPC chủ động theo đuổi theo sở thích giới tính (opposite mặc định, any, same), kiểm tra sinh tử, thành trì, hảo cảm, cảnh giới, thù oán và hồi chiêu; tặng lễ từ 35 điểm, tỏ tình từ 60 điểm.',
-        '8 Vật Lạ Phủ Bụi mã 115–122 thuộc phân loại Vật lạ: bày bán ẩn danh, giám định hoặc gột bụi bằng linh khí để lộ bí mật, có thể đấu giá nguyên trạng.',
-        'Chiều sâu thế giới: 12 chuỗi nhiệm vụ liên kết manh mối bản đồ, hai bí cảnh bậc 5 Vĩnh Dạ Đế Uyên và Vũ Xà Thiên Khư, Động Phủ cấp 4–5 xúc tác Lôi Tinh Hạch, vòng xoay đại hội ra ngoại lục và 5 bậc danh vọng rèn/đan (VIP đấu giá từ 70).'
+        '8 Vật Lạ Phủ Bụi mã 115–122 thuộc phân loại Vật lạ (kèm bộ 8 biểu tượng thủy mặc và tên Hán tự): bày bán ẩn danh, giám định hoặc gột bụi bằng linh khí để lộ bí mật, có thể đấu giá nguyên trạng.',
+        'Nghề Giám Bảo Sư liên kết: giám định có chọn lọc cho vật phẩm Hiếm/Cực Phẩm/Thần Phẩm, vật lạ và dị bảo (tự giám định hoặc thuê NPC giám định), thống nhất điểm thẩm định, mở nhánh danh vọng thứ 5 (appraisal) để NPC tìm đến nhờ giám định.',
+        'Chiều sâu thế giới: 12 chuỗi nhiệm vụ liên kết manh mối bản đồ, hai bí cảnh bậc 5 Vĩnh Dạ Đế Uyên và Vũ Xà Thiên Khư, Động Phủ cấp 4–5 xúc tác Lôi Tinh Hạch, vòng xoay đại hội ra ngoại lục và 5 bậc danh vọng rèn/đan/giám định (VIP đấu giá từ 70).'
       ]),
       balanced: Object.freeze([
         'Giới hạn cộng dồn tốc độ bế quan ở +250% (tối đa 3.5x) và hiển thị cảnh báo nhịp tu luyện.',

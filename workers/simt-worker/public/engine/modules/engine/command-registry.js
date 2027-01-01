@@ -18,6 +18,7 @@ import { executeWildCommand, previewWildCommand } from '../wilderness.js';
 import { executeTacticsCommand, previewTacticsCommand } from '../tactics-avatar-queue.js';
 import { appraisalProgress, executeAppraisalCommand, previewAppraisalCommand } from '../appraisal.js';
 import { executeCurioCommand, previewCurioCommand, requireCurioOk } from '../curios.js';
+import { executeItemAppraisalCommand, previewItemAppraisalCommand, requireItemAppraisalOk } from '../item-appraisal.js';
 import { executeCookingCommand, previewCookingCommand } from '../cooking.js';
 import { executeLeisureCommand, previewLeisureCommand } from '../leisure.js';
 import { executeWildMarkCommand, previewWildMarkCommand } from '../wild-harvest-marks.js';
@@ -98,6 +99,7 @@ export const COMMAND_ROUTES = Object.freeze([
   { verbs: ['quest_chain'], handler: 'quest_chain' },
   { verbs: ['ritual_bt'], handler: 'ritual_bt' },
   { verbs: ['curio'], handler: 'curio' },
+  { verbs: ['item_appraise'], handler: 'item_appraise' },
 ]);
 
 function verbOf(commandId) {
@@ -520,6 +522,11 @@ export const ENGINE_COMMAND_HANDLERS = Object.freeze({
   curio: {
     preview: (id, { state }) => previewCurioCommand(state, id),
     execute: (id, { state }) => requireCurioOk(executeCurioCommand(state, id, { appraisalLevel: appraisalProgress(state).level })),
+  },
+  // item_appraise:<inspect|self|npc>:<itemId>
+  item_appraise: {
+    preview: (id, { state }) => previewItemAppraisalCommand(state, id),
+    execute: (id, { state }) => requireItemAppraisalOk(executeItemAppraisalCommand(state, id, { appraisalLevel: appraisalProgress(state).level })),
   },
 });
 

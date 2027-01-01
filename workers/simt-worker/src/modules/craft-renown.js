@@ -2,8 +2,11 @@ import { HERO_NPCS, findHero } from './character-data.js';
 import { adjustNpcGrudge } from './world-sim/npcs.js';
 import { transferProvenanceToNpc, claimBagProvenance } from './gear-provenance.js';
 import { chargeLiquid, payLiquid } from '../core/ledger.js';
+import { appraisalLevelForPoints, appraisalPointsOf, countRevealedCurios, countSelfAppraisedItems, countUnderstoodRelics } from './item-appraisal.js';
 
-export const CRAFT_DISCIPLINES = Object.freeze(['forging', 'alchemy', 'talisman', 'cooking']);
+export const CRAFT_DISCIPLINES = Object.freeze(['forging', 'alchemy', 'talisman', 'cooking', 'appraisal']);
+/** Item each discipline's patron asks for; appraisal patrons bring a dusty bundle (curio 115) to be read. */
+const REQUEST_ITEM_IDS = Object.freeze({ forging: 36, alchemy: 45, talisman: 39, cooking: 60, appraisal: 115 });
 export const CRAFT_STANDING_TIERS = Object.freeze([
   Object.freeze({ minScore: 0, titleVi: 'Vô Danh', feeDiscountPct: 0, rewardMult: 1, vipAuctionAccess: false }),
   Object.freeze({ minScore: 20, titleVi: 'Khắc Ấn Sư', feeDiscountPct: 5, rewardMult: 1.1, vipAuctionAccess: false }),
@@ -41,14 +44,21 @@ export function ensureCraftRenownState(state) {
 export function computeCraftRenown(state, discipline) {
   // Read-only: rendering a fresh save must not create state.player.craftRenown.
   const c = state.player?.craftRenown ?? {}, p = state.player ?? {}, craft = state.crafting ?? {};
-  const station = Math.min(20, n(p.workshop?.tier ?? craft.stationTier) * 4);
-  const rank = Math.min(20, n(craft.ranks?.[discipline] ?? p.professions?.[discipline]?.rank) * 4);
+  // Appraisal has no workshop: its station is the skill level its points reach, its rank counts once learned.
+  // A save that never touched the skill (not learned, zero points) scores 0 here.
+  const appraisalPoints = discipline === 'appraisal' ? appraisalPointsOf(state) : 0;
+  const appraisalLv = discipline === 'appraisal' && (p.appraisal?.learned || appraisalPoints > 0) ? appraisalLevelForPoints(appraisalPoints) : 0;
+  const station = discipline === 'appraisal' ? Math.min(20, appraisalLv * 4) : Math.min(20, n(p.workshop?.tier ?? craft.stationTier) * 4);
+  const rank = discipline === 'appraisal'
+    ? Math.min(20, n(p.appraisal?.learned ? appraisalLv : 0) * 4)
+    : Math.min(20, n(craft.ranks?.[discipline] ?? p.professions?.[discipline]?.rank) * 4);
   const guild = p.guild ? 15 : state.court?.founded ? 15 : 0;
   let achievements = 0;
   if (discipline === 'forging') { const legends = (p.gearProvenance?.legends ?? []).filter(x => !x?.creatorId || x.creatorId === 'player'); achievements = legends.reduce((a,x)=>a+(x.masterSeal?6:0)+(x.legendTier===2?4:0)+(x.legendTier>=3?8:0),0); }
   if (discipline === 'alchemy') achievements = n(state.alchemy?.perfectCount);
   if (discipline === 'talisman') achievements = Math.floor(n(state.bag?.[39])+n(state.bag?.[40])+n(state.bag?.[41])+n(state.bag?.[42])+n(state.bag?.[43]))/8;
   if (discipline === 'cooking') achievements = n(c.feastsServed) * 4;
+  if (discipline === 'appraisal') achievements = countRevealedCurios(state) * 3 + countSelfAppraisedItems(state) * 3 + countUnderstoodRelics(state) * 4;
   achievements = Math.min(30, achievements);
   const fame = Math.min(15, n(p.fame)/60) + (state.court?.founded ? 5 : 0);
   const breakdown = { station, rank, guild, achievements, fame, rep: Math.max(-20,Math.min(20,n(c.rep?.[discipline]))) };
@@ -81,7 +91,7 @@ export function spawnCraftRequest(state, npcId, discipline='forging') {
   c.npcCooldowns[npcId]=d; c.seq++;
   const material=discipline==='forging'?{itemId:3,qty:2,refValue:40}:null;
   const multiplier=standing.rewardMult;
-  const req={id:`cr_${c.seq}`,npcId:Number(npcId),npcNameVi:npc.nameVi,patronTier:tier,discipline,itemId:discipline==='forging'?36:discipline==='alchemy'?45:discipline==='talisman'?39:60,qty:1,requireMasterSeal:discipline==='forging'&&tier==='hero',requireSuperiorPill:discipline==='alchemy'&&tier==='elder',escrowMaterial:material,depositFee:20,rewardCash:Math.round((100+computeCraftRenown(state,discipline).score*3)*multiplier),rewardFame:Math.round(8*multiplier),rewardGuildXp:10,rewardRecipeId:null,createdDay:d,expiresDay:d+7,status:'pending',isDemonic:DEMONIC_FACTION_IDS.includes(npc.factionId)};
+  const req={id:`cr_${c.seq}`,npcId:Number(npcId),npcNameVi:npc.nameVi,patronTier:tier,discipline,itemId:REQUEST_ITEM_IDS[discipline],qty:1,requireMasterSeal:discipline==='forging'&&tier==='hero',requireSuperiorPill:discipline==='alchemy'&&tier==='elder',escrowMaterial:material,depositFee:discipline==='appraisal'?15:20,rewardCash:Math.round((100+computeCraftRenown(state,discipline).score*3)*multiplier),rewardFame:Math.round(8*multiplier),rewardGuildXp:10,rewardRecipeId:null,createdDay:d,expiresDay:d+7,status:'pending',isDemonic:DEMONIC_FACTION_IDS.includes(npc.factionId)};
   c.requests.push(req); return req;
 }
 export function tickCraftGravity(state) {
