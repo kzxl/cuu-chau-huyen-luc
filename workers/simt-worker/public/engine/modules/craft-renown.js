@@ -23,7 +23,7 @@ export function computeCraftRenown(state, discipline) {
   const rank = Math.min(20, n(craft.ranks?.[discipline] ?? p.professions?.[discipline]?.rank) * 4);
   const guild = p.guild ? 15 : state.court?.founded ? 15 : 0;
   let achievements = 0;
-  if (discipline === 'forging') { const legends = p.gearProvenance?.legends ?? []; achievements = legends.reduce((a,x)=>a+(x.masterSeal?6:0)+(x.legendTier===2?4:0)+(x.legendTier>=3?8:0),0); }
+  if (discipline === 'forging') { const legends = (p.gearProvenance?.legends ?? []).filter(x => !x?.creatorId || x.creatorId === 'player'); achievements = legends.reduce((a,x)=>a+(x.masterSeal?6:0)+(x.legendTier===2?4:0)+(x.legendTier>=3?8:0),0); }
   if (discipline === 'alchemy') achievements = n(state.alchemy?.perfectCount);
   if (discipline === 'talisman') achievements = Math.floor(n(state.bag?.[39])+n(state.bag?.[40])+n(state.bag?.[41])+n(state.bag?.[42])+n(state.bag?.[43]))/8;
   if (discipline === 'cooking') achievements = n(c.feastsServed) * 4;

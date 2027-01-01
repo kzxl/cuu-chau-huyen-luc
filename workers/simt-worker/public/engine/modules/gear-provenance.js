@@ -16,6 +16,8 @@ import { findCity } from '../core/world-data.js';
 import { findItem } from './economy-data.js';
 
 export const LEGENDS_CAP = 60;
+export const NPC_ARTIFACT_CAP = 24;
+export const MAX_NPC_TIER3_LEGENDS = 3;
 export const HISTORY_CAP = 12;
 export const ANONYMOUS_MAKER_VI = 'Vô Danh Cổ Tượng';
 
@@ -196,8 +198,60 @@ export function recordNpcWieldedDeed(state, npcId, { summary = '', fameDelta = 0
   entry.fameScore = num(entry.fameScore) + num(fameDelta); entry.legendTier = getLegendTier(entry.fameScore).tier;
   pushHistory(entry, { dayIndex: dayNow(state), kind: 'npc_deed', summary });
   const reward = entry.legendTier > before ? Math.floor((TIER_FAME_REWARD[entry.legendTier] ?? 0) / 2) : 0;
-  if (reward) { state.player.fame = Math.min(99999, num(state.player.fame) + reward); logChronicle(state, `Thần Binh Phổ · ${getLegendTier(entry.fameScore).nameVi}`, `${entry.itemNameVi} vang danh qua chiến tích của ${held.npcNameVi}. Danh vọng người rèn +${reward}.`); }
+  if (reward && (entry.creatorId == null || entry.creatorId === 'player')) { state.player.fame = Math.min(99999, num(state.player.fame) + reward); logChronicle(state, `Thần Binh Phổ · ${getLegendTier(entry.fameScore).nameVi}`, `${entry.itemNameVi} vang danh qua chiến tích của ${held.npcNameVi}. Danh vọng người rèn +${reward}.`); }
   return entry;
+}
+
+export function getNpcArtifacts(state) {
+  return Array.isArray(state?.worldSim?.npcArtifacts) ? state.worldSim.npcArtifacts : [];
+}
+
+function trimNpcArtifacts(state) {
+  const artifacts = getNpcArtifacts(state);
+  while (artifacts.length > NPC_ARTIFACT_CAP) {
+    let worst = 0;
+    for (let i = 1; i < artifacts.length; i += 1) {
+      const a = artifacts[i], b = artifacts[worst];
+      const rankA = [a.st === 'lost' ? 0 : 1, num(a.f), num(a.d)];
+      const rankB = [b.st === 'lost' ? 0 : 1, num(b.f), num(b.d)];
+      if (rankA[0] < rankB[0] || (rankA[0] === rankB[0] && (rankA[1] < rankB[1] || (rankA[1] === rankB[1] && rankA[2] < rankB[2])))) worst = i;
+    }
+    artifacts.splice(worst, 1);
+  }
+}
+
+export function registerNpcForgedArtifact(state, { npcId, npcNameVi, itemId, qualityCode = 'fine', masterSeal = false, cityId = null, dayIndex = null } = {}) {
+  state.worldSim ??= {};
+  state.worldSim.npcArtifacts ??= [];
+  const ids = nextIds(state, cityId);
+  const quality = QUALITY_TIERS[qualityCode] ?? QUALITY_TIERS.standard;
+  let fame = quality.fame + (masterSeal ? MASTER_SEAL_FAME : 0);
+  if (fame >= 100 && getNpcArtifacts(state).filter(x => x.st !== 'lost' && num(x.f) >= 100).length >= MAX_NPC_TIER3_LEGENDS) fame = 99;
+  const name = String(npcNameVi || 'Danh sư');
+  const entry = { i: ids.instanceId, l: ids.lotCode, t: Number(itemId), q: quality.code, s: masterSeal ? 1 : 0, m: Number(npcId), mn: name, w: Number(npcId), wn: name, f: fame, c: cityId, d: dayIndex == null ? dayNow(state) : Number(dayIndex), st: 'wielded' };
+  state.worldSim.npcArtifacts.push(entry);
+  trimNpcArtifacts(state);
+  return entry;
+}
+
+export function recordNpcArtifactDeed(state, instanceId, { fameDelta = 0, wielderNpcId = null, wielderNameVi = null, dayIndex = null } = {}) {
+  const entry = getNpcArtifacts(state).find(x => x.i === instanceId);
+  if (!entry) return null;
+  const beforeTier = getLegendTier(entry.f).tier;
+  let fame = Math.max(0, num(entry.f) + num(fameDelta));
+  if (fame >= 100 && num(entry.f) < 100 && getNpcArtifacts(state).filter(x => x !== entry && x.st !== 'lost' && num(x.f) >= 100).length >= MAX_NPC_TIER3_LEGENDS) fame = 99;
+  entry.f = fame;
+  if (wielderNpcId != null) entry.w = Number(wielderNpcId);
+  if (wielderNameVi != null) entry.wn = String(wielderNameVi);
+  if (dayIndex != null) entry.d = Number(dayIndex);
+  return { entry, beforeTier, afterTier: getLegendTier(entry.f).tier };
+}
+
+export function projectNpcArtifact(entry) {
+  if (!entry) return null;
+  const quality = QUALITY_TIERS[entry.q] ?? QUALITY_TIERS.standard;
+  const maker = entry.mn ?? 'Danh sư';
+  return { instanceId: entry.i, creatorId: `npc:${entry.m}`, creatorName: maker, makerType: 'npc', lotCode: entry.l, itemId: entry.t, itemNameVi: itemName(entry.t), qualityCode: quality.code, qualityNameVi: quality.nameVi, masterSeal: Boolean(entry.s), masterSealLabel: entry.s ? `「${maker} · Tông Sư Ấn」` : null, wielderNpcId: entry.w, wielderNameVi: entry.wn, forgedCityId: entry.c, forgedCityName: entry.c != null ? findCity(entry.c)?.nameVi ?? null : null, forgedDayIndex: entry.d, fameScore: num(entry.f), legendTier: getLegendTier(entry.f).tier, status: entry.st, killCount: 0, battleCount: 0, history: [] };
 }
 
 function createRecord(state, fields) {
@@ -453,17 +507,20 @@ export function formatProvenanceBrief(record) {
 const STATUS_VI = { equipped: 'Đang mang', bag: 'Trong túi', retired: 'Đã thất lạc', wielded: 'Đang ở tay' };
 
 export function renderWeaponLegendsSection(state) {
-  const gp = ensureProvenanceState(state);
-  const entries = [...gp.legends].sort((a, b) => num(b.fameScore) - num(a.fameScore));
-  const rows = entries.map((entry) => {
+  const playerEntries = (Array.isArray(state?.player?.gearProvenance?.legends) ? state.player.gearProvenance.legends : []).map(entry => ({ ...entry, makerType: 'player' }));
+  const npcEntries = getNpcArtifacts(state).map(projectNpcArtifact).filter(Boolean);
+  const entries = [...playerEntries, ...npcEntries].sort((a, b) => num(b.fameScore) - num(a.fameScore)).map((entry, index) => ({ ...entry, rank: index + 1 }));
+  const rows = entries.map((entry, index) => {
     const tier = getLegendTier(entry.fameScore);
     const title = entry.customName ? `「${entry.customName}」 ${entry.itemNameVi}` : entry.itemNameVi;
-    const maker = entry.masterSeal && entry.masterSealLabel ? `${entry.creatorName} ${entry.masterSealLabel}` : entry.creatorName;
+    const maker = `${entry.makerType === 'npc' ? '[NPC]' : '[Người chơi]'} ${entry.masterSeal && entry.masterSealLabel ? `${entry.creatorName} ${entry.masterSealLabel}` : entry.creatorName}`;
     const deeds = (entry.history ?? []).map((h) => h.text).join(' · ') || '—';
     return {
       cells: [title, tier.nameVi, `${entry.fameScore}`, `${entry.killCount}`, STATUS_VI[entry.status] ?? entry.status],
       commands: [],
       title,
+      makerType: entry.makerType,
+      rank: index + 1,
       details: [
         { label: 'Mã LOT', value: entry.lotCode },
         { label: 'Người rèn', value: maker },
@@ -490,4 +547,10 @@ export function renderWeaponLegendsSection(state) {
     isHiddenWhenEmpty: true,
     viewMode: 'DefaultTable',
   };
+}
+
+export function getPlayerForgeRank(state) {
+  const section = renderWeaponLegendsSection(state);
+  const index = section.entries.findIndex(entry => entry.makerType === 'player');
+  return index < 0 ? null : { rank: index + 1, total: section.entries.length };
 }
