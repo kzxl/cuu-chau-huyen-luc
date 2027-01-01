@@ -6,14 +6,29 @@
  * - Tiểu Chu Thiên: all 9 slots filled with no scars grants a flat bonus.
  * - Keystones: `converge_one` (focus one lane) and `reverse_cycle` (clashes pay off, gated by heartDemon).
  * - Meridian scars (from failed breakthroughs) halve a slot and block Tiểu Chu Thiên until healed.
+ * - V2: slot temper (+3 combat per level), Tý Ngọ Lưu Chú (solar term / celestial resonance scales positive
+ *   lane bonuses, capped ×2), Đại Chu Thiên (Tiểu Chu Thiên anchored at a spirit-vein abode or an
+ *   origin-element ley line city: exp & breakthrough part ×1.5), and lane scar-clear / snapshot / imprint APIs.
  * All readers are pure: an unconfigured save yields zero bonuses and null overrides and is never mutated.
  * Deterministic (hash32); never touches rngState. Pure ES2022 (Web runtime).
  */
 import { SimError, ensureCultivationState } from '../core/state.js';
-import { elementLabel, elementRelation, normalizeElement, toLegacyElement } from '../core/elements.js';
+import { COLOR_TO_ELEMENT, elementLabel, elementRelation, normalizeElement, toLegacyElement } from '../core/elements.js';
+import { fromDayIndex, getSolarTerm, getSolarTermElement } from '../core/clock.js';
+import { LEY_LINES, WORLD_CANVAS, findCity, getCelestialPhenomenon } from '../core/world-data.js';
 import { hash32 } from './skills/catalog.js';
+import { peekSpiritVein } from './spirit-vein.js';
 
 export const SLOTS_PER_LANE = 3;
+/** Slot tempering (V2): each level adds a flat lane combat bonus. */
+export const MAX_SLOT_TEMPER = 2;
+export const TEMPER_COMBAT_PER_LEVEL = 3;
+/** Tý Ngọ Lưu Chú: lane positive-bonus multiplier steps and cap. */
+export const RESONANCE_SOLAR_TERM_STEP = 0.25;
+export const RESONANCE_CELESTIAL_STEP = 0.5;
+export const RESONANCE_MULT_CAP = 2;
+/** Đại Chu Thiên: multiplier on the Tiểu Chu Thiên cultivation-exp and breakthrough bonus (combat unchanged). */
+export const GRAND_CYCLE_MULT = 1.5;
 export const HEAL_SCAR_QI_COST = 15;
 export const HEAL_SCAR_HEART_DEMON_RELIEF = 2;
 /** Dan-tian sits at the center palace (Thổ) when no origin element is configured. */
@@ -80,15 +95,21 @@ function findLane(key) {
   return LANE_BY_KEY.get(String(key ?? '')) ?? null;
 }
 
+function readTemper(raw) {
+  const n = Math.trunc(Number(raw) || 0);
+  return Math.max(0, Math.min(MAX_SLOT_TEMPER, n));
+}
+
 function readSlot(raw) {
   if (!raw || typeof raw !== 'object') {
     const nodeId = typeof raw === 'string' && NODE_BY_ID.has(raw) ? raw : null;
-    return { nodeId, scarred: false, scarSource: '' };
+    return { nodeId, scarred: false, scarSource: '', temper: 0 };
   }
   return {
     nodeId: NODE_BY_ID.has(raw.nodeId) ? raw.nodeId : null,
     scarred: raw.scarred === true,
     scarSource: raw.scarred === true ? String(raw.scarSource ?? '') : '',
+    temper: readTemper(raw.temper),
   };
 }
 
@@ -199,10 +220,11 @@ function evaluateLane(laneDef, slots, origin) {
     const node = findAcupoint(slot.nodeId);
     const elementIn = ctx.element;
     if (!node) {
-      return { index, nodeId: null, nameVi: '', kind: null, scarred: slot.scarred, scarSource: slot.scarSource, elementIn, elementOut: elementIn, relation: null, effect: zeroBonuses() };
+      return { index, nodeId: null, nameVi: '', kind: null, scarred: slot.scarred, scarSource: slot.scarSource, temper: slot.temper, elementIn, elementOut: elementIn, relation: null, effect: zeroBonuses() };
     }
     filled += 1;
     const { eff, relation } = nodeEffect(node, ctx);
+    eff.combatBonus += slot.temper * TEMPER_COMBAT_PER_LEVEL;
     if (relation === 'clash') clashCount += 1;
     if (relation === 'harmony') harmonyCount += 1;
     if (node.kind === 'convert') {
@@ -211,7 +233,7 @@ function evaluateLane(laneDef, slots, origin) {
     }
     const effect = scaleEffect(eff, slot.scarred ? 0.5 : 1);
     for (const k of BONUS_KEYS) totals[k] += effect[k];
-    return { index, nodeId: node.id, nameVi: node.nameVi, kind: node.kind, scarred: slot.scarred, scarSource: slot.scarSource, elementIn, elementOut: ctx.element, relation, effect };
+    return { index, nodeId: node.id, nameVi: node.nameVi, kind: node.kind, scarred: slot.scarred, scarSource: slot.scarSource, temper: slot.temper, elementIn, elementOut: ctx.element, relation, effect };
   });
   totals.effectMultBonus = round2(totals.effectMultBonus);
   const outputElement = ctx.element;
@@ -233,6 +255,79 @@ function evaluateLane(laneDef, slots, origin) {
     _harmony: harmonyCount,
     _scarred: scarredCount,
   };
+}
+
+// ---------- V2 resonance (read-only) ----------
+
+/**
+ * Calendar context for Tý Ngọ Lưu Chú. A save without a numeric `clock.dayIndex` has no calendar,
+ * so resonance stays inert (null elements) instead of guessing a day.
+ */
+function readResonanceContext(state) {
+  const rawDay = state?.clock?.dayIndex;
+  if (typeof rawDay !== 'number' || !Number.isFinite(rawDay)) {
+    return { solarTermNameVi: '', solarTermElement: null, celestialNameVi: '', celestialElement: null };
+  }
+  const dayIndex = Math.max(0, Math.trunc(rawDay));
+  const solarTerm = getSolarTerm(fromDayIndex(dayIndex));
+  const celestial = getCelestialPhenomenon(dayIndex);
+  return {
+    solarTermNameVi: typeof solarTerm === 'string' ? solarTerm : (solarTerm?.nameVi || ''),
+    solarTermElement: normalizeElement(getSolarTermElement(dayIndex)),
+    celestialNameVi: celestial?.nameVi || '',
+    celestialElement: COLOR_TO_ELEMENT[celestial?.color] ?? COLOR_TO_ELEMENT[celestial?.element] ?? normalizeElement(celestial?.element),
+  };
+}
+
+function laneResonanceMult(outputElement, ctx) {
+  let mult = 1;
+  if (ctx.solarTermElement && outputElement === ctx.solarTermElement) mult += RESONANCE_SOLAR_TERM_STEP;
+  if (ctx.celestialElement && outputElement === ctx.celestialElement) mult += RESONANCE_CELESTIAL_STEP;
+  return Math.min(RESONANCE_MULT_CAP, mult);
+}
+
+/** Scales only the positive lane totals; penalties are never amplified. Mutates the internal lane record. */
+function applyLaneResonance(lane, mult) {
+  if (mult <= 1) return;
+  for (const k of BONUS_KEYS) {
+    if (lane[k] > 0) lane[k] = k === 'effectMultBonus' ? round2(lane[k] * mult) : Math.round(lane[k] * mult);
+  }
+}
+
+/** Canonical elements of every ley line passing through the city (matched on its map point). */
+function leyLineElementsAt(cityId) {
+  const out = new Set();
+  const city = findCity(cityId);
+  if (!city) return out;
+  const x = city.x + WORLD_CANVAS.offsetX;
+  const y = city.y + WORLD_CANVAS.offsetY;
+  for (const line of LEY_LINES) {
+    if (!line.points.some((p) => p.x === x && p.y === y)) continue;
+    const el = COLOR_TO_ELEMENT[line.element] ?? normalizeElement(line.element);
+    if (el) out.add(el);
+  }
+  return out;
+}
+
+/** 'abode' | 'ley_line' | null — the anchor that lets a Tiểu Chu Thiên expand into Đại Chu Thiên. */
+function grandCycleAnchor(state, origin) {
+  const cityId = state?.player?.currentCityId;
+  if (cityId === undefined || cityId === null) return null;
+  const abode = state?.abode;
+  if (abode && typeof abode === 'object' && abode.founded && Number(abode.cityId) === Number(cityId)
+    && peekSpiritVein(state).abodeBonusPct > 0) {
+    return 'abode';
+  }
+  return leyLineElementsAt(cityId).has(origin) ? 'ley_line' : null;
+}
+
+function resonanceSummaryVi(ctx, activeLanes, grandCycleActive) {
+  const parts = [];
+  if (ctx.solarTermNameVi) parts.push(`Tiết ${ctx.solarTermNameVi} (${elementLabel(ctx.solarTermElement)})`);
+  if (ctx.celestialNameVi) parts.push(`Thiên tượng ${ctx.celestialNameVi} (${elementLabel(ctx.celestialElement) || elementLabel('void')})`);
+  parts.push(activeLanes.length ? `Tý Ngọ Lưu Chú: ${activeLanes.map((l) => l.nameVi).join(', ')} cộng hưởng` : 'Chưa mạch nào cộng hưởng thiên thời');
+  if (grandCycleActive) parts.push(`Đại Chu Thiên vận chuyển (Tu vi & Đột phá của Tiểu Chu Thiên ×${GRAND_CYCLE_MULT})`);
+  return parts.join(' · ');
 }
 
 /**
@@ -257,6 +352,21 @@ export function evaluateQiCircuit(state, overrideConfig = null) {
     if (lane._filled < SLOTS_PER_LANE) allFilled = false;
   }
   const smallCycleActive = configured && allFilled && scarredCount === 0;
+
+  // Tý Ngọ Lưu Chú: lanes flowing in the solar term / celestial element amplify their positive bonuses.
+  const resonanceCtx = readResonanceContext(state);
+  const activeLanes = [];
+  for (const lane of lanes) {
+    const mult = configured && lane._filled > 0 ? laneResonanceMult(lane.outputElement, resonanceCtx) : 1;
+    lane.resonanceMult = mult;
+    if (mult > 1) {
+      applyLaneResonance(lane, mult);
+      activeLanes.push(lane);
+    }
+  }
+  const grandCycleSource = smallCycleActive ? grandCycleAnchor(state, origin) : null;
+  const grandCycleActive = grandCycleSource !== null;
+
   const keystone = configured ? cfg.keystone : 'none';
   const focusLane = cfg.focusLane;
 
@@ -278,7 +388,10 @@ export function evaluateQiCircuit(state, overrideConfig = null) {
   const bonuses = zeroBonuses();
   for (const lane of lanes) for (const k of BONUS_KEYS) bonuses[k] += lane[k];
   if (smallCycleActive) {
-    for (const [k, v] of Object.entries(SMALL_CYCLE_BONUS)) bonuses[k] += v;
+    for (const [k, v] of Object.entries(SMALL_CYCLE_BONUS)) {
+      const grand = grandCycleActive && (k === 'expBonusPct' || k === 'breakthroughPct');
+      bonuses[k] += grand ? Math.round(v * GRAND_CYCLE_MULT) : v;
+    }
   }
 
   let heartDemonBand = null;
@@ -339,6 +452,16 @@ export function evaluateQiCircuit(state, overrideConfig = null) {
     skillOverrides,
     bonuses: configured ? bonuses : zeroBonuses(),
     keystoneEffectVi,
+    resonance: {
+      grandCycleActive,
+      grandCycleSource,
+      solarTermNameVi: resonanceCtx.solarTermNameVi,
+      solarTermElement: resonanceCtx.solarTermElement || 'void',
+      celestialNameVi: resonanceCtx.celestialNameVi,
+      celestialElement: resonanceCtx.celestialElement || 'void',
+      activeLaneKeys: activeLanes.map((l) => l.key),
+      summaryVi: resonanceSummaryVi(resonanceCtx, activeLanes, grandCycleActive),
+    },
   };
 }
 
@@ -582,6 +705,69 @@ export function inflictMeridianScar(state, { reason = 'breakthrough_fail', sourc
   slot.scarSource = String(reason);
   qc.scarsCount = (Number(qc.scarsCount) || 0) + 1;
   return { ...pick };
+}
+
+// ---------- V2 lane APIs (consumed by QC-V2b) ----------
+
+/**
+ * Heals one scarred slot, picking the first in lane order (Nhâm → Đốc → Xung, slot 0 → 2).
+ * Returns `{ lane, slotIndex, nodeId }`, or null without mutating when the save has no circuit or no scar.
+ * `scarsCount` is a lifetime tally and is left unchanged (same as heal_scar).
+ */
+export function clearMeridianScar(state) {
+  const raw = state?.player?.qiCircuit;
+  if (!raw || typeof raw !== 'object') return null;
+  const cfg = readConfig(raw, playerOrigin(state));
+  let pick = null;
+  for (const key of LANE_KEYS) {
+    const slotIndex = cfg.lanes[key].findIndex((s) => s.scarred);
+    if (slotIndex >= 0) {
+      pick = { lane: key, slotIndex, nodeId: cfg.lanes[key][slotIndex].nodeId };
+      break;
+    }
+  }
+  if (!pick) return null;
+  const qc = ensureQiCircuit(state);
+  const slot = qc.lanes[pick.lane][pick.slotIndex];
+  slot.scarred = false;
+  slot.scarSource = '';
+  return pick;
+}
+
+/**
+ * Read-only detached copy of one lane's layout (scars and temper stripped).
+ * Returns null for an unknown lane or a lane without any filled slot.
+ */
+export function snapshotQiLane(state, laneKey = 'nham') {
+  const lane = findLane(laneKey);
+  if (!lane) return null;
+  const cfg = readConfig(state?.player?.qiCircuit, playerOrigin(state));
+  const slots = cfg.lanes[lane.key];
+  if (!slots.some((s) => s.nodeId)) return null;
+  return {
+    laneKey: lane.key,
+    originElement: cfg.originElement,
+    slots: slots.map((s) => ({ nodeId: s.nodeId, scarred: false, temper: 0 })),
+  };
+}
+
+/**
+ * Writes a snapshot's valid node ids into `laneKey` as fresh slots (no scar, no temper).
+ * Returns false without mutating for an unknown lane, a missing player, or a snapshot with no valid node.
+ */
+export function imprintQiLane(state, laneKey, snapshot) {
+  const lane = findLane(laneKey);
+  if (!lane || !state?.player || typeof state.player !== 'object') return false;
+  const src = Array.isArray(snapshot?.slots) ? snapshot.slots : [];
+  const nodeIds = Array.from({ length: SLOTS_PER_LANE }, (_, i) => {
+    const raw = src[i];
+    const id = raw && typeof raw === 'object' ? raw.nodeId : raw;
+    return NODE_BY_ID.has(id) ? id : null;
+  });
+  if (!nodeIds.some(Boolean)) return false;
+  const qc = ensureQiCircuit(state);
+  qc.lanes[lane.key] = nodeIds.map((nodeId) => ({ nodeId, scarred: false, scarSource: '', temper: 0 }));
+  return true;
 }
 
 /** Read-only UI DTO for the Chu Thiên Khí Đồ screen. */
