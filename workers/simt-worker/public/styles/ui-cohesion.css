@@ -71,3 +71,13 @@
     transition: none;
   }
 }
+
+
+.monster-mod-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-block-start: 0.5rem; color: var(--ink-secondary); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.monster-mod-rarity, .monster-mod-chip { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 1.75rem; padding: 0.2rem 0.5rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); }
+.monster-mod-rarity { font-weight: 650; }
+.monster-mod-chip { transition: transform 140ms var(--ease-out), opacity 140ms var(--ease-out); }
+.monster-mod-chip:hover { transform: translateY(-1px); }
+.monster-mod-loot { flex-basis: 100%; color: var(--ink-secondary); }
+.mod-emblem { width: 16px; height: 16px; flex: 0 0 16px; object-fit: contain; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+@media (prefers-reduced-motion: reduce) { .monster-mod-chip { transition: none; } }

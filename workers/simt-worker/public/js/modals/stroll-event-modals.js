@@ -7,6 +7,8 @@ import { Api } from '../api.js';
 import { artFigure, el } from '../dom-utils.js';
 import { deltaParts, uncoveredDeltaParts } from '../delta-chips.js';
 import { t } from '../../engine/core/i18n.js';
+import { siteUrl } from '../site-url.js';
+import { siteUrl } from '../site-url.js';
 
 export function createStrollEventModals(shared) {
   const {
@@ -91,6 +93,35 @@ export function createStrollEventModals(shared) {
       const list = el('ul', 'foe-sight-lines');
       for (const line of session.foeSight.lines) list.appendChild(el('li', '', line));
       sight.appendChild(list);
+      const modBadges = session.foeSight?.modBadges;
+      if (modBadges?.mods?.length > 0) {
+        const badges = el('div', 'monster-mod-badges');
+        const rarity = el('div', 'monster-mod-rarity');
+        if (modBadges.iconCode) {
+          const emblem = document.createElement('img');
+          emblem.src = siteUrl('assets/icons/mods/' + modBadges.iconCode + '.webp');
+          emblem.loading = 'lazy'; emblem.decoding = 'async'; emblem.alt = '';
+          emblem.width = 16; emblem.height = 16; emblem.className = 'mod-emblem';
+          rarity.appendChild(emblem);
+        }
+        rarity.appendChild(document.createTextNode(`${modBadges.rarityVi} (${modBadges.mods.length} mod)`));
+        badges.appendChild(rarity);
+        for (const mod of modBadges.mods) {
+          const chip = el('span', 'monster-mod-chip');
+          if (mod.iconCode) {
+            const emblem = document.createElement('img');
+            emblem.src = siteUrl('assets/icons/mods/' + mod.iconCode + '.webp');
+            emblem.loading = 'lazy'; emblem.decoding = 'async'; emblem.alt = '';
+            emblem.width = 16; emblem.height = 16; emblem.className = 'mod-emblem';
+            chip.appendChild(emblem);
+          }
+          chip.appendChild(document.createTextNode(String(mod.nameVi || '')));
+          if (mod.descVi) chip.title = mod.descVi;
+          badges.appendChild(chip);
+        }
+        if (modBadges.lootLineVi) badges.appendChild(el('span', 'monster-mod-loot', modBadges.lootLineVi));
+        sight.appendChild(badges);
+      }
       nodes.push(sight);
     }
 
