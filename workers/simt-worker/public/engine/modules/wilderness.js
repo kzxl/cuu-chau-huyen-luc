@@ -651,7 +651,7 @@ function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutR
     danger: session.danger,
     isBoss: Boolean(lead?.isBoss),
     isElite: enemies.some((enemy) => enemy.role === 'elite'),
-    ...(session.juiceExtraMods + session.celestialExtraMods > 0 ? { countOverride: Math.min(4, Math.max(Math.floor(session.danger / 3) + (enemies.some((enemy) => enemy.role === 'elite') ? 1 : 0) + (Boolean(lead?.isBoss) ? 1 : 0), session.juiceExtraMods + session.celestialExtraMods + (session.step >= 4 ? computePushDeeperScaling(session.step).extraMods : 0))) } : {}),
+    ...(session.juiceExtraMods + session.celestialExtraMods > 0 ? { countOverride: Math.min(4, Math.floor(session.danger / 3) + (enemies.some((enemy) => enemy.role === 'elite') ? 1 : 0) + (Boolean(lead?.isBoss) ? 1 : 0) + session.juiceExtraMods + session.celestialExtraMods + (session.step >= 4 ? computePushDeeperScaling(session.step).extraMods : 0)) } : {}),
   });
   const playerAttackMods = computeCombatAffixModifiers(state);
   const baseLootScaling = computeMonsterLootScaling(monsterMods, playerAttackMods);
