@@ -44,12 +44,13 @@ export function getSectVeinWarView(state) {
   });
   const held = veins.filter((vein) => vein.controlled);
   const dayIndex = Math.trunc(Number(state?.clock?.dayIndex) || 0);
+  const lastCollectDay = war.lastCollectDay == null || !Number.isFinite(Number(war.lastCollectDay)) ? -1 : Math.trunc(Number(war.lastCollectDay));
   return {
     controlledCount: held.length,
     totalVeins: 13,
     dailyCashYield: held.reduce((sum, vein) => sum + vein.dailyCash, 0),
     dailyQiYield: held.reduce((sum, vein) => sum + vein.dailyQi, 0),
-    canCollect: held.length > 0 && dayIndex > (Number(war.lastCollectDay) || -1),
+    canCollect: held.length > 0 && dayIndex > lastCollectDay,
     veins,
   };
 }

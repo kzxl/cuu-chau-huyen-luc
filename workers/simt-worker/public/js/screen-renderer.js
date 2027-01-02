@@ -535,7 +535,8 @@ export class ScreenRenderer {
         const progress = Number(arc.chapterProgress ?? arc.chapter ?? 0);
         card.appendChild(el('p', 'story-arc-progress', `Chương ${progress}/5`));
         if (arc.completed) card.appendChild(el('span', 'story-arc-completed', 'Đã hoàn thành'));
-        if (arc.currentPromptVi) card.appendChild(el('p', 'story-arc-prompt', arc.currentPromptVi));
+        const promptText = arc.currentPromptVi || arc.promptVi || '';
+        if (promptText) card.appendChild(el('p', 'story-arc-prompt', promptText));
         const choices = Array.isArray(arc.choices) ? arc.choices : (Array.isArray(arc.branchChoices) ? arc.branchChoices : []);
         const choiceRow = el('div', 'story-choice-row');
         for (const choice of choices.slice(0, 3)) {
