@@ -90,7 +90,7 @@ The local server listens at `http://127.0.0.1:5185/`. Use `http://127.0.0.1:5185
 
 ## Verification
 
-- `npm test`: automated Node test suite (**1,185+** tests) covering deterministic engine behavior, Worker runtime constraints, world catalogs, gameplay systems, crafting provenance & patronage, Dao Companion & NPC life chronicles, Stroll & Exploration, dynamic NPC populations & sect rosters, NPC life arcs/mortality/tribulations/vendetta/masterworks/legacy tombs, time/lifespan balance & anti-spam, i18n parity, mobile layout invariants, browser storage, and save compatibility.
+- `npm test`: automated Node test suite (**1,188** tests) covering deterministic engine behavior, Worker runtime constraints, world catalogs, gameplay systems, crafting provenance & patronage, Dao Companion & NPC life chronicles, Stroll & Exploration, dynamic NPC populations & sect rosters, NPC life arcs/mortality/tribulations/vendetta/masterworks/legacy tombs, time/lifespan balance & anti-spam, i18n parity, mobile layout invariants, browser storage, and save compatibility.
 - `npm run sync-assets`: verifies standalone assets and mirrors engine modules into `public/engine/` without deleting files.
 
 ## Deployment

@@ -51,14 +51,17 @@ function validateBranch(state, cityId) {
 
 function previewBranch(state, cityId) {
   const city = findCity(cityId);
-  if (!city) throw new SimError('sect_exp.city_not_found', 'Không tìm thấy thành cần lập Phân Đàn.');
+  if (!city) return 'Không tìm thấy thành cần lập Phân Đàn.';
   const expansion = state?.sectExpansion;
   const branches = Array.isArray(expansion?.branches) ? expansion.branches : [];
+  if (continentOfCityId(cityId) === homeContinent(state)) return 'Phân Đàn phải đặt ngoài châu lục quê nhà.';
+  if (branches.length >= BRANCH_CAP) return `Tông môn đã đạt giới hạn ${BRANCH_CAP} Phân Đàn.`;
+  if (branches.some((branch) => Number(branch.cityId) === cityId)) return `Thành ${city.nameVi} đã có Phân Đàn.`;
   const fee = 300 + branches.length * 150;
   if ((Number(state?.cultivation?.realmTier) || 0) < 2 && (Number(state?.court?.officeRank) || 0) < 2) {
     return `Lập Phân Đàn tại ${city.nameVi}: cần đạt cảnh giới bậc 2 hoặc chức vị bậc 2 (phí ${fee} linh thạch).`;
   }
-  return validateBranch(state, cityId);
+  return `Lập Phân Đàn tại ${city.nameVi}: phí ${fee} linh thạch.`;
 }
 
 export function previewSectExpansionCommand(state, commandId) {
