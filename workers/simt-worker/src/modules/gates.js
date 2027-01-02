@@ -314,7 +314,8 @@ export function tickGateDays(state, days) {
     const anchor = nearby[roll(state, 0, nearby.length - 1)];
     spawnSingleGate(state, sim, { rank: pickWeightedRank(state, anchor.id), anchorCityId: anchor.id });
   }
-  if (sim.gates.length < MAX_GATES && roll(state, 1, 100) <= Math.min(45, span * 8)) {
+  for (let dayOffset = 0; dayOffset < span && sim.gates.length < MAX_GATES; dayOffset += 1) {
+    if (roll(state, 1, 100) > 8) continue;
     const nearby = citiesNear(state.player?.currentCityId);
     const anchor = nearby[roll(state, 0, nearby.length - 1)];
     spawnSingleGate(state, sim, { rank: pickWeightedRank(state, anchor.id), anchorCityId: anchor.id });

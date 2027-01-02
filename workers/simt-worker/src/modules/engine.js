@@ -36,7 +36,7 @@ import { executeEspionageCommand, previewEspionageCommand, renderEspionageScreen
 import { executeExpansionCommand, previewExpansionCommand, renderLineageScreen, renderPlayerBankScreen, renderPlayerStallScreen, tickExpansionDays } from './expansion-screens.js';
 import { tickGuildDays } from './guilds.js'; import { tickLifespanDays } from './adventures.js';
 import { tickAuctionDays } from './auction-nemesis.js'; import { tickCityEconomyDay } from './world-sim/city-economy.js';
-import { tickAbodeAndEventsDays, tickTournamentDay } from './abode-events.js';
+import { tickAbodeAndEventsDays, tickCommissionRefreshDay, tickTournamentDay } from './abode-events.js';
 import { awaitingCare, renderPartySection, tickParty } from './party.js';
 import { renderSectExpansionSection } from './sect-expansion.js';
 import { jobBoardView, lateJobAlerts, tickJobs } from './town-jobs.js';
@@ -776,6 +776,7 @@ export class SimEngine {
       for (let day = replayStartDay; day <= finalDayIndex; day += 1) {
         this.state.clock.dayIndex = day;
         tickAuctionDays(this.state, 1);
+        tickCommissionRefreshDay(this.state);
         tickTournamentDay(this.state);
         tickCityEconomyDay(this.state);
       }
@@ -783,7 +784,7 @@ export class SimEngine {
       this.state.clock.dayIndex = finalDayIndex;
     }
     // Passive abode yields round once per call, so keep yields span-aggregated while tournament replays daily above.
-    tickAbodeAndEventsDays(this.state, elapsed, { skipTournament: true });
+    tickAbodeAndEventsDays(this.state, elapsed, { skipTournament: true, skipCommissions: true });
     tickTacticsAvatarQueueDays(this.state, elapsed);
     tickSpiritBeastsDays(this.state, elapsed);
     tickWoundsDays(this.state);
