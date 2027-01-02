@@ -8,6 +8,9 @@ import { BASIC_SKILLS } from '../src/modules/skills/catalog.js';
 import { BEAST_SPECIES } from '../src/modules/spirit-beasts.js';
 import { WILD_FLAMES, flameArtCode } from '../src/modules/flame-tribulation.js';
 import { heirPortrait, rivalPortrait } from '../src/modules/local-npcs.js';
+import { MYSTIC_REALMS } from '../src/core/world-data.js';
+import { REALM_ART_CODES, realmArtCode } from '../src/modules/realms-screen.js';
+import { GATE_ART_CODES, gateArtCode } from '../src/modules/gates.js';
 
 const DRAFT_DIRS = [
   '../art-src/icons/drafts',
@@ -76,4 +79,25 @@ test('Bestiary, lair, arena, and rival rows carry the published art code', () =>
   const pack = buildWildPack(engine.state, { biomeInfo: { code: 'forest', element: 'mộc' }, step: 1 });
   assert.ok(pack.length > 0);
   assert.ok(pack.every((unit) => unit.art === unit.code.replace(/_(minion|elite|boss)$/, '')));
+});
+
+test('Published mystic realm and rift gate artworks cover all realms and gates', async () => {
+  for (const code of [...REALM_ART_CODES, ...GATE_ART_CODES]) {
+    await exists(`../public/assets/scenes/realms/${code}.webp`);
+  }
+  const realmCodes = new Set(REALM_ART_CODES);
+  for (const realm of MYSTIC_REALMS) {
+    assert.ok(realmCodes.has(realmArtCode(realm)), `invalid realm art for ${realm.code}`);
+  }
+  const gateCodes = new Set(GATE_ART_CODES);
+  const engine = SimEngine.createNew({ campaignId: 'realm-art', name: 'Lâm Trần', scenarioCode: '184', seed: 91 });
+  const screen = engine.getScreen('world.realms');
+  const cardRows = screen.sections
+    .flatMap((section) => section.rows || [])
+    .filter((row) => String(row.key || '').startsWith('realm:') || String(row.key || '').startsWith('gate:'));
+  assert.ok(cardRows.length >= MYSTIC_REALMS.length);
+  for (const row of cardRows) {
+    assert.ok(realmCodes.has(row.art) || gateCodes.has(row.art), `missing/invalid art on ${row.key}: ${row.art}`);
+  }
+  assert.ok(gateCodes.has(gateArtCode({ isRedGate: true, titleVi: 'Huyết Môn' })));
 });

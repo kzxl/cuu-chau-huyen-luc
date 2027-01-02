@@ -929,6 +929,26 @@ export function actGate(state, choiceKeyRaw) {
   return withClash(settleGateRewards(state, sim, session, true, `Thu ${coreQty} ${findItem(session.coreItemId)?.nameVi}!${fightTail}`));
 }
 
+/** 6 bespoke ink-wash gate portal archetypes in public/assets/scenes/realms/. */
+export const GATE_ART_CODES = Object.freeze([
+  'gate_beast_den',
+  'gate_frost_cavern',
+  'gate_ancient_tomb',
+  'gate_thunder_rift',
+  'gate_red_portal',
+  'gate_void_abyss',
+]);
+
+export function gateArtCode(gate) {
+  const title = String(gate?.titleVi ?? '');
+  if (gate?.isRedGate || /Huyết|Viêm Long/i.test(title)) return 'gate_red_portal';
+  if (gate?.rank === 'S' || /Hư Không|Hỗn Độn|Thần Ma|Thiên Đạo|Vạn Cốt/i.test(title)) return 'gate_void_abyss';
+  if (/Băng|Hàn|Thủy/i.test(title) || gate?.element === 'azure') return 'gate_frost_cavern';
+  if (/Lôi|Cửu U/i.test(title) || gate?.element === 'violet') return 'gate_thunder_rift';
+  if (/Kiếm|Mộ|Phế Tích|Đàn/i.test(title) || gate?.element === 'gold') return 'gate_ancient_tomb';
+  return 'gate_beast_den';
+}
+
 /** Open gates: red ones first, then by days left; among equals the ones within the player's strength. */
 export function renderGatesSection(state) {
   const sim = ensureWorldSimState(state);
@@ -960,6 +980,7 @@ export function renderGatesSection(state) {
       ],
       commands: [{ id: `gate:enter:${g.id}`, label: 'Tiến vào', kind: fit.code === 'fit' ? 'Primary' : 'Secondary', requiresQuantity: false, hasPreview: true, cost: null }],
       title,
+      art: gateArtCode(g),
       flag: { text: fit.text, tone: fit.tone },
       details: [
         { label: 'Yêu hạch', value: `${g.isRedGate ? 2 : 1} ${core}` },

@@ -1,4 +1,4 @@
-import { el } from './dom-utils.js';
+import { el, realmArt } from './dom-utils.js';
 import { t } from '../engine/core/i18n.js';
 import { uiBadge, uiButton, uiCard } from './ui-kit.js';
 
@@ -13,12 +13,15 @@ export function renderRealmGateDeck(sec, items, sIdx) {
       accent: row.flag ? 'gold' : '',
       className: `realm-gate-card${row.isMuted ? ' is-locked' : ''}${isCooling ? ' is-cooling' : ''}${row.flag ? ' is-resonant' : ''}`,
     });
-    const art = el('div', 'realm-gate-art', row.art || row.title?.slice(0, 1) || '玄');
+    const title = row.title || row.cells?.[0] || t('realmGateUi.fallback');
+    const art = row.art
+      ? realmArt(row.art, title, 'realm-gate-art')
+      : el('div', 'realm-gate-art', title.slice(0, 1) || '玄');
     art.setAttribute('aria-hidden', 'true');
     card.appendChild(art);
     card.append(
       uiBadge(row.cells?.[2] || t('realmGateUi.fallback'), { tone: 'neutral', size: 'xs', className: 'realm-gate-tier' }),
-      el('h3', 'realm-gate-title', row.title || row.cells?.[0] || t('realmGateUi.fallback'))
+      el('h3', 'realm-gate-title', title)
     );
     if (row.flag) card.appendChild(el('p', 'realm-gate-resonance', row.flag.text));
     if (isCooling) card.appendChild(el('p', 'realm-gate-cooldown', row.cells?.[3] || t('realmGateUi.cooling')));
