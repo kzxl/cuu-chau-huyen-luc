@@ -3,6 +3,7 @@
  * When `locale === 'vi'`, every function returns its input untouched with O(1) cost.
  * Non-mutating: cloned DTOs are returned for `en`/`zh` so cached engine objects stay pure.
  */
+import { LruTtlCache } from '@kzxl/zerojs/collections';
 import { getCatalog, getLocale, normalizeLocale, translateNavLabel } from './i18n.js';
 import { EXACT_PHRASES as EN_EXACT, PATTERNS as EN_PATTERNS, TERMS as EN_TERMS } from '../locales/en/dto-phrases.js';
 import { EXACT_PHRASES as ZH_EXACT, PATTERNS as ZH_PATTERNS, TERMS as ZH_TERMS } from '../locales/zh/dto-phrases.js';
@@ -19,8 +20,8 @@ const CATALOG_GROUPS = [
 ];
 
 const indexCache = new Map();
-const textCache = new Map();
 const MAX_TEXT_CACHE = 4096;
+const textCache = new LruTtlCache({ maxSize: MAX_TEXT_CACHE });
 
 function normKey(text) {
   return String(text ?? '').normalize('NFC').trim();
@@ -125,7 +126,6 @@ export function localizeText(text, locale = getLocale()) {
 
   const idx = buildLocaleIndex(loc);
   const out = translateSingle(text, loc, idx);
-  if (textCache.size >= MAX_TEXT_CACHE) textCache.clear();
   textCache.set(cacheKey, out);
   return out;
 }

@@ -10,8 +10,10 @@ import {
   parseCookies,
   readJsonBody,
   serializeCookie,
+  withEtag,
   withHeaders
 } from '@kzxl/zerojs/http';
+import { createGcraLimiter, rateLimitHeaders } from '@kzxl/zerojs/ratelimit';
 import { safeParse, v } from '@kzxl/zerojs/validate';
 import { buildSaveSummary } from './core/save-summary.js';
 import { resolveLocale } from './core/i18n.js';
@@ -34,6 +36,7 @@ const CLIENT_COOKIE = 'simt_cid';
 const ACTIVE_COOKIE = 'simt_active';
 const ACTIVE_ID_RE = /^[a-zA-Z0-9_-]{4,64}$/;
 const COOKIE_MAX_AGE = 2592000;
+const writeLimiter = createGcraLimiter({ ratePerSec: 15, burst: 60 });
 
 const createSaveSchema = v.object({
   name: v.optional(v.string({ trim: true }), 'Lữ Khách'),
@@ -272,7 +275,7 @@ const apiRouter = createRouter()
     storage: store.mode,
     modulesReady: true
   }))
-  .get('/api/scenarios', async () => jsonResponse(getScenariosDto()))
+  .get('/api/scenarios', async ({ request }) => withEtag(request, getScenariosDto(), { cacheControl: 'public, max-age=3600' }))
   .get('/api/saves', async ({ store, cookieState, locale }) => jsonResponse(localizeSaveSummaries(await listSavesDto(store, cookieState), locale)))
   .post('/api/saves', async ({ request, store, cookieState, locale }) => {
     const body = validateBody(createSaveSchema, await readObjectBody(request));
@@ -336,9 +339,10 @@ const apiRouter = createRouter()
     const active = await loadActiveEngine(store, cookieState);
     return jsonResponse(active ? localizeHud(active.engine.getHudState(), locale) : emptyHud());
   })
-  .get('/api/world-atlas', async ({ locale }) => withHeaders(
-    jsonResponse(localizeAtlas(getStaticWorldAtlas(), locale), { cacheControl: 'public, max-age=3600' }),
-    { Vary: 'X-SimT-Locale' }
+  .get('/api/world-atlas', async ({ request, locale }) => withEtag(
+    request,
+    localizeAtlas(getStaticWorldAtlas(), locale),
+    { headers: { Vary: 'X-SimT-Locale' }, cacheControl: 'public, max-age=3600' }
   ))
   .get('/api/map', async ({ url, store, cookieState, locale }) => {
     const { engine } = await requireActiveEngine(store, cookieState);
@@ -430,19 +434,26 @@ export default {
       // `nextActive`: undefined = leave the cookie alone, null = clear it, string = set it.
       const cookieState = { active: parseActiveCookie(request.headers.get('Cookie')), nextActive: undefined };
       let response;
+      let rateHeaders = null;
       try {
         const match = apiRouter.match(request.method, url.pathname);
         if (!match) {
           response = errorResponse('not_found', `Không tìm thấy API '${url.pathname}'.`, 404);
         } else {
           const handle = () => match.handler({ request, url, env, store, cookieState, locale, params: match.params });
-          if (request.method === 'GET') {
+          if (request.method === 'GET' || request.method === 'HEAD') {
             response = await handle();
           } else {
-            const pending = runExclusive(clientId, handle);
-            // Finish the save and release the lock even if the client disconnects.
-            ctx?.waitUntil?.(pending.catch(() => {}));
-            response = await pending;
+            const limit = await writeLimiter.check(clientId);
+            rateHeaders = rateLimitHeaders(limit);
+            if (!limit.allowed) {
+              response = errorResponse('rate_limited', localizeText('Thao tác quá nhanh, vui lòng thử lại sau.', locale), 429);
+            } else {
+              const pending = runExclusive(clientId, handle);
+              // Finish the save and release the lock even if the client disconnects.
+              ctx?.waitUntil?.(pending.catch(() => {}));
+              response = await pending;
+            }
           }
         }
       } catch (err) {
@@ -459,6 +470,9 @@ export default {
         }
       }
 
+      if (rateHeaders) {
+        response = withHeaders(response, rateHeaders);
+      }
       if (setCookie) {
         response = withHeaders(
           response,
