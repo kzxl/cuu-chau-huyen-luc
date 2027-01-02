@@ -4,9 +4,9 @@ const cellsOf = (row) => Array.isArray(row?.cells) ? row.cells : [];
 const commandsOf = (row) => Array.isArray(row?.commands) ? row.commands : [];
 
 function addLocate(host, row, renderer) {
-  if (row?.focusCityId && typeof renderer?.createLocateBtn === 'function') {
-    host.appendChild(renderer.createLocateBtn(row.focusCityId));
-  }
+  if (typeof renderer?.createLocateBtn !== 'function') return;
+  const btn = renderer.createLocateBtn(row);
+  if (btn) host.appendChild(btn);
 }
 
 function addCommandButton(host, command, renderer, className = 'gdeck-action') {

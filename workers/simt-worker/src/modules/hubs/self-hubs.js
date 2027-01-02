@@ -85,6 +85,7 @@ import { executeAuctionCommand, renderAuctionSection } from '../auction-nemesis.
 import { executeAbodeEventCommand, renderAbodeSection, renderCommissionSection, renderTournamentSection } from '../abode-events.js';
 import { renderTacticsAvatarSection } from '../tactics-avatar-queue.js';
 import { renderReincarnationSection } from '../reincarnation.js';
+import { renderAscensionSection } from '../ascension-endgame.js';
 import { executeGateCommand } from '../gates.js';
 import { executeWildCommand, previewWildCommand, renderWildernessBestiarySections } from '../wilderness.js';
 import { renderRealmsHub } from '../realms-screen.js';
@@ -131,6 +132,7 @@ import { renderHeavenlyBoardSection } from '../heavenly-board.js';
 import { buildCultivationMethodsView } from '../cultivation-methods.js';
 import { buildSpiritBeastsView } from '../spirit-beasts.js';
 import { buildResistancesTitlesView, computeTitleBonuses, renderResistancesTitlesSection } from '../resistances-titles.js';
+import { buildPassiveSkillsOverview } from '../passive-skills-overview.js';
 
 import { REALM_TIER_NAMES, cityBagQty, effectLabel, tagRows } from './shared.js';
 import { itemSideRows } from '../economy/shared.js';
@@ -545,6 +547,8 @@ export function renderCultivationHub(state) {
     tagRows(renderTacticsAvatarSection(state), 'destiny'),
     tagRows(renderReincarnationSection(state), 'destiny'),
   ];
+  const ascensionSec = renderAscensionSection(state);
+  if (ascensionSec) sections.push(ascensionSec);
 
   const pacing = getCultivationPacingSummary(state);
   const pacingNotes = [];
@@ -615,11 +619,12 @@ export function renderArtsHub(state) {
     fusionCandidates: getFusionCandidates(state),
   };
   const methods = buildCultivationMethodsView(state);
+  const passivesOverview = buildPassiveSkillsOverview(state);
   return {
     screenId: 'self.arts',
     layout: 'dao-phap',
     title: 'Đạo Pháp',
-    statusLine: `${skills.equipped.length}/${skills.maxSlots} ô kỹ năng · ${methods.learnedCount} tâm pháp`,
+    statusLine: `${skills.equipped.length}/${skills.maxSlots} ô kỹ năng · ${methods.learnedCount} tâm pháp · ${passivesOverview.activeCount} bị động · Giám Định ${passivesOverview.appraisal.learned ? `Cấp ${passivesOverview.appraisal.level}` : 'Chưa học'}`,
     recommendation: '',
     isUnlocked: true,
     lockCondition: '',
@@ -631,6 +636,7 @@ export function renderArtsHub(state) {
     skills,
     methods,
     qiCircuit: buildQiCircuitView(state),
+    passivesOverview,
     sections: [],
   };
 }

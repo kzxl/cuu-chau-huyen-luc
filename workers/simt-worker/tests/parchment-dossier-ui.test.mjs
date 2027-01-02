@@ -14,6 +14,8 @@ test('parchment renderer uses DOM APIs and exposes the section contract', async 
   assert.match(js, /dataset\.sectionIndex\s*=\s*String\(sIdx\)/);
   assert.match(js, /from '\.\/dom-utils\.js'/);
   assert.doesNotMatch(js, /screen-renderer\.js/);
+  assert.match(js, /const btn = renderer\.createLocateBtn\(row\);\s*if \(btn\) host\.appendChild\(btn\);/);
+  assert.doesNotMatch(js, /createLocateBtn\(row\.focusCityId\)/);
 });
 
 test('parchment styles use tokens and accessible motion and controls', async () => {

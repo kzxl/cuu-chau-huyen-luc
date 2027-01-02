@@ -138,17 +138,17 @@ export function renderAppraisalSection(state) {
   const canLearnAlone = level === 0 && (c.daoInsights ?? 0) >= LEARN_ALONE.insights && (c.spiritQi ?? 0) >= LEARN_ALONE.qi;
   const details = level === 0
     ? [
-      { label: 'Học người khác', value: `Giao tình ${LEARN_FROM_FRIEND.affinity}, ${LEARN_FROM_FRIEND.cash} linh thạch, ${LEARN_FROM_FRIEND.days} ngày. Bấm "?" cạnh Thể chất của người đó.` },
-      { label: 'Tự lĩnh ngộ', value: `${LEARN_ALONE.insights} ngộ đạo (đang có ${c.daoInsights ?? 0}), ${LEARN_ALONE.qi} linh khí, ${LEARN_ALONE.days} ngày.` },
+      { label: 'Học người khác', value: `Giao tình ${LEARN_FROM_FRIEND.affinity}, ${LEARN_FROM_FRIEND.cash} linh thạch, ${LEARN_FROM_FRIEND.days} ngày. Chọn "Xin học Giám Định" ngay trên thẻ NPC ở màn Anh Hùng (hoặc bấm "?" cạnh Thể chất).` },
+      { label: 'Tự lĩnh ngộ', value: `${LEARN_ALONE.insights} ngộ đạo (đang có ${c.daoInsights ?? 0}), ${LEARN_ALONE.qi} linh khí (đang có ${c.spiritQi ?? 0}), ${LEARN_ALONE.days} ngày. Có thể mở tại Đạo Pháp → Giám Định.` },
     ]
-    : [{ label: 'Rèn luyện', value: 'Quan sát mỗi người một lần, hoặc khảo sát di vật.' }];
+    : [{ label: 'Rèn luyện', value: 'Quan sát mỗi NPC một lần (8 linh khí), khảo sát di vật, khai mở vật lạ hoặc tự giám định vật phẩm.' }];
   return {
     heading: 'Thẩm Định',
     columns: ['Kỹ năng', 'Tiến độ', 'Công dụng'],
     rows: [{
       key: 'skill:appraisal',
-      title: 'Thẩm Định',
-      cells: ['Thẩm Định', appraisalLabel(state), `Cấp ${SEE_THROUGH_LEVEL.rare} nhìn ra thể chất Hiếm, cấp ${SEE_THROUGH_LEVEL.sacred} nhìn ra Thánh phẩm. Trước trận, cấp cao nhìn thêm giáp, điểm yếu và huyết mạch yêu vật.`],
+      title: 'Giám Định (Thẩm Định)',
+      cells: ['Giám Định (Thẩm Định)', appraisalLabel(state), `Cấp ${SEE_THROUGH_LEVEL.rare} nhìn ra thể chất Hiếm, cấp ${SEE_THROUGH_LEVEL.sacred} nhìn ra Thánh phẩm. Tự giám định vật phẩm & vật lạ, soi giáp/điểm yếu yêu vật trước trận.`],
       commands: canLearnAlone
         ? [{ id: 'appraise:learn:alone', label: 'Tự lĩnh ngộ', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: `${LEARN_ALONE.insights} ngộ đạo, ${LEARN_ALONE.days} ngày` }]
         : [],

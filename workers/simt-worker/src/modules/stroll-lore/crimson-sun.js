@@ -48,7 +48,15 @@ export default {
     { code: 'crimson_sun_silver_fur_at_two_gates', titleVi: 'Lông bạc trước hai cửa biển', textVi: 'Tại {place}, một chiếc lông bạc mắc trên dây lưới, rung mỗi khi hai ngư dân tranh nhau nhận công cứu đàn chim khỏi vũng dầu đen. Người lớn tuổi muốn phân xử theo lời thề, người trẻ đòi chia phần thưởng ngang nhau; đàn chim đã hồi sức nhưng chưa chịu bay. Ngươi thấy cả hai đều có bàn tay xước vì tháo lưới, còn thủy triều đang lên.', choices: [
       { label: 'Để họ cùng kể', hintVi: 'Sự thật có thể rõ hơn, cuộc tranh luận sẽ kéo dài khi nước lên.', okVi: 'Ngươi mời từng người kể phần mình đã làm. Họ nhận ra người này tháo lưới, người kia giữ đàn chim khỏi quay lại vũng bẩn; cả hai tự chia công và thả chim cùng nhau.', gains: ['mercy'], trace: 'crimson_sun_water_sound_under_ice' },
       { label: 'Chia đôi phần thưởng', hintVi: 'Tranh chấp lắng xuống, công lao khác nhau sẽ không được ghi rõ.', okVi: 'Ngươi đề nghị chia phần thưởng làm hai, còn tên cả hai cùng khắc lên cọc bãi. Họ miễn cưỡng đồng ý, rồi phối hợp đưa đàn chim lên gò cao trước khi nước tràn.', gains: ['renown'], trace: 'crimson_sun_handprint_of_the_keeper' }
-    ] }
+    ] },
+    { code: 'crimson_sun_obsidian_mirror_at_black_cliff', titleVi: 'Gương đá đen bên vách', cityId: 148, textVi: 'Hắc Diệu Nhai Thành có một phiến đá đen soi rõ mây mà chẳng phản chiếu người. Thợ mài đá muốn cắt nó thành gương nhỏ; một bà lão bảo phiến đá đang giữ bóng chiều cuối cùng của người con đi biển. Trên mặt đá, ánh đỏ lay động như than chưa tắt.', choices: [
+      { label: 'Mài một góc nhỏ', hintVi: 'Thử chất đá mà vẫn chừa lại phần lớn mặt gương.', okVi: 'Ngươi xin thợ chỉ mài một mảnh ở rìa. Đá cho ánh bóng sâu và mát; bà lão giữ phiến lớn nguyên vẹn, còn thợ có mẫu để học cách xử lý loại quặng lạ.', gains: ['insight', 'renown'] },
+      { label: 'Để đá giữ bóng chiều', hintVi: 'Tôn trọng ký ức mà bà lão gửi vào mặt đá.', okVi: 'Ngươi khuyên thợ chờ qua một mùa. Khi nắng tắt, mặt đá trả lại sắc đỏ cho vách núi, và bà lão khẽ đặt tay lên bóng mây vừa khuất.', gains: ['mercy'], check: { attr: 'com', level: 'easy' }, failVi: 'Lời khuyên chưa thuyết phục được người thợ, nhưng bà lão xin ông chờ đến hết buổi chiều.' }
+    ] },
+    { code: 'crimson_sun_well_of_red_sand_watch', titleVi: 'Giếng cát đỏ canh đêm', cityId: 150, textVi: 'Xích Sa Vọng Trại dựng một chiếc đèn bên giếng cạn để người tuần đêm nhận ra lối về. Đêm nay ánh lửa nằm dưới đáy giếng, dù tim đèn vẫn cháy trên cao. Người canh trẻ muốn gọi cả trại; người thổi sáo già chỉ lặng nghe tiếng gió rì rầm từ lòng cát.', choices: [
+      { label: 'Soi xuống lòng giếng', hintVi: 'Tìm nguồn ánh đỏ trước khi gọi người trợ giúp.', okVi: 'Ngươi hạ gương đồng xuống, thấy lớp cát đỏ phản chiếu lửa qua một khe đá nghiêng. Người canh trẻ đặt thêm một viên đá đánh dấu, để khách đêm khỏi nhầm ánh vọng là đèn dưới sâu.', gains: ['insight'], check: { attr: 'int', level: 'normal' }, failVi: 'Gương rung trong gió, ánh lửa vỡ thành nhiều mảnh. Người thổi sáo đề nghị chờ trời sáng rồi xem lại.' },
+      { label: 'Nghe tiếng gió cát', hintVi: 'Để âm thanh dẫn đường, giữ yên giấc ngủ của trại.', okVi: 'Ngươi ngồi bên thành giếng nghe một hồi. Tiếng rì rầm tắt khi gió đổi hướng; ánh đỏ cũng biến mất, chỉ còn ngọn đèn trên cọc soi lối tuần tra.', gains: ['rest', 'mercy'] }
+    ] },
   ],
   traces: [
     { code: 'crimson_sun_water_sound_under_ice', titleVi: 'Tiếng nước theo lông bạc', toCityId: 62, clueVi: 'Lông bạc dính muối dẫn ngươi tới Băng Kính Linh Hồ Trấn, nơi người giữ hồ thường nghe mạch nước dưới lớp băng. Âm ngân từ bãi biển dường như đang gọi về phía mặt hồ đóng kín.', arriveVi: 'Tại Băng Kính Linh Hồ Trấn, ngươi đặt chiếc lông cạnh lỗ nghe trên băng. Tiếng nước dưới hồ đáp lại đúng nhịp đàn chim từng kêu ở bãi biển, giúp người giữ hồ tìm ra khe thoát bị phủ tuyết. Ông nhận ra dòng nước nối hai miền đã đổi dòng vì một vách đá sụt, rồi cùng ngươi khơi lối cho cá linh bơi qua.', relic: 'crimson_sun_black_rain_seed' },
@@ -106,6 +114,8 @@ export default {
     'Từ xa vọng tới nhịp trống chậm ở {place}, không thúc giục ai, chỉ giữ cho bước chân cùng một đường.',
     'Ở {place}, sương mỏng từ thác bám lên phiến đá nóng, hóa thành những hạt nước nhỏ như ngọc.',
     'Ngươi nhường lối cho người gánh chum tại {place}; họ gật đầu, không để giọt nước nào sóng ra ngoài.',
-    'Một chiếc lông bạc mắc trên cành thấp ở {place}, rung khe khẽ mỗi khi có người nói lời thật lòng.'
+    'Một chiếc lông bạc mắc trên cành thấp ở {place}, rung khe khẽ mỗi khi có người nói lời thật lòng.',
+    'Đá đen giữ hơi mát bên {place}, trong khi vệt nắng đỏ trôi chậm qua vách núi.',
+    'Cát đỏ lặng yên quanh {place}; chiếc đèn tuần đêm chao nhẹ theo gió sa mạc.'
   ]
 };

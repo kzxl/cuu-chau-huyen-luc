@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SimEngine } from '../src/modules/engine.js';
-import { FACTIONS } from '../src/core/world-data.js';
+import { CONTINENTS, FACTIONS, continentOfCityId } from '../src/core/world-data.js';
+import { buildMapTravellers } from '../src/modules/world-sim/politics.js';
+import { MAX_TRAVELLERS } from '../src/modules/world-sim/shared.js';
 import {
   DYNAMIC_ID_BASE, MAX_DYNAMIC_NPCS, MAX_SPAWNS_PER_YEAR, SECT_ROLE_TARGETS,
   ensureNpcPopulationState, getPopulationSummary, getSectRosterView,
@@ -98,4 +100,42 @@ test('social heroes screen renders the read-only sect roster overview', () => {
   assert.deepEqual(section.columns, ['Thế lực', 'Còn sống', 'Tông chủ / Trưởng lão / Nội môn / Ngoại môn', 'Tông chủ · Cảnh giới']);
   assert.ok(section.rows.every(row => row.commands.length === 0 && row.details.length === 4));
   assert.ok(section.rows.every(row => row.cells[3].length > 0));
+});
+
+test('initial dynamic NPC population covers every continent with at least 3 living cultivators', () => {
+  const e = game('continent-spread', 501);
+  ensureNpcPopulationState(e.state, 0);
+  const living = dynamic(e.state).filter((n) => n.alive);
+  assert.ok(living.length >= 180 && living.length <= MAX_DYNAMIC_NPCS, `Expected 180..${MAX_DYNAMIC_NPCS}, got ${living.length}`);
+  const counts = new Map(CONTINENTS.map((c) => [c.code, 0]));
+  for (const npc of living) {
+    const code = continentOfCityId(npc.cityId);
+    counts.set(code, (counts.get(code) || 0) + 1);
+  }
+  for (const cont of CONTINENTS) {
+    assert.ok((counts.get(cont.code) || 0) >= 3, `${cont.code} has only ${counts.get(cont.code) || 0} living dynamic NPCs`);
+  }
+});
+
+test('buildMapTravellers covers overseas continents read-only on day 0 and after advancing', () => {
+  const e = game('overseas-travellers', 502);
+  const beforeDay0 = JSON.stringify(e.state);
+  const day0 = buildMapTravellers(e.state);
+  assert.equal(JSON.stringify(e.state), beforeDay0, 'buildMapTravellers must stay read-only on day 0');
+  assert.ok(day0.length <= MAX_TRAVELLERS);
+  const overseasDay0 = new Set(
+    day0.map((t) => continentOfCityId(t.fromId)).filter((code) => code !== 'central_earth'),
+  );
+  assert.equal(overseasDay0.size, 10, `Expected all 10 overseas continents covered on day 0, got ${[...overseasDay0]}`);
+
+  e.advanceDays(1, { includeMap: false });
+  const beforeDay1 = JSON.stringify(e.state);
+  const day1 = buildMapTravellers(e.state);
+  assert.equal(JSON.stringify(e.state), beforeDay1, 'buildMapTravellers must stay read-only on day 1');
+  assert.ok(day1.length <= MAX_TRAVELLERS);
+  const overseasDay1 = new Set(
+    day1.map((t) => continentOfCityId(t.fromId)).filter((code) => code !== 'central_earth'),
+  );
+  assert.equal(overseasDay1.size, 10, `Expected all 10 overseas continents covered after advanceDays(1), got ${[...overseasDay1]}`);
+  assert.ok(day1.some((t) => String(t.id).startsWith('dyn:')), 'Expected dynamic NPC travellers after population init');
 });

@@ -96,6 +96,28 @@ export function creatureArt(code, name, className = '') {
   return node;
 }
 
+/** Scenic 4:3 ink-wash picture for mystic realms and rift gates. Falls back to the first letter if missing. */
+export function realmArt(code, name, className = '') {
+  const node = el('div', className);
+  const initial = String(name || '玄').trim().charAt(0).toUpperCase();
+  if (!code) {
+    node.textContent = initial;
+    return node;
+  }
+  const img = document.createElement('img');
+  img.alt = '';
+  img.width = 512;
+  img.height = 384;
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  img.addEventListener('error', () => {
+    node.replaceChildren(document.createTextNode(initial));
+  });
+  img.src = siteUrl(`assets/scenes/realms/${encodeURIComponent(code)}.webp`);
+  node.appendChild(img);
+  return node;
+}
+
 /** Scenic picture by art code; it removes itself if the file cannot be loaded, e.g. offline. */
 export function artFigure(code, captionText = '') {
   const figure = el('figure', 'art-figure');

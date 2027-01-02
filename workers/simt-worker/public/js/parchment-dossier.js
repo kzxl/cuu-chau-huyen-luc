@@ -5,8 +5,9 @@ import { uiBadge, uiButton, uiCard, uiMeter } from './ui-kit.js';
 const cellsOf = (row) => Array.isArray(row.cells) ? row.cells : [];
 const commandsOf = (row) => Array.isArray(row.commands) ? row.commands : [];
 const addLocate = (host, row, renderer) => {
-  if (!row.focusCityId || typeof renderer?.createLocateBtn !== 'function') return;
-  host.appendChild(renderer.createLocateBtn(row.focusCityId));
+  if (typeof renderer?.createLocateBtn !== 'function') return;
+  const btn = renderer.createLocateBtn(row);
+  if (btn) host.appendChild(btn);
 };
 const addActions = (host, row, renderer) => {
   for (const command of commandsOf(row)) {

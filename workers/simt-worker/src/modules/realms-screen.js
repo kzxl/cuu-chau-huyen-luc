@@ -23,6 +23,100 @@ function resonates(realm, celestial) {
   return realm.element === celestial.element || Boolean(FAVOURED_REALMS[celestial.code]?.includes(realm.code));
 }
 
+/** 10 bespoke ink-wash realm landscape archetypes in public/assets/scenes/realms/. */
+export const REALM_ART_CODES = Object.freeze([
+  'realm_jade_peak',
+  'realm_immortal_isle',
+  'realm_abyssal_palace',
+  'realm_spirit_forest',
+  'realm_volcanic_forge',
+  'realm_sword_pavilion',
+  'realm_star_desert',
+  'realm_frozen_abyss',
+  'realm_thunder_sanctum',
+  'realm_nether_grotto',
+]);
+
+const REALM_ART_MAP = Object.freeze({
+  jade_pool_peak: 'realm_jade_peak',
+  immortal_mist_isle: 'realm_immortal_isle',
+  northern_sea_abyss: 'realm_frozen_abyss',
+  myriad_beast_spirit_valley: 'realm_spirit_forest',
+  vermilion_volcano: 'realm_volcanic_forge',
+  eastern_peak_altar: 'realm_jade_peak',
+  southern_ridge_grotto: 'realm_nether_grotto',
+  eastern_sea_dragon_palace: 'realm_abyssal_palace',
+  jade_sword_pavilion: 'realm_sword_pavilion',
+  starfall_desert: 'realm_star_desert',
+  broken_sky_pillar: 'realm_jade_peak',
+  square_peak_isle: 'realm_immortal_isle',
+  returning_ruin_maelstrom: 'realm_abyssal_palace',
+  nether_spring_valley: 'realm_nether_grotto',
+  white_tiger_desert: 'realm_star_desert',
+  fox_hill_realm: 'realm_spirit_forest',
+  purple_star_terrace: 'realm_thunder_sanctum',
+  divine_farmer_garden: 'realm_spirit_forest',
+  thunder_pool: 'realm_thunder_sanctum',
+  asura_battlefield: 'realm_volcanic_forge',
+  azure_luan_peak: 'realm_sword_pavilion',
+  azure_sea_gate: 'realm_abyssal_palace',
+  nine_nether_river: 'realm_nether_grotto',
+  heavenly_alchemy_peak: 'realm_volcanic_forge',
+  aurora_river: 'realm_frozen_abyss',
+  sun_ring_gate: 'realm_star_desert',
+  gods_hall: 'realm_jade_peak',
+  world_tree: 'realm_spirit_forest',
+  hanging_garden: 'realm_immortal_isle',
+  vulture_peak: 'realm_jade_peak',
+  naga_lake: 'realm_abyssal_palace',
+  dragon_descent_bay: 'realm_immortal_isle',
+  sunken_kingdom: 'realm_abyssal_palace',
+  thunderbird_tower: 'realm_thunder_sanctum',
+  feathered_cenote: 'realm_abyssal_palace',
+  golden_lake: 'realm_jade_peak',
+  sky_mirror: 'realm_nether_grotto',
+  dreamtime_rock: 'realm_star_desert',
+  polar_dragon_sleep: 'realm_frozen_abyss',
+  eye_of_sand: 'realm_star_desert',
+  mammoth_graveyard: 'realm_frozen_abyss',
+  sumeru_peak: 'realm_jade_peak',
+  great_lizard_isle: 'realm_immortal_isle',
+  thousand_pillar_sands: 'realm_star_desert',
+  bull_king_maze: 'realm_volcanic_forge',
+  silver_ape_forest: 'realm_spirit_forest',
+  aeon_stone_chasm: 'realm_thunder_sanctum',
+  lost_plateau: 'realm_nether_grotto',
+  basalt_water_city: 'realm_abyssal_palace',
+  under_ice_lake: 'realm_frozen_abyss',
+  singing_ice_gate: 'realm_frozen_abyss',
+  eternal_night_throne: 'realm_frozen_abyss',
+  feathered_sun_sanctum: 'realm_volcanic_forge',
+  white_wolf_peak: 'realm_frozen_abyss',
+  volcanic_frost_rift: 'realm_volcanic_forge',
+  east_wing_storm_eyrie: 'realm_thunder_sanctum',
+  giant_bear_totem_glade: 'realm_spirit_forest',
+  sunken_moon_mirror: 'realm_abyssal_palace',
+  mirage_bell_ruin: 'realm_star_desert',
+  obsidian_sun_crater: 'realm_volcanic_forge',
+  thousand_bell_grotto: 'realm_sword_pavilion',
+  jade_reef_labyrinth: 'realm_abyssal_palace',
+  emerald_serpent_cenote: 'realm_spirit_forest',
+  dream_monolith_mesa: 'realm_star_desert',
+});
+
+const REALM_ELEMENT_FALLBACK = Object.freeze({
+  gold: 'realm_jade_peak',
+  jade: 'realm_immortal_isle',
+  azure: 'realm_abyssal_palace',
+  crimson: 'realm_volcanic_forge',
+  violet: 'realm_nether_grotto',
+});
+
+export function realmArtCode(realm) {
+  if (!realm) return 'realm_jade_peak';
+  return REALM_ART_MAP[realm.code] ?? REALM_ELEMENT_FALLBACK[realm.element] ?? 'realm_jade_peak';
+}
+
 function realmRow(state, realm, celestial) {
   const isUnlocked = (state.cultivation?.realmTier ?? 0) >= realm.minRealmTier;
   const cooldown = cooldownDays(state, realm);
@@ -51,6 +145,7 @@ function realmRow(state, realm, celestial) {
     ],
     commands,
     title: realm.nameVi,
+    art: realmArtCode(realm),
     flag: isResonant ? { text: 'Cộng hưởng', tone: 'good' } : null,
     details: [
       { label: 'Tên cổ', value: realm.nameHan },

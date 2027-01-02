@@ -8,7 +8,7 @@
  *   module never advances `state.rngState` or the shared world-sim RNG.
  * - Pure ES2022, browser-safe, deterministic.
  */
-import { CITIES, FACTIONS } from '../../core/world-data.js';
+import { CITIES, CONTINENTS, FACTIONS, continentOfCityId, getConnectedCityIds } from '../../core/world-data.js';
 import { createRng } from '../../core/rng.js';
 import { DAYS_PER_YEAR, REALM_EXP_PER_YEAR, REALM_LIFESPAN_MAX } from '../../core/time-balance.js';
 import { DAO_PATHS, HERO_NPCS, findHero } from '../character-data.js';
@@ -16,16 +16,16 @@ import { cityName, currentDay, dateShort, ensureCollections, int, isCityId, push
 import { MAX_BONUS_POWER, deriveLifeStage, reconcileNpcArcs, trimLifeLog } from './npc-arcs.js';
 import { heroAgeAtCampaignStart, recordNpcLifeEvent } from '../companion/life-log.js';
 
-export const MAX_DYNAMIC_NPCS = 180;
-export const MAX_SPAWNS_PER_YEAR = 12;
-export const SECT_ROLE_TARGETS = Object.freeze({ leader: 1, elder: 2, inner: 3, outer: 4 });
+export const MAX_DYNAMIC_NPCS = 260;
+export const MAX_SPAWNS_PER_YEAR = 18;
+export const SECT_ROLE_TARGETS = Object.freeze({ leader: 1, elder: 3, inner: 4, outer: 6 });
 export const SECT_ROLES = Object.freeze(['leader', 'elder', 'inner', 'outer']);
 export const DYNAMIC_ID_BASE = 10001;
 /** Deceased dynamic NPCs kept for lineage history; older ones are pruned. */
 export const DECEASED_ARCHIVE_CAP = 24;
 /** Roaming rogue cultivators (no sect) seeded at start and the soft cap kept by yearly replenishment. */
-export const INITIAL_ROGUES = 12;
-export const ROGUE_TARGET = 36;
+export const INITIAL_ROGUES = 44;
+export const ROGUE_TARGET = 72;
 /** Life-log entries kept per dynamic NPC. */
 export const DYNAMIC_LIFE_LOG_CAP = 8;
 export const HEIR_GRADUATION_AGE = 18;
@@ -101,6 +101,49 @@ function campaignSeedOf(state, world) {
 
 function pick(rng, list) {
   return list[rng.nextInt(0, list.length - 1)];
+}
+
+function pickLeastPopulatedCity(rng, candidates, world) {
+  const counts = new Map();
+  for (const npc of world.dynamicNpcs) {
+    if (!npc.alive) continue;
+    const cityId = int(npc.cityId, 0);
+    counts.set(cityId, (counts.get(cityId) || 0) + 1);
+  }
+  let minCount = Infinity;
+  for (const city of candidates) minCount = Math.min(minCount, counts.get(city.id) || 0);
+  const least = candidates.filter((city) => (counts.get(city.id) || 0) === minCount);
+  return least.length ? pick(rng, least) : null;
+}
+
+function pickUnderpopulatedContinentCode(world) {
+  const livingCounts = new Map();
+  const cityCounts = new Map();
+  for (const city of CITIES) {
+    const code = continentOfCityId(city.id);
+    cityCounts.set(code, (cityCounts.get(code) || 0) + 1);
+  }
+  for (const npc of world.dynamicNpcs) {
+    if (!npc.alive) continue;
+    const code = continentOfCityId(int(npc.cityId, 0));
+    livingCounts.set(code, (livingCounts.get(code) || 0) + 1);
+  }
+  let selected = CONTINENTS[0]?.code;
+  let lowestRatio = Infinity;
+  for (const continent of CONTINENTS) {
+    const code = continent.code;
+    const cityCount = cityCounts.get(code) || 0;
+    const ratio = cityCount ? (livingCounts.get(code) || 0) / cityCount : Infinity;
+    if (ratio < lowestRatio) {
+      lowestRatio = ratio;
+      selected = code;
+    }
+  }
+  return selected;
+}
+
+function citiesForContinent(code) {
+  return CITIES.filter((city) => continentOfCityId(city.id) === code);
 }
 
 function heroAlive(state, heroId) {
@@ -242,7 +285,7 @@ export function spawnNextGenNpc(state, opts = {}) {
   let homeCityId = isCityId(opts.homeCityId) ? int(opts.homeCityId, 1) : 0;
   if (!homeCityId) {
     const seats = factionId > 0 ? factionCities(factionId, world) : [];
-    homeCityId = seats.length ? pick(rng, seats).id : CITIES[rng.nextInt(0, CITIES.length - 1)].id;
+    homeCityId = pickLeastPopulatedCity(rng, factionId > 0 && seats.length ? seats : CITIES, world)?.id ?? CITIES[0].id;
   }
   const daoPath = opts.daoPath && DAO_PATHS.some((p) => p.code === opts.daoPath) ? opts.daoPath : pick(rng, DAO_PATHS).code;
   const talent = opts.talent != null ? Math.max(1, Math.min(100, int(opts.talent, 60))) : 40 + rng.nextInt(0, 55);
@@ -334,7 +377,31 @@ export function ensureNpcPopulationState(state, dayIndexOpt = null) {
     seededAny = true;
   }
   if (seededAny && !world.dynamicNpcs.some((n) => !n.factionId)) {
-    for (let i = 0; i < INITIAL_ROGUES; i += 1) if (!spawnNextGenNpc(state, { dayIndex })) break;
+    let seeded = 0;
+    let seedFailed = false;
+    for (let continentIdx = 0; continentIdx < CONTINENTS.length; continentIdx += 1) {
+      const continent = CONTINENTS[continentIdx];
+      const contCities = citiesForContinent(continent.code);
+      for (let k = 0; k < 3; k += 1) {
+        if (seeded >= INITIAL_ROGUES) break;
+        const rRng = createRng(mixSeed(campaignSeedOf(state, world), 0x7067, continentIdx * 10 + k));
+        const homeCityId = pickLeastPopulatedCity(rRng, contCities, world)?.id;
+        if (!homeCityId || !spawnNextGenNpc(state, { dayIndex, homeCityId })) {
+          seedFailed = true;
+          break;
+        }
+        seeded += 1;
+      }
+      if (seedFailed || seeded >= INITIAL_ROGUES) break;
+    }
+    while (seeded < INITIAL_ROGUES) {
+      const contCode = pickUnderpopulatedContinentCode(world);
+      const contCities = citiesForContinent(contCode);
+      const rRng = createRng(mixSeed(campaignSeedOf(state, world), 0x7068, seeded));
+      const homeCityId = pickLeastPopulatedCity(rRng, contCities, world)?.id;
+      if (!homeCityId || !spawnNextGenNpc(state, { dayIndex, homeCityId })) break;
+      seeded += 1;
+    }
   }
   return world;
 }
@@ -549,8 +616,8 @@ export function reconcileWorldPopulation(state, dayIndex) {
   world.lastPopulationYear = year;
 
   let deaths = 0;
+  const rng = firstPass ? null : createRng(mixSeed(campaignSeedOf(state, world), 0xa11ce, year));
   if (!firstPass) {
-    const rng = createRng(mixSeed(campaignSeedOf(state, world), 0xa11ce, year));
     const artifacts = Array.isArray(world.npcArtifacts) ? world.npcArtifacts : [];
     for (const npc of world.dynamicNpcs) {
       if (!npc.alive) continue;
@@ -565,6 +632,12 @@ export function reconcileWorldPopulation(state, dayIndex) {
         markDeceased(npc, year, day);
         deaths += 1;
       }
+    }
+    for (const npc of world.dynamicNpcs) {
+      if (!npc.alive || (npc.factionId && npc.sectRole !== 'outer') || rng.next() >= 0.25) continue;
+      const cont = continentOfCityId(npc.cityId);
+      const sameContNeighbors = getConnectedCityIds(npc.cityId).filter((cid) => continentOfCityId(cid) === cont);
+      if (sameContNeighbors.length > 0) npc.cityId = pick(rng, sameContNeighbors);
     }
   }
 
@@ -599,7 +672,10 @@ export function reconcileWorldPopulation(state, dayIndex) {
   }
   let rogues = world.dynamicNpcs.filter((n) => n.alive && !n.factionId).length;
   while (rogues < ROGUE_TARGET && spawned < MAX_SPAWNS_PER_YEAR && !firstPass) {
-    if (!spawnNextGenNpc(state, { dayIndex: day })) break;
+    const contCode = pickUnderpopulatedContinentCode(world);
+    const contCities = citiesForContinent(contCode);
+    const homeCityId = pickLeastPopulatedCity(rng, contCities, world)?.id;
+    if (!homeCityId || !spawnNextGenNpc(state, { dayIndex: day, homeCityId })) break;
     rogues += 1;
     spawned += 1;
   }

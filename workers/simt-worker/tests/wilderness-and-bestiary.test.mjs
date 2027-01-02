@@ -66,8 +66,8 @@ test('11 Yêu tài (45-55) have beastpart category, wild source, webp icons, ori
   }
 });
 
-test('all 16 WILD_LAIRS cover all 11 continents and stand on land', () => {
-  assert.equal(WILD_LAIRS.length, 16);
+test('all 24 WILD_LAIRS cover all 11 continents and stand on land', () => {
+  assert.equal(WILD_LAIRS.length, 24);
   const coveredContinents = new Set(WILD_LAIRS.map((l) => l.continent));
   for (const c of CONTINENTS) {
     assert.ok(coveredContinents.has(c.code), `continent ${c.code} has no wild lair`);
@@ -134,7 +134,7 @@ test('wilderness 3-beat expedition runs cleanly with independent fog, bestiary t
 test('wildLairs hydrate cleanly between compact and full maps', () => {
   const e = newGame('wild_compact', 42);
   const atlas = getStaticWorldAtlas();
-  assert.equal(atlas.wildLairs.length, 16);
+  assert.equal(atlas.wildLairs.length, 24);
   const full = e.getMapScene();
   const compact = e.getMapScene(null, { compact: true });
   const hydrated = hydrateCompactMap(compact, atlas, null);

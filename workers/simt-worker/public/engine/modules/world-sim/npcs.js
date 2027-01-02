@@ -76,7 +76,7 @@ export function roamHeroes(state, world, rng, dayIndex) {
     const neighbors = neighborIds(current);
     const npcRealm = int(world.npcStates?.[npc.id]?.realmTier, 1);
     if (npcRealm >= 2 && rng.next() < 0.2 && CITIES.length > 60) {
-      // Higher-realm heroes occasionally cross overseas to the 10 outer continents (cities 61..132).
+      // Higher-realm heroes occasionally cross overseas to the 10 outer continents (cities 61..164).
       const outer = CITIES.filter((c) => c.id >= 61);
       if (outer.length) {
         const dest = outer[(npc.id + dayIndex + rng.nextInt(0, outer.length - 1)) % outer.length];

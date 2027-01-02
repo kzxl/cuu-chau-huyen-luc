@@ -48,7 +48,15 @@ export default {
     { code: 'sacred_chant_forest_honey_changed_taste', cityId: 116, titleVi: 'Mật rừng đổi vị', textVi: 'Ở Lối Người Lấy Mật, chiếc chum mật vừa mở đã có vị mằn mặn như nước triều. Người lấy mật định đổ bỏ, nhưng một cụ già bảo hổ thường bơi qua con lạch lúc nước lớn, để lại hơi mặn trên lá. Ngươi nhìn thấy dấu chân ướt dừng trước chum rồi quay về phía Miếu Thần Hổ.', choices: [
       { label: 'Đem mật về miếu', hintVi: 'Giữ phần mật lạ làm lễ vật, song người lấy mật mất một mẻ hàng.', okVi: 'Ngươi cùng người lấy mật mang chum đến miếu, đặt cạnh bát nước sạch thay lời kính trọng. Người coi miếu dùng mật nấu trà cho khách, còn chum mới được niêm lại chờ mùa khô. Giữa đám khách uống trà có người gánh muối, mở túi khoe một hạt xanh ngâm nước mãi không tan.', trace: 'sacred_chant_salt_under_polar_sky', gains: ['mercy'] },
       { label: 'Nếm thử một giọt', hintVi: 'Tự tìm lời giải, chấp nhận vị lạ và lời trách của người bán.', okVi: 'Ngươi nếm một giọt, nhận ra vị mặn đến từ nắp chum ngâm sát bến triều. Người lấy mật thôi sợ điềm dữ, rửa chum rồi chia phần mật còn dùng được cho bếp trại.', gains: ['insight'], check: { attr: 'wil', level: 'normal' }, failVi: 'Vị mặn khiến ngươi khát nước mà vẫn không rõ nguyên do. Người lấy mật đậy chum, đem hỏi người coi miếu trước khi quyết định.' }
-    ] }
+    ] },
+    { code: 'sacred_chant_vow_at_worry_free_grove', titleVi: 'Lời nguyện dưới tán vô ưu', cityId: 159, textVi: 'Ở Vô Ưu Lâm Trấn, một cây sa la trổ hoa trái mùa bên mái nhà thuốc. Người hái hoa muốn dâng cả cành lên am, còn cô bé chăm thuốc sợ cành trơ sẽ khiến chim non mất chỗ trú. Cánh hoa rơi không chạm đất, cứ lững lờ quanh chiếc bát nước đặt dưới hiên.', choices: [
+      { label: 'Hứng hoa làm thuốc', hintVi: 'Giữ dược tính quý, để cành cây được yên.', okVi: 'Ngươi đặt khay tre dưới hiên, hứng những cánh hoa tự rời cành. Cô bé pha chúng thành nước thơm cho người bệnh, còn chim non vẫn nép dưới tán lá xanh.', gains: ['mercy', 'insight'] },
+      { label: 'Dâng hoa lên am', hintVi: 'Tôn trọng lời nguyện của người hái hoa.', okVi: 'Ngươi cùng người hái đặt vài cánh hoa trước am, không bẻ thêm nhánh nào. Khói hương nhẹ bay qua mái, và người ấy hiểu lòng thành đôi khi nằm ở phần vừa đủ.', gains: ['renown'], check: { attr: 'pol', level: 'easy' }, failVi: 'Gió cuốn hoa khỏi khay trước khi đến am. Ngươi nhặt lại được vài cánh, còn người hái vui lòng để phần còn lại trên cành.' }
+    ] },
+    { code: 'sacred_chant_echo_beneath_bell_cliff', titleVi: 'Dư âm bên vách chuông', cityId: 160, textVi: 'Tại Vạn Chung Nhai Trấn, tiếng chuông chiều vọng xuống khe núi thành một âm ngân dài hơn thường lệ. Người giữ chuông nghĩ dây treo đã chùng; một lữ khách lại bảo vách đá đang đáp lời. Trên nền sân, bụi phấn trắng xếp thành vòng tròn quanh chiếc chày gỗ cũ.', choices: [
+      { label: 'Thử lại dây chuông', hintVi: 'Tìm nguyên do bằng tay nghề, giữ nhịp chuông quen thuộc.', okVi: 'Ngươi cùng người giữ chuông căng lại nút dây. Âm ngân trở nên trong trẻo, còn vòng phấn hóa ra dấu chân của người tập lễ đi quanh sân.', gains: ['insight'], check: { attr: 'int', level: 'normal' }, failVi: 'Nút dây trượt khỏi tay, khiến tiếng chuông ngân thêm một hồi. Người giữ chuông hẹn sửa khi có thêm ánh sáng.' },
+      { label: 'Ngồi nghe vách đá', hintVi: 'Để âm thanh tự kể chuyện mà không chạm vào pháp khí.', okVi: 'Ngươi ngồi yên đến khi tiếng ngân mỏng dần. Trong khoảng lặng, lữ khách kể rằng ông từng nghe tiếng chuông ấy tiễn người thân lên đường; người giữ chuông để ông ngồi thêm một khắc.', gains: ['rest', 'mercy'] }
+    ] },
   ],
   traces: [
     { code: 'sacred_chant_incense_above_the_clouds', titleVi: 'Mùi trầm vượt tầng mây', toCityId: 78, clueVi: 'Một thuyền hương cập bến mang theo mảnh vỏ cây ám mùi trầm, trên đó ghi rõ tên Tuệ Tinh Viên Thành. Người lái kể khói hương ở ấy từng xoắn thành hình một đóa sen, dù chẳng ai đốt lò.', arriveVi: 'Đến Tuệ Tinh Viên Thành, ngươi tìm thấy một sân thiên văn lặng gió, nơi người giữ đài đặt mảnh vỏ cây cạnh chiếc bát đồng. Khói từ nhang trầm mỏng dần rồi nghiêng về phía Phạm Âm, như nối hai miền bằng một con đường hương. Người giữ đài gửi lại cho ngươi lời nhắn: mỗi lần ngắm sao, hãy chừa một khoảng yên cho người đã khuất.', relic: 'sacred_chant_sleeping_sala_sprout' },
@@ -106,6 +114,8 @@ export default {
     'Tại {place}, người qua đường đặt bát nước bên hiên cho chim, rồi lặng lẽ tiếp tục cuộc hành trình.',
     'Gió sông lướt qua {place}, cuốn hương hoa đăng và tiếng mái chèo nhập vào một nhịp êm.',
     'Mưa bụi ghé {place} rồi tạnh nhanh, để lại trên đá những vệt sáng mỏng như nét khảm.',
-    'Chiều xuống ở {place}, một người thợ khe khẽ hát khi thu dọn đồ nghề, chẳng mong ai nghe thấy.'
+    'Chiều xuống ở {place}, một người thợ khe khẽ hát khi thu dọn đồ nghề, chẳng mong ai nghe thấy.',
+    'Hoa sa la lướt qua hiên {place}, đọng trên vai áo như một lời chúc bình an.',
+    'Tiếng chuông xa ngân qua {place}; gió khe núi khẽ nâng mùi hương trầm.'
   ]
 };
