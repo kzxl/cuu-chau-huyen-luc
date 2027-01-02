@@ -525,6 +525,14 @@ function applyConfigAction(cfg, parts) {
     const node = requireNode(a3);
     const slot = cfg.lanes[lane.key][idx];
     if (slot.nodeId === node.id) throw new SimError('qi_circuit.same_node', `${node.nameVi} đã nằm ở ${lane.nameVi} #${idx + 1}.`);
+    for (const otherLane of QI_LANES) {
+      for (let otherIdx = 0; otherIdx < SLOTS_PER_LANE; otherIdx += 1) {
+        if (otherLane.key === lane.key && otherIdx === idx) continue;
+        if (cfg.lanes[otherLane.key][otherIdx].nodeId === node.id) {
+          throw new SimError('qi_circuit.duplicate_node', `${node.nameVi} đã được khai tại ${otherLane.nameVi} #${otherIdx + 1}; mỗi huyệt vị chỉ đặt một ô.`);
+        }
+      }
+    }
     const prev = findAcupoint(slot.nodeId);
     slot.nodeId = node.id;
     return { laneKey: lane.key, messageVi: `Khai ${node.nameVi} tại ${lane.nameVi} #${idx + 1}${prev ? ` (thay ${prev.nameVi})` : ''}.` };
@@ -818,6 +826,13 @@ export function imprintQiLane(state, laneKey, snapshot) {
     return NODE_BY_ID.has(id) ? id : null;
   });
   if (!nodeIds.some(Boolean)) return false;
+  const placedIds = nodeIds.filter(Boolean);
+  if (new Set(placedIds).size !== placedIds.length) return false;
+  const current = readConfig(state.player.qiCircuit, playerOrigin(state));
+  for (const otherLane of QI_LANES) {
+    if (otherLane.key === lane.key) continue;
+    if (current.lanes[otherLane.key].some((slot) => slot.nodeId && placedIds.includes(slot.nodeId))) return false;
+  }
   const qc = ensureQiCircuit(state);
   qc.lanes[lane.key] = nodeIds.map((nodeId) => ({ nodeId, scarred: false, scarSource: '', temper: 0 }));
   return true;

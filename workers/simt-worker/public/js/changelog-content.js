@@ -1,8 +1,18 @@
-export const GAME_VERSION = '1.8.0';
+export const GAME_VERSION = '1.8.1';
 export const GAME_RELEASE_DATE = '2027-01-02';
-export const GAME_VERSION_LABEL = 'v1.8.0';
+export const GAME_VERSION_LABEL = 'v1.8.1';
 
-export const CHANGELOG_ENTRIES = Object.freeze([
+export const CHANGELOG_ENTRIES = Object.freeze([  Object.freeze({
+    version: '1.8.1', date: '2027-01-02', titleVi: 'Củng Cố Cân Bằng & Phân Bổ Điểm',
+    summaryVi: 'Khóa các lỗ hổng trùng huyệt và siết chặt chuyển trạng thái của bảo trợ chế tác.',
+    categories: Object.freeze({
+      fixed: Object.freeze([
+        'Chu Thiên Khí Đồ (qi-circuit.js): mỗi nút huyệt chỉ được đặt vào một ô duy nhất trên tất cả các lane, áp dụng cho cả place và imprintQiLane.',
+        'Bảo trợ chế tác (craft-renown.js): accept/decline chỉ nhận yêu cầu pending; deliver/deliver_flawed chỉ xử lý trạng thái active; abandon/compensate/haggle chỉ áp dụng khi pending hoặc active. Mỗi yêu cầu chỉ được haggle một lần và deliver xác minh số lượng vật phẩm trong túi trước khi trao thưởng.',
+        'Đồng bộ cache-bust tài nguyên tĩnh trong public/index.html lên ?v=89.'
+      ])
+    })
+  }),
   Object.freeze({
     version: '1.8.0', date: '2027-01-02', titleVi: 'Giao Diện RPG Đồng Bộ & Dễ Theo Dõi',
     summaryVi: 'Tinh chỉnh nhịp thị giác và điều hướng cho các màn hình RPG, giúp tiếp cận cổng Liệt Phùng, huyền cảnh và công pháp nhanh hơn.',

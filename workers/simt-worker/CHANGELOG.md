@@ -2,6 +2,12 @@
 
 All notable changes to Cửu Châu Huyền Lục are documented here. This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses semantic versioning.
 
+## [1.8.1] - 2027-01-02
+
+### Fixed
+- **Unique Qi Circuit Acupoints:** `qi-circuit.js` now prevents an acupoint node from occupying more than one slot across all lanes in both `place` and `imprintQiLane`.
+- **Craft Patronage State Guards:** `craft-renown.js` now requires `pending` for `accept`/`decline`, `active` for `deliver`/`deliver_flawed`, and `pending` or `active` for `abandon`/`compensate`/`haggle`. Each request can be haggled once, and `deliver` verifies owned bag quantity before granting rewards.
+- **Static Asset Cache Busting:** unified asset references in `public/index.html` at `?v=89`.
 ## [1.8.0] - 2027-01-02
 
 ### Changed
