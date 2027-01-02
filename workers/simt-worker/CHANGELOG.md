@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.2.0] - 2027-01-02
+
+### Added
+- **Support Seal Picker Overlay (`screen-renderer.js`, `ui-cohesion.css`, `mobile.css`)**: replaced the blind `<select>` dropdown with a pure-DOM card-grid overlay featuring category filters, grade badges (`Nhất Phẩm`–`Ngũ Phẩm`), full effect descriptions, corruption tradeoff notes, and direct Equip/Unequip/Upgrade/Corrupt buttons.
+- **Seal Progression, Drops & Corruption (`support-seals.js`)**: added `state.player.sealProgress` (`tier 1..5`, `copies`, `corrupted`), `grantSealDrop` on Rare/Ancient/Boss wins (Gates, Wilderness, Hard Bounties), `skill:seal:upgrade` (cash + artifactEssence, atomic check), and `skill:seal:corrupt` (deterministic 65% success via `hash32`, +30% potency / tradeoff).
+- **Allies, Passives, Tactics, Pause & Wooden Dummy (`battle-sim.js`, `combat.js`, `app.js`)**: added companion/beast/puppet turn participation with **Song Tu Hợp Kích** every 3 turns, constitution/meridian passives (`thunder_body`, `immortal_body`, `sword_heart`, `water_meridian`, `flame_blood`), 4 tactical stances, `isHeartDemon` Mirror Boss mode, `staminaMitigationPct` reduction on defeat, mid-battle Pause/Resume toggle, and read-only **Mộc Nhân Thí Kiếm** 10-turn DPS preview (`runWoodenDummySim`).
+- **i18n Coverage (`en`/`zh`)**: added English and Chinese DTO phrase translations for v2.0–v2.2 terminology.
+
+### Fixed
+- Fixed `hunts.js` checking `'blood_leech'` instead of `'regenerating_blood'`, and wired Spar settlement (`npc-interactions/sessions.js`) to emit a symmetrical `buildCombatClash` replay.
+- Unified static asset cache busting in `public/index.html` at `?v=94`.
+
 ## [2.1.0] - 2027-01-02
 
 ### Added

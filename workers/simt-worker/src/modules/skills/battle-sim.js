@@ -222,9 +222,12 @@ export function simulateTurnBattle({
     if (p.buffs.regen > 0) {
       const h = Math.min(p.maxHp - p.hp, p.buffs.regen);
       if (h > 0) { p.hp += h; totalHeal += h; }
-      if (playerPassives.includes('water_meridian')) { const r=Math.min(p.maxHp-p.hp,6); p.hp+=r; totalHeal+=r; }
-      if (playerPassives.includes('sword_heart')) p.buffs.sword_intent++;
     }
+    if (playerPassives.includes('water_meridian')) {
+      const r = Math.min(p.maxHp - p.hp, 6);
+      if (r > 0) { p.hp += r; totalHeal += r; }
+    }
+    if (playerPassives.includes('sword_heart')) p.buffs.sword_intent += 1;
     if (p.debuffs.burn > 0 || p.debuffs.poison > 0) {
       const dot = (p.debuffs.burn + p.debuffs.poison) * Math.max(2, Math.round(playerPower * 0.08));
       p.hp = Math.max(0, p.hp - dot);
@@ -301,8 +304,9 @@ export function simulateTurnBattle({
           }
           if (activeSeals.includes('convert_thunder')) {
             if (!triggered.includes('convert_thunder')) triggered.push('convert_thunder');
+            const shockPct = playerPassives.includes('thunder_body') ? 50 : 35;
             for (let s = 0; s < strikes; s += 1) {
-              if (rollChance(`p:thunder:${target.id}:${s}`, 35)) target.debuffs.shock = Math.min(5, target.debuffs.shock + 1);
+              if (rollChance(`p:thunder:${target.id}:${s}`, shockPct)) target.debuffs.shock = Math.min(5, target.debuffs.shock + 1);
             }
           }
           if (activeSeals.includes('convert_void')) {
@@ -394,7 +398,8 @@ export function simulateTurnBattle({
       e.battleQi = Math.min(80, (Number(e.battleQi) || 40) + 5);
       e.cooldown = Math.max(0, (Number(e.cooldown) || 0) - 1);
       if (e.debuffs.burn > 0 || e.debuffs.poison > 0) {
-        const dot = (e.debuffs.burn + e.debuffs.poison) * Math.max(2, Math.round(playerPower * 0.08));
+        const burnMult = e.debuffs.burn > 0 && playerPassives.includes('flame_blood') ? 1.15 : 1;
+        const dot = Math.round((e.debuffs.burn * burnMult + e.debuffs.poison) * Math.max(2, Math.round(playerPower * 0.08)));
         damageEnemy(e, dot, true);
         if (e.hp <= 0) continue;
       }

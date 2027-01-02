@@ -1,8 +1,18 @@
-export const GAME_VERSION = '2.1.0';
+export const GAME_VERSION = '2.2.0';
 export const GAME_RELEASE_DATE = '2027-01-02';
-export const GAME_VERSION_LABEL = 'v2.1.0';
+export const GAME_VERSION_LABEL = 'v2.2.0';
 
 export const CHANGELOG_ENTRIES = Object.freeze([
+  Object.freeze({
+    version: '2.2.0', date: '2027-01-02', titleVi: 'Bảng Chọn Phụ Ấn, Tinh Luyện, Đồng Đội & Mộc Nhân',
+    summaryVi: 'Thay dropdown Phụ Ấn bằng bảng chọn có mô tả chi tiết, thêm tinh luyện/Dị Hóa, đồng đội trợ chiến, Mộc Nhân Thí Kiếm và bổ sung i18n Anh/Trung.',
+    categories: Object.freeze({ added: Object.freeze([
+      'Bảng chọn Phụ Ấn thuần DOM với bộ lọc nhóm, phẩm cấp Nhất Phẩm → Ngũ Phẩm, mô tả tác dụng chi tiết, Khảm/Tháo/Nâng/Dị Hóa trực tiếp.',
+      'Rơi bản sao Phụ Ấn từ Quái Hiếm/Cổ Yêu/Boss (Liệt Phùng, Hoang Dã, Truy Nã Khó) và tinh luyện Dị Hóa (+30% uy lực kèm đánh đổi).',
+      'Đồng Hành, Linh Thú, Khôi Lỗi trợ chiến theo hiệp + Song Tu Hợp Kích, nội tại Thể Chất, Chiến Thuật Thực Chiến, nút Tạm dừng giữa trận và Mộc Nhân Thí Kiếm.',
+      'Nối Tỷ Thí (Spar) vào battleSim, giảm mất thể lực theo hồi/thuẫn thực chiến, sửa lỗi regenerating_blood ở Truy Nã, bổ sung từ điển en/zh cho v2.0–v2.2.'
+    ]) })
+  }),
   Object.freeze({
     version: '2.1.0', date: '2027-01-02', titleVi: 'Đại Tu Thực Chiến Đa Hiệp & Phụ Ấn',
     summaryVi: 'Mở rộng chiến đấu nhiều hiệp, socket Phụ Ấn và hoàn thiện hiệu ứng trạng thái.',

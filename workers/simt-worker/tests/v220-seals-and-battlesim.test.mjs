@@ -4,13 +4,13 @@ import { SUPPORT_SEALS, getSealProgress, hydrateSupportSealCatalog, grantSealDro
 import { simulateTurnBattle, runWoodenDummySim } from '../src/modules/skills/battle-sim.js';
 
 test('seal progress, hydration, drops and upgrades preserve tier-one catalog', () => {
-  const state={meta:{seed:4},clock:{dayIndex:0},player:{workshop:{artifactEssence:20},liquidCash:1000}};
+  const state={meta:{seed:4},clock:{dayIndex:0},ledger:{liquid:1000,safe:0,entries:[]},player:{workshop:{artifactEssence:20}}};
   assert.equal(SUPPORT_SEALS.length,12); assert.equal(getSealProgress(state,'multistrike').tier,1);
   assert.equal(hydrateSupportSealCatalog(state).length,12);
   const rng=state.rngState; for(let i=0;i<3;i++) grantSealDrop(state,'stable'); assert.equal(state.rngState,rng);
   executeSupportSealCommand(state,'skill:seal:upgrade:multistrike'); assert.equal(state.player.sealProgress.multistrike.tier,2);
-  state.player.workshop.artifactEssence=0; const cash=state.player.liquidCash;
-  assert.throws(()=>executeSupportSealCommand(state,'skill:seal:upgrade:multistrike')); assert.equal(state.player.liquidCash,cash);
+  state.player.workshop.artifactEssence=0; const cash=state.ledger.liquid;
+  assert.throws(()=>executeSupportSealCommand(state,'skill:seal:upgrade:multistrike')); assert.equal(state.ledger.liquid,cash);
 });
 
 test('corruption deterministic and battle hooks produce bounded results', () => {

@@ -32,7 +32,10 @@ export function getSealProgress(state, sealId) {
   const scaleMult = Number((1 + (tier - 1) * 0.15 + (corrupted ? 0.3 : 0)).toFixed(2));
   return { tier, rankLabelVi, corrupted, copies, scaleMult, scaledDescVi: `${seal.descVi} [${rankLabelVi} · ×${scaleMult}]${corrupted ? ' · Dị Hóa (+30%, hao +4 khí)' : ''}`, categoryLabelVi: CATEGORY_LABELS_VI[seal.category] || seal.category, upgradeCost: { cash: 120 * tier, essence: 4 * tier }, canUpgrade: tier < 5, canCorrupt: tier >= 3 && !corrupted, corruptTradeoffVi: corrupted ? 'Dị Hóa: +30% uy lực ấn, hao +4 chiến khí / -6% HP tối đa.' : '' };
 }
-export const hydrateSupportSealCatalog = (state) => SUPPORT_SEALS.map((s) => ({ ...s, progress: getSealProgress(state, s.id) }));
+export const hydrateSupportSealCatalog = (state) => SUPPORT_SEALS.map((s) => {
+  const progress = getSealProgress(state, s.id);
+  return { ...s, ...progress, progress };
+});
 export function grantSealDrop(state, seed, { rarity = 'rare', isBoss = false } = {}) {
   if (!isBoss && rarity !== 'rare' && rarity !== 'ancient') return null;
   const player = state?.player; if (!player) return null;

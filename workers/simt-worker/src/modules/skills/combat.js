@@ -44,8 +44,8 @@ export function derivePlayerCombatPassives(state) {
 
 export function computeSealPowerEdge(state) {
   const progress = state?.player?.sealProgress;
-  const seals = Array.isArray(progress) ? progress : Object.values(progress || {}).flatMap((v) => Array.isArray(v) ? v : [v]);
-  const edge = seals.reduce((sum, item) => sum + (Number(item?.level ?? item?.upgradeLevel ?? 0) > 0 ? 2 : 0) + (item?.corrupted ? 1 : 0), 0);
+  const seals = Array.isArray(progress) ? progress : Object.values(progress || {}).flatMap((v) => (Array.isArray(v) ? v : [v]));
+  const edge = seals.reduce((sum, item) => sum + Math.max(0, (Number(item?.tier) || 1) - 1) * 1 + (item?.corrupted ? 2 : 0), 0);
   return Math.max(0, Math.min(18, edge));
 }
 

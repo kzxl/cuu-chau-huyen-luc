@@ -762,6 +762,10 @@ function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutR
   session.loot.cash += cashGain;
   session.loot.exp += expGain;
   if (monsterMods.count > 0) notes.push(`[${monsterMods.rarityVi} · Rơi ×${lootScaling.quantityMult.toFixed(2)}]`);
+  if (monsterMods.rarity === 'rare' || monsterMods.rarity === 'ancient') {
+    const sealDrop = grantSealDrop(state, `${state?.meta?.seed ?? 1}:wild:${session.id ?? session.step}:${state?.clock?.dayIndex ?? 0}`, { rarity: monsterMods.rarity, isBoss: false });
+    if (sealDrop?.noteVi) notes.push(sealDrop.noteVi);
+  }
   if (lootScaling.bonusEssence > 0) {
     state.player.workshop = { ...(state.player.workshop || {}), artifactEssence: (Number(state.player.workshop?.artifactEssence) || 0) + lootScaling.bonusEssence };
     notes.push(`+${lootScaling.bonusEssence} Khí Tinh Hoa`);
