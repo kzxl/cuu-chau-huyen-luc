@@ -20,6 +20,35 @@ import { getAllSkillSupportSeals } from './support-seals.js';
 import { computeMethodBonuses } from '../cultivation-methods.js';
 import { getQiCircuitSkillOverride } from '../qi-circuit.js';
 
+export function deriveBattleAllies(state) {
+  const out = [];
+  const companionId = String(state?.companion?.npcId ?? '');
+  for (const member of Array.isArray(state?.party?.members) ? state.party.members : []) {
+    if (!member || member.alive === false || Number(member.hp ?? 1) <= 0) continue;
+    out.push({ ...member, isDaoCompanion: Boolean(companionId && String(member.npcId ?? member.id ?? '') === companionId) });
+  }
+  for (const beast of Array.isArray(state?.spiritBeasts) ? state.spiritBeasts : []) {
+    if (beast && (beast.deployed || beast.active)) out.push({ ...beast, isSpiritBeast: true });
+  }
+  for (const puppet of [...(Array.isArray(state?.player?.puppets) ? state.player.puppets : []), ...(Array.isArray(state?.player?.soulPuppets) ? state.player.soulPuppets : [])]) {
+    if (puppet && (puppet.deployed || puppet.active)) out.push({ ...puppet, isPuppet: true });
+  }
+  return out;
+}
+
+export function derivePlayerCombatPassives(state) {
+  const values = [state?.player?.constitution, state?.cultivation?.daoPath, ...(Array.isArray(state?.player?.qiCircuit?.lanes) ? state.player.qiCircuit.lanes : [])];
+  const text = values.map((v) => typeof v === 'string' ? v : (v?.id ?? v?.code ?? v?.key ?? '')).join(' ').toLowerCase();
+  return ['thunder_body', 'immortal_body', 'sword_heart', 'water_meridian', 'flame_blood'].filter((code) => text.includes(code));
+}
+
+export function computeSealPowerEdge(state) {
+  const progress = state?.player?.sealProgress;
+  const seals = Array.isArray(progress) ? progress : Object.values(progress || {}).flatMap((v) => Array.isArray(v) ? v : [v]);
+  const edge = seals.reduce((sum, item) => sum + (Number(item?.level ?? item?.upgradeLevel ?? 0) > 0 ? 2 : 0) + (item?.corrupted ? 1 : 0), 0);
+  return Math.max(0, Math.min(18, edge));
+}
+
 export function resolveBiomeElement(city, gateElement = null) {
   const gateMapped = gateElement ? GATE_ELEMENT_MAP[String(gateElement).toLowerCase()] : null;
   if (gateMapped) return gateMapped;
@@ -454,6 +483,10 @@ export function buildCombatClash(state, {
     playerEndHpHint: playerBlood?.after ?? null,
     equippedSkills: equipped,
     skillSeals: getAllSkillSupportSeals(state),
+    sealProgress: state?.player?.sealProgress || {},
+    allies: deriveBattleAllies(state),
+    playerPassives: derivePlayerCombatPassives(state),
+    tacticalPlan: state?.player?.tacticalPlan || null,
     daoPath: state?.cultivation?.daoPath || '',
     enemies: normalized,
     monsterMods: mitigation?.monsterMods || null,

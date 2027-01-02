@@ -20,6 +20,7 @@ import { rollRecipeScrollDrop } from './recipe-scrolls.js';
 import { applyDaoCombatTechnique, computeCombatBreakdown, daoCombatTechnique, formatDaoCombatNote, scaleDaoCombatFatigue } from './character-power.js';
 import { computeCombatAffixModifiers } from './crafting-affixes.js';
 import { computeMonsterLootScaling, rollMonsterMods } from './monster-mods.js';
+import { grantSealDrop } from './skills/support-seals.js';
 import {
   ELEMENT_LABELS_VI,
   applyLoseFatigueCut,
@@ -723,7 +724,8 @@ function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutR
     if (resBonuses.defeatFatigueCut > 0) failFatigue = Math.max(1, failFatigue - resBonuses.defeatFatigueCut);
     if (fieldFormation.active) failFatigue = Math.max(0, failFatigue - fieldFormation.defeatFatigueCut);
     state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + scaleFatigueGain(state, failFatigue));
-    state.player.stamina = Math.max(0, (state.player.stamina || 0) - 14);
+    const staminaLoss = Math.max(1, Math.round(14 * (1 - Math.max(0, Math.min(45, Number(clash?.battleSim?.staminaMitigationPct) || 0)) / 100)));
+    state.player.stamina = Math.max(0, (state.player.stamina || 0) - staminaLoss);
     if (session.danger >= 3 && !fieldFormation.woundDowngrade) {
       resolveDefeatWound(state, 'minor', `bại trận tại ${session.titleVi}`);
     }
