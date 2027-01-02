@@ -15,6 +15,8 @@ test('game UI deck renderer uses safe DOM APIs and exposes the section contract'
   assert.deepEqual([...js.matchAll(/^import\s+(.+?)\s+from\s+'([^']+)'\s*;?$/gm)].map((match) => [match[1], match[2]]), [['{ el, creatureArt }', './dom-utils.js']]);
   assert.doesNotMatch(js, /screen-renderer\.js/);
   assert.match(js, /creatureArt/);
+  assert.match(js, /const btn = renderer\.createLocateBtn\(row\);\s*if \(btn\) host\.appendChild\(btn\);/);
+  assert.doesNotMatch(js, /createLocateBtn\(row\.focusCityId\)/);
 });
 
 test('game UI deck styles use tokens and accessible motion and controls', async () => {
