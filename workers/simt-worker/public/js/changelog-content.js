@@ -1,8 +1,18 @@
-export const GAME_VERSION = '2.3.0';
+export const GAME_VERSION = '2.4.0';
 export const GAME_RELEASE_DATE = '2027-01-02';
-export const GAME_VERSION_LABEL = 'v2.3.0';
+export const GAME_VERSION_LABEL = 'v2.4.0';
 
 export const CHANGELOG_ENTRIES = Object.freeze([
+  Object.freeze({
+    version: '2.4.0', date: '2027-01-02', titleVi: 'Kỳ Ngộ Trường Thiên & Tông Môn Tranh Bá Linh Mạch',
+    summaryVi: 'Mở rộng thế giới với 5 mạch truyện dài rẽ nhánh Chính/Ma/Tiêu Dao và đại chiến chiếm giữ 13 Linh Mạch toàn cầu.',
+    categories: Object.freeze({ added: Object.freeze([
+      '5 tuyến Kỳ Ngộ Trường Thiên (5 chương/tuyến) gắn liền thế lực & Du Hiệp: Kiếm Trủng Bách Niên, Huyết Nguyệt Cổ Điện, Đan Tông Nội Loạn, Lôi Hải Bí Cảnh, Thiên Đạo Luân Hồi Ấn.',
+      'Rẽ nhánh Chính Đạo / Ma Đạo / Tiêu Dao tác động trực tiếp linh thạch, tu vi, tâm ma, nhân quả và rơi Phụ Ấn cổ khi hoàn tất chương 5.',
+      'Tông Môn Tranh Bá Linh Mạch trên 13 Linh Mạch thế giới: điều đồng đội tranh đoạt qua battleSim, gia cố phòng thủ và thu hoạch linh thạch + linh khí hằng ngày.',
+      'Bổ sung bản dịch en/zh cho toàn bộ tính năng v2.3–v2.4 và đồng bộ cache ?v=96.'
+    ]) })
+  }),
   Object.freeze({
     version: '2.3.0', date: '2027-01-02', titleVi: 'Cấu Hình Chiến Đấu, Thông Thiên Tháp, Tâm Ma & Âm Thanh',
     summaryVi: 'Thêm 3 bộ lưu cấu hình, leo tháp vô hạn kèm Cược Tầng, boss phản chiếu Tâm Ma Hóa Thân và âm thanh thực chiến Web Audio.',

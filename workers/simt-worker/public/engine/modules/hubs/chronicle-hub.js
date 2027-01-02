@@ -1,6 +1,7 @@
 /** World chronicle hub screen: Đại Hội, Dị Văn Lục, Kỳ quan, Hang Ổ, Bách Khoa Quái, Xếp hạng & Biên niên. */
 import { formatInt } from '@kzxl/zerojs/text';
 import { renderHomageEventsSection } from '../wanderers-easter.js';
+import { getStoryArcsView } from '../story-arcs.js';
 import { renderFarmMasterySection } from '../farm-systems.js';
 import { renderWeaponLegendsSection } from '../gear-provenance.js';
 import { payLiquid } from '../../core/ledger.js';
@@ -301,6 +302,7 @@ export function renderChronicleHub(state) {
 
   return {
     screenId: 'world.chronicle',
+    storyArcs: getStoryArcsView(state),
     title: 'Phong Vân & Niên Giám',
     statusLine: `${rankLabel} · ${rankings.statusLine}`,
     recommendation: '',

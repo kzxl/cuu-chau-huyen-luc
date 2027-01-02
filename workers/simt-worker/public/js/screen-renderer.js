@@ -543,6 +543,7 @@ export class ScreenRenderer {
           if (!branch) continue;
           const button = el('button', 'btn btn-sm btn-ghost', choice.labelVi || choice.titleVi || choice.nameVi || branch);
           button.type = 'button';
+          button.disabled = Boolean(arc.completed);
           button.addEventListener('click', () => this.triggerCommand({ id: `story:advance:${arc.id}:${branch}` }));
           choiceRow.append(button, el('span', 'story-choice-hint', choice.hintVi || ''));
         }
