@@ -28,7 +28,7 @@ import { computeHeavenlyBoardBonuses } from './heavenly-board.js';
 import { hash32 } from './skills/catalog.js';
 import { FORGE, bindForgeDiscipline } from './crafting/forge-discipline.js';
 import { TALISMAN, bindTalismanDiscipline } from './crafting/talisman-discipline.js';
-import { normalizeAffixEntry, maxAffixBudgetsForGrade, computeExtendedAffixBonuses, reforgeAffixSide, toggleAffixLock, upgradeAffixTier, purgeAffix } from './crafting-affixes.js';
+import { formatAffixSummaryVi, normalizeAffixEntry, maxAffixBudgetsForGrade, computeExtendedAffixBonuses, reforgeAffixSide, toggleAffixLock, upgradeAffixTier, purgeAffix } from './crafting-affixes.js';
 
 const TALISMAN_OUTPUT_IDS = new Set([17, 28, 39, 40, 41, 42, 43, 44]);
 const SALVAGE_CATEGORIES = new Set(['weapon', 'armor', 'mount', 'talisman', 'ring', 'belt', 'treasure']);
@@ -260,8 +260,11 @@ export function ensureWorkshopState(state) {
       continue;
     }
     const arr = ws.slotAffixes[key];
-    if (arr.length > 6 || arr.some((id) => !(typeof id === 'string' ? AFFIX_BY_ID.has(id) : normalizeAffixEntry(id)))) {
-      ws.slotAffixes[key] = arr.filter((id) => (typeof id === 'string' ? AFFIX_BY_ID.has(id) : normalizeAffixEntry(id))).slice(0, 6);
+    const isValidAffix = (id) => (typeof id === 'string'
+      ? (AFFIX_BY_ID.has(id) || Boolean(normalizeAffixEntry(id)))
+      : Boolean(normalizeAffixEntry(id)));
+    if (arr.length > 6 || arr.some((id) => !isValidAffix(id))) {
+      ws.slotAffixes[key] = arr.filter(isValidAffix).slice(0, 6);
     }
   }
   if (!ws.reforgeCounts || typeof ws.reforgeCounts !== 'object') ws.reforgeCounts = {};
@@ -1144,7 +1147,13 @@ export function renderArtifactCraftSection(state) {
     const item = findItem(eq[slot.key]);
     const list = ws.slotAffixes[slot.key] ?? [];
     // `index` is the position in the raw slotAffixes array, so reforge commands always hit the right line.
-    const affixes = list.map((id, i) => ({ ...AFFIX_BY_ID.get(id), index: i })).filter((a) => a.id);
+    const affixes = list.map((raw, i) => {
+      const legacy = typeof raw === 'string' ? AFFIX_BY_ID.get(raw) : AFFIX_BY_ID.get(raw?.id);
+      const normalized = normalizeAffixEntry(raw);
+      if (legacy) return { ...legacy, index: i };
+      if (!normalized) return null;
+      return { ...normalized, nameVi: normalized.nameVi || normalized.id, summaryVi: formatAffixSummaryVi(normalized), tierVi: normalized.tierVi || `T${normalized.tier ?? 1}`, index: i };
+    }).filter(Boolean);
     const commands = [];
     if (list.length < cap) {
       commands.push({ id: `workshop:imprint:${slot.key}`, label: 'Khắc Khí Văn', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '10 Tinh Hoa · 80 LT' });

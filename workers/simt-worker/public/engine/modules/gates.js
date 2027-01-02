@@ -17,6 +17,8 @@ import { awardGuildXp } from './guilds.js';
 import { riskCompanion, sharePartyLoot } from './party.js';
 import { rollRecipeScrollDrop } from './recipe-scrolls.js';
 import { applyDaoCombatTechnique, computeCombatBreakdown, daoCombatTechnique, formatDaoCombatNote, scaleDaoCombatFatigue } from './character-power.js';
+import { computeCombatAffixModifiers } from './crafting-affixes.js';
+import { computeMonsterLootScaling, rollMonsterMods } from './monster-mods.js';
 import {
   applyLoseFatigueCut,
   applySupportSkillEffect,
@@ -481,19 +483,32 @@ export function refreshGateView(state, session) {
   session.choices = choices;
   const biomeElement = resolveBiomeElement(findCity(session.anchorCityId), session.element) || 'thổ';
   const sightThreat = Math.max(1, session.threat + (session.step - 1) * 8);
+  const sightEnemies = buildGateEncounter(state, session, sightThreat);
+  const modSeed = `${state?.meta?.seed ?? 1}:gate:${session.gateId ?? 0}:${session.step}:${session.rank ?? 'E'}:${session.isRedGate ? 1 : 0}`;
+  const monsterMods = rollMonsterMods({
+    seed: modSeed,
+    danger: session.danger,
+    isBoss: session.step >= 3,
+    isElite: sightEnemies.some((e) => e.role === 'elite'),
+    isRedGate: session.isRedGate,
+  });
+  const lootScaling = computeMonsterLootScaling(monsterMods, computeCombatAffixModifiers(state));
   session.foeSight = buildFoeSight({
-    enemies: buildGateEncounter(state, session, sightThreat),
+    enemies: sightEnemies,
     defense: buildEnemyDefenseProfile({
       danger: session.danger,
       element: biomeElement,
       isBoss: session.step >= 3,
       isRedGate: session.isRedGate,
+      monsterMods,
     }),
     threat: sightThreat,
     appraisalLevel: appraisalProgress(state).level,
     estimatePower: power,
     eyeOpened: computeTitleBonuses(state).appraisalCutPct > 0,
     titleVi: session.step >= 3 ? 'Yêu Vương' : `Yêu vật tầng ${session.step}`,
+    monsterMods,
+    lootScaling,
   });
 }
 
@@ -772,11 +787,21 @@ export function actGate(state, choiceKeyRaw) {
     ? (computeFlameCombatBonus(state, autoSkill?.element ?? null).combatBonus || 0)
     : 0;
   const myPower = computeCombatBreakdown(state, { withParty: true }).total + powerBonus + (fieldFormation?.active ? fieldFormation.combatBonus : 0) + (daoEffect?.powerDelta ?? 0) + autoSkillBonus + elementalDelta + (beastSupport?.synergyPower || 0) + flameBonus + roll(state, 1, 20);
+  const gateModSeed = `${state?.meta?.seed ?? 1}:gate:${session.gateId ?? 0}:${session.step}:${session.rank ?? 'E'}:${session.isRedGate ? 1 : 0}`;
+  const monsterMods = rollMonsterMods({
+    seed: gateModSeed,
+    danger: session.danger,
+    isBoss: session.step >= 3,
+    isElite: enemies.some((e) => e.role === 'elite'),
+    isRedGate: session.isRedGate,
+  });
+  const playerAttackMods = computeCombatAffixModifiers(state);
+  const lootScaling = computeMonsterLootScaling(monsterMods, playerAttackMods);
   const mitigation = isCombatAction
     ? resolveCombatMitigation({
       rawPlayerPower: myPower,
       rawEnemyThreat: threshold,
-      enemyDefense: buildEnemyDefenseProfile({ danger: session.danger, element: biomeElement || 'thổ', isBoss: session.step >= 3, isRedGate: session.isRedGate }),
+      enemyDefense: buildEnemyDefenseProfile({ danger: session.danger, element: biomeElement || 'thổ', isBoss: session.step >= 3, isRedGate: session.isRedGate, monsterMods }),
       playerDefense: buildPlayerDefenseProfile(state, {
         targetElement: biomeElement || 'thổ',
         autoSkill,
@@ -789,6 +814,8 @@ export function actGate(state, choiceKeyRaw) {
       }),
       skillElement: autoSkill?.element ?? null,
       secondaryElement: autoSkill?.secondaryElement ?? null,
+      attackMods: playerAttackMods,
+      monsterMods,
     })
     : null;
   const win = guaranteed || (mitigation ? mitigation.win : myPower >= threshold);
@@ -879,7 +906,35 @@ export function actGate(state, choiceKeyRaw) {
   }
 
   // Floor victory!
-  session.loot.cash += Math.round(session.baseCash * 0.25 * (daoEffect?.extraCashMult ?? 1));
+  const victoryModNotes = [];
+  if (isCombatAction) {
+    if (monsterMods.count > 0) victoryModNotes.push(`[${monsterMods.rarityVi} · Rơi ×${lootScaling.quantityMult.toFixed(2)}]`);
+    if (lootScaling.bonusEssence > 0) {
+      state.player.workshop = { ...(state.player.workshop || {}), artifactEssence: (Number(state.player.workshop?.artifactEssence) || 0) + lootScaling.bonusEssence };
+      victoryModNotes.push(`+${lootScaling.bonusEssence} Khí Tinh Hoa`);
+    }
+    if (playerAttackMods.leechHpPct > 0) {
+      const maxStamina = Math.max(1, Number(state.player?.maxStamina ?? 120));
+      const curStamina = Math.max(0, Number(state.player?.stamina ?? maxStamina));
+      const heal = Math.max(1, Math.round((mitigation?.effectivePlayerDamage ?? myPower) * playerAttackMods.leechHpPct / 100));
+      const nextStamina = Math.min(maxStamina, curStamina + heal);
+      state.player.stamina = nextStamina;
+      if (typeof state.player?.hp === 'number') {
+        const maxHp = Math.max(1, Number(state.player?.maxHp ?? maxStamina));
+        state.player.hp = Math.min(maxHp, Math.max(0, state.player.hp) + heal);
+      }
+      if (nextStamina > curStamina) victoryModNotes.push(`Hấp huyết +${nextStamina - curStamina}`);
+    }
+    if (playerAttackMods.qiOnKill > 0 && state.cultivation) {
+      const maxQi = Math.max(1, Number(state.cultivation.maxSpiritQi ?? 30));
+      const curQi = Math.max(0, Number(state.cultivation.spiritQi) || 0);
+      const nextQi = Math.min(maxQi, curQi + playerAttackMods.qiOnKill);
+      state.cultivation.spiritQi = nextQi;
+      if (nextQi > curQi) victoryModNotes.push(`+${nextQi - curQi} linh khí`);
+    }
+  }
+  const victoryTail = `${fightTail}${victoryModNotes.length ? ` · ${victoryModNotes.join(' · ')}` : ''}`;
+  session.loot.cash += Math.round(session.baseCash * 0.25 * (daoEffect?.extraCashMult ?? 1) * (isCombatAction ? lootScaling.quantityMult : 1));
   session.loot.exp += Math.round(session.baseExp * 0.25);
   if (session.step < 3) {
     pushSessionBeat(session, {
@@ -892,7 +947,7 @@ export function actGate(state, choiceKeyRaw) {
         win: true,
         stamina: state.player.stamina,
         maxStamina: state.player.maxStamina,
-        notes: progressNotes,
+        notes: [...progressNotes, ...victoryModNotes],
       }),
     });
     session.step += 1;
@@ -900,7 +955,7 @@ export function actGate(state, choiceKeyRaw) {
       ? `Chạm trán Yêu Vương Đàn Chủ của ${session.titleVi}! Trảm hạ nó để phong ấn khe nứt!`
       : `Tiến sâu vào Hành Lang Liệt Phùng. Uy áp yêu khí đậm đặc hơn!`;
     refreshGateView(state, session);
-    return withClash({ message: `Vượt tầng ${session.step - 1}, tiến sang tầng ${session.step}!${fightTail}`, daysAdvanced: 0 });
+    return withClash({ message: `Vượt tầng ${session.step - 1}, tiến sang tầng ${session.step}!${victoryTail}`, daysAdvanced: 0 });
   }
 
   // Boss defeated!
@@ -908,8 +963,11 @@ export function actGate(state, choiceKeyRaw) {
   session.loot.items.push({ id: session.coreItemId, qty: coreQty });
   const anchor = findCity(session.anchorCityId);
   if (anchor?.resourceNodes?.[0]) {
-    session.loot.items.push({ id: anchor.resourceNodes[0], qty: 1 });
+    const extraBonus = isCombatAction && lootScaling.extraDropChance > 0 && ((hash32(`${gateModSeed}|extra_drop`) % 1000) / 1000) < lootScaling.extraDropChance ? 1 : 0;
+    session.loot.items.push({ id: anchor.resourceNodes[0], qty: 1 + extraBonus });
+    if (extraBonus) victoryModNotes.push(`Rơi thêm +1 ${findItem(anchor.resourceNodes[0])?.nameVi || 'vật liệu'}`);
   }
+  const finalTail = `${fightTail}${victoryModNotes.length ? ` · ${victoryModNotes.join(' · ')}` : ''}`;
 
   if (session.hasDoubleDungeon) {
     session.step = 4;
@@ -924,10 +982,10 @@ export function actGate(state, choiceKeyRaw) {
       deltaVi: `+${coreQty} ${findItem(session.coreItemId)?.nameVi}`
     });
     refreshGateView(state, session);
-    return withClash({ message: `Hạ gục Yêu Vương! Bất ngờ phát hiện Cảnh Trung Cảnh!${fightTail}`, daysAdvanced: 0 });
+    return withClash({ message: `Hạ gục Yêu Vương! Bất ngờ phát hiện Cảnh Trung Cảnh!${finalTail}`, daysAdvanced: 0 });
   }
 
-  return withClash(settleGateRewards(state, sim, session, true, `Thu ${coreQty} ${findItem(session.coreItemId)?.nameVi}!${fightTail}`));
+  return withClash(settleGateRewards(state, sim, session, true, `Thu ${coreQty} ${findItem(session.coreItemId)?.nameVi}!${finalTail}`));
 }
 
 /** 6 bespoke ink-wash gate portal archetypes in public/assets/scenes/realms/. */

@@ -9,18 +9,18 @@ const read = (path) => readFile(new URL(path, root), 'utf8');
 
 test('package version matches the browser changelog source', async () => {
   assert.equal(JSON.parse(await read('package.json')).version, GAME_VERSION);
-  assert.equal(GAME_VERSION, '1.8.1');
+  assert.equal(GAME_VERSION, '1.9.0');
   assert.equal(GAME_RELEASE_DATE, '2027-01-02');
-  assert.equal(GAME_VERSION_LABEL, 'v1.8.1');
+  assert.equal(GAME_VERSION_LABEL, 'v1.9.0');
 });
 
 test('English changelog documents all supported releases', async () => {
   const text = await read('CHANGELOG.md');
-  for (const version of ['1.8.1', '1.8.0', '1.7.0', '1.6.0', '1.5.2', '1.5.1', '1.5.0', '1.4.0', '1.3.0', '1.2.0', '1.1.0', '1.0.0', '0.5.0']) assert.match(text, new RegExp(version.replaceAll('.', '\\.')));
+  for (const version of ['1.9.0', '1.8.1', '1.8.0', '1.7.0', '1.6.0', '1.5.2', '1.5.1', '1.5.0', '1.4.0', '1.3.0', '1.2.0', '1.1.0', '1.0.0', '0.5.0']) assert.match(text, new RegExp(version.replaceAll('.', '\\.')));
 });
 
 test('browser changelog entries are newest-first and use permitted language', () => {
-  assert.deepEqual(CHANGELOG_ENTRIES.map(({ version }) => version), ['1.8.1', '1.8.0', '1.7.0', '1.6.0', '1.5.2', '1.5.1', '1.5.0', '1.4.0', '1.3.0', '1.2.0', '1.1.0', '1.0.0', '0.5.0']);
+  assert.deepEqual(CHANGELOG_ENTRIES.map(({ version }) => version), ['1.9.0', '1.8.1', '1.8.0', '1.7.0', '1.6.0', '1.5.2', '1.5.1', '1.5.0', '1.4.0', '1.3.0', '1.2.0', '1.1.0', '1.0.0', '0.5.0']);
   const content = JSON.stringify(CHANGELOG_ENTRIES).toLocaleLowerCase('vi');
   assert.doesNotMatch(content, /đồng vàng/);
   assert.doesNotMatch(content, /(?<!bế\s)\bquan\b(?!\s+(?:trọng|hệ))/iu);

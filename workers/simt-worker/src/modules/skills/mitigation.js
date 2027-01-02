@@ -1,5 +1,6 @@
 /** Scaling armor & elemental resistance mitigation engine (pure ES2022, zero RNG mutation). */
 import { ELEMENT_COUNTERS, ELEMENT_LABELS_VI } from './catalog.js';
+import * as craftingAffixes from '../crafting-affixes.js';
 
 export const COMBAT_ELEMENTS = Object.freeze(['kim', 'mộc', 'thủy', 'hỏa', 'thổ', 'lôi']);
 
@@ -11,6 +12,10 @@ const RES_MIN = -50;
 const PLAYER_RES_MIN = -25;
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const positivePct = (value) => {
+  const pct = Number(value);
+  return Number.isFinite(pct) ? Math.max(0, pct) : 0;
+};
 const normEl = (el) => {
   const s = String(el ?? '').trim().toLowerCase();
   return COMBAT_ELEMENTS.includes(s) ? s : '';
@@ -35,6 +40,7 @@ export function buildEnemyDefenseProfile({
   element = 'thổ',
   isBoss = false,
   isRedGate = false,
+  monsterMods = null,
 } = {}) {
   const d = clamp(Math.trunc(Number(danger) || 1), 1, 6);
   const el = normEl(element) || 'thổ';
@@ -56,8 +62,20 @@ export function buildEnemyDefenseProfile({
     }
     resists[e] = clamp(val, -40, RES_MAX);
   }
-  const flatPdrPct = d >= 3 ? (isBoss ? (d - 2) * 5 : (d - 2) * 2) + (isRedGate ? 5 : 0) : 0;
-  return { armor, flatPdrPct, element: el, resists, weaknessElements };
+  let flatPdrPct = d >= 3 ? (isBoss ? (d - 2) * 5 : (d - 2) * 2) + (isRedGate ? 5 : 0) : 0;
+  const result = { armor, flatPdrPct, element: el, resists, weaknessElements };
+  if (monsterMods != null) {
+    result.monsterMods = monsterMods;
+    if (Number(monsterMods.count) > 0) {
+      result.armor = Math.round(result.armor * clamp(Number(monsterMods.armorMult) || 1, 1, 1.75));
+      result.flatPdrPct += clamp(Number(monsterMods.flatPdrBonus) || 0, 0, 18);
+      for (const e of COMBAT_ELEMENTS) {
+        const bonus = (Number(monsterMods.allResBonus) || 0) + (e === 'hỏa' ? (Number(monsterMods.fireResBonus) || 0) : 0);
+        result.resists[e] = clamp(result.resists[e] + bonus, RES_MIN, RES_MAX);
+      }
+    }
+  }
+  return result;
 }
 
 /**
@@ -77,6 +95,7 @@ export function buildPlayerDefenseProfile(state, {
   isBoss = false,
   primaryMethodElement = null,
 } = {}) {
+  const attackMods = (() => { try { return craftingAffixes.computeCombatAffixModifiers?.(state) ?? null; } catch { return null; } })();
   const con = Number(state?.player?.attributes?.con) || 50;
   const tier = Math.max(0, Math.trunc(Number(state?.cultivation?.realmTier) || 0));
   const daoPath = state?.cultivation?.daoPath || null;
@@ -126,7 +145,7 @@ export function buildPlayerDefenseProfile(state, {
     + (daoPath === 'forging' && hasSword ? 12 : 0)
     + (isBoss && autoSkill?.targeting === 'single' ? 12 : 0)
     + (fieldFormation?.active ? 10 : 0)
-    + (masteryRank - 1) * 4,
+    + (masteryRank - 1) * 4 + (Number(attackMods?.armorPenBonusPct) || 0),
     0,
     60
   );
@@ -139,12 +158,12 @@ export function buildPlayerDefenseProfile(state, {
       : 0)
     + (flameBonus > 0 && (skillEl === 'hỏa' || skillEl2 === 'hỏa') ? 15 : 0)
     + (beastSupport?.counterMatch ? 12 : 0)
-    + (daoPath === 'talisman' ? 10 : 0),
+    + (daoPath === 'talisman' ? 10 : 0) + (Number(attackMods?.elemPenBonusPct) || 0),
     0,
     65
   );
 
-  return { armor, resists, armorPenPct, elemPenPct };
+  return { armor, resists, armorPenPct, elemPenPct, attackMods };
 }
 
 /**
@@ -158,11 +177,20 @@ export function resolveCombatMitigation({
   playerDefense,
   skillElement = null,
   secondaryElement = null,
+  attackMods = null,
+  monsterMods = null,
 } = {}) {
   const rawPower = Math.max(1, Math.round(Number(rawPlayerPower) || 1));
   const rawThreat = Math.max(1, Math.round(Number(rawEnemyThreat) || 1));
   const eDef = enemyDefense ?? buildEnemyDefenseProfile();
   const pDef = playerDefense ?? { armor: 15, resists: {}, armorPenPct: 0, elemPenPct: 0 };
+  const effAttackMods = attackMods ?? pDef?.attackMods ?? null;
+  const effMonsterMods = monsterMods ?? eDef?.monsterMods ?? null;
+  const conversions = effAttackMods?.conversions || {};
+  const extraDamage = effAttackMods?.extraDamage || {};
+  const hasConversions = COMBAT_ELEMENTS.some((el) => positivePct(conversions[el]) > 0);
+  const hasExtra = [...COMBAT_ELEMENTS, 'hư'].some((el) => positivePct(extraDamage[el]) > 0);
+  const hasMonsterMods = Number(effMonsterMods?.count) > 0;
 
   // Dual-element skills automatically strike with whichever element faces lower enemy resistance.
   const candidates = [normEl(skillElement), normEl(secondaryElement)].filter(Boolean);
@@ -185,17 +213,51 @@ export function resolveCombatMitigation({
   const enemyArmorDr = Math.min(ARMOR_DR_CAP, armorDamageReduction(effEnemyArmor, physHit, ARMOR_DR_CAP) + effFlatPdr);
   const rawEnemyRes = attackEl ? Number(eDef.resists?.[attackEl] ?? 0) : 0;
   const effEnemyResPct = attackEl ? clamp(Math.round(rawEnemyRes - (Number(pDef.elemPenPct) || 0)), RES_MIN, RES_MAX) : 0;
-  const offenseMult = Number((physShare * (1 - enemyArmorDr) + elemShare * (1 - effEnemyResPct / 100)).toFixed(3));
+  let offenseMult = Number((physShare * (1 - enemyArmorDr) + elemShare * (1 - effEnemyResPct / 100)).toFixed(3));
+  const conversionNotesVi = [];
+  const elLabel = (el) => ELEMENT_LABELS_VI[el] || el;
+  const extraNotesVi = [];
+  if (hasConversions || hasExtra || hasMonsterMods) {
+    const effElemPen = clamp((Number(pDef.elemPenPct) || 0) - (Number(effMonsterMods?.elemPenResistPct) || 0), 0, 65);
+    const convTotal = COMBAT_ELEMENTS.reduce((sum, el) => sum + positivePct(conversions[el]), 0);
+    const convScale = convTotal > 100 ? 100 / convTotal : 1;
+    let converted = 0;
+    for (const el of COMBAT_ELEMENTS) {
+      const pct = positivePct(conversions[el]) * convScale;
+      if (!pct) continue;
+      const res = clamp(Math.round((Number(eDef.resists?.[el]) || 0) - effElemPen), RES_MIN, RES_MAX);
+      converted += physShare * pct / 100 * (1 - res / 100);
+      conversionNotesVi.push(`Vật→${elLabel(el)} ${Math.round(pct)}%`);
+    }
+    const remainingPhysShare = physShare * (1 - Math.min(100, convTotal) / 100);
+    const voidPct = positivePct(extraDamage.hư);
+    let extraMult = voidPct / 100;
+    for (const el of COMBAT_ELEMENTS) {
+      const pct = positivePct(extraDamage[el]);
+      if (!pct) continue;
+      const res = clamp(Math.round((Number(eDef.resists?.[el]) || 0) - effElemPen), RES_MIN, RES_MAX);
+      extraMult += pct / 100 * (1 - res / 100);
+      extraNotesVi.push(`${elLabel(el)} +${Math.round(pct)}%`);
+    }
+    if (voidPct) extraNotesVi.push(`Hư +${Math.round(voidPct)}%`);
+    offenseMult = Number((remainingPhysShare * (1 - enemyArmorDr) + converted + elemShare * (1 - effEnemyResPct / 100) + extraMult).toFixed(3));
+  }
   const effectivePlayerDamage = Math.max(1, Math.round(rawPower * offenseMult));
 
   const enemyPhysHit = Math.max(1, rawThreat * 0.5);
-  const playerArmorDr = armorDamageReduction(pDef.armor, enemyPhysHit, PLAYER_ARMOR_DR_CAP);
+  const scaledThreat = rawThreat * (hasMonsterMods ? clamp(Number(effMonsterMods.threatMult) || 1, 1, 1.65) : 1);
+  const armorBreakPct = hasMonsterMods ? clamp(Number(effMonsterMods.armorBreakPct) || 0, 0, 100) : 0;
+  const playerArmorDr = armorDamageReduction((Number(pDef.armor) || 0) * (1 - armorBreakPct / 100), enemyPhysHit, PLAYER_ARMOR_DR_CAP);
   const enemyEl = normEl(eDef.element) || 'thổ';
   const playerElemResPct = clamp(Math.round(Number(pDef.resists?.[enemyEl] ?? 0)), PLAYER_RES_MIN, RES_MAX);
-  const defenseMult = Number(clamp(0.5 * (1 - playerArmorDr) + 0.5 * (1 - playerElemResPct / 100), 0.50, 1.25).toFixed(3));
-  const effectiveEnemyThreat = Math.max(1, Math.round(rawThreat * defenseMult));
+  const physToVoidPct = hasMonsterMods ? clamp(Number(effMonsterMods.physToVoidPct) || 0, 0, 100) : 0;
+  const extraElemental = effMonsterMods?.extraElemental || {};
+  const defenseBase = 0.5 * ((1 - physToVoidPct / 100) * (1 - playerArmorDr) + physToVoidPct / 100) + 0.5 * (1 - playerElemResPct / 100);
+  let defenseMult = defenseBase;
+  for (const el of ['hỏa', 'lôi', 'thủy']) defenseMult += positivePct(extraElemental[el]) / 100 * (1 - clamp(Math.round(Number(pDef.resists?.[el]) || 0), PLAYER_RES_MIN, RES_MAX) / 100);
+  defenseMult = Number(clamp(defenseMult, 0.50, hasMonsterMods ? 1.45 : 1.25).toFixed(3));
+  const effectiveEnemyThreat = Math.max(1, Math.round(scaledThreat * defenseMult));
 
-  const elLabel = (el) => ELEMENT_LABELS_VI[el] || el;
   const enemyResLabel = attackEl ? `${elLabel(attackEl)} ${effEnemyResPct >= 0 ? '+' : ''}${effEnemyResPct}%` : 'thuần vật lý';
   const summaryVi = `Giáp địch -${Math.round(enemyArmorDr * 100)}% · Kháng địch (${enemyResLabel}) -> ST ${effectivePlayerDamage} | Giáp ta -${Math.round(playerArmorDr * 100)}% · Kháng ${elLabel(enemyEl)} ${playerElemResPct >= 0 ? '+' : ''}${playerElemResPct}% -> Áp ${effectiveEnemyThreat}`;
 
@@ -217,6 +279,9 @@ export function resolveCombatMitigation({
     playerElemResPct,
     defenseMult,
     summaryVi,
+    conversionNotesVi,
+    extraNotesVi,
+    monsterMods: effMonsterMods,
   };
 }
 
@@ -244,6 +309,8 @@ export function buildFoeSight({
   estimatePower = null,
   eyeOpened = false,
   titleVi = 'Yêu vật',
+  monsterMods = null,
+  lootScaling = null,
 } = {}) {
   const level = Math.max(0, Math.trunc(Number(appraisalLevel) || 0));
   const profile = defense || buildEnemyDefenseProfile();
@@ -263,6 +330,22 @@ export function buildFoeSight({
   lines.push(`Hệ ${label}`);
   lines.push(`Uy áp ${Math.max(1, Math.trunc(Number(threat) || 1))}`);
   lines.push(`Kháng ${label} ${native >= 0 ? '+' : ''}${native}%`);
+  let modBadges = null;
+  if (Number(monsterMods?.count) > 0) {
+    const rarityVi = monsterMods.rarityVi || monsterMods.rarity || 'Hiếm';
+    const mods = Array.isArray(monsterMods.mods) ? monsterMods.mods.map((mod) => ({
+      id: mod.id, nameVi: mod.nameVi, category: mod.category, iconCode: mod.iconCode, descVi: mod.descVi,
+    })) : [];
+    lines.push(`${rarityVi} (${Number(monsterMods.count)} mod): ${mods.map((mod) => mod.nameVi).filter(Boolean).join(' · ')}`);
+    let lootLineVi = '';
+    if (lootScaling) {
+      const quantity = Number(lootScaling.quantityPct ?? lootScaling.iiqPct) || 0;
+      const rarity = Number(lootScaling.rarityPct ?? lootScaling.iirPct) || 0;
+      lootLineVi = `Rơi +${Math.round(quantity)}% lượng · +${Math.round(rarity)}% hiếm`;
+      lines.push(lootLineVi);
+    }
+    modBadges = { rarity: monsterMods.rarity || 'rare', rarityVi, iconCode: monsterMods.iconCode || null, mods, lootLineVi };
+  }
   if (level >= 1) lines.push(`Giáp ${Math.max(0, Math.trunc(Number(profile.armor) || 0))}`);
   if (level >= 2) {
     const weak = (profile.weaknessElements || []).map(elLabel).join(', ');
@@ -283,7 +366,7 @@ export function buildFoeSight({
     lines.push(`Ước lượng giao chiến: ${Math.max(0, Math.trunc(Number(estimatePower) || 0))} đối ${Math.max(1, Math.trunc(Number(threat) || 1))}`);
   }
   if (eyeOpened) lines.push('Thiên Nhãn đã nhìn ra nhược điểm');
-  return { titleVi, level, lines };
+  return { titleVi, level, lines, modBadges };
 }
 
 /** Short combat chips: outcome, remaining blood, fatigue, then cultivation notes. */

@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.9.0] - 2027-01-02
+
+### Added
+- **PoE-Style Equipment Affixes** (crafting-affixes.js): added 15 Xianxia affixes for physical-to-element conversion (Metal, Wood, Water, Fire, Earth, and Lightning), gain-as-extra damage (Fire, Lightning, Water, and Void), armor/resistance penetration, loot scaling (Tụ Bảo IIQ and Cơ Duyên IIR), and combat sustain through life leech and Qi on kill. Conversion is normalized proportionally and all effects use strict caps.
+- **Monster Mods and Rarity** (monster-mods.js): added four rarities (Common, Demonized, Rare, and Ancient Yao) and 14 deterministic combat, defense, and loot modifiers rolled with hash32 without mutating rngState. Mods are wired through mitigation.js, gates.js, and wilderness.js; higher mod counts visibly increase spirit-stone, extra-material, scroll, and Qi Essence drops.
+- Added seven bespoke 128×128 sumi-e WebP mod emblems under public/assets/icons/mods/, rendered in foeSight badges and registered in scripts/sync-assets.mjs.
+- Unified static asset cache busting in public/index.html at ?v=90.
+
 All notable changes to Cửu Châu Huyền Lục are documented here. This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses semantic versioning.
 
 ## [1.8.1] - 2027-01-02
