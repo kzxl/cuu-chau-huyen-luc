@@ -831,7 +831,7 @@ export function renderJournalHub(state) {
         { cells: ['2. Phường Thị', 'Mua, bán hoặc bày sạp ở Phường Thị', tradedDone ? 'Hoàn tất' : 'Chưa làm'], commands: [], title: 'Phường Thị', details: [], isMuted: tradedDone },
         { cells: ['3. Kết giao / Trừ yêu', 'Đàm đạo với danh sĩ hoặc thử sức Yêu Đài', socialOrArenaDone ? 'Hoàn tất' : 'Chưa làm'], commands: canClaimStarter ? [{ id: 'claim_starter_reward', label: 'Nhận thưởng tân thủ', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '+150 linh thạch · +1 đan · +15 danh' }] : [], title: 'Kết giao / Trừ yêu', details: [], isMuted: socialOrArenaDone && !canClaimStarter },
       ],
-      viewMode: 'DefaultTable',
+      viewMode: 'QuestScroll',
     }]
     : [];
 
@@ -857,9 +857,9 @@ export function renderJournalHub(state) {
         columns: ['Loại', 'Duyên do', 'Kỳ hạn', 'Biến động'],
         rows: karmaRows,
         isHiddenWhenEmpty: true,
-        viewMode: 'DefaultTable',
+        viewMode: 'QuestScroll',
       },
-      { heading: 'Đạo đồ', columns: ['Đạo đồ', 'Mục tiêu'], rows: ambitionRows(state), viewMode: 'DefaultTable' },
+      { heading: 'Đạo đồ', columns: ['Đạo đồ', 'Mục tiêu'], rows: ambitionRows(state), viewMode: 'QuestScroll' },
       ...rep.sections,
     ],
   };

@@ -23,7 +23,19 @@ export function createBreakthroughModal(shared) {
       banner.className = 'bt-storm-banner';
       banner.setAttribute('aria-hidden', 'true');
       const bannerFallback = () => {
-        banner.innerHTML = '<svg viewBox="0 0 720 112" preserveAspectRatio="none"><path d="M0 74 Q90 12 190 57T390 42T560 61T720 22V112H0Z" fill="currentColor" opacity=".24"/><path d="M410 0 390 42 423 35 399 73 455 31 427 37 448 0Z" fill="var(--seal)" opacity=".72"/></svg>';
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 720 112');
+        svg.setAttribute('preserveAspectRatio', 'none');
+        const wave = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        wave.setAttribute('d', 'M0 74 Q90 12 190 57T390 42T560 61T720 22V112H0Z');
+        wave.setAttribute('fill', 'currentColor');
+        wave.setAttribute('opacity', '.24');
+        const seal = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        seal.setAttribute('d', 'M410 0 390 42 423 35 399 73 455 31 427 37 448 0Z');
+        seal.setAttribute('fill', 'var(--seal)');
+        seal.setAttribute('opacity', '.72');
+        svg.append(wave, seal);
+        banner.replaceChildren(svg);
       };
       const bannerImg = document.createElement('img');
       bannerImg.alt = '';
@@ -42,8 +54,11 @@ export function createBreakthroughModal(shared) {
         const prepText = view.prepDays ? ` · chuẩn bị ${view.prepDays} ngày` : '';
         status.textContent = `${view.statusVi || 'Viên mãn, tu vi đã đầy'}${prepText}`;
         heading.append(status);
-        const place = document.createElement('p'); place.className = 'bt-place'; place.innerHTML = `<span></span> · linh khí <span></span> · <span></span>`;
-        place.children[0].textContent = view.locationLabel || ''; place.children[1].textContent = view.qiDensityVi || ''; place.children[2].textContent = view.auraVi || ''; heading.append(place); body.append(heading);
+        const place = document.createElement('p'); place.className = 'bt-place';
+        const s1 = document.createElement('span'); s1.textContent = view.locationLabel || '';
+        const s2 = document.createElement('span'); s2.textContent = view.qiDensityVi || '';
+        const s3 = document.createElement('span'); s3.textContent = view.auraVi || '';
+        place.append(s1, ' · linh khí ', s2, ' · ', s3); heading.append(place); body.append(heading);
         const ledger = document.createElement('section'); ledger.className = 'bt-ledger'; ledger.setAttribute('aria-label', 'Phân tích tỉ lệ');
         for (const row of view.rows || []) {
           const line = document.createElement('div');
@@ -58,7 +73,10 @@ export function createBreakthroughModal(shared) {
           line.append(label, dots, pct);
           ledger.append(line);
         }
-        const total = document.createElement('div'); total.className = 'bt-total'; total.innerHTML = '<strong>Tỉ lệ thành công</strong><b></b>'; total.lastElementChild.textContent = `${view.chancePct ?? 0}%`; ledger.append(total);
+        const total = document.createElement('div'); total.className = 'bt-total';
+        const lbl = document.createElement('strong'); lbl.textContent = 'Tỉ lệ thành công';
+        const val = document.createElement('b'); val.textContent = `${view.chancePct ?? 0}%`;
+        total.append(lbl, val); ledger.append(total);
         if (view.clampNoteVi) { const note = document.createElement('p'); note.className = 'bt-note'; note.textContent = view.clampNoteVi; ledger.append(note); } body.append(ledger);
         const field = (legendText) => { const fs = document.createElement('fieldset'); fs.className = 'bt-fieldset'; const legend = document.createElement('legend'); legend.textContent = legendText; fs.append(legend); return fs; };
         const pills = field('Đan phụ trợ (tối đa 2 loại, mỗi loại 1 viên)');

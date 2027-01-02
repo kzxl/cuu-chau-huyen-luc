@@ -411,7 +411,7 @@ export function createPlaceNpcModals(shared) {
     };
 
     const renderExchange = async (msgs, summaryText = '') => {
-      exchangeWrap.innerHTML = '';
+      exchangeWrap.replaceChildren();
       const list = (Array.isArray(msgs) ? msgs : []).slice(-2);
       if (summaryEl) {
         if (summaryText) summaryEl.textContent = summaryText;

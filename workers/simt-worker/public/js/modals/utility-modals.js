@@ -75,7 +75,7 @@ export function createUtilityModals(shared) {
   }
 
   function settingsToggle(label, key) {
-    return settingsChoice(label, key, [[true, 'Bật'], [false, 'Tắt']]);
+    return settingsChoice(label, key, [[true, t('settings.on')], [false, t('settings.off')]]);
   }
 
   /** Language row for the supported locales. */
@@ -113,7 +113,7 @@ export function createUtilityModals(shared) {
 
     const tabs = el('div', 'legal-tabs');
     tabs.setAttribute('role', 'tablist');
-    tabs.setAttribute('aria-label', 'Điều khoản và chính sách');
+    tabs.setAttribute('aria-label', tr('legalUi.tabsAria', 'Điều khoản và chính sách'));
 
     const listWrap = el('div', 'legal-list');
     listWrap.setAttribute('role', 'tabpanel');
@@ -145,7 +145,7 @@ export function createUtilityModals(shared) {
 
       note.textContent = current.footerNoteVi || LEGAL_META.footerNoteVi;
       listWrap.setAttribute('aria-labelledby', `legal-tab-${current.id}`);
-      listWrap.innerHTML = '';
+      listWrap.replaceChildren();
 
       if (current.kind === 'credits') {
         const ul = el('ul', 'legal-credits-list');
@@ -166,7 +166,7 @@ export function createUtilityModals(shared) {
 
         if (Array.isArray(current.originalAssets) && current.originalAssets.length > 0) {
           const box = el('div', 'legal-original-box');
-          box.appendChild(el('h3', 'legal-original-title', 'Tài nguyên tự sinh (không dùng bản ghi bên thứ ba)'));
+          box.appendChild(el('h3', 'legal-original-title', tr('legalUi.originalTitle', 'Tài nguyên tự sinh (không dùng bản ghi bên thứ ba)')));
           const oList = el('ul', 'legal-original-list');
           for (const asset of current.originalAssets) {
             const li = el('li', '');
@@ -179,7 +179,7 @@ export function createUtilityModals(shared) {
 
         if (Array.isArray(current.licenseNotes) && current.licenseNotes.length > 0) {
           const details = el('details', 'legal-license-details');
-          details.appendChild(el('summary', '', 'Tóm tắt điều kiện giấy phép (SIL OFL 1.1 · MIT / ISC · Apache-2.0)'));
+          details.appendChild(el('summary', '', tr('legalUi.licenseSummary', 'Tóm tắt điều kiện giấy phép (SIL OFL 1.1 · MIT / ISC · Apache-2.0)')));
           const lList = el('ul', 'legal-license-list');
           for (const entry of current.licenseNotes) {
             const li = el('li', '');
@@ -242,7 +242,12 @@ export function createUtilityModals(shared) {
     }
     const tabs = el('div', 'settings-tabs');
     tabs.setAttribute('role', 'tablist');
-    for (const [id, label] of [['display', 'Hiển thị'], ['play', 'Trò chơi'], ['saves', 'Bản lưu'], ['legal', 'Pháp lý']]) {
+    for (const [id, label] of [
+      ['display', t('settings.tabDisplay')],
+      ['play', t('settings.tabPlay')],
+      ['saves', t('settings.tabSaves')],
+      ['legal', t('settings.tabLegal')],
+    ]) {
       const tab = el('button', `settings-tab${state.settingsTab === id ? ' is-active' : ''}`, label);
       tab.type = 'button';
       tab.setAttribute('role', 'tab');
@@ -258,51 +263,51 @@ export function createUtilityModals(shared) {
     if (state.settingsTab === 'display') {
       body.append(
         settingsLanguage(),
-        settingsChoice('Cỡ chữ', 'font', [['md', 'Vừa'], ['lg', 'Lớn'], ['xl', 'Rất lớn']]),
-        settingsChoice('Cỡ biểu tượng', 'icons', [['md', 'Vừa'], ['lg', 'Lớn'], ['xl', 'Rất lớn']]),
-        settingsToggle('Gợi ý người mới', 'hints'),
-        settingsToggle('Xem trước kết quả lựa chọn', 'preview'),
-        settingsChoice('Giảm chuyển động', 'motion', [['system', 'Theo máy'], ['reduce', 'Bật']])
+        settingsChoice(t('settings.fontSize'), 'font', [['md', t('settings.sizeMd')], ['lg', t('settings.sizeLg')], ['xl', t('settings.sizeXl')]]),
+        settingsChoice(t('settings.iconSize'), 'icons', [['md', t('settings.sizeMd')], ['lg', t('settings.sizeLg')], ['xl', t('settings.sizeXl')]]),
+        settingsToggle(t('settings.hints'), 'hints'),
+        settingsToggle(t('settings.preview'), 'preview'),
+        settingsChoice(t('settings.motion'), 'motion', [['system', t('settings.motionSystem')], ['reduce', t('settings.motionReduce')]])
       );
     } else if (state.settingsTab === 'play') {
       body.append(
-        settingsChoice('Tin thế sự', 'news', [['all', 'Tất cả'], ['important', 'Việc quan trọng'], ['off', 'Tắt']]),
-        settingsToggle('Thư và lời mời hộ pháp', 'letters'),
-        settingsToggle('Mở khung chat khi đàm đạo', 'chatDialog'),
-        settingsToggle('Tự động tung tuyệt kỹ khi giao chiến', 'autoSkill'),
-        settingsToggle('Âm thanh thiền thủy mặc (cổ cầm & mưa gió)', 'ambienceAudio'),
-        settingsToggle('Hành giả trên bản đồ', 'travellers'),
-        settingsToggle('Hiện đường đi', 'routes')
+        settingsChoice(t('settings.news'), 'news', [['all', t('settings.newsAll')], ['important', t('settings.newsImportant')], ['off', t('settings.off')]]),
+        settingsToggle(t('settings.letters'), 'letters'),
+        settingsToggle(t('settings.chatDialog'), 'chatDialog'),
+        settingsToggle(t('settings.autoSkill'), 'autoSkill'),
+        settingsToggle(t('settings.ambienceAudio'), 'ambienceAudio'),
+        settingsToggle(t('settings.travellers'), 'travellers'),
+        settingsToggle(t('settings.routes'), 'routes')
       );
     }
 
-    const saveBtn = el('button', 'btn btn-seal', 'Lưu');
+    const saveBtn = el('button', 'btn btn-seal', t('settings.saveBtn'));
     saveBtn.type = 'button';
     saveBtn.id = 'btn-saves';
-    saveBtn.title = 'Đổi bản lưu';
+    saveBtn.title = t('settings.saveTip');
     saveBtn.addEventListener('click', () => {
       openSaveList().catch((err) => toast(err.message, 'error'));
     });
 
-    const loadBtn = el('button', 'btn', 'Nạp');
+    const loadBtn = el('button', 'btn', t('settings.loadBtn'));
     loadBtn.type = 'button';
     loadBtn.id = 'btn-load-save';
-    loadBtn.title = 'Mở danh sách bản lưu';
+    loadBtn.title = t('settings.loadTip');
     loadBtn.addEventListener('click', () => {
       openSaveList().catch((err) => toast(err.message, 'error'));
     });
 
-    const exportBtn = el('button', 'btn', 'Xuất');
+    const exportBtn = el('button', 'btn', t('settings.exportBtn'));
     exportBtn.type = 'button';
     exportBtn.id = 'btn-export-save';
-    exportBtn.title = 'Tải bản lưu .simt.json về máy';
+    exportBtn.title = t('settings.exportTip');
     exportBtn.addEventListener('click', () => {
       exportCurrentSave().catch((err) => toast(err.message, 'error'));
     });
 
-    const simzBtn = el('button', 'btn btn-sm', 'Xuất .simz');
+    const simzBtn = el('button', 'btn btn-sm', t('settings.exportSimz'));
     simzBtn.type = 'button';
-    simzBtn.title = 'Tải bản lưu nén .simz nhỏ gọn (có CRC32)';
+    simzBtn.title = t('settings.exportSimzTip');
     simzBtn.addEventListener('click', async () => {
       try {
         const res = await Api.exportSave(state.hud?.campaignId || null, { format: 'simz' });
@@ -310,37 +315,37 @@ export function createUtilityModals(shared) {
       } catch (err) { toast(err.message, 'error'); }
     });
 
-    const importBtn = el('button', 'btn', 'Nhập');
+    const importBtn = el('button', 'btn', t('settings.importBtn'));
     importBtn.type = 'button';
     importBtn.id = 'btn-import-settings';
-    importBtn.title = 'Nhập file .simt.json hoặc .simz';
+    importBtn.title = t('settings.importTip');
     importBtn.addEventListener('click', () => dom.importSaveInput?.click());
 
-    const closeBtn = el('button', 'btn btn-ghost', 'Đóng');
+    const closeBtn = el('button', 'btn btn-ghost', t('settings.close'));
     closeBtn.type = 'button';
     closeBtn.addEventListener('click', closeModal);
 
     const legalRow = el('div', 'settings-row settings-legal-row');
-    legalRow.appendChild(el('span', 'settings-label', 'Pháp lý & ghi công'));
+    legalRow.appendChild(el('span', 'settings-label', t('settings.legalCredits')));
     const legalChoices = el('div', 'settings-choices');
     legalChoices.setAttribute('role', 'group');
-    legalChoices.setAttribute('aria-label', 'Pháp lý & ghi công');
+    legalChoices.setAttribute('aria-label', t('settings.legalCredits'));
 
-    const termsBtn = el('button', 'btn btn-sm', 'Điều khoản sử dụng');
+    const termsBtn = el('button', 'btn btn-sm', t('settings.terms'));
     termsBtn.type = 'button';
     termsBtn.id = 'btn-legal-terms';
     termsBtn.addEventListener('click', () => {
       showLegalModal('terms', { returnToSettings: true });
     });
 
-    const privacyBtn = el('button', 'btn btn-sm', 'Quyền riêng tư');
+    const privacyBtn = el('button', 'btn btn-sm', t('settings.privacy'));
     privacyBtn.type = 'button';
     privacyBtn.id = 'btn-legal-privacy';
     privacyBtn.addEventListener('click', () => {
       showLegalModal('privacy', { returnToSettings: true });
     });
 
-    const ossBtn = el('button', 'btn btn-sm', 'Mã nguồn mở');
+    const ossBtn = el('button', 'btn btn-sm', t('settings.oss'));
     ossBtn.type = 'button';
     ossBtn.id = 'btn-legal-oss';
     ossBtn.addEventListener('click', () => {
@@ -352,14 +357,14 @@ export function createUtilityModals(shared) {
 
     if (state.settingsTab === 'saves') {
       body.append(
-        settingsButtons('Bản lưu trên máy', saveBtn, loadBtn),
-        settingsButtons('Chép ra file', exportBtn, simzBtn),
-        settingsButtons('Lấy từ file', importBtn)
+        settingsButtons(t('settings.localSaves'), saveBtn, loadBtn),
+        settingsButtons(t('settings.exportToFile'), exportBtn, simzBtn),
+        settingsButtons(t('settings.importFromFile'), importBtn)
       );
     } else if (state.settingsTab === 'legal') {
       const versionRow = el('div', 'settings-row');
-      versionRow.appendChild(el('span', 'settings-label', `Phiên bản & nhật ký · ${GAME_VERSION_LABEL}`));
-      const changelogBtn = el('button', 'btn btn-ghost btn-sm', 'Nhật ký cập nhật');
+      versionRow.appendChild(el('span', 'settings-label', t('settings.versionChangelog', { version: GAME_VERSION_LABEL })));
+      const changelogBtn = el('button', 'btn btn-ghost btn-sm', t('settings.changelogBtn'));
       changelogBtn.type = 'button';
       changelogBtn.id = 'btn-open-changelog';
       changelogBtn.addEventListener('click', () => globalThis.dispatchEvent(new CustomEvent('simt:open-changelog', { detail: { returnToSettings: true } })));
@@ -368,16 +373,16 @@ export function createUtilityModals(shared) {
     }
     const actions = el('div', 'settings-actions');
     actions.append(closeBtn);
-    showModal('Cài đặt', 'Tùy chọn nằm trên máy này. Bản lưu vẫn tách riêng.', [tabs, body, actions]);
+    showModal(t('settings.title'), t('settings.subtitle'), [tabs, body, actions]);
   }
 
   function showAlertsModal() {
     const alerts = visibleAlerts(state.hud?.alerts || [], state.settings);
     if (alerts.length === 0) {
-      showModal('Thông báo', 'Tình hình ổn định', [
-        el('p', '', 'Hiện chưa có cảnh báo khẩn cấp nào.'),
+      showModal(t('alerts.title'), t('alerts.stable'), [
+        el('p', '', t('alerts.empty')),
         (() => {
-          const b = el('button', 'btn btn-seal', 'Đóng');
+          const b = el('button', 'btn btn-seal', t('settings.close'));
           b.type = 'button';
           b.addEventListener('click', closeModal);
           return b;
@@ -396,14 +401,14 @@ export function createUtilityModals(shared) {
       const row = el('div', `advice-bar alert-row${a.level === 'Info' ? '' : ' is-warn'}`);
       const actions = el('div', 'alert-actions');
       if (a.gateId != null || a.cityId != null) {
-        actions.append(button('Vị trí', ' btn-ghost', () => {
+        actions.append(button(t('alerts.locate'), ' btn-ghost', () => {
           closeModal();
           if (a.gateId != null) getMapCanvas().focusGate(a.gateId);
           else getMapCanvas().focusCity(a.cityId);
         }));
       }
       if (state.hud?.session && a.message.includes('dở dang')) {
-        actions.append(button('Tiếp tục', ' btn-seal', async () => {
+        actions.append(button(t('alerts.resume'), ' btn-seal', async () => {
           if (state.busy) return;
           const screenId = state.hud.session?.kind === 'wild' ? 'world.chronicle' : 'world.realms';
           try {
@@ -411,13 +416,13 @@ export function createUtilityModals(shared) {
             if (res.state) updateHud(res.state);
             // Late-bound: the session modal lives in stroll-event-modals.js.
             if (res.session) modals.showInteractiveModal(res.session, screenId);
-            else toast(res.message || 'Không mở lại được chuyến đi.', 'error');
+            else toast(res.message || t('alerts.resumeFailed'), 'error');
           } catch (err) {
             toast(err.message, 'error');
           }
         }));
       } else if (a.screenId) {
-        actions.append(button('Mở', '', () => {
+        actions.append(button(t('alerts.open'), '', () => {
           closeModal();
           openScreen(a.screenId);
         }));
@@ -431,7 +436,7 @@ export function createUtilityModals(shared) {
       return section;
     });
     const waiting = countAlerts(alerts);
-    showModal('Thông báo', waiting > 0 ? `${waiting} mục cần chú ý` : 'Tình hình ổn định', nodes);
+    showModal(t('alerts.title'), waiting > 0 ? t('alerts.waitingCount', { n: waiting }) : t('alerts.stable'), nodes);
   }
 
   return {

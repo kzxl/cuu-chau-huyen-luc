@@ -11,6 +11,7 @@ import { renderRealmGateDeck } from './realm-gate-deck.js';
 import { renderAbodeDioramaSection } from './abode-diorama.js';
 import { renderCompanionSanctuary } from './companion-sanctuary-card.js';
 import { renderParchmentDossierSection } from './parchment-dossier.js';
+import { renderGameUiDeckSection } from './game-ui-decks.js';
 
 const commandListForCrafts = (row) => (Array.isArray(row?.commands) ? row.commands : []).some((cmd) => /^(workshop:(upgrade|craft|study)|alchemy:(brew|study))/.test(String(cmd?.id || '')));
 
@@ -147,7 +148,7 @@ export class ScreenRenderer {
 
   setLoading() {
     this.appraisalEl.classList.add('hidden');
-    this.bodyEl.innerHTML = '';
+    this.bodyEl.replaceChildren();
     for (let i = 0; i < 4; i++) {
       this.bodyEl.appendChild(el('div', 'skeleton-row'));
     }
@@ -156,7 +157,7 @@ export class ScreenRenderer {
 
   setError(message) {
     this.appraisalEl.classList.add('hidden');
-    this.bodyEl.innerHTML = '';
+    this.bodyEl.replaceChildren();
     this.syncDrawerSearchChrome(0);
     const panel = el('div', 'state-panel');
     panel.append(
@@ -184,11 +185,11 @@ export class ScreenRenderer {
     if (!this.filterChipsEl) return;
     if (!chips || chips.length === 0) {
       this.filterChipsEl.classList.add('hidden');
-      this.filterChipsEl.innerHTML = '';
+      this.filterChipsEl.replaceChildren();
       return;
     }
     this.filterChipsEl.classList.remove('hidden');
-    this.filterChipsEl.innerHTML = '';
+    this.filterChipsEl.replaceChildren();
     if (!chips.some((c) => c.key === this.activeChip)) {
       const fallback = this.screen?.defaultChip;
       this.activeChip = fallback && chips.some((c) => c.key === fallback) ? fallback : (chips[0]?.key || 'all');
@@ -314,7 +315,7 @@ export class ScreenRenderer {
     const scrollTop = keepSelection ? this.bodyEl.scrollTop : 0;
     this.screen = screen;
     this.bodyEl.classList.toggle('is-rpg-crafts', screen?.screenId === 'trade.crafts');
-    this.bodyEl.innerHTML = '';
+    this.bodyEl.replaceChildren();
 
     if (!keepSelection) {
       this.selectedSectionIdx = 0;
@@ -514,6 +515,7 @@ export class ScreenRenderer {
         if (screen.layout === 'realm-atlas') return renderRealmGateDeck.call(this, sec, items, sIdx);
         if (['SpiritFieldPlots', 'VeinGauge', 'FormationDiscs'].includes(sec.viewMode)) return renderAbodeDioramaSection.call(this, sec, items, sIdx);
         if (['OmenScroll', 'SpySealGrid', 'SealedLetters'].includes(sec.viewMode)) return renderParchmentDossierSection.call(this, sec, items, sIdx);
+        if (['BountyBoard', 'CollectionAlbum', 'QuestScroll'].includes(sec.viewMode)) return renderGameUiDeckSection.call(this, sec, items, sIdx);
         if (sec.viewMode === 'RankingBoard') return this.renderRankingSection(items, sIdx);
         if (sec.viewMode === 'DestinyWheel') return renderDestinyWheel.call(this, sec, items, sIdx);
         return this.detailMode === 'none' ? this.renderCardsSection(sec, items, sIdx) : this.renderRowsSection(sec, items, sIdx);
@@ -686,7 +688,7 @@ export class ScreenRenderer {
     }
 
     bar.classList.remove('hidden');
-    bar.innerHTML = '';
+    bar.replaceChildren();
     bar.classList.toggle('is-person', row.portrait !== undefined);
 
     const left = el('div', 'appraisal-info');

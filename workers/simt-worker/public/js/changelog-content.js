@@ -1,8 +1,22 @@
-export const GAME_VERSION = '1.5.2';
+export const GAME_VERSION = '1.6.0';
 export const GAME_RELEASE_DATE = '2027-01-02';
-export const GAME_VERSION_LABEL = 'v1.5.2';
+export const GAME_VERSION_LABEL = 'v1.6.0';
 
 export const CHANGELOG_ENTRIES = Object.freeze([
+  Object.freeze({
+    version: '1.6.0', date: '2027-01-02', titleVi: 'Đại Tu Giao Diện Game Wave C & DOM An Toàn',
+    summaryVi: 'Hoàn tất đợt nâng cấp giao diện game thủy mặc Wave C cho Trừ Yêu, Danh Lam / Dị Vật và Nhật Trình, đồng thời loại bỏ hoàn toàn gán chuỗi HTML trực tiếp khỏi toàn bộ mã trình duyệt public/js/.',
+    categories: Object.freeze({
+      added: Object.freeze([
+        'Wave C Game-UI Decks (game-ui-decks.js, game-ui-decks.css): Bảng Truy Nã Yêu Vương (BountyBoard), Tập Ảnh Sưu Tầm Danh Lam & Dị Vật (CollectionAlbum) và Cuộn Sớ Đạo Lộ Tân Thủ / Nhân Quả / Đạo Đồ (QuestScroll) gắn vào màn Trừ Yêu, Phong Vân & Niên Giám và Nhật Trình.',
+        'Kiểm tra tự động cấm gán chuỗi HTML trực tiếp (no-inner-html.test.mjs): quét đệ quy toàn bộ public/js/ để giữ mã trình duyệt thuần DOM.'
+      ]),
+      changed: Object.freeze([
+        'Loại bỏ toàn bộ thao tác gán chuỗi HTML trong app.js (chuyển DOCK_ICONS sang createElementNS SVG), screen-renderer.js, city-inspector.js, map-inspectors.js và 3 modal (breakthrough-modal.js, place-npc-modals.js, utility-modals.js).',
+        'Đồng bộ cache-bust asset trong index.html lên ?v=77 và liên kết game-ui-decks.js / game-ui-decks.css.'
+      ])
+    })
+  }),
   Object.freeze({
     version: '1.5.2', date: '2027-01-02', titleVi: 'Cộng Hưởng Đạo Lữ & Sớ Thiên Cơ',
     summaryVi: 'Nối trực tiếp hiệu ứng thụ động của Đạo Lữ 3.0 vào Chiến Lực, Bế Quan, Đột Phá và phòng thủ Động Phủ; nâng cấp màn Thiên Cơ & Thư Tín sang giao diện sớ giấy thủy mặc, lưới truyền âm phù và phong thư niêm sáp.',
