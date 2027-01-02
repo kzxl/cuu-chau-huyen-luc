@@ -837,6 +837,10 @@ function clashDetailLines(clash) {
   for (const note of clash.mitigation?.extraNotesVi || []) lines.push(`ST thêm: ${note}`);
   for (const mod of clash.mitigation?.monsterMods?.mods || []) if (mod.nameVi) lines.push(mod.nameVi);
   if (clash.supportResult?.summaryVi) lines.push(t('clash.supportPrefix', { text: clash.supportResult.summaryVi }));
+  if (clash.battleSim?.summaryVi) lines.push(clash.battleSim.summaryVi);
+  if (Array.isArray(clash.battleSim?.opponentSeals) && clash.battleSim.opponentSeals.length > 0) {
+    lines.push(`Phụ Ấn đối thủ: ${clash.battleSim.opponentSeals.map((seal) => seal.nameVi || seal).join(' · ')}`);
+  }
   if (clash.masteryUpdate?.reachedBottleneck) lines.push(t('clash.bottleneck', { name: clash.masteryUpdate.nameVi }));
   if (clash.masteryUpdate?.insightGained?.length) {
     lines.push(t('clash.insight', { names: clash.masteryUpdate.insightGained.map((s) => s.nameVi).join(', ') }));
@@ -992,6 +996,11 @@ function playClashScene(clash) {
     mid.append(spark, vfxLayer);
 
     const skillBanner = el('div', 'clash-skill-banner hidden');
+    const domainBanner = el('div', 'clash-domain-banner hidden');
+    const statusStrip = el('div', 'clash-status-strip');
+    const playerStatus = el('div', 'clash-status-row');
+    const enemyStatus = el('div', 'clash-status-row');
+    statusStrip.append(playerStatus, enemyStatus);
     const aoeSweep = el('div', 'clash-aoe-sweep hidden');
     aoeSweep.setAttribute('aria-hidden', 'true');
     const arena = el('div', `clash-arena${isMulti ? ' is-multi' : ''}`);
@@ -1085,7 +1094,7 @@ function playClashScene(clash) {
     const turnTag = el('span', 'clash-turn-tag tabular', t('clash.turnOf', { turn: 1, total: script.turns }));
     const kicker = el('p', 'clash-kicker', kickerLabel);
     kicker.appendChild(turnTag);
-    stage.append(kicker, arena);
+    stage.append(kicker, domainBanner, arena, statusStrip);
     if (skillTray) stage.appendChild(skillTray);
     stage.append(log, verdict, pillRow, actions);
 
@@ -1117,9 +1126,19 @@ function playClashScene(clash) {
 
     const spawnFloater = (unit, side, amount, isCrit = false) => {
       if (!unit?.unitFloaters || !amount) return;
-      const node = el('span', `clash-dmg is-${side}${isCrit ? ' is-crit' : ''}`, `${isCrit ? '★ ' : ''}-${amount}`);
+      const sign = side === 'heal' ? '+' : '-';
+      const node = el('span', `clash-dmg is-${side}${isCrit ? ' is-crit' : ''}`, `${isCrit ? '★ ' : ''}${sign}${amount}`);
       unit.unitFloaters.appendChild(node);
       schedule(() => node.remove(), 700);
+    };
+    const paintStatus = (row, status = {}, shield = 0) => {
+      row.replaceChildren();
+      if (Number(shield) > 0) row.appendChild(el('span', 'clash-status-pill', `Thuẫn ${Math.round(shield)}`));
+      const labels = [['burn', 'Thiêu'], ['poison', 'Độc'], ['paralysis', 'Tê'], ['armorBreak', 'Phá Giáp'], ['voidMark', 'Hư Ấn'], ['renewal', 'Hồi Xuân'], ['killingIntent', 'Sát Ý']];
+      for (const [key, label] of labels) {
+        const value = status?.[key];
+        if (value && value !== 0 && value !== false) row.appendChild(el('span', `clash-status-pill ${['renewal', 'killingIntent'].includes(key) ? 'is-buff' : 'is-debuff'}`, label));
+      }
     };
 
     const triggerVfx = (round) => {
@@ -1144,6 +1163,14 @@ function playClashScene(clash) {
       } else {
         skillBanner.className = 'clash-skill-banner hidden';
       }
+      if (round.domainEvent) {
+        const domain = round.domainEvent;
+        const owner = domain.side === 'enemy' || domain.owner === 'enemy' ? 'Yêu Vực' : 'Đạo Vực';
+        domainBanner.textContent = `${owner}: ${domain.nameVi || domain.domainNameVi || domain.name || ''}`;
+        domainBanner.classList.remove('hidden');
+      }
+      paintStatus(playerStatus, round.playerStatus || round.playerEffects, round.playerShield ?? script.playerShield ?? 0);
+      paintStatus(enemyStatus, round.enemyStatus || round.enemyEffects, round.enemyShield || 0);
 
       for (const pill of skillPillMap.values()) pill.classList.remove('is-active');
       if (round.skillCode && skillPillMap.has(String(round.skillCode))) {
@@ -1285,23 +1312,32 @@ function playClashScene(clash) {
         appendLog(round);
 
         if (round.side === 'player') {
-          stage.classList.add('is-hit-enemy');
-          if (round.isCrit) arena.classList.add('is-shake');
-          for (const hit of (round.hits || [])) {
-            const unit = enemyUnits.get(hit.enemyId);
-            if (!unit) continue;
-            unit.card.classList.add('is-hit');
-            spawnFloater(unit, 'enemy', hit.damage, round.isCrit);
-            setHp(unit, hit.hpAfter);
-            if (hit.downed) {
-              unit.card.classList.add('is-down');
-              unit.downTag?.classList.remove('hidden');
+          const hits = Array.isArray(round.hits) ? round.hits : [];
+          if (hits.length > 0) {
+            stage.classList.add('is-hit-enemy');
+            if (round.isCrit) arena.classList.add('is-shake');
+            for (const hit of hits) {
+              const unit = enemyUnits.get(hit.enemyId);
+              if (!unit) continue;
+              unit.card.classList.add('is-hit');
+              spawnFloater(unit, 'enemy', hit.damage, round.isCrit);
+              setHp(unit, hit.hpAfter);
+              if (hit.downed) {
+                unit.card.classList.add('is-down');
+                unit.downTag?.classList.remove('hidden');
+              }
             }
           }
-        } else {
-          stage.classList.add('is-hit-player');
-          if (round.isCrit) arena.classList.add('is-shake');
-          spawnFloater(player, 'player', round.playerDamage, round.isCrit);
+          if (round.playerHeal > 0) {
+            setHp(player, round.playerHp);
+            spawnFloater(player, 'heal', round.playerHeal);
+          }
+        } else if (round.side === 'enemy') {
+          if (round.playerDamage > 0) {
+            stage.classList.add('is-hit-player');
+            if (round.isCrit) arena.classList.add('is-shake');
+            spawnFloater(player, 'player', round.playerDamage, round.isCrit);
+          }
           setHp(player, round.playerHp);
         }
         await waitRound(clashBeatTiming(round, enemies.length, state.settings.fastClash, pace).hold);

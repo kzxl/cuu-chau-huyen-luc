@@ -3,6 +3,8 @@ import { findHero } from '../character-data.js';
 import { ELEMENT_COUNTERS_EXT, toLegacyElement } from '../../core/elements.js';
 
 export const MAX_EQUIPPED_SKILLS = 3;
+export const MAX_EQUIPPED_SKILLS_CAP = 5;
+export function maxSkillSlotsForRealm(realmTier) { const t = Math.max(0, Math.trunc(Number(realmTier) || 0)); return t >= 2 ? 5 : t >= 1 ? 4 : 3; }
 export const MAX_CUSTOM_SKILLS = 2;
 export const EQUIPPED_SKILL_CLASH_BONUS = 4;
 
@@ -61,6 +63,30 @@ export const SKILL_COMBOS = Object.freeze([
     summaryVi: '+10 lực, hóa giải bị khắc hệ Ngũ Hành',
     bonuses: { combatBonus: 10, negateElementalDisadvantage: true },
     check: (skills) => skills.length >= 3 && new Set(skills.map((s) => s.element).filter((e) => e && e !== 'hư')).size >= 3,
+  },
+  {
+    code: 'five_elements_grand_cycle',
+    nameVi: 'Ngũ Hành Đại Tuần Hoàn',
+    summaryVi: '+20 lực, +18% hiệu ứng, hóa giải bất lợi Ngũ Hành',
+    bonuses: { combatBonus: 20, effectMultBonus: 0.18, negateElementalDisadvantage: true },
+    check: (skills) => skills.length >= 5 && new Set(skills.map((s) => s.element).filter((e) => e && e !== 'hư')).size >= 4,
+  },
+  {
+    code: 'venom_flame_detonation',
+    nameVi: 'Độc Hỏa Phần Thiên',
+    summaryVi: '+16 lực, +22% hiệu ứng phá trận',
+    bonuses: { combatBonus: 16, effectMultBonus: 0.22 },
+    check: (skills) => {
+      const els = new Set(skills.map((s) => s.element));
+      return skills.length >= 4 && els.has('hỏa') && (els.has('mộc') || els.has('thủy'));
+    },
+  },
+  {
+    code: 'blood_immortal_aegis',
+    nameVi: 'Huyết Sát Bất Tử',
+    summaryVi: '+14 lực, +6 thể lực, -5 mệt khi hộ thể',
+    bonuses: { combatBonus: 14, extraStamina: 6, extraFatigueRelief: 5 },
+    check: (skills) => skills.length >= 4 && skills.some((s) => s.targeting === 'support') && skills.filter((s) => ['single', 'aoe', 'cleave'].includes(s.targeting)).length >= 2,
   },
 ]);
 

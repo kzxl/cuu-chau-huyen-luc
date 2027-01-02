@@ -2176,6 +2176,48 @@ export class ScreenRenderer {
       if (sk.effectSummaryVi) card.appendChild(el('p', 'dao-skill-effect', `${sk.effectSummaryVi} · +${sk.powerBonus ?? 4} lực`));
       this.appendSkillProgress(card, m);
 
+      const catalog = Array.isArray(skills?.supportSealsCatalog) ? skills.supportSealsCatalog : [];
+      const catalogById = new Map(catalog.map((s) => [String(s.id || s.code || ''), s]));
+      const rawSeals = Array.isArray(sk.supportSeals) ? sk.supportSeals : (Array.isArray(sk.seals) ? sk.seals : []);
+      const seals = rawSeals.map((entry) => {
+        if (typeof entry === 'string') {
+          const found = catalogById.get(entry);
+          return found ? { id: found.id, nameVi: found.nameVi, descVi: found.descVi || '' } : { id: entry, nameVi: entry, descVi: '' };
+        }
+        return entry;
+      }).filter(Boolean);
+      const equippedIds = new Set(seals.map((s) => String(s.id || s.code || '')));
+      const sealBar = el('div', 'skill-seal-bar');
+      sealBar.appendChild(el('span', 'dao-sheet-note', `Phụ Ấn ${seals.length}/${Number(sk.maxSealSlots) || 0}`));
+      for (const seal of seals) {
+        const sealId = String(seal.id || seal.code || '');
+        const chip = el('button', 'skill-seal-chip is-active', `× ${seal.nameVi || sealId}`);
+        chip.type = 'button';
+        chip.title = seal.descVi || '';
+        chip.addEventListener('click', () => this.triggerCommand({ id: `skill:seal:unequip:${sk.code}:${sealId}` }));
+        sealBar.appendChild(chip);
+      }
+      const available = catalog.filter((seal) => !equippedIds.has(String(seal.id || seal.code || '')));
+      if (seals.length < (Number(sk.maxSealSlots) || 0) && available.length) {
+        const select = el('select', 'skill-seal-select');
+        select.setAttribute('aria-label', 'Chọn Phụ Ấn hỗ trợ');
+        const placeholder = el('option', '', 'Chọn Phụ Ấn');
+        placeholder.value = '';
+        select.appendChild(placeholder);
+        for (const seal of available) {
+          const option = el('option', '', seal.nameVi || seal.id || seal.code);
+          option.value = String(seal.id || seal.code || '');
+          select.appendChild(option);
+        }
+        const equip = el('button', 'btn btn-sm', 'Khảm');
+        equip.type = 'button';
+        equip.addEventListener('click', () => {
+          if (select.value) this.triggerCommand({ id: `skill:seal:equip:${sk.code}:${select.value}` });
+        });
+        sealBar.append(select, equip);
+      }
+      card.appendChild(sealBar);
+
       const btns = el('div', 'dao-skill-btns');
       const pinBtn = el('button', `btn btn-sm${sk.isPinned ? ' btn-seal' : ' btn-ghost'}`, sk.isPinned ? 'Bỏ ghim' : 'Ghim');
       pinBtn.type = 'button';

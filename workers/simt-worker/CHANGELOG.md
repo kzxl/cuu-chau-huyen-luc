@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.1.0] - 2027-01-02
+
+### Added
+- **Turn-by-Turn Symmetrical Battle Simulator (`battle-sim.js`)**: replaced the fixed 3-turn clash script with a deterministic, `hash32`-driven multi-turn simulation (1–20 turns) with **Sát Khí Bạo Phát** soft enrage from turn 13+ (+15% damage per turn on both sides), full `playerStatus`/`enemyStatus` buffs & debuffs (`burn`, `poison`, `shock`/stun at 3 stacks, `shred`, `void_mark`, `regen`, `sword_intent`), positive heal floaters, and automatic legacy verdict reconciliation.
+- **12 PoE-Style Support Seals (`support-seals.js`)**: added 12 socketable seals (`multistrike`, `chain_aoe`, `concentrated`, `convert_fire`, `convert_thunder`, `convert_void`, `detonate_ailment`, `life_leech`, `fortify_shield`, `counter_strike`, `qi_surge`, `quick_cycle`) with mastery-gated socket slots (1 → 2 → 3 at ranks 1/3/5), `skill:seal:equip|unequip` commands, and pure-DOM `.skill-seal-bar` sockets in `self.arts`.
+- **Realm-Gated 3 → 5 Skill Slots & 4/5-Skill Combos**: kept `MAX_EQUIPPED_SKILLS = 3` as the legacy base constant while `maxSkillSlotsForRealm(realmTier)` grants 3/4/5 slots for realm tiers 0/1/2+, paired with 3 new combos (`five_elements_grand_cycle`, `venom_flame_detonation`, `blood_immortal_aegis`).
+- **Symmetrical Opponent Seals & Đạo Vực / Yêu Vực Domains**: Bosses, Rare/Ancient monsters, and Hero NPCs deterministically derive 0–3 matching Support Seals via `deriveOpponentSeals` (surfaced in `foeSight.opponentSealPreview` and clash verdict lines) and charge 3-turn Domains across 7 archetypes (`sword`, `body`, `alchemy`, `thunder`, `formation`, `demon`, `default`).
+
+### Changed
+- **Multi-Turn Clash UI**: moved `.clash-domain-banner` and `.clash-status-strip` cleanly around the 3-column `.clash-arena`, increased `CLASH_PLAYBACK_CAP_MS` from `12000` to `16000`, and enhanced `clashLogEntry` to display domain, stun, heal, shield, and triggered seal details.
+- Unified static asset cache busting in `public/index.html` at `?v=93`.
+
 ## [2.0.0] - 2027-01-02
 
 ### Added

@@ -86,6 +86,26 @@ function planTargets(clash, enemies, mode, hitIds) {
  * player's points are the real vital energy when the battle carries it, enemies' are out of 100.
  */
 export function buildClashTurns(clash, autoSkillOn = true) {
+  if (Array.isArray(clash?.battleSim?.beats) && clash.battleSim.beats.length > 0) {
+    const battleSim = clash.battleSim;
+    const foes = normalizeClashEnemies(clash);
+    const rawEndHp = battleSim.enemyEndHp;
+    const enemyHp = Array.isArray(rawEndHp)
+      ? Object.fromEntries(foes.map((e, i) => [e.id, Math.max(0, Math.min(100, Number(rawEndHp[i] ?? 0)))]))
+      : Object.fromEntries(foes.map((e) => [e.id, Math.max(0, Math.min(100, Number(rawEndHp?.[e.id] ?? (clash.win ? 0 : 100))))]));
+    return {
+      turns: battleSim.turns,
+      beats: battleSim.beats,
+      playerStart: battleSim.playerStartHp,
+      playerMax: battleSim.playerMaxHp,
+      playerHp: battleSim.playerEndHp,
+      playerShield: battleSim.playerEndShield || 0,
+      playerDomain: battleSim.playerDomain || null,
+      enemyDomain: battleSim.enemyDomain || null,
+      opponentSeals: battleSim.opponentSeals || [],
+      enemyHp,
+    };
+  }
   const enemies = normalizeClashEnemies(clash);
   const isMulti = enemies.length >= 2;
   const skill = autoSkillOn ? clash.autoSkill : null;
@@ -183,19 +203,40 @@ export function buildClashTurns(clash, autoSkillOn = true) {
 /** One log row for a blow: damage dealt on a player beat, damage taken on an enemy beat. */
 export function clashLogEntry(beat, clash, enemies) {
   const names = new Map((enemies || []).map((e) => [e.id, e.nameVi]));
+  if (beat?.side === 'system') {
+    return { turn: beat?.turn || 0, tone: 'deal', text: String(beat?.text || 'Xác nhận kết quả.'), detail: '' };
+  }
+  if (beat?.kind === 'domain') {
+    const owner = beat?.side === 'enemy' ? 'Yêu Vực' : 'Đạo Vực';
+    return {
+      turn: beat?.turn || 0,
+      tone: beat?.side === 'enemy' ? 'take' : 'deal',
+      text: `${owner} · ${beat?.domainEvent?.nameVi || beat?.text || 'Khai mở'}`,
+      detail: String(beat?.outcome || ''),
+    };
+  }
+  if (beat?.kind === 'stun') {
+    return {
+      turn: beat?.turn || 0,
+      tone: beat?.side === 'enemy' ? 'deal' : 'take',
+      text: String(beat?.text || 'Bị tê liệt, mất lượt.'),
+      detail: String(beat?.outcome || 'Choáng!'),
+    };
+  }
   if (beat?.side === 'player') {
-    const hits = beat.hits || [];
+    const hits = Array.isArray(beat.hits) ? beat.hits : [];
     const dealt = hits.reduce((sum, hit) => sum + (Number(hit.damage) || 0), 0);
     const parts = hits.map((hit) => {
       const name = names.get(hit.enemyId) || 'Yêu vật';
       return hit.downed ? `${name} −${hit.damage} · gục` : `${name} −${hit.damage}`;
     });
     const who = beat.skillName || clash?.playerName || 'Ngươi';
+    const text = dealt === 0 && Number(beat.playerHeal) > 0 ? `${who} · hồi ${beat.playerHeal}` : `${who} · gây ${dealt}`;
     return {
       turn: beat.turn,
       tone: 'deal',
-      text: `${who} · gây ${dealt}`,
-      detail: parts.join(' · '),
+      text,
+      detail: [parts.join(' · '), beat.triggeredSeals?.length ? `Ấn: ${beat.triggeredSeals.map((seal) => seal.nameVi || seal).join(', ')}` : '', dealt > 0 && beat.playerHeal > 0 ? `Hồi ${beat.playerHeal}` : '', beat.domainEvent?.nameVi || ''].filter(Boolean).join(' · '),
     };
   }
   const foeId = beat?.attackerIds?.[0];
@@ -205,7 +246,7 @@ export function clashLogEntry(beat, clash, enemies) {
     turn: beat?.turn || 0,
     tone: 'take',
     text: `${foe} · nhận ${taken}`,
-    detail: taken > 0 ? '' : String(beat?.outcome || ''),
+    detail: [taken > 0 ? '' : String(beat?.outcome || ''), beat?.playerShield > 0 ? `Thuẫn ${beat.playerShield}` : '', beat?.playerHeal > 0 ? `Hồi ${beat.playerHeal}` : '', beat?.triggeredSeals?.length ? `Ấn: ${beat.triggeredSeals.map((seal) => seal.nameVi || seal).join(', ')}` : '', beat?.domainEvent?.nameVi || ''].filter(Boolean).join(' · '),
   };
 }
 
@@ -229,7 +270,7 @@ export function skillCastPercents(script) {
 }
 
 /** A fight may stay readable, but a crowded loss must not sit on screen past this. */
-export const CLASH_PLAYBACK_CAP_MS = 12000;
+export const CLASH_PLAYBACK_CAP_MS = 16000;
 
 /** Wind-up and hold times of one beat, in milliseconds. A crowd's blows come quicker than a duel's. */
 export function clashBeatTiming(beat, enemyCount = 1, fast = false, pace = 1) {
