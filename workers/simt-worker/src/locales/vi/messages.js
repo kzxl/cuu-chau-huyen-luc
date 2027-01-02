@@ -20,7 +20,7 @@ export const MESSAGES = {
     genderToggleAria: 'Chọn giới tính',
   },
   title: {
-    verse: 'Linh khí hồi sinh khắp Cửu Châu & Bát Hoang. Khởi bước từ một trong sáu thôn tân thủ, tu đạo, luyện đan, thông thương 132 thành trấn, rồi vượt biển du ngoạn mười một đại lục và 28 kỳ quan thiên hạ.',
+    verse: 'Linh khí hồi sinh khắp Cửu Châu & Bát Hoang. Khởi bước từ một trong sáu thôn tân thủ, tu đạo, luyện đan, thông thương 164 thành trấn, rồi vượt biển du ngoạn mười một đại lục và 28 kỳ quan thiên hạ.',
     localModeBadge: 'Local-First · Lưu trên máy', serverModeBadge: 'Server Mode · /api/*',
     versionTip: 'Xem phiên bản & nhật ký cập nhật',
     importAria: 'Chọn file lưu .simt.json hoặc .simz',

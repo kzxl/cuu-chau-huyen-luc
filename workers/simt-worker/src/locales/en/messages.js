@@ -20,7 +20,7 @@ export const MESSAGES = {
     genderToggleAria: 'Choose gender',
   },
   title: {
-    verse: 'Spirit Qi awakens across the Nine Provinces & Eight Wastes. Begin in one of six starter villages, cultivate the Dao, refine pills, trade across 132 towns, and sail across eleven continents and 28 world wonders.',
+    verse: 'Spirit Qi awakens across the Nine Provinces & Eight Wastes. Begin in one of six starter villages, cultivate the Dao, refine pills, trade across 164 towns, and sail across eleven continents and 28 world wonders.',
     localModeBadge: 'Local-First · Saved on device', serverModeBadge: 'Server Mode · /api/*',
     versionTip: 'View version & changelog',
     importAria: 'Choose .simt.json or .simz save file',
