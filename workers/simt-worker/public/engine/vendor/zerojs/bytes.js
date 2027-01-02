@@ -161,6 +161,22 @@ export function equalBytes(a, b) {
   return true;
 }
 
+/**
+ * Constant-time equality comparison for Uint8Array buffers (safe for MACs, digests, and tokens).
+ * @param {Uint8Array} a
+ * @param {Uint8Array} b
+ * @returns {boolean}
+ */
+export function timingSafeEqual(a, b) {
+  if (!(a instanceof Uint8Array) || !(b instanceof Uint8Array)) throw new TypeError('Expected Uint8Array');
+  let diff = a.length ^ b.length;
+  const maxLen = Math.max(a.length, b.length);
+  for (let i = 0; i < maxLen; i += 1) {
+    diff |= (i < a.length ? a[i] : 0) ^ (i < b.length ? b[i] : 0);
+  }
+  return diff === 0;
+}
+
 /** @param {...Uint8Array} chunks @returns {Uint8Array} */
 export function concatBytes(...chunks) {
   let length = 0;
@@ -193,6 +209,7 @@ export function readVarUint(src, offset = 0) {
   let value = 0;
   let factor = 1;
   for (let i = offset; i < src.length; i += 1) {
+    if (i - offset >= 8) throw new RangeError('Varuint exceeds safe integer');
     const byte = src[i];
     const digit = byte & 0x7f;
     if (digit > 0 && factor > (Number.MAX_SAFE_INTEGER - value) / digit) throw new RangeError('Varuint exceeds Number.MAX_SAFE_INTEGER');
@@ -287,13 +304,32 @@ export class ByteReader {
   /** @returns {number} */
   readF64LE() { this._check(8); const v = this._view.getFloat64(this._offset, true); this._offset += 8; return v; }
   /** @returns {number} */
-  readVarUint() { const result = readVarUint(this._bytes.subarray(this._start, this._start + this._length), this._offset); this._offset += result.bytesRead; return result.value; }
+  readVarUint() {
+    const absStart = this._start + this._offset;
+    const end = this._start + this._length;
+    let value = 0;
+    let factor = 1;
+    for (let i = absStart; i < end; i += 1) {
+      if (i - absStart >= 8) throw new RangeError('Varuint exceeds safe integer');
+      const byte = this._bytes[i];
+      const digit = byte & 0x7f;
+      if (digit > 0 && factor > (Number.MAX_SAFE_INTEGER - value) / digit) throw new RangeError('Varuint exceeds Number.MAX_SAFE_INTEGER');
+      value += digit * factor;
+      if ((byte & 0x80) === 0) {
+        this._offset += i - absStart + 1;
+        return value;
+      }
+      if (i === end - 1) throw new RangeError('Truncated varuint');
+      factor *= 128;
+    }
+    throw new RangeError('Truncated varuint');
+  }
   /** @param {number} len @returns {Uint8Array} */
   readBytesView(len) { this._check(len); const value = this._bytes.subarray(this._start + this._offset, this._start + this._offset + len); this._offset += len; return value; }
   /** @param {number} len @returns {Uint8Array} */
   readBytes(len) { return this.readBytesView(len).slice(); }
   /** @returns {string} */
-  readUtf8() { return textDecoder.decode(this.readBytes(this.readVarUint())); }
+  readUtf8() { return textDecoder.decode(this.readBytesView(this.readVarUint())); }
   /** @param {number} len @returns {this} */
   skip(len) { this._check(len); this._offset += len; return this; }
   /** @returns {number} */

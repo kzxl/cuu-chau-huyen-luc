@@ -256,4 +256,18 @@ export const MESSAGES = {
   daoProfile: { profile: 'Hồ sơ', relationship: 'Quan hệ', inventory: 'Hành trang', life: 'Lịch sử cuộc đời', letter: 'Lời nhắn của đạo lữ', affinity: 'Thân thiết', partner: 'Đạo lữ', primary: 'Đạo lữ chính', pin: 'Ghim hồ sơ', lifespan: 'Thọ nguyên', empty: 'Chưa có ghi chép.' },
   npc: { mem: { heading: 'Ký ức', empty: 'Chưa có ký ức.' }, life: { heading: 'Bình Sinh Ký', origin: 'Xuất thân', milestone: 'Biến cố cuộc đời', empty: 'Chưa ghi lại biến cố trong đời.' } },
   companion: { letter: { farewell: 'Lời từ biệt', moon: 'Dưới trăng', rain: 'Ngày mưa', bamboo: 'Rừng trúc', storm: 'Qua giông bão', unread: 'Thư chưa đọc', expand: 'Đọc tiếp' } },
+  bazaarShelf: {
+    quickLinks: 'Lối tắt', guideTitle: 'Mẹo giao thương',
+    vendorQuote: 'Cứ xem hàng, đạo hữu. Giá cả có thể thương lượng.',
+    affinity: 'Hảo cảm', patience: 'Trả giá còn', noPatience: 'hết lượt',
+    sellHeading: 'Đồ trong túi', sellPrice: 'Giá bán', owned: 'Đang có',
+    emptySell: 'Túi đang trống, chưa có gì để bán.',
+    sellOne: 'Bán 1', sellAll: 'Bán hết', listStall: 'Bày sạp',
+    goodDeal: 'Giá hời', specialty: 'Đặc sản',
+    buy: 'Mua', haggle: 'Trả giá', moreGoods: 'Hàng khác',
+  },
+  hudTorn: {
+    statusAria: 'Trạng thái', missionTag: 'Mục tiêu', goNow: 'Đi tới',
+    dayShort: 'n', full: 'ĐẦY',
+  },
 };

@@ -12,6 +12,7 @@ import { renderAbodeDioramaSection } from './abode-diorama.js';
 import { renderCompanionSanctuary } from './companion-sanctuary-card.js';
 import { renderParchmentDossierSection } from './parchment-dossier.js';
 import { renderGameUiDeckSection } from './game-ui-decks.js';
+import { renderBazaarHeader, renderBazaarSellStrip, renderBazaarBuyGrid } from './bazaar-shelf.js';
 
 const commandListForCrafts = (row) => (Array.isArray(row?.commands) ? row.commands : []).some((cmd) => /^(workshop:(upgrade|craft|study)|alchemy:(brew|study))/.test(String(cmd?.id || '')));
 
@@ -373,7 +374,8 @@ export class ScreenRenderer {
       this.bodyEl.appendChild(strip);
     }
 
-    if (!isRpgCraftsHeader && screen.recommendation) {
+    const isBazaarShelf = screen.screenId === 'trade.bazaar' && screen.layout === 'trade-workspace' && (screen.sections || []).length >= 2;
+    if (!isRpgCraftsHeader && !isBazaarShelf && screen.recommendation) {
       const advice = el('div', 'advice-bar', screen.recommendation);
       if (screen.adviceNotes?.length > 0) advice.appendChild(helpButton('chi tiết', screen.adviceNotes));
       this.bodyEl.appendChild(advice);
@@ -447,13 +449,70 @@ export class ScreenRenderer {
       tradeSide = el('div', 'trade-col-side');
       tradeGrid.append(tradeMain, tradeSide);
       this.bodyEl.appendChild(tradeGrid);
-      if (screen.vendor) tradeMain.appendChild(this.renderVendor(screen.vendor));
-      if (sections.some((sec) => sec.counter)) tradeMain.appendChild(this.renderCounterSwitch(sections));
+      if (isBazaarShelf) {
+        tradeMain.appendChild(renderBazaarHeader(screen, {
+          onOpenScreen: (id) => this.onOpenScreen?.(id),
+          onOpenPerson: (npcId) => this.onOpenPerson?.(npcId),
+        }));
+        const isFilteringShelf = Boolean(this.query) || this.activeChip !== 'all';
+        const sellIdx = sections.findIndex((sec) => sec.counter === 'sell');
+        const buyIdx = sections.findIndex((sec) => sec.counter === 'buy');
+        const registerShelfEntries = (sIdx, filtered) => {
+          filtered.forEach((entry) => {
+            if (!firstVisibleRow) firstVisibleRow = { row: entry.row, sIdx, rIdx: entry.origIdx };
+            if (sIdx === this.selectedSectionIdx && entry.origIdx === this.selectedRowIdx) {
+              this.selectedRow = entry.row;
+              selectionValid = true;
+            }
+          });
+        };
+        const selectShelfRow = (sIdx, allRows, row) => {
+          const origIdx = allRows.indexOf(row);
+          if (origIdx < 0) return;
+          this.selectedRow = row;
+          this.selectedSectionIdx = sIdx;
+          this.selectedRowIdx = origIdx;
+          this.render(this.screen, { keepSelection: true });
+        };
+        if (sellIdx >= 0) {
+          const sellSec = sections[sellIdx];
+          const sellAll = sellSec.rows || [];
+          const sellFiltered = this.filterRows(sellAll);
+          totalRowsCount += sellAll.length;
+          renderedRowsCount += sellFiltered.length;
+          registerShelfEntries(sellIdx, sellFiltered);
+          tradeMain.appendChild(renderBazaarSellStrip(sellSec, sellFiltered.map((entry) => entry.row), {
+            triggerCommand: (cmd, qtyOverride) => this.triggerCommand(cmd, qtyOverride),
+            onSelectRow: (row) => selectShelfRow(sellIdx, sellAll, row),
+          }));
+        }
+        if (buyIdx >= 0) {
+          const buySec = sections[buyIdx];
+          const buyAll = buySec.rows || [];
+          const buyFiltered = this.filterRows(buyAll);
+          totalRowsCount += buyAll.length;
+          renderedRowsCount += buyFiltered.length;
+          registerShelfEntries(buyIdx, buyFiltered);
+          const buyBlock = el('div', 'section-block');
+          if (!buySec.isHeadingHidden) buyBlock.appendChild(sectionHeading(buySec));
+          buyBlock.appendChild(renderBazaarBuyGrid(buySec, buyFiltered.map((entry) => entry.row), {
+            triggerCommand: (cmd, qtyOverride) => this.triggerCommand(cmd, qtyOverride),
+            onSelectRow: (row) => selectShelfRow(buyIdx, buyAll, row),
+            selectedKey: this.selectedRow?.key ?? null,
+            keepsOpen: isFilteringShelf,
+          }));
+          tradeMain.appendChild(buyBlock);
+        }
+      } else {
+        if (screen.vendor) tradeMain.appendChild(this.renderVendor(screen.vendor));
+        if (sections.some((sec) => sec.counter)) tradeMain.appendChild(this.renderCounterSwitch(sections));
+      }
     }
     if (showSheet) this.bodyEl.appendChild(this.renderCharacterSheet(screen.characterSheet));
 
     sections.forEach((sec, sIdx) => {
-      if (sec.counter && sec.counter !== this.counter) return;
+      if (isBazaarShelf && sec.counter) return;
+      if (!isBazaarShelf && sec.counter && sec.counter !== this.counter) return;
       const allRows = sec.rows || [];
       totalRowsCount += allRows.length;
       if (showSheet && sec.heading === 'Đạo thân') return;
@@ -938,9 +997,9 @@ export class ScreenRenderer {
     }
   }
 
-  triggerCommand(cmd) {
+  triggerCommand(cmd, qtyOverride = null) {
     if (!this.screen) return;
-    const qty = cmd.requiresQuantity ? this.qty : null;
+    const qty = qtyOverride ?? (cmd.requiresQuantity ? this.qty : null);
     this.onCommand(this.screen.screenId, cmd.id, qty);
   }
 

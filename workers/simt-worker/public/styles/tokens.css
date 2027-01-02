@@ -111,6 +111,10 @@
   --amber: #82520e;
   --amber-soft: rgba(130, 82, 14, 0.12);
   --gold: #8d6b2d;
+  --danger: var(--seal);
+  --danger-soft: var(--seal-soft);
+  --warn: var(--amber);
+  --warn-soft: var(--amber-soft);
 
   /* Rarity / tile tints */
   --tier-common: #9c9282;

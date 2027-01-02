@@ -34,9 +34,8 @@ export function clamp01(t) {
 
 /** @param {number} edge0 @param {number} edge1 @param {number} x */
 export function smoothstep(edge0, edge1, x) {
-  if (x <= edge0) return 0;
-  if (x >= edge1) return 1;
-  const t = clamp01(invLerp(edge0, edge1, x));
+  if (edge0 === edge1) return x < edge0 ? 0 : 1;
+  const t = clamp01((x - edge0) / (edge1 - edge0));
   return t * t * (3 - 2 * t);
 }
 
@@ -62,6 +61,7 @@ export function expandRect(rect, pad) {
  * @param {{ worldWidth: number, worldHeight: number, minZoom?: number, maxZoom?: number, zoom?: number, x?: number, y?: number }} options
  */
 export function createViewport({ worldWidth, worldHeight, minZoom = 0.25, maxZoom = 4, zoom = 1, x = 0, y = 0 }) {
+  if (!Number.isFinite(zoom) || zoom <= 0) throw new RangeError('zoom must be positive');
   /** @returns {{ x: number, y: number, zoom: number, worldWidth: number, worldHeight: number }} */
   const getState = () => ({ x, y, zoom, worldWidth, worldHeight });
   return {
@@ -80,7 +80,11 @@ export function createViewport({ worldWidth, worldHeight, minZoom = 0.25, maxZoo
       return { x: -x / zoom - pad, y: -y / zoom - pad, width: viewWidth / zoom + pad * 2, height: viewHeight / zoom + pad * 2 };
     },
     isRectVisible(rect, viewWidth, viewHeight, pad = 0) {
-      return rectIntersects(rect, this.visibleBounds(viewWidth, viewHeight, pad));
+      const bx = -x / zoom - pad;
+      const by = -y / zoom - pad;
+      const bw = viewWidth / zoom + pad * 2;
+      const bh = viewHeight / zoom + pad * 2;
+      return rect.x < bx + bw && rect.x + rect.width > bx && rect.y < by + bh && rect.y + rect.height > by;
     },
     getState,
   };
@@ -231,6 +235,7 @@ export function createCamera2D({
         state.zoom = state.targetZoom;
         return false;
       }
+      if (!(dt > 0) || !Number.isFinite(dt)) return true;
       const ease = 1 - Math.exp(-easeRate * dt);
       state.x += dx * ease;
       state.y += dy * ease;

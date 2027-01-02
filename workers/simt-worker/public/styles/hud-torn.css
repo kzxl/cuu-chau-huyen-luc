@@ -1,0 +1,144 @@
+/* Torn-inspired Hero Card status pills, vital rate/FULL tags, and compact mission pin. */
+
+.hud-status-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.hud-status-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+  color: var(--ink-secondary);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-status-pill.is-good {
+  border-color: var(--jade);
+  color: var(--jade);
+  background: var(--surface-elevated);
+}
+
+.hud-status-pill.is-warn {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: var(--surface-elevated);
+}
+
+.hud-status-pill.is-danger {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--surface-elevated);
+}
+
+.hud-status-pill.is-neutral {
+  border-color: var(--border-strong);
+  color: var(--ink-secondary);
+}
+
+.vital-rate {
+  flex: 0 0 auto;
+  min-width: 34px;
+  text-align: right;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.vital-rate.is-full {
+  color: var(--jade);
+}
+
+.hud-mission-pin {
+  margin-top: 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  max-width: 320px;
+}
+
+.hud-mission-pin-inner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.hud-mission-tag {
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  border: 1px solid var(--seal);
+  border-radius: var(--radius-sm);
+  background: var(--seal);
+  color: var(--seal-ink);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.hud-mission-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-mission-go {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  font-size: 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.hud-mission-go:focus-visible,
+.hud-status-pill:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: 1px;
+}
+
+@media (max-width: 640px) {
+  .hud-mission-pin {
+    max-width: 100%;
+  }
+
+  .hud-status-strip {
+    gap: 3px;
+  }
+
+  .vital-rate {
+    min-width: 28px;
+    font-size: 9px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-status-pill,
+  .hud-mission-pin,
+  .hud-mission-go {
+    transition: none;
+    animation: none;
+  }
+}

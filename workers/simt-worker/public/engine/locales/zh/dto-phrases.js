@@ -144,6 +144,25 @@ export const EXACT_PHRASES = {
   'Xích Viêm Long Đấu': '赤炎龙斗', 'Tiên Môn Đại Khai': '仙门大开',
   'Đi bộ': '徒步', 'Kỵ mã': '骑乘', 'Xe ngựa': '马车', 'Linh chu': '灵舟', 'Ngự kiếm': '御剑',
   'Khách điếm': '客栈', 'Y quán': '医馆', 'Trà lâu': '茶楼', 'Tiệm rèn': '铁匠铺', 'Đan phường': '丹坊',
+  'Dưỡng thực': '药膳',
+  'Dược thiện đang phát huy hiệu lực.': '药膳正在生效。',
+  'Đạo thương': '道伤',
+  'Đạo thương chưa khỏi, cần điều dưỡng.': '道伤未愈，需静养调理。',
+  'Nên nghỉ ngơi để hồi phục.': '宜歇息以恢复元气。',
+  'Tâm ma đang quấy nhiễu đạo tâm.': '心魔正在扰乱道心。',
+  'Đấu giá': '拍卖',
+  'Hội đấu giá đang mở tại thành này.': '此城正在举行拍卖会。',
+  'Đại hội đang diễn ra tại thành này.': '此城正在举办大会。',
+  'Đại kiếp đang giáng xuống thành này.': '大劫正降临此城。',
+  'Hộ trận': '护阵',
+  'Hộ trận động phủ đang hoạt động.': '洞府护山阵法正在运转。',
+  'Ủy thác trong thành': '城中委托',
+  'Tiếp tục Đạo Lộ Tân Thủ': '继续新手道途',
+  'Liệt Phùng khẩn cấp': '紧急裂缝',
+  'xua tay: "Hôm nay không nói chuyện giá nữa. Mua thì mua, không thì mai hãy tới."': '摆摆手：“今日不再议价。要买便买，不然明日再来。”',
+  'kéo ghế mời ngồi: "Người nhà cả, cứ nói một giá xem nào."': '拉过椅子请坐：“都是自家人，尽管报个价吧。”',
+  'gảy bàn tính: "Khách quen thì ta còn nói chuyện được."': '拨动算盘：“老主顾的话，倒还能商量。”',
+  'nhìn món hàng rồi nhìn bạn: "Hàng tốt đấy. Khách định trả bao nhiêu?"': '看看货又看看你：“好货色。客官打算出多少？”',
 };
 
 export const PATTERNS = [
@@ -199,6 +218,7 @@ export const PATTERNS = [
   [/^Liệt Phùng khẩn:\s*(.+)$/i, (_, rest, tr) => `紧急裂缝：${tr(rest)}`],
   [/^Ngoài thành\s+(.+)$/i, (_, city, tr) => `${tr(city)}城外`],
   [/^Không có màn\s+(.+)\.$/i, (_, id) => `未找到界面 ${id}。`],
+  [/^Chợ (.+) đang biến động, đạo hữu cứ xem kỹ giá rồi hãy quyết\.$/i, (_, city, tr) => `${tr(city)}坊市正值波动，道友请细看行情再做决定。`],
   [/^Chưa mở bản lưu nào\.$/i, () => '尚未打开任何存档。'],
 ];
 

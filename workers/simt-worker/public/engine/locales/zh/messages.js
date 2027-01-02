@@ -256,4 +256,18 @@ export const MESSAGES = {
   daoProfile: { profile: '档案', relationship: '关系', inventory: '随身物', life: '人生纪事', letter: '道侣寄语', affinity: '亲密度', partner: '道侣', primary: '正道侣', pin: '置顶档案', lifespan: '剩余寿元', empty: '暂无记录。' },
   npc: { mem: { heading: '回忆', empty: '暂无回忆。' }, life: { heading: '人生纪事', origin: '出身', milestone: '人生经历', empty: '暂无人生事件。' } },
   companion: { letter: { farewell: '临别寄语', moon: '月下', rain: '雨日', bamboo: '竹林', storm: '风雨之后', unread: '未读书信', expand: '继续阅读' } },
+  bazaarShelf: {
+    quickLinks: '快捷入口', guideTitle: '坊市诀窍',
+    vendorQuote: '道友请便，价格都可以商量。',
+    affinity: '好感', patience: '剩余议价', noPatience: '已耗尽',
+    sellHeading: '随身包裹', sellPrice: '收购价', owned: '持有',
+    emptySell: '包裹空空如也，暂无可售之物。',
+    sellOne: '售1', sellAll: '全售', listStall: '摆摊',
+    goodDeal: '超值', specialty: '特产',
+    buy: '购买', haggle: '议价', moreGoods: '更多货物',
+  },
+  hudTorn: {
+    statusAria: '状态标识', missionTag: '目标', goNow: '前往',
+    dayShort: '日', full: '已满',
+  },
 };

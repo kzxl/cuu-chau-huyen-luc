@@ -3,7 +3,11 @@
 /** @param {number} value @param {number} min @param {number} max */
 export function clamp(value, min, max) { return Math.min(max, Math.max(min, value)); }
 /** @param {number} value @param {number} min @param {number} max */
-export function clampInt(value, min, max) { return clamp(Math.trunc(value), min, max); }
+export function clampInt(value, min, max) {
+  const lo = Math.trunc(min);
+  const hi = Math.trunc(max);
+  return clamp(Math.trunc(value), lo, hi);
+}
 /** @param {number} value @param {string} [label] */
 export function assertSafeInt(value, label = 'value') { if (!Number.isSafeInteger(value)) throw new RangeError(`${label} must be a safe integer`); return value; }
 /** @param {number} a @param {number} b */
@@ -21,7 +25,7 @@ export function scalePermille(value, permille, mode = 'round') {
   if (mode !== 'round' && mode !== 'floor' && mode !== 'ceil' && mode !== 'trunc') throw new RangeError('unknown rounding mode');
   const product = value * permille;
   let result;
-  if (Number.isSafeInteger(product)) {
+  if (Number.isSafeInteger(product) && Math.abs(product) <= Number.MAX_SAFE_INTEGER - 1000) {
     if (mode === 'round') result = Math.sign(product) * Math.floor((Math.abs(product) + 500) / 1000);
     else if (mode === 'floor') result = Math.floor(product / 1000);
     else if (mode === 'ceil') result = Math.ceil(product / 1000);

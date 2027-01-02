@@ -144,6 +144,25 @@ export const EXACT_PHRASES = {
   'Xích Viêm Long Đấu': 'Crimson Flame Dragon Strife', 'Tiên Môn Đại Khai': 'Grand Opening of Immortal Gates',
   'Đi bộ': 'On Foot', 'Kỵ mã': 'Horseback', 'Xe ngựa': 'Carriage', 'Linh chu': 'Spirit Ship', 'Ngự kiếm': 'Sword Flight',
   'Khách điếm': 'Inn', 'Y quán': 'Clinic', 'Trà lâu': 'Teahouse', 'Tiệm rèn': 'Smithy', 'Đan phường': 'Pill Shop',
+  'Dưỡng thực': 'Well-Fed',
+  'Dược thiện đang phát huy hiệu lực.': 'A medicinal meal is currently taking effect.',
+  'Đạo thương': 'Dao Wound',
+  'Đạo thương chưa khỏi, cần điều dưỡng.': 'Dao wounds remain unhealed and need recovery.',
+  'Nên nghỉ ngơi để hồi phục.': 'Rest is advised to recover.',
+  'Tâm ma đang quấy nhiễu đạo tâm.': 'A heart demon is disturbing your dao heart.',
+  'Đấu giá': 'Auction',
+  'Hội đấu giá đang mở tại thành này.': 'An auction is currently open in this city.',
+  'Đại hội đang diễn ra tại thành này.': 'A tournament is underway in this city.',
+  'Đại kiếp đang giáng xuống thành này.': 'A grand calamity is striking this city.',
+  'Hộ trận': 'Ward Array',
+  'Hộ trận động phủ đang hoạt động.': 'Your abode ward array is active.',
+  'Ủy thác trong thành': 'City commission',
+  'Tiếp tục Đạo Lộ Tân Thủ': 'Continue the Starter Path',
+  'Liệt Phùng khẩn cấp': 'Urgent Rift',
+  'xua tay: "Hôm nay không nói chuyện giá nữa. Mua thì mua, không thì mai hãy tới."': 'waves a hand: "No more haggling today. Buy at list price or return tomorrow."',
+  'kéo ghế mời ngồi: "Người nhà cả, cứ nói một giá xem nào."': 'pulls up a chair: "Old friends here — name your price."',
+  'gảy bàn tính: "Khách quen thì ta còn nói chuyện được."': 'clicks the abacus: "For a regular, I can still talk numbers."',
+  'nhìn món hàng rồi nhìn bạn: "Hàng tốt đấy. Khách định trả bao nhiêu?"': 'eyes the goods, then you: "Fine stock. What will you offer?"',
 };
 
 export const PATTERNS = [
@@ -199,6 +218,7 @@ export const PATTERNS = [
   [/^Liệt Phùng khẩn:\s*(.+)$/i, (_, rest, tr) => `Urgent Rift: ${tr(rest)}`],
   [/^Ngoài thành\s+(.+)$/i, (_, city, tr) => `Outside ${tr(city)}`],
   [/^Không có màn\s+(.+)\.$/i, (_, id) => `Screen ${id} not found.`],
+  [/^Chợ (.+) đang biến động, đạo hữu cứ xem kỹ giá rồi hãy quyết\.$/i, (_, city, tr) => `Prices in ${tr(city)} are volatile — check carefully before deciding.`],
   [/^Chưa mở bản lưu nào\.$/i, () => 'No active save open.'],
 ];
 

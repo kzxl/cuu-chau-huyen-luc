@@ -132,10 +132,11 @@ export async function decodeBinaryEnvelope(input, { magic, maxVersion = 1, maxRa
 
 /** @typedef {{ op: 'replace', value: unknown } | { op: 'object', set: Record<string, Patch>, del: string[] }} Patch */
 
-/** @param {unknown} value @returns {Uint8Array} */
+/** @param {unknown} value @param {Set<unknown>} [ancestors] @returns {Uint8Array} */
 export function encodeSnapshot(value) {
   const strings = [];
   const indices = new Map();
+  const ancestors = new Set();
   const intern = (text) => { let index = indices.get(text); if (index === undefined) { index = strings.length; indices.set(text, index); strings.push(text); } return index; };
   const body = new ByteWriter(256);
   /** @param {unknown} item */
@@ -147,8 +148,22 @@ export function encodeSnapshot(value) {
     else if (typeof item === 'number') { if (Number.isSafeInteger(item) && item >= 0) body.writeU8(4).writeVarUint(item); else if (Number.isSafeInteger(item) && item < 0) body.writeU8(5).writeVarUint(-item); else body.writeU8(6).writeF64LE(item); }
     else if (typeof item === 'string') body.writeU8(7).writeVarUint(intern(item));
     else if (item instanceof Uint8Array) body.writeU8(8).writeVarUint(item.length).writeBytes(item);
-    else if (Array.isArray(item)) { body.writeU8(9).writeVarUint(item.length); for (const child of item) write(child); }
-    else if (item !== null && typeof item === 'object') { const object = /** @type {Record<string, unknown>} */ (item); const keys = Object.keys(object); body.writeU8(10).writeVarUint(keys.length); for (const key of keys) { body.writeVarUint(intern(key)); write(object[key]); } }
+    else if (Array.isArray(item)) {
+      if (ancestors.has(item)) throw new TypeError('Circular reference in snapshot');
+      ancestors.add(item);
+      try { body.writeU8(9).writeVarUint(item.length); for (const child of item) write(child); }
+      finally { ancestors.delete(item); }
+    }
+    else if (item !== null && typeof item === 'object') {
+      if (ancestors.has(item)) throw new TypeError('Circular reference in snapshot');
+      ancestors.add(item);
+      try {
+        const object = /** @type {Record<string, unknown>} */ (item);
+        const keys = Object.keys(object);
+        body.writeU8(10).writeVarUint(keys.length);
+        for (const key of keys) { body.writeVarUint(intern(key)); write(object[key]); }
+      } finally { ancestors.delete(item); }
+    }
     else throw new TypeError('Unsupported snapshot value');
   };
   write(value);
@@ -157,24 +172,47 @@ export function encodeSnapshot(value) {
   output.writeBytes(body.view()); return output.toUint8Array();
 }
 
-/** @param {Uint8Array} bytes @returns {unknown} */
-export function decodeSnapshot(bytes) {
+/** @param {Uint8Array} bytes @param {{ maxDepth?: number, maxStrings?: number, maxElements?: number }} [options] @returns {unknown} */
+export function decodeSnapshot(bytes, { maxDepth = 64, maxStrings = 1_000_000, maxElements = 1_000_000 } = {}) {
   if (!(bytes instanceof Uint8Array)) throw new TypeError('Expected Uint8Array');
   const reader = new ByteReader(bytes);
   if (reader.readU8() !== MAGIC_A || reader.readU8() !== MAGIC_B) throw new RangeError('Invalid snapshot magic');
   if (reader.readU8() !== VERSION) throw new RangeError('Unsupported snapshot version');
-  const count = reader.readVarUint(); const strings = new Array(count); for (let i = 0; i < count; i += 1) strings[i] = reader.readUtf8();
-  const read = () => {
+  const count = reader.readVarUint();
+  if (count > maxStrings || count > reader.remaining) throw new RangeError('Snapshot string table exceeds limit');
+  const strings = new Array(count); for (let i = 0; i < count; i += 1) strings[i] = reader.readUtf8();
+  /** @param {number} depth @returns {unknown} */
+  const read = (depth) => {
+    if (depth > maxDepth) throw new RangeError('Snapshot exceeds maximum nesting depth');
     const tag = reader.readU8();
     if (tag === 0) return null; if (tag === 1) return undefined; if (tag === 2) return false; if (tag === 3) return true;
     if (tag === 4) return reader.readVarUint(); if (tag === 5) return -reader.readVarUint(); if (tag === 6) return reader.readF64LE();
     if (tag === 7) { const index = reader.readVarUint(); if (index >= strings.length) throw new RangeError('Invalid string reference'); return strings[index]; }
     if (tag === 8) return reader.readBytes(reader.readVarUint());
-    if (tag === 9) { const length = reader.readVarUint(); const result = new Array(length); for (let i = 0; i < length; i += 1) result[i] = read(); return result; }
-    if (tag === 10) { const length = reader.readVarUint(); const result = {}; for (let i = 0; i < length; i += 1) { const index = reader.readVarUint(); if (index >= strings.length) throw new RangeError('Invalid key reference'); const key = strings[index]; const val = read(); if (key === '__proto__') Object.defineProperty(result, key, { value: val, enumerable: true, writable: true, configurable: true }); else result[key] = val; } return result; }
+    if (tag === 9) {
+      const length = reader.readVarUint();
+      if (length > maxElements || length > reader.remaining) throw new RangeError('Snapshot array exceeds limit');
+      const result = new Array(length);
+      for (let i = 0; i < length; i += 1) result[i] = read(depth + 1);
+      return result;
+    }
+    if (tag === 10) {
+      const length = reader.readVarUint();
+      if (length > maxElements || length > reader.remaining) throw new RangeError('Snapshot object exceeds limit');
+      const result = {};
+      for (let i = 0; i < length; i += 1) {
+        const index = reader.readVarUint();
+        if (index >= strings.length) throw new RangeError('Invalid key reference');
+        const key = strings[index];
+        const val = read(depth + 1);
+        if (key === '__proto__') Object.defineProperty(result, key, { value: val, enumerable: true, writable: true, configurable: true });
+        else result[key] = val;
+      }
+      return result;
+    }
     throw new RangeError('Invalid snapshot tag');
   };
-  const value = read(); if (reader.remaining !== 0) throw new RangeError('Trailing snapshot data'); return value;
+  const value = read(0); if (reader.remaining !== 0) throw new RangeError('Trailing snapshot data'); return value;
 }
 
 /** @param {unknown} a @param {unknown} b @returns {boolean} */
@@ -205,10 +243,15 @@ export function applyPatch(base, patch) {
   if (p.op !== 'object' || !isObject(p.set) || !Array.isArray(p.del)) throw new TypeError('Invalid patch');
   const result = isObject(base) ? { ...base } : {};
   for (const key of p.del) { if (typeof key !== 'string') throw new TypeError('Invalid patch key'); delete result[key]; }
-  for (const [key, child] of Object.entries(p.set)) result[key] = child && typeof child === 'object' && Object.hasOwn(child, 'op') ? applyPatch(result[key], child) : (() => { throw new TypeError('Invalid patch node'); })();
+  for (const [key, child] of Object.entries(p.set)) {
+    if (!child || typeof child !== 'object' || !Object.hasOwn(child, 'op')) throw new TypeError('Invalid patch node');
+    const nextVal = applyPatch(Object.hasOwn(result, key) ? result[key] : undefined, child);
+    if (key === '__proto__') Object.defineProperty(result, key, { value: nextVal, enumerable: true, writable: true, configurable: true });
+    else result[key] = nextVal;
+  }
   return result;
 }
 /** @param {Patch | null} patch @returns {Uint8Array} */
 export function encodePatch(patch) { return encodeSnapshot(patch); }
-/** @param {Uint8Array} bytes @returns {unknown} */
-export function decodePatch(bytes) { return decodeSnapshot(bytes); }
+/** @param {Uint8Array} bytes @returns {Patch | null} */
+export function decodePatch(bytes) { return /** @type {Patch | null} */ (decodeSnapshot(bytes)); }

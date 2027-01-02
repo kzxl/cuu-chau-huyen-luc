@@ -1,5 +1,6 @@
 import { el, portrait } from './dom-utils.js';
 import { t } from '../engine/core/i18n.js';
+import { uiBadge, uiButton, uiCard, uiMeter } from './ui-kit.js';
 
 const cellsOf = (row) => Array.isArray(row.cells) ? row.cells : [];
 const commandsOf = (row) => Array.isArray(row.commands) ? row.commands : [];
@@ -9,10 +10,12 @@ const addLocate = (host, row, renderer) => {
 };
 const addActions = (host, row, renderer) => {
   for (const command of commandsOf(row)) {
-    const button = el('button', 'parchment-dossier-action', command.label || command.labelVi || command.labelKey || t('dossierUi.execute'));
-    button.type = 'button';
-    button.addEventListener('click', () => renderer?.triggerCommand?.(command));
-    host.appendChild(button);
+    host.appendChild(uiButton(command.label || command.labelVi || command.labelKey || t('dossierUi.execute'), {
+      variant: 'primary',
+      size: 'sm',
+      className: 'parchment-dossier-action',
+      onClick: () => renderer?.triggerCommand?.(command),
+    }));
   }
 };
 
@@ -24,9 +27,9 @@ export function renderParchmentDossierSection(sec, items, sIdx) {
     const cells = cellsOf(row);
     const commands = commandsOf(row);
     if (sec.viewMode === 'SpySealGrid') {
-      const card = el('article', 'parchment-dossier-card parchment-dossier-seal');
+      const card = uiCard({ className: 'parchment-dossier-card parchment-dossier-seal' });
       card.append(el('h3', 'parchment-dossier-heading', row.title || cells[0] || t('dossierUi.cityFallback')));
-      card.append(el('span', 'parchment-dossier-badge', cells[1] || t('dossierUi.unplaced')));
+      card.append(uiBadge(cells[1] || t('dossierUi.unplaced'), { tone: 'good', className: 'parchment-dossier-badge' }));
       card.append(el('p', 'parchment-dossier-location', cells[3] || t('dossierUi.unknownLoc')));
       addLocate(card, row, this);
       const place = commands.find((cmd) => /spy|seal|phu|đặt/i.test(`${cmd.id || ''} ${cmd.label || cmd.labelVi || ''}`)) || commands[0];
@@ -36,7 +39,10 @@ export function renderParchmentDossierSection(sec, items, sIdx) {
     }
     if (sec.viewMode === 'SealedLetters') {
       const unclaimed = commands.some((cmd) => /^(claim_letter:|npc_prop:accept:)/.test(String(cmd.id || '')));
-      const card = el('article', `parchment-dossier-card parchment-dossier-letter${unclaimed ? ' is-unclaimed' : ''}`);
+      const card = uiCard({
+        accent: unclaimed ? 'danger' : '',
+        className: `parchment-dossier-card parchment-dossier-letter${unclaimed ? ' is-unclaimed' : ''}`,
+      });
       const header = el('div', 'parchment-dossier-letter-head');
       if (row.portrait || row.portraitCode) header.appendChild(portrait(row.portrait || row.portraitCode, row.title || cells[1] || t('dossierUi.letterFallback')));
       header.append(el('div', 'parchment-dossier-letter-names', ''));
@@ -55,10 +61,13 @@ export function renderParchmentDossierSection(sec, items, sIdx) {
       continue;
     }
     const dangerous = row.rarityHint === 'legendary' || commands.some((cmd) => String(cmd.id || '').includes('calamity:'));
-    const card = el('article', `parchment-dossier-card parchment-dossier-omen${dangerous ? ' is-crimson' : ''}`);
+    const card = uiCard({
+      accent: dangerous ? 'danger' : '',
+      className: `parchment-dossier-card parchment-dossier-omen${dangerous ? ' is-crimson' : ''}`,
+    });
     card.append(el('h3', 'parchment-dossier-heading', row.title || cells[2] || cells[0] || t('dossierUi.omenFallback')));
     const place = el('div', 'parchment-dossier-location');
-    if (cells[1]) place.appendChild(el('span', 'parchment-dossier-chip', cells[1]));
+    if (cells[1]) place.appendChild(uiBadge(cells[1], { tone: 'good', className: 'parchment-dossier-chip' }));
     addLocate(place, row, this);
     if (cells[1] || row.focusCityId) card.appendChild(place);
     if (cells[3]) card.appendChild(el('p', 'parchment-dossier-stamp', cells[3]));
@@ -67,11 +76,7 @@ export function renderParchmentDossierSection(sec, items, sIdx) {
       ? (Number(rawProgress.max) > 0 ? Number(rawProgress.value) / Number(rawProgress.max) : NaN)
       : Number(rawProgress);
     if (Number.isFinite(progressRatio)) {
-      const track = el('div', 'parchment-dossier-track');
-      const fill = el('span', 'parchment-dossier-progress');
-      fill.style.transform = `scaleX(${Math.max(0, Math.min(1, progressRatio))})`;
-      track.appendChild(fill);
-      card.appendChild(track);
+      card.appendChild(uiMeter(progressRatio, { tone: dangerous ? 'danger' : 'good', className: 'parchment-dossier-meter' }));
     }
     addActions(card, row, this);
     root.appendChild(card);

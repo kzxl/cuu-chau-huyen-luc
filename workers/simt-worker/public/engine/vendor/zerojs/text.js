@@ -5,13 +5,25 @@ export function stripDiacritics(str) {
   return str.replace(/[đĐ]/g, (value) => value === 'đ' ? 'd' : 'D').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
+const NON_ALNUM_RE = /[^a-z0-9]+/g;
+const DEFAULT_TRIM_RE = /^-+|-+$/g;
+const DEFAULT_TRAILING_RE = /-+$/;
+
 /** @param {string} str @param {{ separator?: string, maxLength?: number }} [options] */
 export function slugify(str, { separator = '-', maxLength = 0 } = {}) {
   const sep = String(separator);
-  let slug = stripDiacritics(str).toLowerCase().replace(/[^a-z0-9]+/g, sep).replace(new RegExp(`^(?:${escapeRegExp(sep)})+|(?:${escapeRegExp(sep)})+$`, 'g'), '');
+  const isDefault = sep === '-';
+  let slug = stripDiacritics(str).toLowerCase().replace(NON_ALNUM_RE, () => sep);
+  if (sep) {
+    const trimRe = isDefault ? DEFAULT_TRIM_RE : new RegExp(`^(?:${escapeRegExp(sep)})+|(?:${escapeRegExp(sep)})+$`, 'g');
+    slug = slug.replace(trimRe, '');
+  }
   if (maxLength > 0 && slug.length > maxLength) {
     slug = slug.slice(0, maxLength);
-    if (sep) slug = slug.replace(new RegExp(`${escapeRegExp(sep)}+$`), '');
+    if (sep) {
+      const trailRe = isDefault ? DEFAULT_TRAILING_RE : new RegExp(`(?:${escapeRegExp(sep)})+$`);
+      slug = slug.replace(trailRe, '');
+    }
   }
   return slug;
 }
@@ -103,7 +115,7 @@ export function formatBytes(bytes, { decimals = 1 } = {}) {
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 100) throw new RangeError('decimals must be an integer from 0 to 100');
   if (bytes === 0) return '0 B';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  const index = Math.max(0, Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1));
   const value = bytes / (1024 ** index);
   return `${index === 0 ? String(value) : value.toFixed(decimals)} ${units[index]}`;
 }

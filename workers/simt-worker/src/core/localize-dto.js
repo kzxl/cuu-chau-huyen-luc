@@ -171,6 +171,16 @@ export function localizeHud(hud, locale = getLocale()) {
   if (out.starterGuide) {
     out.starterGuide = mapFields(out.starterGuide, ['hintVi'], loc);
   }
+  if (out.tornHud && typeof out.tornHud === 'object') {
+    const torn = { ...out.tornHud };
+    if (Array.isArray(torn.statusBadges)) {
+      torn.statusBadges = torn.statusBadges.map((b) => mapFields(b, ['labelVi', 'tipVi'], loc));
+    }
+    if (torn.activeMission && typeof torn.activeMission === 'object') {
+      torn.activeMission = mapFields(torn.activeMission, ['labelVi'], loc);
+    }
+    out.tornHud = torn;
+  }
   if (Array.isArray(out.alerts)) {
     out.alerts = out.alerts.map((a) => mapFields(a, ['message'], loc));
   }
@@ -304,7 +314,7 @@ function localizeCommand(cmd, loc) {
 
 function localizeRow(row, loc) {
   if (!row || typeof row !== 'object') return row;
-  let next = mapFields(row, ['title', 'subtitle', 'text', 'note', 'name', 'rarityLabel', 'gradeNameVi', 'effect', 'label'], loc);
+  let next = mapFields(row, ['title', 'subtitle', 'text', 'note', 'name', 'rarityLabel', 'gradeNameVi', 'categoryLabelVi', 'effect', 'label'], loc);
   if (Array.isArray(next.cells)) {
     next = { ...next, cells: next.cells.map((c) => (typeof c === 'string' ? localizeText(c, loc) : c)) };
   }
@@ -349,6 +359,21 @@ export function localizeScreen(screen, locale = getLocale()) {
   if (typeof out.statusLine === 'string' && out.statusLine) out.statusLine = localizeText(out.statusLine, loc);
   if (Array.isArray(out.statusTip)) out.statusTip = out.statusTip.map((s) => localizeText(s, loc));
   if (typeof out.recommendation === 'string' && out.recommendation) out.recommendation = localizeText(out.recommendation, loc);
+  if (Array.isArray(out.adviceNotes)) out.adviceNotes = out.adviceNotes.map((s) => (typeof s === 'string' ? localizeText(s, loc) : s));
+  if (out.vendor && typeof out.vendor === 'object') {
+    out.vendor = mapFields(out.vendor, ['titleVi', 'quoteVi'], loc);
+  }
+  if (out.bazaarMeta && typeof out.bazaarMeta === 'object') {
+    const meta = mapFields(out.bazaarMeta, ['cityNameVi', 'policyLabelVi', 'shockReasonVi'], loc);
+    if (Array.isArray(meta.quickLinks)) {
+      out.bazaarMeta = {
+        ...meta,
+        quickLinks: meta.quickLinks.map((link) => mapFields(link, ['labelVi', 'label', 'title'], loc)),
+      };
+    } else {
+      out.bazaarMeta = meta;
+    }
+  }
   if (Array.isArray(out.alerts)) out.alerts = out.alerts.map((a) => mapFields(a, ['message'], loc));
   if (Array.isArray(out.filterChips)) out.filterChips = out.filterChips.map((c) => mapFields(c, ['label'], loc));
   if (Array.isArray(out.metrics)) out.metrics = out.metrics.map((m) => mapFields(m, ['label', 'value', 'hint'], loc));

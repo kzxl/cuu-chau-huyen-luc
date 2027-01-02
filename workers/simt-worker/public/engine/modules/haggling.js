@@ -70,7 +70,9 @@ function tipFor(price, qty) {
 export function marketVendor(state) {
   const city = hereOf(state);
   const vendor = keeperOfPlace(city.id, 'shop');
-  return {
+  const shock = state.cityMarketShocks?.[city.id] ?? state.cityMarketShocks?.[String(city.id)];
+  const isShocked = Boolean(shock && typeof shock === 'object' && (shock.expiresDay == null || shock.expiresDay > (state.clock?.dayIndex ?? 0)));
+  const result = {
     id: vendor.id,
     nameVi: vendor.nameVi,
     titleVi: vendor.titleVi,
@@ -79,6 +81,10 @@ export function marketVendor(state) {
     patience: talksToday(state, city.id).patience,
     maxPatience: PATIENCE_PER_DAY,
   };
+  result.quoteVi = isShocked
+    ? `Chợ ${city.nameVi} đang biến động, đạo hữu cứ xem kỹ giá rồi hãy quyết.`
+    : greetingVi(result);
+  return result;
 }
 
 function greetingVi(vendor) {

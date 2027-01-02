@@ -4,9 +4,12 @@
 /** @typedef {{ from: NodeId, to: NodeId, weight?: number, data?: unknown }} InputEdge */
 /** @typedef {{ toIndex: number, to: NodeId, weight: number, data: unknown }} GraphEdge */
 
-const compareIds = (a, b) => typeof a === 'number' && typeof b === 'number'
-  ? a - b
-  : String(a).localeCompare(String(b));
+const compareIds = (a, b) => {
+  const ta = typeof a;
+  const tb = typeof b;
+  if (ta !== tb) return ta === 'number' ? -1 : 1;
+  return a < b ? -1 : a > b ? 1 : 0;
+};
 
 /** @param {Iterable<InputEdge>} edges @param {{ directed?: boolean }} [options] */
 export function createGraph(edges, options = { directed: false }) {
@@ -65,6 +68,9 @@ export function shortestPath(graph, fromId, toId, options = {}) {
   if (start === undefined || goal === undefined) return { found: false, path: [], cost: Infinity, edges: [] };
   if (fromId === toId) return { found: true, path: [fromId], cost: 0, edges: [] };
   const s = options.scratch ?? createPathScratch(graph);
+  if (s.costs.length < graph.nodeIds.length || s.prev.length < graph.nodeIds.length || s.via.length < graph.nodeIds.length) {
+    throw new RangeError('Path scratch buffer is smaller than graph');
+  }
   const costs = s.costs;
   const prev = s.prev;
   const via = s.via;
@@ -145,7 +151,7 @@ export function shortestPath(graph, fromId, toId, options = {}) {
 /** @param {ReturnType<typeof createGraph>} graph @param {NodeId} startId @param {number} [maxDepth] @param {{ maxNodes?: number, edgeFilter?: (edge: GraphEdge, fromId: NodeId, toId: NodeId) => boolean }} [options] */
 export function bfsBounded(graph, startId, maxDepth = Infinity, options = {}) {
   const start = graph.idToIndex.get(startId); if (start === undefined) return { visited: [], truncated: false };
-  const limit = options.maxNodes ?? Infinity; const visited = [{ id: startId, depth: 0, parent: null }]; const seen = new Set([start]); const queue = [start]; const depths = [0]; let head = 0; let truncated = false;
+  const limit = options.maxNodes ?? Infinity; const visited = [{ id: startId, depth: 0, parent: null }]; const seen = new Set([start]); const queue = [start]; const depths = new Int32Array(graph.nodeIds.length); depths.fill(-1); depths[start] = 0; let head = 0; let truncated = false;
   while (head < queue.length) {
     const index = queue[head++]; const depth = depths[index];
     for (const edge of graph.adj[index]) {
@@ -182,6 +188,9 @@ export function aStar(graph, fromId, toId, heuristic = () => 0, options = {}) {
   const goal = graph.idToIndex.get(toId);
   if (start === undefined || goal === undefined) return { found: false, path: [], cost: Infinity, edges: [] };
   const s = options.scratch ?? createPathScratch(graph);
+  if (s.costs.length < graph.nodeIds.length || s.prev.length < graph.nodeIds.length || s.via.length < graph.nodeIds.length) {
+    throw new RangeError('Path scratch buffer is smaller than graph');
+  }
   const g = s.costs;
   const prev = s.prev;
   const via = s.via;
@@ -209,7 +218,9 @@ export function aStar(graph, fromId, toId, heuristic = () => 0, options = {}) {
     hScore[i] = score;
   };
   g[start] = 0;
-  push(start, 0, heuristic(fromId, toId));
+  const hStart = heuristic(fromId, toId);
+  if (Number.isNaN(hStart)) throw new RangeError('A* heuristic must not return NaN');
+  if (hStart !== Infinity) push(start, 0, hStart);
   while (heapSize > 0) {
     const hIdx = s.heapIdx;
     const hCost = s.heapCost;
@@ -257,7 +268,10 @@ export function aStar(graph, fromId, toId, heuristic = () => 0, options = {}) {
         g[edge.toIndex] = next;
         prev[edge.toIndex] = curIndex;
         via[edge.toIndex] = edge;
-        push(edge.toIndex, next, next + heuristic(edge.to, toId));
+        const h = heuristic(edge.to, toId);
+        if (Number.isNaN(h)) throw new RangeError('A* heuristic must not return NaN');
+        if (h === Infinity) continue;
+        push(edge.toIndex, next, next + h);
       }
     }
   }

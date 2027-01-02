@@ -256,4 +256,18 @@ export const MESSAGES = {
   daoProfile: { profile: 'Profile', relationship: 'Relationship', inventory: 'Keepsakes', life: 'Life chronicle', letter: 'A Letter from Your Companion', affinity: 'Closeness', partner: 'Dao companion', primary: 'Primary companion', pin: 'Pin profile', lifespan: 'Remaining lifespan', empty: 'No entries yet.' },
   npc: { mem: { heading: 'Memories', empty: 'No memories yet.' }, life: { heading: 'Life Chronicle', origin: 'Origins', milestone: 'Life event', empty: 'No life events recorded.' } },
   companion: { letter: { farewell: 'Farewell', moon: 'Beneath the Moon', rain: 'Rainy Day', bamboo: 'Bamboo Grove', storm: 'After the Storm', unread: 'Unread letter', expand: 'Read more' } },
+  bazaarShelf: {
+    quickLinks: 'Shortcuts', guideTitle: 'Trade Tips',
+    vendorQuote: 'Browse freely, cultivator. Prices can always be negotiated.',
+    affinity: 'Affinity', patience: 'Haggles left', noPatience: 'exhausted',
+    sellHeading: 'Your Satchel', sellPrice: 'Sell Price', owned: 'Owned',
+    emptySell: 'Your satchel is empty — nothing to sell.',
+    sellOne: 'Sell 1', sellAll: 'Sell All', listStall: 'List Stall',
+    goodDeal: 'Bargain', specialty: 'Specialty',
+    buy: 'Buy', haggle: 'Haggle', moreGoods: 'More Goods',
+  },
+  hudTorn: {
+    statusAria: 'Status badges', missionTag: 'Objective', goNow: 'Go',
+    dayShort: 'd', full: 'FULL',
+  },
 };

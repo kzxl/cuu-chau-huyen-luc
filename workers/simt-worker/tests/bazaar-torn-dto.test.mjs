@@ -9,9 +9,9 @@ test('market vendor has a localized quote for shock and relationship states', ()
   const engine = game();
   assert.equal(typeof marketVendor(engine.state).quoteVi, 'string');
   engine.state.cityMarketShocks ??= {};
-  engine.state.cityMarketShocks[engine.state.player.currentCityId] = { reasonVi: 'Linh triều dâng', expiresDay: 99 };
+  engine.state.cityMarketShocks[engine.state.player.currentCityId] = { reasonVi: 'Linh triều dâng', expiresDay: engine.state.clock.dayIndex + 5 };
   assert.match(marketVendor(engine.state).quoteVi, /biến động/);
-  engine.state.cityMarketShocks[engine.state.player.currentCityId] = { expiresDay: 0 };
+  engine.state.cityMarketShocks[engine.state.player.currentCityId] = { expiresDay: engine.state.clock.dayIndex - 1 };
   const vendor = marketVendor(engine.state);
   engine.state.haggle = { day: engine.state.clock.dayIndex, cityId: engine.state.player.currentCityId, patience: 0 };
   assert.match(marketVendor(engine.state).quoteVi, /không nói chuyện giá/);
@@ -38,7 +38,12 @@ test('bazaar rows and screen expose additive shelf metadata and stable contracts
   }
   assert.ok(buy.rows.some((row) => row.isMore));
   assert.ok(buy.rows.every((row) => row.commands.every((command) => /^(buy|haggle):/.test(command.id))));
-  assert.ok(sell.rows.every((row) => row.key.startsWith('own:') && row.commands.some((command) => command.id.startsWith('sell:')) && row.commands.some((command) => command.id.startsWith('list:')) && row.commands.every((command) => !command.id.startsWith('buy:'))));
+  assert.equal(screen.bazaarMeta.isStallOpen, false);
+  assert.ok(sell.rows.every((row) => row.key.startsWith('own:') && row.commands.some((command) => command.id.startsWith('sell:')) && row.commands.every((command) => !command.id.startsWith('buy:') && !command.id.startsWith('list:'))));
+  engine.executeCommand('trade.bazaar', 'open_stall', null);
+  const openScreen = engine.getScreen('trade.bazaar');
+  assert.equal(openScreen.bazaarMeta.isStallOpen, true);
+  assert.ok(openScreen.sections[1].rows.every((row) => row.commands.some((command) => command.id.startsWith('list:'))));
   assert.deepEqual(screen.bazaarMeta.quickLinks.map((link) => link.screenId), ['self.inventory', 'trade.estate', 'trade.crafts']);
 });
 
