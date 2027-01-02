@@ -6121,6 +6121,7 @@ html[data-motion="reduce"] *::after {
   z-index: 3;
   --sweep-color: var(--mystic-azure);
   background: var(--sweep-color);
+  clip-path: polygon(42% 0, 58% 0, 44% 100%, 28% 100%);
   opacity: 0;
 }
 
@@ -7723,7 +7724,7 @@ button:is(.city-governor, .urgent-row):focus-visible,
 .wk-section h4 { color:var(--ink-secondary); font-size:.82rem; font-weight:600; }
 .wk-meta { color:var(--ink-muted); font-size:.78rem; }
 .wk-progress { height:.35rem; overflow:hidden; border-radius:var(--radius-sm); background:var(--border-subtle); }
-.wk-progress-fill { display:block; height:100%; background:var(--seal); transition:opacity .2s var(--ease-out); }
+.wk-progress-fill { display:block; height:100%; background:var(--seal); }
 .wk-action { justify-self:start; }
 .wk-thunder { border-color:var(--amber); color:var(--amber); }
 .wk-milestones { align-items:flex-start; }
