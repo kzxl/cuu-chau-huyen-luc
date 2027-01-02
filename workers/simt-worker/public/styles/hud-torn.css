@@ -49,9 +49,20 @@
   color: var(--ink-secondary);
 }
 
+.hero-vitals .vital-row {
+  grid-template-columns: 60px minmax(0, 1fr) 52px 42px;
+  gap: 4px;
+}
+
+.hero-card.is-collapsed .vital-rate {
+  display: none;
+}
+
 .vital-rate {
   flex: 0 0 auto;
-  min-width: 34px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-align: right;
   font-size: 10px;
   font-weight: 600;
@@ -70,7 +81,8 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--surface-elevated);
-  max-width: 320px;
+  width: 288px;
+  max-width: 100%;
 }
 
 .hud-mission-pin-inner {

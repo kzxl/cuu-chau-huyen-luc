@@ -15,6 +15,9 @@ test('Wave B styles use semantic tokens and accessible interaction rules', async
     assert.match(css, /prefers-reduced-motion:\s*reduce/);
     assert.match(css, /@media\s*\(max-width:[^)]+\)[\s\S]*?min-height:\s*44px/);
   }
+  const abodeCss = await read('public/styles/abode-diorama.css');
+  assert.doesNotMatch(abodeCss, /\.is-(?:disc|medallion)\s*\{[^}]*border-radius:\s*50%/);
+  assert.match(abodeCss, /\.abode-diorama-actions\b/);
 });
 
 test('Wave B modules render with DOM APIs only', async () => {

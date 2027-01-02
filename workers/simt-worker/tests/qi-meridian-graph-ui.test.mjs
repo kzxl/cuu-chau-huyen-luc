@@ -3,13 +3,24 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { meridianLayout } from '../public/js/qi-meridian-graph.js';
+import { KEYSTONE_NODES, buildKeystoneButton, meridianLayout } from '../public/js/qi-meridian-graph.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (relativePath) => readFile(path.resolve(here, relativePath), 'utf8');
 
 test('meridian layout keeps node spacing accessible at 358px', () => {
   assert.ok(meridianLayout(358).minNodeGap >= 44);
+  assert.ok(KEYSTONE_NODES.converge_one && KEYSTONE_NODES.reverse_cycle);
+  assert.equal(typeof buildKeystoneButton, 'function');
+});
+
+test('qi circuit renders interactive PoE tree with zoom controls even when unconfigured', async () => {
+  const panel = await read('../public/js/qi-circuit-panel.js');
+  assert.match(panel, /qi-tree-stage/);
+  assert.match(panel, /qi-tree-controls/);
+  assert.match(panel, /buildKeystoneButton/);
+  assert.match(panel, /from '\.\/ui-kit\.js'/);
+  assert.doesNotMatch(panel, /if \(!data\.configured\) \{\s*root\.append\(el\('h3'/);
 });
 
 test('meridian graph and stylesheet follow safe SVG and motion contracts', async () => {

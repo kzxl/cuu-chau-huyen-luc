@@ -79,6 +79,19 @@ test('formatVitalRateTag formats FULL and daily rates cleanly and handles unknow
   assert.equal(formatVitalRateTag('pool', fullHud, 'vi'), 'ĐẦY');
   assert.equal(formatVitalRateTag('stamina', fullHud, 'vi'), 'ĐẦY');
   assert.equal(formatVitalRateTag('fatigue', fullHud, 'vi'), '');
+
+  const fractionalHud = {
+    cultivation: { canBreakthrough: false },
+    tornHud: { vitalRates: { expPerDay: 1 / 24 } },
+  };
+  assert.equal(formatVitalRateTag('exp', fractionalHud, 'vi'), '+0.04/n');
+  assert.equal(formatVitalRateTag('exp', { cultivation: { canBreakthrough: false }, tornHud: { vitalRates: { expPerDay: 1.25 } } }, 'vi'), '+1.3/n');
+});
+
+test('hud-torn CSS keeps vital rows on 4 single-line columns and hides rates when collapsed', () => {
+  const css = fs.readFileSync(path.join(root, 'public/styles/hud-torn.css'), 'utf8');
+  assert.match(css, /\.hero-vitals\s+\.vital-row\s*\{[\s\S]*?grid-template-columns:\s*60px\s+minmax\(0,\s*1fr\)\s+52px\s+42px/);
+  assert.match(css, /\.hero-card\.is-collapsed\s+\.vital-rate\s*\{[\s\S]*?display:\s*none/);
 });
 
 test('renderHudStatusStrip caps at 6 badges and hides when empty', () => {
