@@ -1,8 +1,20 @@
-export const GAME_VERSION = '1.9.1';
+export const GAME_VERSION = '2.0.0';
 export const GAME_RELEASE_DATE = '2027-01-02';
-export const GAME_VERSION_LABEL = 'v1.9.1';
+export const GAME_VERSION_LABEL = 'v2.0.0';
 
 export const CHANGELOG_ENTRIES = Object.freeze([
+  Object.freeze({
+    version: '2.0.0', date: '2027-01-02', titleVi: 'Đại Tu Du Hiệp & Thực Chiến',
+    summaryVi: 'Mở rộng kỳ nhân, sự kiện và chiều sâu săn quái; bổ sung bảng Thực chiến & Tuyệt kỹ cùng tối ưu toàn diện UI Mobile.',
+    categories: Object.freeze({
+      added: Object.freeze([
+        'Bổ sung 8 Kỳ Nhân Du Hiệp, 7 Sự Kiện Đa Hồi và 10 Easter Eggs; thêm PoE Hidden Synergy.',
+        'Đại tu Farm Quái với Đồ Giám Tinh Thông, Tế Đàn Ép Mod, Thiên Tượng Biến Dị, Khóa Mục Tiêu, Đuổi Sâu, Tuần Tra và Truy Nã có mod.',
+        'Thêm 140 vật phẩm, 57 công thức và 28 tranh WebP mới.',
+        'Bổ sung bảng Thực chiến & Tuyệt kỹ ở Đạo Thân và tối ưu toàn diện UI Mobile.'
+      ])
+    })
+  }),
   Object.freeze({
     version: '1.9.1', date: '2027-01-02', titleVi: 'Hoàn Thiện UI Từng Màn Hình & Nối Loot Rarity/Scroll',
     summaryVi: 'Hoàn thiện giao diện chiến đấu và xây dựng theo phụ tố, tương tác ma văn trên thiết bị nhỏ, cùng các trạng thái bận và trợ năng.',

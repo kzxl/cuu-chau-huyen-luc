@@ -55,6 +55,7 @@ import { consumeFieldFormationForCombat } from './tactics-avatar-queue.js';
 import { endingRewardVi, pushSessionBeat } from './event-beats.js';
 import { recordKarmaAction } from './world-sim.js';
 import { recordGearDeed } from './gear-memory.js';
+import { consumeFarmJuiceForRun, getCelestialMutation, rollTargetFarmBias, computePushDeeperScaling } from './farm-systems.js';
 import { applyNpcRipple, recordNpcMemory } from './npc-interactions.js';
 import {
   MEATLESS_FAMILIES,
@@ -531,6 +532,8 @@ export function enterWild(state, targetRaw = '') {
 
   const danger = lair ? lair.danger : Math.max(1, city.dangerLevel ?? 1);
   const baseThreat = wildThreat(danger);
+  const juice = consumeFarmJuiceForRun(state);
+  const celestial = getCelestialMutation(state);
   const session = {
     kind: 'wild',
     targetKey,
@@ -544,6 +547,8 @@ export function enterWild(state, targetRaw = '') {
     titleVi: lair ? lair.nameVi : `${biome.quickLabelVi} · ${city.nameVi}`,
     subtitleVi: '',
     step: 1,
+    juiceTier: juice.code, juiceExtraMods: juice.extraMods, juiceIiqPct: juice.iiqBonusPct, juiceIirPct: juice.iirBonusPct,
+    celestialExtraMods: celestial.extraMods, celestialIiqPct: celestial.iiqBonusPct, celestialBonusDropId: celestial.bonusDropId,
     totalSteps: 3,
     danger,
     threat: baseThreat,
@@ -646,9 +651,12 @@ function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutR
     danger: session.danger,
     isBoss: Boolean(lead?.isBoss),
     isElite: enemies.some((enemy) => enemy.role === 'elite'),
+    ...(session.juiceExtraMods + session.celestialExtraMods > 0 ? { countOverride: Math.min(4, Math.floor(session.danger / 3) + (enemies.some((enemy) => enemy.role === 'elite') ? 1 : 0) + (Boolean(lead?.isBoss) ? 1 : 0) + session.juiceExtraMods + session.celestialExtraMods + (session.step >= 4 ? computePushDeeperScaling(session.step).extraMods : 0)) } : {}),
   });
   const playerAttackMods = computeCombatAffixModifiers(state);
-  const lootScaling = computeMonsterLootScaling(monsterMods, playerAttackMods);
+  const baseLootScaling = computeMonsterLootScaling(monsterMods, playerAttackMods);
+  const bonusIiq = (session.juiceIiqPct || 0) + (session.celestialIiqPct || 0);
+  const lootScaling = { ...baseLootScaling, iiqPct: baseLootScaling.iiqPct + bonusIiq, quantityMult: Math.min(2.8, baseLootScaling.quantityMult + bonusIiq / 100) };
   const mitigation = resolveCombatMitigation({
     rawPlayerPower: myPower,
     rawEnemyThreat: finalThreshold,
@@ -722,7 +730,7 @@ function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutR
     const partyNote = riskCompanion(state, session.titleVi);
     recordResistanceXp(state, 'pain', 10);
     awardBeastBattleXp(state, { won: false });
-    if (!fieldFormation.losslessRetreat) session.loot.cash = Math.round(session.loot.cash * 0.6);
+    if (!fieldFormation.losslessRetreat) session.loot.cash = Math.round(session.loot.cash * (session.step >= 4 ? computePushDeeperScaling(session.step).lossLootPenalty : 0.6));
     pushSessionBeat(session, {
       step: session.step,
       phaseVi: `Nhịp ${session.step} · Bại Trận`,
@@ -746,7 +754,8 @@ function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutR
   state.player.stamina = Math.max(0, (state.player.stamina || 0) - 8);
   session.maxScrollBonusPermille = Math.max(session.maxScrollBonusPermille || 0, Math.round((lootScaling.scrollChanceMult - 1) * 1000));
   session.maxRarityBonusPct = Math.max(session.maxRarityBonusPct || 0, Math.round((lootScaling.rarityMult - 1) * 100));
-  const cashGain = Math.round((24 + session.danger * 16 + session.step * 12) * (daoEffect?.extraCashMult ?? 1) * lootScaling.quantityMult);
+  const pushScaling = computePushDeeperScaling(session.step);
+  const cashGain = Math.round((24 + session.danger * 16 + session.step * 12) * (daoEffect?.extraCashMult ?? 1) * lootScaling.quantityMult * (pushScaling.chainMult || 1));
   const expGain = Math.round(12 + session.danger * 8 + session.step * 6);
   session.loot.cash += cashGain;
   session.loot.exp += expGain;
@@ -789,9 +798,13 @@ function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutR
   }
 
   const dropPool = lair?.dropIds || biomeOfCity(session.anchorCityId).primaryDropIds || [45, 46];
-  const dropItemId = dropPool[roll(state, 0, dropPool.length - 1)];
+  const defaultDropId = dropPool[roll(state, 0, dropPool.length - 1)];
+  const dropItemId = rollTargetFarmBias(state, { seedKey: wildModSeed, dropPool, defaultItemId: defaultDropId });
   const extraDrop = lootScaling.extraDropChance > 0 && ((hash32(`${wildModSeed}|extra_drop`) % 1000) / 1000) < lootScaling.extraDropChance ? 1 : 0;
   addLootItem(session.loot, dropItemId, (dropItemId === 55 ? 1 : (session.step >= 3 ? 2 : 1)) + extraDrop);
+  const celestialDropId = session.celestialBonusDropId;
+  if (celestialDropId && (hash32(`${wildModSeed}|celestial_drop`) % 100) < 12) addLootItem(session.loot, celestialDropId, 1);
+  for (const rareId of [126, 129]) if ((hash32(`${wildModSeed}|rare_drop:${rareId}`) % 1000) < Math.round(lootScaling.extraDropChance * 1000)) addLootItem(session.loot, rareId, 1);
   const droppedNames = [findItem(dropItemId)?.nameVi || `#${dropItemId}`];
   if (extraDrop > 0) notes.push('Rơi thêm +1 yêu tài');
   const familyCode = lair?.familyCode ?? String(enemies[0]?.code).replace(/_(minion|elite|boss)$/, '');

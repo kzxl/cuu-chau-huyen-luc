@@ -65,6 +65,8 @@ import { executeDynamicNpcCommand, previewDynamicNpcCommand } from '../dynamic-n
 import { executeMaritimeCommand, previewMaritimeCommand } from '../maritime-trade.js';
 import { executeSectExpansionCommand, previewSectExpansionCommand } from '../sect-expansion.js';
 import { executeAscensionCommand, previewAscensionCommand } from '../ascension-endgame.js';
+import { previewWandererCommand, executeWandererCommand } from '../wanderers-easter.js';
+import { previewFarmCommand, executeFarmCommand } from '../farm-systems.js';
 
 /** Route order mirrors the engine's historical verb precedence; verbs are disjoint across routes. */
 export const COMMAND_ROUTES = Object.freeze([
@@ -73,6 +75,8 @@ export const COMMAND_ROUTES = Object.freeze([
   { verbs: ['leisure'], handler: 'leisure' },
   { verbs: ['cook'], handler: 'cook' },
   { verbs: ['hunt'], handler: 'hunt' },
+  { verbs: ['wanderer', 'homage_event'], handler: 'wanderer' },
+  { verbs: ['farm'], match: (id) => /^farm:(?:juice|target|patrol)(?::|$)/.test(String(id ?? '')), handler: 'farm' },
   { verbs: ['post'], handler: 'post' },
   { verbs: ['job'], handler: 'job' },
   { verbs: ['party'], handler: 'party' },
@@ -132,7 +136,7 @@ export function resolveCommandRoute(routes, commandId) {
 export function createCommandRegistry(handlers = {}) {
   return COMMAND_ROUTES.map((route) => ({
     handler: route.handler,
-    match: (commandId) => route.verbs.includes(verbOf(commandId)),
+    match: route.match ?? ((commandId) => route.verbs.includes(verbOf(commandId))),
     preview: handlers[route.handler]?.preview,
     execute: handlers[route.handler]?.execute,
   }));
@@ -334,6 +338,8 @@ const okReincarnation = requireOk('reincarnation.invalid', 'Lệnh luân hồi k
 const okBreed = requireOk('breed.invalid', 'Lệnh linh thú không thành.');
 
 export const ENGINE_COMMAND_HANDLERS = Object.freeze({
+  wanderer: { preview: (id, { state }) => previewWandererCommand(state, id), execute: (id, { state }) => executeWandererCommand(state, id) },
+  farm: { preview: (id, { state }) => previewFarmCommand(state, id), execute: (id, { state }) => executeFarmCommand(state, id) },
   craft_request: {
     preview: (id, { state }) => previewCraftRequestCommand(state, id),
     execute: (id, { state }) => okCraftRequest(executeCraftRequestCommand(state, id)),

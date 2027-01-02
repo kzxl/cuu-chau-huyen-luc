@@ -62,6 +62,13 @@ export const GEAR = [
   { itemId: 85, slot: 'pearl', meditationQi: 2, delvePct: 6 },
   { itemId: 86, slot: 'belt', meditationQi: 3, carry: 10 },
   { itemId: 87, slot: 'belt', combat: 5, delvePct: 6 },
+  { itemId: 125, slot: 'pearl', combat: 5, delvePct: 8 },
+  { itemId: 130, slot: 'sword', combat: 20, easesDefeat: true },
+  { itemId: 131, slot: 'sword', combat: 15, delvePct: 8 },
+  { itemId: 132, slot: 'ring', combat: 6, carry: 25 },
+  { itemId: 135, slot: 'belt', combat: 8, carry: 35 },
+  { itemId: 136, slot: 'armor', combat: 16, meditationQi: 5, easesDefeat: true },
+  { itemId: 137, slot: 'sword', combat: 14, delvePct: 10 },
 ];
 
 function gearEffectVi(gear) {

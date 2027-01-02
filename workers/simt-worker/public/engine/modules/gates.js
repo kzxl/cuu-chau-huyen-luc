@@ -58,6 +58,8 @@ import { awardBeastBattleXp, computeBeastTacticalSupport, recordTameableBeast } 
 import { computeResistanceBonuses, computeTitleBonuses, recordResistanceXp, recordTitleProgress } from './resistances-titles.js';
 import { consumeFieldFormationForCombat } from './tactics-avatar-queue.js';
 import { listSessionConsumables, useBagConsumable } from './economy/commands.js';
+import { recordAncientKill } from './wanderers-easter.js';
+import { consumeFarmJuiceForRun, getCelestialMutation, computePushDeeperScaling } from './farm-systems.js';
 
 const GATE_ELEMENT_RESISTANCE = Object.freeze({ 'lôi': 'thunder', 'thủy': 'poison' });
 
@@ -626,6 +628,8 @@ export function enterGate(state, gateIdRaw) {
   if ((state.player?.stamina ?? 0) < 12) throw new SimError('gate.stamina', 'Cần tối thiểu 12 thể lực để tiến vào Liệt Phùng.');
 
   const meta = gateMeta(gate.rank);
+  const juice = consumeFarmJuiceForRun(state);
+  const celestial = getCelestialMutation(state);
   const { rankVi } = gateGrade(gate.rank);
   const cashMult = gate.isRedGate ? 1.6 : 1.0;
   const expMult = gate.isRedGate ? 1.5 : 1.0;
@@ -634,6 +638,8 @@ export function enterGate(state, gateIdRaw) {
     titleVi: gate.titleVi,
     subtitleVi: '',
     step: 1,
+    juiceTier: juice.code, juiceExtraMods: juice.extraMods, juiceIiqPct: juice.iiqBonusPct, juiceIirPct: juice.iirBonusPct,
+    celestialExtraMods: celestial.extraMods, celestialIiqPct: celestial.iiqBonusPct, celestialBonusDropId: celestial.bonusDropId,
     totalSteps: 3,
     gateId: gate.id,
     rank: gate.rank,
@@ -801,9 +807,12 @@ export function actGate(state, choiceKeyRaw) {
     isBoss: session.step >= 3,
     isElite: enemies.some((e) => e.role === 'elite'),
     isRedGate: session.isRedGate,
+    ...(session.juiceExtraMods + session.celestialExtraMods > 0 ? { countOverride: Math.min(4, Math.floor(session.danger / 3) + (enemies.some((e) => e.role === 'elite') ? 1 : 0) + (session.step >= 3 ? 1 : 0) + (session.isRedGate ? 1 : 0) + session.juiceExtraMods + session.celestialExtraMods + (session.step >= 4 ? computePushDeeperScaling(session.step).extraMods : 0)) } : {}),
   });
   const playerAttackMods = computeCombatAffixModifiers(state);
-  const lootScaling = computeMonsterLootScaling(monsterMods, playerAttackMods);
+  const baseLootScaling = computeMonsterLootScaling(monsterMods, playerAttackMods);
+  const bonusIiq = (session.juiceIiqPct || 0) + (session.celestialIiqPct || 0);
+  const lootScaling = { ...baseLootScaling, iiqPct: baseLootScaling.iiqPct + bonusIiq, quantityMult: Math.min(2.8, baseLootScaling.quantityMult + bonusIiq / 100) };
   const mitigation = isCombatAction
     ? resolveCombatMitigation({
       rawPlayerPower: myPower,
@@ -918,6 +927,7 @@ export function actGate(state, choiceKeyRaw) {
     session.maxScrollBonusPermille = Math.max(session.maxScrollBonusPermille || 0, Math.round((lootScaling.scrollChanceMult - 1) * 1000));
     session.maxRarityBonusPct = Math.max(session.maxRarityBonusPct || 0, Math.round((lootScaling.rarityMult - 1) * 100));
     if (monsterMods.count > 0) victoryModNotes.push(`[${monsterMods.rarityVi} · Rơi ×${lootScaling.quantityMult.toFixed(2)}]`);
+  if (monsterMods.rarity === 'ancient') { const ancient = recordAncientKill(state); if (ancient.unlocked) victoryModNotes.push('Mở khóa Sát Yêu Cổ Đại'); }
     if (lootScaling.bonusEssence > 0) {
       state.player.workshop = { ...(state.player.workshop || {}), artifactEssence: (Number(state.player.workshop?.artifactEssence) || 0) + lootScaling.bonusEssence };
       victoryModNotes.push(`+${lootScaling.bonusEssence} Khí Tinh Hoa`);

@@ -44,7 +44,7 @@ test('new game starts with empty equipment slots and a base carry of 40', () => 
 test('catalog sells a storage ring and a storage belt', () => {
   const ring = findItem(37);
   const belt = findItem(38);
-  assert.equal(ITEMS.length, 122);
+  assert.equal(ITEMS.length, 140);
   assert.equal(ring?.nameVi, 'Nhẫn Trữ Vật');
   assert.equal(belt?.nameVi, 'Đai Trữ Vật');
   assert.match(ring.descVi, /20/);

@@ -1561,7 +1561,29 @@ function bindUi() {
   const versionBadge = document.getElementById('btn-version-badge');
   if (versionBadge) {
     versionBadge.textContent = GAME_VERSION_LABEL;
-    versionBadge.addEventListener('click', () => openChangelogModal());
+    const proverbs = [
+      'Đường tu vạn dặm, khởi đầu từ một bước.',
+      'Tâm vững thì kiếm vững, chí bền thì đạo thành.',
+      'Cơ duyên chỉ đến với người đã sẵn sàng.',
+      'Luyện công không ngại chậm, chỉ ngại bỏ dở.',
+      'Qua muôn thử thách, bản tâm vẫn sáng.'
+    ];
+    let clickCount = 0;
+    let clickWindowStart = 0;
+    let proverbIndex = 0;
+    versionBadge.addEventListener('click', () => {
+      openChangelogModal();
+      const now = Date.now();
+      if (now - clickWindowStart > 6000) clickCount = 0;
+      if (!clickCount) clickWindowStart = now;
+      clickCount += 1;
+      if (clickCount === 7) {
+        clickCount = 0;
+        clickWindowStart = 0;
+        toast(proverbs[proverbIndex], 'info');
+        proverbIndex = (proverbIndex + 1) % proverbs.length;
+      }
+    });
   }
   globalThis.addEventListener('simt:open-changelog', (event) => openChangelogModal(event.detail || {}));
   globalThis.addEventListener('simt:open-settings', () => showSettingsModal());

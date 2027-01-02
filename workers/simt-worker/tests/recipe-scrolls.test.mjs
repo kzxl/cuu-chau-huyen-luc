@@ -11,10 +11,10 @@ import { moveLuggage } from '../src/modules/world/travel.js';
 import { executeEconomyCommand, useBagConsumable } from '../src/modules/economy.js';
 
 test('scroll catalog has 51 isolated IDs and leaves ITEMS unchanged', () => {
-  assert.equal(RECIPE_SCROLL_ITEMS.length, 51);
-  assert.equal(ITEMS.length, 122);
-  assert.deepEqual(RECIPE_SCROLL_ITEMS.map(x => x.id), Array.from({length:51}, (_,i)=>1001+i));
-  assert.equal(new Set(RECIPE_SCROLL_ITEMS.map(x=>x.id)).size, 51);
+  assert.equal(RECIPE_SCROLL_ITEMS.length, 57);
+  assert.equal(ITEMS.length, 140);
+  assert.deepEqual(RECIPE_SCROLL_ITEMS.map(x => x.id), Array.from({length:57}, (_,i)=>1001+i));
+  assert.equal(new Set(RECIPE_SCROLL_ITEMS.map(x=>x.id)).size, 57);
   assert.ok(RECIPE_SCROLL_ITEMS.every(x => !ITEMS.some(i => i.id === x.id)));
   assert.equal(recipeIdFromScrollItemId(recipeScrollItemId(1)), 1);
   assert.equal(isRecipeScrollItemId(1001), true);

@@ -1585,6 +1585,58 @@ export class ScreenRenderer {
     }
     root.appendChild(vitals);
 
+    if (sheet?.combatProfile) {
+      const cp = sheet.combatProfile;
+      const combat = el('section', 'dao-combat-panel');
+      const combatHead = el('header', 'dao-combat-head');
+      const artsButton = el('button', 'btn btn-sm btn-ghost', 'Đạo Pháp');
+      artsButton.type = 'button';
+      artsButton.addEventListener('click', () => this.onOpenScreen?.('self.arts'));
+      combatHead.append(el('h3', 'section-heading', 'Thực chiến & Tuyệt kỹ'), artsButton);
+      combat.appendChild(combatHead);
+
+      const combatGrid = el('div', 'dao-combat-grid');
+      const combatCells = [
+        ['ST ước tính', String(cp.effectiveDamage), `Lực gốc ${cp.rawPower}`],
+        ['Giáp / Giảm ST', `${cp.armor} · -${cp.armorDrPct}%`],
+        ['Xuyên giáp / kháng', `+${cp.armorPenPct}% / +${cp.elemPenPct}%`],
+        ['Cơ cấu ST', cp.damageSplitVi || 'Thuần Vật']
+      ];
+      for (const [labelText, valueText, hintText] of combatCells) {
+        const cell = el('div', 'dao-combat-cell');
+        const label = el('span', '', labelText);
+        if (hintText) label.title = hintText;
+        cell.append(label, el('strong', 'tabular', valueText));
+        combatGrid.appendChild(cell);
+      }
+      combat.appendChild(combatGrid);
+
+      const skills = el('div', 'dao-equipped-skills');
+      const equipped = Array.isArray(cp.equippedSkills) ? cp.equippedSkills : [];
+      skills.appendChild(el('div', 'dao-equipped-skills-head', `${equipped.length}/${cp.maxSkillSlots}${cp.primaryMethodVi ? ` · ${cp.primaryMethodVi}` : ''}`));
+      if (equipped.length) {
+        for (const skill of equipped) {
+          const chip = el('div', 'dao-skill-chip');
+          chip.append(el('span', 'dao-skill-glyph', skill.glyph || ''), el('strong', '', skill.nameVi || ''), el('span', '', [skill.elementVi, skill.rankLabelVi].filter(Boolean).join(' · ')));
+          if (skill.atBottleneck) chip.appendChild(el('span', 'dao-skill-bottleneck', 'Bình cảnh'));
+          skills.appendChild(chip);
+        }
+      } else skills.appendChild(el('p', 'dao-equipped-skills-empty', 'Chưa gắn tuyệt kỹ nào.'));
+      combat.appendChild(skills);
+
+      const hints = el('div', 'dao-upgrade-hints');
+      for (const hint of cp.upgradeHints || []) {
+        const row = el('div', 'dao-upgrade-hint');
+        const action = el('button', 'btn btn-sm', hint.actionLabelVi || 'Mở');
+        action.type = 'button';
+        action.addEventListener('click', () => this.onOpenScreen?.(hint.targetScreen));
+        row.append(el('span', '', hint.textVi || ''), action);
+        hints.appendChild(row);
+      }
+      if (hints.childNodes.length) combat.appendChild(hints);
+      root.appendChild(combat);
+    }
+
     const grid = el('div', 'dao-sheet-grid');
     const attrs = el('div', 'dao-sheet-attrs');
     attrs.appendChild(el('h3', 'section-heading', 'Thuộc tính'));

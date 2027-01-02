@@ -90,9 +90,12 @@ export function createStrollEventModals(shared) {
       const sight = el('section', 'foe-sight');
       sight.appendChild(el('h3', 'foe-sight-title', session.foeSight.titleVi || t('strollUi.foeDefault')));
       const list = el('ul', 'foe-sight-lines');
-      for (const line of session.foeSight.lines) list.appendChild(el('li', '', line));
-      sight.appendChild(list);
       const modBadges = session.foeSight?.modBadges;
+      const foeLines = modBadges?.mods?.length > 0
+        ? session.foeSight.lines.filter((line) => !line.startsWith(`${modBadges.rarityVi} (${modBadges.mods.length} mod):`) && line !== modBadges.lootLineVi)
+        : session.foeSight.lines;
+      for (const line of foeLines) list.appendChild(el('li', '', line));
+      sight.appendChild(list);
       if (modBadges?.mods?.length > 0) {
         const badges = el('div', 'monster-mod-badges');
         const rarity = el('div', 'monster-mod-rarity');

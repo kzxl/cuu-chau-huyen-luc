@@ -1,5 +1,6 @@
 /** Social-pillar hub screens: Anh Hùng (heroes) and Thư Tín (letters/retainers/skills). */
 import { formatInt } from '@kzxl/zerojs/text';
+import { renderWanderersSection } from '../wanderers-easter.js';
 import { payLiquid } from '../../core/ledger.js';
 import { SimError, ensureCultivationState, ensureGuildAndFavorState, ensureWorldSimState, getEffectiveLifespan } from '../../core/state.js';
 import {
@@ -691,6 +692,7 @@ export function renderHeroesHub(state, { personId = null } = {}) {
         rows: sectRows,
         viewMode: 'DefaultTable',
       },
+      renderWanderersSection(state),
       ...(Array.isArray(state.worldSim?.dynamicNpcs) && state.worldSim.dynamicNpcs.length > 0
         ? [renderDynamicNpcsSection(state)]
         : []),

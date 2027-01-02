@@ -89,6 +89,20 @@
 .poe-build-chip.is-accent { border-color: var(--seal-border); background: var(--seal-soft); color: var(--seal-ink); }
 .poe-build-chip.is-info { border-color: var(--mystic-azure); background: var(--mystic-azure-soft); color: var(--ink); }
 .poe-build-chip.is-good { border-color: var(--jade); background: var(--jade-soft); color: var(--ink); }
+.poe-build-chip.is-synergy { border-color: var(--gold); background: var(--amber-soft); color: var(--ink); }
+.easter-egg-badge, .farm-mastery-badge { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.15rem 0.5rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-elevated); color: var(--ink); font-size: 0.78rem; }
+.dao-combat-panel { display: grid; gap: 0.6rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); margin-block: 0.5rem; }
+.dao-combat-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.dao-combat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.45rem; }
+.dao-combat-cell { display: grid; gap: 0.15rem; padding: 0.45rem 0.55rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-elevated); min-width: 0; }
+.dao-combat-cell span { font-size: 0.72rem; color: var(--ink-secondary); }
+.dao-combat-cell strong { font-size: 0.88rem; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dao-equipped-skills { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.dao-skill-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.25rem 0.5rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-elevated); color: var(--ink); font-size: 0.8rem; }
+.dao-skill-chip.is-bottleneck { border-color: var(--seal-border); background: var(--seal-soft); color: var(--seal-ink); }
+.dao-upgrade-hints { display: grid; gap: 0.35rem; }
+.dao-upgrade-hint { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.45rem 0.55rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-sunk); font-size: 0.82rem; color: var(--ink); }
+.dao-skill-chip:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
 .monster-mod-chip { appearance: none; font: inherit; cursor: pointer; text-align: start; }
 .monster-mod-chip:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
 .monster-mod-chip[aria-expanded="true"] { border-color: var(--seal-border); background: var(--seal-soft); }
@@ -101,5 +115,5 @@
 .session-bag-btn:disabled { cursor: wait; opacity: 0.6; }
 
 @media (prefers-reduced-motion: reduce) {
-  .monster-mod-chip { transition: none; }
+  .monster-mod-chip, .arts-tab { transition: none; }
 }
