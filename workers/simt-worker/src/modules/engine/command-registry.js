@@ -76,7 +76,7 @@ export const COMMAND_ROUTES = Object.freeze([
   { verbs: ['cook'], handler: 'cook' },
   { verbs: ['hunt'], handler: 'hunt' },
   { verbs: ['wanderer', 'homage_event'], handler: 'wanderer' },
-  { verbs: ['farm'], handler: 'farm' },
+  { verbs: ['farm'], match: (id) => /^farm:(?:juice|target|patrol)(?::|$)/.test(String(id ?? '')), handler: 'farm' },
   { verbs: ['post'], handler: 'post' },
   { verbs: ['job'], handler: 'job' },
   { verbs: ['party'], handler: 'party' },
@@ -136,7 +136,7 @@ export function resolveCommandRoute(routes, commandId) {
 export function createCommandRegistry(handlers = {}) {
   return COMMAND_ROUTES.map((route) => ({
     handler: route.handler,
-    match: (commandId) => route.verbs.includes(verbOf(commandId)),
+    match: route.match ?? ((commandId) => route.verbs.includes(verbOf(commandId))),
     preview: handlers[route.handler]?.preview,
     execute: handlers[route.handler]?.execute,
   }));

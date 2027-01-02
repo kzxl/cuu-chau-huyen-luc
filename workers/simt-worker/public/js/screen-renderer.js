@@ -1603,9 +1603,11 @@ export class ScreenRenderer {
         ['Cơ cấu ST', cp.damageSplitVi || 'Thuần Vật']
       ];
       for (const [labelText, valueText, hintText] of combatCells) {
+        const cell = el('div', 'dao-combat-cell');
         const label = el('span', '', labelText);
         if (hintText) label.title = hintText;
-        combatGrid.append(el('div', 'dao-combat-kpi', label, el('strong', 'tabular', valueText)));
+        cell.append(label, el('strong', 'tabular', valueText));
+        combatGrid.appendChild(cell);
       }
       combat.appendChild(combatGrid);
 

@@ -12,6 +12,9 @@ import { adjustAffinity, pushWorldFeed } from './npc-interactions/shared.js';
 import { huntNoticeParts } from './notices.js';
 import { sharePartyLoot } from './party.js';
 import { rollRecipeScrollDrop } from './recipe-scrolls.js';
+import { rollMonsterMods, computeMonsterLootScaling } from './monster-mods.js';
+import { computeCombatAffixModifiers } from './crafting-affixes.js';
+import { hash32 } from './skills/catalog.js';
 
 const GRADES = {
   easy: { war: 0.85, pay: 0.7, affinity: 4 },
@@ -209,7 +212,16 @@ export function executeHuntCommand(state, commandId) {
   }
   const { reward } = hunt;
   const governor = governorOf(hunt.cityId);
-  const cash = Math.round(reward.cash * (fight.extraCashMult ?? 1));
+  const monsterMods = hunt.grade === 'hard' ? rollMonsterMods({ seed: `${state?.meta?.seed ?? 1}:hunt:${hunt.id}:${today(state)}`, danger: hunt.dangerLevel, countOverride: 2 + (hash32(`${state?.meta?.seed ?? 1}:hunt-mod-count:${hunt.id}:${today(state)}`) % 2) }) : null;
+  const lootScaling = monsterMods ? computeMonsterLootScaling(monsterMods, computeCombatAffixModifiers(state)) : null;
+  const cash = Math.round(reward.cash * (fight.extraCashMult ?? 1) * (lootScaling?.quantityMult ?? 1));
+  if (lootScaling?.bonusEssence > 0) {
+    state.player.workshop = { ...(state.player.workshop || {}), artifactEssence: (Number(state.player.workshop?.artifactEssence) || 0) + lootScaling.bonusEssence };
+  }
+  if (monsterMods?.mods.some((mod) => mod.id === 'blood_leech')) {
+    const maxStamina = Math.max(1, Number(state.player?.maxStamina ?? 120));
+    state.player.stamina = Math.min(maxStamina, Math.max(0, Number(state.player?.stamina) || 0) + Math.max(1, Math.round(maxStamina * 0.08)));
+  }
   const loot = sharePartyLoot(state, cash);
   earnLinhThach(state, loot.cash, 'hunt.reward', `Tiền thưởng hạ ${hunt.nameVi}`);
   addProgress(state, reward.exp, reward.qi);

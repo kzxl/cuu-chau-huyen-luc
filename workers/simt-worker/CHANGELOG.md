@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.0.0] - 2027-01-02
+
+### Added
+- **Wandering Legends, Homage Events & Easter Eggs (`wanderers-easter.js`)**: added 8 rotating wandering legends integrated into `social.heroes`, 7 multi-beat homage events integrated into `world.chronicle`, 10 deterministic Easter Eggs (including origin name recognition, Ancient slayer streak, haggle streak, and a 7-click `#btn-version-badge` Dao proverb secret), and the hidden PoE synergy `Huyết Viêm Hư Không`.
+- **Monster Farming Overhaul (`farm-systems.js`)**: added Bestiary Mastery milestones (5/15/30 kills), Map Juicing tiers (`normal`/`provoke`/`blood_rite`), Celestial Mutation bonuses during *Huyết Nguyệt* / *Cửu Tinh Liên Châu*, Target-Farm item locking, Push Deeper chain multipliers (steps 4–5 with 50% loss penalty), Avatar Patrol cooldown runs, and deterministic monster mods on `hard` bounty hunts (`hunts.js`).
+- **Expanded Catalog & Bespoke Art**: expanded catalog from **122 → 140 items** and **51 → 57 recipes** (7 new wearable gear pieces, 2 carried treasures, 3 consumables, 4 rare beast parts, 2 lure materials) plus 28 bespoke 128×128 sumi-e WebP icons registered in `scripts/sync-assets.mjs`.
+- **Dao Than Combat & Equipped Skills Panel**: added read-only `combatProfile` (`self-hubs.js`) and `.dao-combat-panel` (`screen-renderer.js`) showing estimated effective damage, armor/DR, penetration, damage split, equipped skill slots, and actionable upgrade hints.
+
+### Changed
+- **Comprehensive Mobile UI Optimization**: fixed `.modal-body` flex squishing of `.beat-feed`, converted 3+1 KPI strips to balanced 2×2 grids on mobile, eliminated bottom CTA clipping with safe-area scroll padding, deduplicated mod/loot lines in `foeSight`, replaced generic `monster-mods.js` descriptions with exact numeric effects, and enabled single-row horizontal touch scrolling for tabs and filter chips across all 15 screens.
+- Unified static asset cache busting in `public/index.html` at `?v=92`.
+
 ## [1.9.1] - 2027-01-02
 
 ### Added

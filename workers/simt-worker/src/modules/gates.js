@@ -807,7 +807,7 @@ export function actGate(state, choiceKeyRaw) {
     isBoss: session.step >= 3,
     isElite: enemies.some((e) => e.role === 'elite'),
     isRedGate: session.isRedGate,
-    ...(session.juiceExtraMods + session.celestialExtraMods > 0 ? { countOverride: Math.min(4, session.juiceExtraMods + session.celestialExtraMods + (session.step >= 4 ? computePushDeeperScaling(session.step).extraMods : 0)) } : {}),
+    ...(session.juiceExtraMods + session.celestialExtraMods > 0 ? { countOverride: Math.min(4, Math.max(Math.floor(session.danger / 3) + (enemies.some((e) => e.role === 'elite') ? 1 : 0) + (session.step >= 3 ? 1 : 0) + (session.isRedGate ? 1 : 0), session.juiceExtraMods + session.celestialExtraMods + (session.step >= 4 ? computePushDeeperScaling(session.step).extraMods : 0))) } : {}),
   });
   const playerAttackMods = computeCombatAffixModifiers(state);
   const baseLootScaling = computeMonsterLootScaling(monsterMods, playerAttackMods);

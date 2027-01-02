@@ -127,6 +127,24 @@ export const ITEMS = [
   { id: 120, code: 'stained_bamboo_token', nameVi: 'Lệnh Bài Trúc Úa', category: 'curio', rarity: 'common', basePrice: 46, source: 'curio', originCityIds: [13, 46], descVi: 'Thẻ trúc úa vàng, mặt trước khắc chữ đã nhòe, mặt sau còn vết son cũ. Chủ sạp bảo nhặt được bên một lữ điếm ven đường.' },
   { id: 121, code: 'cloudy_glass_bead', nameVi: 'Hạt Châu Đục Mờ', category: 'curio', rarity: 'common', basePrice: 38, source: 'curio', originCityIds: [6, 47], descVi: 'Hạt châu tròn đục như sương sớm, soi dưới đèn thấy một vệt sáng chạy qua rồi tắt. Chủ sạp bảo vớt từ đáy giếng cạn.' },
   { id: 122, code: 'ash_wrapped_bone', nameVi: 'Khúc Xương Bọc Tro', category: 'curio', rarity: 'uncommon', basePrice: 74, source: 'curio', originCityIds: [20, 37], descVi: 'Khúc xương trắng bọc lớp tro xám mịn, gói trong mảnh vải cũ. Đêm đặt cạnh gối thì nghe tiếng gõ khe khẽ.' },
+  { id: 123, code: 'lure_incense_tier1', nameVi: 'Dẫn Yêu Hương', category: 'incense', rarity: 'uncommon', basePrice: 90, originCityIds: [1, 16, 45], descVi: 'Hương thơm dẫn dụ yêu thú từ xa.' },
+  { id: 124, code: 'blood_lure_talisman', nameVi: 'Huyết Tế Dẫn Yêu Phù', category: 'talisman', rarity: 'epic', basePrice: 240, originCityIds: [8, 40, 58], descVi: 'Phù huyết tế dẫn dụ yêu thú mạnh.' },
+  { id: 125, code: 'beast_tracking_mirror', nameVi: 'Tầm Yêu Kính', category: 'gem', rarity: 'rare', basePrice: 190, originCityIds: [13, 43, 50], descVi: 'Kính soi dấu yêu thú (+5 chiến lực, +8% thưởng bí cảnh).' },
+  { id: 126, code: 'void_beast_marrow', nameVi: 'Hư Không Yêu Tủy', category: 'beastpart', rarity: 'epic', basePrice: 230, originCityIds: [38, 54, 58], descVi: 'Tủy yêu thú hư không, linh lực cô đọng.' },
+  { id: 127, code: 'thunder_kirin_horn', nameVi: 'Lôi Kỳ Lân Giác', category: 'beastpart', rarity: 'legendary', basePrice: 420, originCityIds: [38, 43], descVi: 'Sừng kỳ lân tích tụ thiên lôi.' },
+  { id: 128, code: 'abyssal_kraken_ink', nameVi: 'U Hải Giao Mặc', category: 'beastpart', rarity: 'epic', basePrice: 210, originCityIds: [6, 13, 60], descVi: 'Mực giao thú vực sâu, dùng luyện phù.' },
+  { id: 129, code: 'crimson_moon_core', nameVi: 'Huyết Nguyệt Yêu Đan', category: 'beastpart', rarity: 'legendary', basePrice: 450, originCityIds: [23, 57, 58], descVi: 'Yêu đan đỏ thẫm hấp thu nguyệt hoa.' },
+  { id: 130, code: 'black_iron_greatsword', nameVi: 'Hắc Thiết Trọng Kiếm', category: 'weapon', rarity: 'legendary', basePrice: 580, originCityIds: [8, 36, 58], descVi: 'Trọng kiếm đúc từ huyền thiết (+20 chiến lực, giảm mệt khi thua).' },
+  { id: 131, code: 'azure_bamboo_cloud_sword', nameVi: 'Thanh Trúc Phong Vân Kiếm', category: 'weapon', rarity: 'epic', basePrice: 390, originCityIds: [38, 40, 50], descVi: 'Kiếm trúc nhẹ như mây (+15 chiến lực, +8% thưởng bí cảnh).' },
+  { id: 132, code: 'sun_emblem_ring', nameVi: 'Thái Dương Thánh Giới', category: 'ring', rarity: 'epic', basePrice: 340, originCityIds: [16, 43, 59], descVi: 'Thánh giới khắc nhật văn (+6 chiến lực, +25 sức mang).' },
+  { id: 133, code: 'mirror_of_kalandra_jade', nameVi: 'Huyền Kính Cổ Ngọc', category: 'treasure', rarity: 'legendary', basePrice: 680, originCityIds: [40, 43, 60], descVi: 'Cổ ngọc phản chiếu vận may (+10% thưởng bí cảnh, +12% Tuyệt Phẩm khi rèn).' },
+  { id: 134, code: 'green_spirit_bottle', nameVi: 'Lục Sắc Tiểu Bình', category: 'treasure', rarity: 'legendary', basePrice: 620, originCityIds: [45, 50, 59], descVi: 'Bình ngọc dưỡng linh (+5 linh khí khi tĩnh tọa, +8% Tu Vi khi tu luyện).' },
+  { id: 135, code: 'spring_autumn_cicada_charm', nameVi: 'Xuân Thu Huyền Thiền Bội', category: 'belt', rarity: 'legendary', basePrice: 540, originCityIds: [41, 54, 60], descVi: 'Ngọc bội linh thiền (+8 chiến lực, +35 sức mang).' },
+  { id: 136, code: 'gray_fog_mantle', nameVi: 'Sương Xám Đạo Bào', category: 'armor', rarity: 'legendary', basePrice: 560, originCityIds: [40, 57, 67], descVi: 'Đạo bào phủ sương (+16 chiến lực, giảm mệt khi thua, +5 linh khí khi tĩnh tọa).' },
+  { id: 137, code: 'shadow_monarch_dagger', nameVi: 'Ảnh Quân Đoản Nhận', category: 'weapon', rarity: 'epic', basePrice: 360, originCityIds: [37, 54, 57], descVi: 'Đoản nhận ẩn trong bóng tối (+14 chiến lực, +10% thưởng bí cảnh).' },
+  { id: 138, code: 'seven_color_immortal_pill', nameVi: 'Thất Sắc Tiên Đan', category: 'pill', rarity: 'legendary', basePrice: 480, originCityIds: [44, 59], lifespanYears: 45, descVi: 'Tiên đan rực bảy sắc, bồi bổ căn cơ.', effect: { exp: 55, qi: 30, stamina: 45, heartDemonRelief: 12 } },
+  { id: 139, code: 'thunder_fire_bomb_pill', nameVi: 'Lôi Hỏa Nộ Đan', category: 'pill', rarity: 'rare', basePrice: 140, originCityIds: [16, 38, 44], descVi: 'Đan dược bùng nổ lôi hỏa.', effect: { qi: 18, stamina: 15 }, sideEffect: { heartDemon: 4 } },
+  { id: 140, code: 'crimson_lotus_tea', nameVi: 'Hồng Liên Linh Trà', category: 'tea', rarity: 'rare', basePrice: 115, originCityIds: [23, 50, 59], descVi: 'Linh trà sen đỏ giúp thư giãn.', effect: { fatigueRelief: 32, stamina: 18, heartDemonRelief: 6 } },
 ];
 
 // Overseas cities sell their own local goods at the origin discount.
@@ -188,6 +206,12 @@ export const RECIPES = [
   { id: 49, code: 'recipe_lifespan_low', nameVi: 'Bổ Thọ Hạ Giai Phương', category: 'alchemy', outputItemId: 112, outputQty: 1, fee: 90, ingredients: [{ itemId: 101, qty: 1 }, { itemId: 100, qty: 1 }], minRealmTier: 1 },
   { id: 50, code: 'recipe_lifespan_mid', nameVi: 'Bổ Thọ Trung Giai Phương', category: 'alchemy', outputItemId: 113, outputQty: 1, fee: 240, ingredients: [{ itemId: 102, qty: 2 }, { itemId: 103, qty: 1 }], minRealmTier: 2 },
   { id: 51, code: 'recipe_lifespan_high', nameVi: 'Bổ Thọ Thượng Giai Phương', category: 'alchemy', outputItemId: 114, outputQty: 1, fee: 1350, ingredients: [{ itemId: 101, qty: 2 }, { itemId: 104, qty: 2 }, { itemId: 103, qty: 1 }], minRealmTier: 4 },
+  { id: 52, code: 'recipe_blood_lure_talisman', nameVi: 'Luyện Huyết Tế Dẫn Yêu Phù', category: 'forging', outputItemId: 124, outputQty: 1, fee: 60, ingredients: [{ itemId: 123, qty: 2 }, { itemId: 45, qty: 2 }], minRealmTier: 1 },
+  { id: 53, code: 'recipe_black_iron_greatsword', nameVi: 'Đúc Hắc Thiết Trọng Kiếm', category: 'forging', outputItemId: 130, outputQty: 1, fee: 140, craftDays: 3, ingredients: [{ itemId: 108, qty: 2 }, { itemId: 124, qty: 1 }, { itemId: 139, qty: 1 }], minRealmTier: 3 },
+  { id: 54, code: 'recipe_shadow_monarch_dagger', nameVi: 'Rèn Ảnh Quân Đoản Nhận', category: 'forging', outputItemId: 137, outputQty: 1, fee: 85, ingredients: [{ itemId: 126, qty: 2 }, { itemId: 31, qty: 2 }], minRealmTier: 2 },
+  { id: 55, code: 'recipe_azure_bamboo_sword', nameVi: 'Tế Thanh Trúc Phong Vân Kiếm', category: 'forging', outputItemId: 131, outputQty: 1, fee: 95, ingredients: [{ itemId: 127, qty: 1 }, { itemId: 29, qty: 4 }], minRealmTier: 2 },
+  { id: 56, code: 'recipe_gray_fog_mantle', nameVi: 'Dệt Sương Xám Đạo Bào', category: 'forging', outputItemId: 136, outputQty: 1, fee: 130, ingredients: [{ itemId: 128, qty: 2 }, { itemId: 23, qty: 2 }], minRealmTier: 3 },
+  { id: 57, code: 'recipe_seven_color_immortal_pill', nameVi: 'Luyện Thất Sắc Tiên Đan', category: 'alchemy', outputItemId: 138, outputQty: 1, fee: 220, ingredients: [{ itemId: 129, qty: 1 }, { itemId: 140, qty: 2 }, { itemId: 101, qty: 1 }], minRealmTier: 3 },
 ];
 
 /** What turns a raw item into something without its side effect. */

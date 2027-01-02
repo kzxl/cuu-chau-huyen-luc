@@ -44,10 +44,14 @@ import {
   relicHolders,
 } from '../stroll-lore/index.js';
 import { buildMethodSlots, buildNatalView } from '../gear-loadout.js';
+import { detectPoEHiddenSynergy, renderEasterEggsSection } from '../wanderers-easter.js';
+import { buildEnemyDefenseProfile, buildPlayerDefenseProfile, resolveCombatMitigation } from '../skills/mitigation.js';
 
 function buildCombatAffixSummary(state) {
   const mods = computeCombatAffixModifiers(state);
   const chips = [];
+  const synergy = detectPoEHiddenSynergy(mods);
+  if (synergy) chips.push({ iconCode: 'synergy_seal', labelVi: synergy.labelVi, tone: 'synergy' });
   const elements = [['kim', 'Kim'], ['mộc', 'Mộc'], ['thủy', 'Thủy'], ['hỏa', 'Hỏa'], ['thổ', 'Thổ'], ['lôi', 'Lôi']];
   for (const [el, labelVi] of elements) {
     const n = Math.round(mods.conversions[el] || 0);
@@ -70,6 +74,24 @@ function buildCombatAffixSummary(state) {
     if (n > 0) chips.push({ iconCode: 'loot_hoarder', labelVi: key === 'qiOnKill' ? `${labelVi} +${n} khí/trảm` : `${labelVi} ${n}%`, tone: 'good' });
   }
   return { hasAny: chips.length > 0, chips };
+}
+
+function buildCombatProfileView(state, combat) {
+  const mods = computeCombatAffixModifiers(state);
+  const danger = Math.max(1, (Number(state.cultivation?.realmTier) || 0) + 1);
+  const eDef = buildEnemyDefenseProfile({ danger, element: 'thổ' });
+  const pDef = buildPlayerDefenseProfile(state, { targetElement: 'thổ' });
+  const mit = resolveCombatMitigation({ rawPlayerPower: combat.total, rawEnemyThreat: Math.max(1, danger * 20), enemyDefense: eDef, playerDefense: pDef, attackMods: mods });
+  const damageSplitVi = [...Object.entries(mods.conversions || {}).filter(([, n]) => n > 0).map(([el, n]) => `Vật→${({kim:'Kim',mộc:'Mộc',thủy:'Thủy',hỏa:'Hỏa',thổ:'Thổ',lôi:'Lôi'})[el] || el} ${Math.round(n)}%`), ...Object.entries(mods.extraDamage || {}).filter(([, n]) => n > 0).map(([el, n]) => `${el === 'hư' ? 'Hư' : el} +${Math.round(n)}%`)].join(' · ') || 'Thuần Vật';
+  const equippedSkills = getEquippedSkillDetails(state).map((s) => ({ code: s.code, nameVi: s.nameVi, glyph: s.glyph, elementVi: s.elementVi, powerBonus: s.powerBonus, rankLabelVi: s.rankLabelVi, atBottleneck: s.atBottleneck }));
+  const armorPenPct = Math.round(Number(pDef.armorPenPct) || 0), elemPenPct = Math.round(Number(pDef.elemPenPct) || 0);
+  const upgradeHints = [];
+  if (equippedSkills.length < MAX_EQUIPPED_SKILLS) upgradeHints.push({ textVi: 'Trang bị thêm tuyệt kỹ chiến đấu.', actionLabelVi: 'Mở Đạo Pháp', targetScreen: 'self.arts' });
+  else if (equippedSkills.some((s) => s.atBottleneck)) upgradeHints.push({ textVi: 'Đột phá tuyệt kỹ đang chạm ngưỡng.', actionLabelVi: 'Đột phá', targetScreen: 'self.arts' });
+  if (!state.player?.equipment?.sword || !state.player?.equipment?.armor) upgradeHints.push({ textVi: 'Trang bị hoặc rèn vũ khí và giáp.', actionLabelVi: 'Hành Trang', targetScreen: 'self.inventory' });
+  if (armorPenPct + elemPenPct < 10 && (state.cultivation?.realmTier || 0) >= 2) upgradeHints.push({ textVi: 'Khắc ấn thuộc tính xuyên giáp và xuyên kháng.', actionLabelVi: 'Bách Nghệ', targetScreen: 'trade.crafts' });
+  if (!upgradeHints.length) upgradeHints.push({ textVi: 'Tinh luyện pháp bảo hoặc săn yêu quái nhiều dị biến.', actionLabelVi: 'Liệt Phùng', targetScreen: 'world.realms' });
+  return { rawPower: combat.total, effectiveDamage: mit.effectivePlayerDamage, armor: Math.round(Number(pDef.armor) || 0), armorDrPct: mit.playerArmorDrPct, armorPenPct, elemPenPct, damageSplitVi, equippedSkills, maxSkillSlots: MAX_EQUIPPED_SKILLS, primaryMethodVi: buildCultivationMethodsView(state)?.primary?.nameVi || '', combos: computeEquippedSkillCombos(state), upgradeHints };
 }
 import { getSlotProvenance, formatProvenanceBrief } from '../gear-provenance.js';
 import { constitutionForHero, npcConstitutionDetails, npcConstitutionLabel, playerConstitutionView } from '../constitutions.js';
@@ -242,6 +264,7 @@ function buildCharacterSheet(state, ctx) {
 
   return {
     combatAffixSummary: buildCombatAffixSummary(state),
+    combatProfile: buildCombatProfileView(state, combat),
     name: state.player?.name || 'Đạo thân',
     honorific: state.player?.honorificVi || 'Đạo Hữu',
     portrait: playerPortrait(state.player?.gender),
@@ -897,6 +920,7 @@ export function renderJournalHub(state) {
       },
       { heading: 'Đạo đồ', columns: ['Đạo đồ', 'Mục tiêu'], rows: ambitionRows(state), viewMode: 'QuestScroll' },
       ...rep.sections,
+      renderEasterEggsSection(state),
     ],
   };
 }
