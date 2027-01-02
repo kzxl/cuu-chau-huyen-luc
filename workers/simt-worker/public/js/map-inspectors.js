@@ -50,7 +50,7 @@ export function renderTooltip(entity, clientX, clientY) {
     tip.classList.add('hidden');
     return;
   }
-  tip.innerHTML = '';
+  tip.replaceChildren();
   if (entity.kind === 'city') {
     const c = entity.data;
     const heroes = c.presentHeroes?.length ? ` · ${c.presentHeroes.length} danh sĩ` : '';
@@ -130,7 +130,7 @@ export function renderTooltip(entity, clientX, clientY) {
 
 export function renderGateInspector(box, gate) {
   box.classList.remove('hidden');
-  box.innerHTML = '';
+  box.replaceChildren();
 
   const scroller = el('div', 'map-inspector-scroll');
   const head = el('div', 'inspector-head');
@@ -175,7 +175,7 @@ export function renderGateInspector(box, gate) {
 
 export function renderWildLairInspector(box, lair) {
   box.classList.remove('hidden');
-  box.innerHTML = '';
+  box.replaceChildren();
 
   const scroller = el('div', 'map-inspector-scroll');
   const head = el('div', 'inspector-head');
@@ -228,7 +228,7 @@ export function renderWildSiteInspector(box, city) {
   const isNear = city.id === this.scene.currentCityId;
   const isHere = isNear && Boolean(this.scene.isOutsideCity);
   box.classList.remove('hidden');
-  box.innerHTML = '';
+  box.replaceChildren();
 
   const scroller = el('div', 'map-inspector-scroll');
   const head = el('div', 'inspector-head');
@@ -273,7 +273,7 @@ export function renderWildSiteInspector(box, city) {
 export function renderRealmInspector(box, realm) {
   const cult = this.scene.mystic?.cultivation;
   box.classList.remove('hidden');
-  box.innerHTML = '';
+  box.replaceChildren();
 
   const scroller = el('div', 'map-inspector-scroll');
   const head = el('div', 'inspector-head');

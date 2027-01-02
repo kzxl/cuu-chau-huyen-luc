@@ -2,6 +2,16 @@
 
 All notable changes to Cửu Châu Huyền Lục are documented here. This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses semantic versioning.
 
+## [1.6.0] - 2027-01-02
+
+### Added
+- **Wave C Game-UI Decks** (`game-ui-decks.js`, `game-ui-decks.css`): sumi-e **Bounty Board** (`BountyBoard`) for `military.arena`, **Collection Album** (`CollectionAlbum`) for wonders and collected relics in `world.chronicle`, and **Quest Scroll** (`QuestScroll`) for starter steps, karma seeds, and ambitions in `self.journal`. Uses semantic tokens only, zero raw hex, zero `999px` radii, compositor-only transitions, `:focus-visible`, `prefers-reduced-motion`, and `>= 44px` tap targets.
+- Recursive zero-`innerHTML` regression suite (`tests/no-inner-html.test.mjs`) scanning every `.js` file under `public/js/`.
+
+### Changed
+- Removed all remaining `innerHTML` sinks across `app.js` (declarative `DOCK_ICONS` rendered via `document.createElementNS`), `screen-renderer.js`, `city-inspector.js`, `map-inspectors.js`, `modals/breakthrough-modal.js` (SVG fallback and header nodes built with DOM APIs), `modals/place-npc-modals.js`, and `modals/utility-modals.js`.
+- Unified asset cache-bust version in `public/index.html` to `?v=77` and linked `game-ui-decks.js` and `game-ui-decks.css`.
+
 ## [1.5.2] - 2027-01-02
 
 ### Added

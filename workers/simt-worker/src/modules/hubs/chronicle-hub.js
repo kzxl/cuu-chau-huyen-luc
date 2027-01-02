@@ -148,7 +148,7 @@ function renderWonderSection(state) {
       heading: `Du ngoạn ký · Kỳ quan thiên hạ (${seen}/${rows.length})`,
       columns: ['Kỳ quan', 'Thành', 'Đại lục', 'Trạng thái'],
       rows,
-      viewMode: 'DefaultTable'
+      viewMode: 'CollectionAlbum'
     }
   };
 }
@@ -220,7 +220,7 @@ function renderLoreSections(state) {
     sections: [
       section(`Dấu vết đang theo (${leadRows.length})`, ['Dấu vết', 'Dẫn tới', 'Nghe được ở'], leadRows, { isHiddenWhenEmpty: true }),
       section(`Dị Văn Lục (${count}/${LORE_TOTAL})`, ['Đại lục', 'Chuyện lạ', 'Kỳ án', 'Ẩn cảnh', 'Dị vật'], landRows),
-      section(`Dị vật đã giữ (${relicRows.length}/${RELIC_TOTAL})`, ['Dị vật', 'Đại lục', 'Nguồn'], relicRows, { isHiddenWhenEmpty: true })
+      section(`Dị vật đã giữ (${relicRows.length}/${RELIC_TOTAL})`, ['Dị vật', 'Đại lục', 'Nguồn'], relicRows, { isHiddenWhenEmpty: true, viewMode: 'CollectionAlbum' })
     ]
   };
 }

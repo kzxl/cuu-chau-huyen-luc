@@ -24,12 +24,25 @@ const ambience = createAmbienceController();
 
 
 const DOCK_ICONS = {
-  'group.self': '<path d="M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/><path d="M5 20c0-3.5 3.1-6 7-6s7 2.5 7 6"/>',
-  'group.trade': '<path d="M3 8h18l-1.5-4h-15z"/><path d="M5 8v12h14V8"/><path d="M9 13h6"/>',
-  'group.social': '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3 2.5-5 6-5s6 2 6 5"/><path d="M15 20c0-2 1.2-3.5 3-4"/>',
-  'group.adventure': '<path d="M14.5 4l5.5 5.5-9.5 9.5H5v-5.5z"/><path d="M13 5.5l5.5 5.5"/>',
-  'group.world': '<path d="M3 20h18M5 20V10M9 20V10M15 20V10M19 20V10M2 10l10-6 10 6"/>'
+  'group.self': [{ tag: 'path', attrs: { d: 'M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z' } }, { tag: 'path', attrs: { d: 'M5 20c0-3.5 3.1-6 7-6s7 2.5 7 6' } }],
+  'group.trade': [{ tag: 'path', attrs: { d: 'M3 8h18l-1.5-4h-15z' } }, { tag: 'path', attrs: { d: 'M5 8v12h14V8' } }, { tag: 'path', attrs: { d: 'M9 13h6' } }],
+  'group.social': [{ tag: 'circle', attrs: { cx: '9', cy: '8', r: '3' } }, { tag: 'circle', attrs: { cx: '17', cy: '9', r: '2.5' } }, { tag: 'path', attrs: { d: 'M3 20c0-3 2.5-5 6-5s6 2 6 5' } }, { tag: 'path', attrs: { d: 'M15 20c0-2 1.2-3.5 3-4' } }],
+  'group.adventure': [{ tag: 'path', attrs: { d: 'M14.5 4l5.5 5.5-9.5 9.5H5v-5.5z' } }, { tag: 'path', attrs: { d: 'M13 5.5l5.5 5.5' } }],
+  'group.world': [{ tag: 'path', attrs: { d: 'M3 20h18M5 20V10M9 20V10M15 20V10M19 20V10M2 10l10-6 10 6' } }],
+  settings: [{ tag: 'circle', attrs: { cx: '12', cy: '12', r: '3' } }, { tag: 'path', attrs: { d: 'M12 3.5v2.2M12 18.3v2.2M4.8 6.4l1.6 1.6M17.6 16l1.6 1.6M3.5 12h2.2M18.3 12h2.2M4.8 17.6l1.6-1.6M17.6 8l1.6-1.6' } }]
 };
+
+function buildDockIcon(key) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  for (const shape of DOCK_ICONS[key] || DOCK_ICONS['group.self']) {
+    const element = document.createElementNS('http://www.w3.org/2000/svg', shape.tag);
+    for (const [name, value] of Object.entries(shape.attrs)) element.setAttribute(name, value);
+    svg.appendChild(element);
+  }
+  return svg;
+}
 
 const debouncedSearch = debounce((val) => lazyScreenRenderer.peek()?.setQuery(val), 120);
 
@@ -61,14 +74,53 @@ const bootLocale = resolveLocale({ queryLang: new URLSearchParams(globalThis.loc
 state.settings.locale = bootLocale;
 setLocale(bootLocale);
 applyDomTranslations(globalThis.document, bootLocale);
+const DEFAULT_PLAYER_NAMES = new Set(['Lữ Khách', 'Wanderer', '旅人', '']);
+function syncTitleLocaleToggle(locale) {
+  const toggle = globalThis.document?.getElementById?.('title-locale-toggle');
+  if (!toggle) return;
+  toggle.querySelectorAll('.locale-btn').forEach((btn) => {
+    const active = btn.dataset.locale === locale;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+}
+function syncModeBadge() {
+  if (!dom.localModeBadge) return;
+  dom.localModeBadge.textContent = Api.mode === 'server'
+    ? t('title.serverModeBadge')
+    : t('title.localModeBadge');
+}
+syncTitleLocaleToggle(bootLocale);
 async function changeLocale(rawLocale) {
   const locale = setLocale(rawLocale);
   state.settings = saveSettings({ ...state.settings, locale });
   globalThis.localStorage?.setItem?.('simt.web.locale', locale);
   if (state.hud?.meta) state.hud.meta.locale = locale;
   applyDomTranslations(globalThis.document, locale);
-  if (state.hud) updateHud(state.hud);
-  if (state.activeScreenId) await openScreen(state.activeScreenId);
+  syncTitleLocaleToggle(locale);
+  syncModeBadge();
+  if (dom.playerNameInput && DEFAULT_PLAYER_NAMES.has(dom.playerNameInput.value.trim())) {
+    dom.playerNameInput.value = t('title.defaultName', {}, locale);
+  }
+  if (state.hud?.hasActiveSave) {
+    try {
+      const freshHud = await Api.getState();
+      if (freshHud?.hasActiveSave) updateHud(freshHud);
+      else updateHud(state.hud);
+    } catch {
+      updateHud(state.hud);
+    }
+    state.mapDirty = true;
+    try {
+      const freshMap = await Api.getMap();
+      state.mapDirty = false;
+      await mapCanvas.render(freshMap);
+    } catch { /* map refresh is best-effort */ }
+    if (state.activeScreenId) await openScreen(state.activeScreenId);
+  } else {
+    if (state.hud) updateHud(state.hud);
+    await loadTitleScreen();
+  }
   return locale;
 }
 globalThis.addEventListener?.('simt:locale-changed', (event) => { void changeLocale(event.detail?.locale ?? event.detail ?? bootLocale); });
@@ -283,10 +335,14 @@ function compactDrawerStatus(line, hud = state.hud) {
     if (dateLong && part === dateLong) return true;
     if (dateShort && part === dateShort) return true;
     if (/^Ngày \d+ Tháng \d+ Năm \d+$/.test(part)) return true;
+    if (/^Day \d+, Month \d+, Year \d+$/.test(part)) return true;
+    if (/^\d{3,4}年\d+月\d+日$/.test(part)) return true;
     if (/^\d{2}\/\d{2}\/\d{2,4}$/.test(part)) return true;
     if (part === `Túi ${cash} linh thạch` || part === `Túi ${cashText} linh thạch`) return true;
+    if (part === `Bag ${cash} spirit stones` || part === `Bag ${cashText} spirit stones`) return true;
     if (part === `${cash} linh thạch` || part === `${cashText} linh thạch`) return true;
-    if (/^Mệt\s+\d+$/.test(part) || /^Mệt mỏi\s+\d+%?$/.test(part)) return true;
+    if (part === `${cash} spirit stones` || part === `${cashText} spirit stones`) return true;
+    if (/^Mệt\s+\d+$/.test(part) || /^Mệt mỏi\s+\d+%?$/.test(part) || /^Fatigue\s+\d+%?$/i.test(part)) return true;
     return false;
   };
 
@@ -316,7 +372,7 @@ function updateHud(hud) {
     dom.hudLifespan.textContent = getLocale() === 'vi' ? `còn ${left} năm` : t('hud.lifespanLeft', { years: left });
     const pressure = hud.lifespan;
     const eta = Number(pressure.yearsToBreakthrough);
-    dom.hudLifespan.title = `${t('hud.lifespanTip', { age: pressure.ageYears, max: pressure.maxYears, generation: pressure.generation })}${Number.isFinite(eta) ? ` · ~${eta} năm để đột phá` : ''}`;
+    dom.hudLifespan.title = `${t('hud.lifespanTip', { age: pressure.ageYears, max: pressure.maxYears, generation: pressure.generation })}${Number.isFinite(eta) ? ` · ${t('hud.etaBreakthrough', { years: eta })}` : ''}`;
     const stat = dom.hudLifespan.closest('.hud-stat');
     stat?.classList.toggle('is-warn', pressure.warningLevel === 'warn' || pressure.warningLevel === 'danger' || left <= 15);
     stat?.classList.toggle('is-danger', pressure.warningLevel === 'critical');
@@ -393,7 +449,7 @@ function updateHud(hud) {
     const feed = visibleFeed(hud.worldFeed, state.settings.news);
     const topFeed = feed.length > 0 ? feed[0] : null;
     if (topFeed) {
-      dom.worldFeedTicker.innerHTML = '';
+      dom.worldFeedTicker.replaceChildren();
       dom.worldFeedTicker.append(
         el('span', 'world-feed-tag', topFeed.dateShort || t('hud.newsTag')),
         el('span', 'world-feed-text', `${topFeed.titleVi}: ${topFeed.bodyVi}`)
@@ -408,17 +464,14 @@ function updateHud(hud) {
 }
 
 function renderBottomDock(groups) {
-  dom.bottomDock.innerHTML = '';
+  dom.bottomDock.replaceChildren();
   groups.forEach((group, idx) => {
     const btn = el('button', `dock-item${state.activeGroupId === group.id ? ' is-active' : ''}`);
     btn.type = 'button';
     const locale = getLocale();
     const groupTitle = locale === 'vi' ? group.title : translateNavLabel(group.id, group.title, locale);
     btn.title = `${groupTitle} — ${group.subtitle}`;
-    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    icon.setAttribute('class', 'icon');
-    icon.setAttribute('viewBox', '0 0 24 24');
-    icon.innerHTML = DOCK_ICONS[group.id] || DOCK_ICONS['group.self'];
+    const icon = buildDockIcon(group.id);
 
     btn.append(
       el('span', 'dock-key', String(idx + 1)),
@@ -438,10 +491,7 @@ function renderBottomDock(groups) {
   settings.type = 'button';
   settings.id = 'btn-settings';
   settings.title = t('toolbar.settingsDock');
-  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  icon.setAttribute('class', 'icon');
-  icon.setAttribute('viewBox', '0 0 24 24');
-  icon.innerHTML = '<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M4.8 6.4l1.6 1.6M17.6 16l1.6 1.6M3.5 12h2.2M18.3 12h2.2M4.8 17.6l1.6-1.6M17.6 8l1.6-1.6"/>';
+  const icon = buildDockIcon('settings');
   settings.append(icon, el('span', '', translateNavLabel('settings', 'Cài đặt', getLocale())));
   settings.addEventListener('click', showSettingsModal);
   dom.bottomDock.appendChild(settings);
@@ -485,7 +535,7 @@ async function openScreen(screenId, opts = {}) {
   dom.drawerBackdrop.classList.remove('hidden');
   debouncedSearch.cancel?.();
   syncMapPause();
-  dom.drawerSubtabs.innerHTML = '';
+  dom.drawerSubtabs.replaceChildren();
   if (owner) {
     for (const s of owner.screens) {
       const tabTitle = translateNavLabel(s.id, s.title, getLocale());
@@ -509,7 +559,9 @@ async function openScreen(screenId, opts = {}) {
     loadedSr.activeChip = filterChip || 'all';
     loadedSr.setLoading();
   } else {
-    dom.drawerBody.innerHTML = '<div class="state-panel"><strong>Đang mở sổ...</strong></div>';
+    const loadingPanel = el('div', 'state-panel');
+    loadingPanel.appendChild(el('strong', '', 'Đang mở sổ...'));
+    dom.drawerBody.replaceChildren(loadingPanel);
   }
 
   try {
@@ -562,7 +614,7 @@ async function executeCommand(screenId, commandId, qty) {
     }
 
     if (res.screen && state.activeScreenId === screenId) {
-      dom.drawerTitle.textContent = res.screen.title;
+      dom.drawerTitle.textContent = translateScreenHeading(res.screen.title, getLocale());
       setDrawerStatus(res.screen.statusLine, res.screen.statusTip);
       (await lazyScreenRenderer.get()).render(res.screen, { keepSelection: true });
     }
@@ -624,10 +676,10 @@ async function executeCommand(screenId, commandId, qty) {
       else if (cmdStr.startsWith('mystic:breakthrough') || cmdStr.startsWith('ritual_bt:attempt') || cmdStr.startsWith('tribulation:act:')) ambience.playChime('breakthrough');
     }
     const isShownInDialog = res.ok && (/^(place:open:|job:open$)/.test(String(commandId || '')) || Boolean(res.haggle || res.notice));
-    if (!isShownInDialog) toast(res.message || (res.ok ? 'Hoàn tất.' : 'Không thể thực hiện.'), res.ok ? 'ok' : 'error');
+    if (!isShownInDialog) toast(res.message || (res.ok ? t('toasts.done') : t('toasts.failed')), res.ok ? 'ok' : 'error');
     if (res.report && res.daysAdvanced > 0) {
       const sign = res.report.net >= 0 ? '+' : '';
-      toast(`Thu chi ${res.report.days} ngày: ${sign}${formatInt(Math.round(Number(res.report.net) || 0))} linh thạch`, res.report.net < 0 ? 'warn' : 'ok');
+      toast(t('toasts.cashflow', { days: res.report.days, sign, net: formatInt(Math.round(Number(res.report.net) || 0)) }), res.report.net < 0 ? 'warn' : 'ok');
     }
     return res;
   } catch (err) {
@@ -668,7 +720,7 @@ function exploreHere() {
 function showModal(title, subtitle, bodyNodes) {
   dom.modalTitle.textContent = title;
   dom.modalSub.textContent = subtitle || '';
-  dom.modalBody.innerHTML = '';
+  dom.modalBody.replaceChildren();
   for (const node of bodyNodes) dom.modalBody.appendChild(node);
   dom.modalBackdrop.classList.remove('hidden');
   syncMapPause();
@@ -743,10 +795,10 @@ function prefersReducedMotion() {
 
 function clashDetailLines(clash) {
   const lines = [];
-  if (clash.supportResult?.summaryVi) lines.push(`Hộ thể: ${clash.supportResult.summaryVi}`);
-  if (clash.masteryUpdate?.reachedBottleneck) lines.push(`${clash.masteryUpdate.nameVi} chạm bình cảnh`);
+  if (clash.supportResult?.summaryVi) lines.push(t('clash.supportPrefix', { text: clash.supportResult.summaryVi }));
+  if (clash.masteryUpdate?.reachedBottleneck) lines.push(t('clash.bottleneck', { name: clash.masteryUpdate.nameVi }));
   if (clash.masteryUpdate?.insightGained?.length) {
-    lines.push(`Cảm ngộ ${clash.masteryUpdate.insightGained.map((s) => s.nameVi).join(', ')}`);
+    lines.push(t('clash.insight', { names: clash.masteryUpdate.insightGained.map((s) => s.nameVi).join(', ') }));
   }
   return lines;
 }
@@ -757,7 +809,7 @@ function clashVerdictText(clash, script) {
     .reduce((sum, beat) => sum + (beat.hits || []).reduce((hitSum, hit) => hitSum + (Number(hit.damage) || 0), 0), 0);
   const taken = Math.max(0, (Number(script.playerStart) || 0) - (Number(script.playerHp) || 0));
   const blood = `${script.playerHp}/${script.playerMax}`;
-  return `${clash.win ? 'Thắng' : 'Bị đẩy lui'} · gây ${dealt} · nhận ${taken} · khí huyết ${blood}`;
+  return t('clash.verdict', { result: clash.win ? t('clash.win') : t('clash.lose'), dealt, taken, blood });
 }
 
 function playClashScene(clash) {
@@ -786,7 +838,7 @@ function playClashScene(clash) {
       const card = el('div', 'clash-fighter is-player');
       const medallion = el('div', 'clash-medallion');
       const visual = clash.playerPortrait
-        ? portrait(clash.playerPortrait, clash.playerName || 'Ngươi', 'clash-portrait')
+        ? portrait(clash.playerPortrait, clash.playerName || t('clash.you'), 'clash-portrait')
         : el('div', 'clash-seal', '修');
       medallion.appendChild(visual);
       const hp = el('div', 'clash-hp');
@@ -800,7 +852,7 @@ function playClashScene(clash) {
       const metaText = [clash.playerRealmVi, clash.weaponTagVi].filter(Boolean).join(' · ');
       card.append(
         medallion,
-        el('strong', 'clash-name', clash.playerName || 'Ngươi'),
+        el('strong', 'clash-name', clash.playerName || t('clash.you')),
         el('span', 'clash-meta', metaText),
         hp,
         label
@@ -842,8 +894,8 @@ function playClashScene(clash) {
       const ghost = el('div', 'clash-hp-ghost');
       hp.append(ghost, fill);
       const label = el('span', 'clash-hp-label tabular', '100');
-      const downTag = el('span', 'clash-down-tag hidden', 'Đã hạ');
-      const metaText = clash.kind === 'arena' ? 'Yêu đài' : (Number(clash.floor) >= 3 ? 'Yêu Vương' : `Tầng ${clash.floor || 1}`);
+      const downTag = el('span', 'clash-down-tag hidden', t('clash.downed'));
+      const metaText = clash.kind === 'arena' ? t('clash.arenaMeta') : (Number(clash.floor) >= 3 ? t('clash.demonKing') : t('clash.floor', { n: clash.floor || 1 }));
       card.append(medallion, el('strong', 'clash-name', e.nameVi), el('span', 'clash-meta', metaText), hp, label, downTag);
       enemyUnits.set(e.id, { card, fill, ghost, label, downTag, unitFloaters });
       return card;
@@ -859,14 +911,14 @@ function playClashScene(clash) {
         const info = el('div', 'clash-unit-info');
         const head = el('div', 'clash-unit-head');
         head.appendChild(el('strong', 'clash-unit-name', e.nameVi));
-        if (e.isBoss) head.appendChild(el('span', 'clash-boss-tag', 'Thủ lĩnh'));
+        if (e.isBoss) head.appendChild(el('span', 'clash-boss-tag', t('clash.boss')));
         const hp = el('div', 'clash-hp is-mini');
         const fill = el('div', 'clash-hp-fill');
         const ghost = el('div', 'clash-hp-ghost');
         hp.append(ghost, fill);
         const foot = el('div', 'clash-unit-foot');
         const label = el('span', 'clash-hp-label tabular', '100');
-        const downTag = el('span', 'clash-down-tag hidden', 'Đã hạ');
+        const downTag = el('span', 'clash-down-tag hidden', t('clash.downed'));
         foot.append(label, downTag);
         info.append(head, hp, foot);
         const unitFloaters = el('div', 'clash-unit-floaters');
@@ -907,11 +959,11 @@ function playClashScene(clash) {
         const code = String(sk.code);
         const uses = cast.counts[code] || 0;
         const pct = cast.pct[code] || 0;
-        const tip = [`Thi triển ${pct}%`];
-        if (cast.total > 0) tip.push(`${uses}/${cast.total} lượt đánh`);
-        if (pct === 0) tip.push(state.settings.autoSkill === false ? 'Đã tắt tự chọn kỹ năng' : 'Trận này không ra chiêu');
-        else if (clash.daoTech?.nameVi && pct < 100) tip.push(`${clash.daoTech.nameVi} xen vào lượt còn lại`);
-        if (sk.masteryRank) tip.push(`Thông thạo bậc ${sk.masteryRank}`);
+        const tip = [t('clash.castPct', { pct })];
+        if (cast.total > 0) tip.push(t('clash.castUses', { uses, total: cast.total }));
+        if (pct === 0) tip.push(state.settings.autoSkill === false ? t('clash.autoDisabled') : t('clash.noCast'));
+        else if (clash.daoTech?.nameVi && pct < 100) tip.push(t('clash.interleave', { name: clash.daoTech.nameVi }));
+        if (sk.masteryRank) tip.push(t('clash.masteryRank', { rank: sk.masteryRank }));
         attachTip(pill, tip, sk.nameVi);
         skillPillMap.set(code, pill);
         skillTray.appendChild(pill);
@@ -921,7 +973,7 @@ function playClashScene(clash) {
     const log = el('ol', 'clash-log');
     log.setAttribute('role', 'status');
     log.setAttribute('aria-live', 'polite');
-    log.setAttribute('aria-label', 'Diễn biến giao chiến');
+    log.setAttribute('aria-label', t('clash.logAria'));
     const logged = new Set();
     const appendLog = (beat) => {
       if (!beat || logged.has(beat)) return;
@@ -949,13 +1001,13 @@ function playClashScene(clash) {
     autoCb.addEventListener('change', () => {
       state.settings = saveSettings({ ...state.settings, autoSkill: autoCb.checked });
     });
-    autoLabel.append(autoCb, el('span', '', 'Tự chọn kỹ năng'));
+    autoLabel.append(autoCb, el('span', '', t('clash.autoSkill')));
 
     const btnGroup = el('div', 'clash-action-btns');
     const speedBtn = el('button', 'btn btn-ghost');
     speedBtn.type = 'button';
     const showSpeed = () => {
-      speedBtn.textContent = state.settings.fastClash ? 'Tốc độ ×2' : 'Tốc độ ×1';
+      speedBtn.textContent = state.settings.fastClash ? t('clash.speed2') : t('clash.speed1');
       speedBtn.setAttribute('aria-pressed', String(state.settings.fastClash));
     };
     speedBtn.addEventListener('click', () => {
@@ -963,21 +1015,21 @@ function playClashScene(clash) {
       showSpeed();
     });
     showSpeed();
-    const skipBtn = el('button', 'btn btn-ghost', 'Bỏ qua');
+    const skipBtn = el('button', 'btn btn-ghost', t('clash.skip'));
     skipBtn.type = 'button';
-    const nextBtn = el('button', 'btn btn-seal hidden', 'Tiếp tục');
+    const nextBtn = el('button', 'btn btn-seal hidden', t('clash.continue'));
     nextBtn.type = 'button';
-    const againBtn = el('button', 'btn btn-seal hidden', clash.againCommand === 'wild:act:advance_deep' ? 'Đợt tiếp theo' : 'Đợt tiếp theo');
+    const againBtn = el('button', 'btn btn-seal hidden', t('clash.nextWave'));
     againBtn.type = 'button';
     btnGroup.append(speedBtn, skipBtn, nextBtn, againBtn);
     const pillRow = el('div', 'clash-pill-row hidden');
     actions.append(autoLabel, btnGroup);
 
-    const packTag = isMulti ? ` · 1 đấu ${enemies.length}` : '';
+    const packTag = isMulti ? t('clash.packTag', { n: enemies.length }) : '';
     const kickerLabel = clash.kind === 'arena'
-      ? `Trừ Yêu · ${clash.stanceLabelVi || 'Luận Đạo'}`
-      : `Tầng ${clash.floor || 1}${packTag} · ${clash.stanceLabelVi || (clash.skill ? 'Ngự Khí Tuyệt Sát' : 'Tiến Công Trực Diện')}`;
-    const turnTag = el('span', 'clash-turn-tag tabular', `Lượt 1/${script.turns}`);
+      ? t('clash.kickerArena', { stance: clash.stanceLabelVi || t('clash.arenaDefaultStance') })
+      : t('clash.kickerFloor', { floor: clash.floor || 1, pack: packTag, stance: clash.stanceLabelVi || (clash.skill ? t('clash.skillStance') : t('clash.directStance')) });
+    const turnTag = el('span', 'clash-turn-tag tabular', t('clash.turnOf', { turn: 1, total: script.turns }));
     const kicker = el('p', 'clash-kicker', kickerLabel);
     kicker.appendChild(turnTag);
     stage.append(kicker, arena);
@@ -986,9 +1038,9 @@ function playClashScene(clash) {
 
     if (dom.modalCard) dom.modalCard.dataset.sessionKind = clash.kind || 'gate';
     const modalSub = clash.kind === 'arena'
-      ? 'Yêu đài · Đang giao chiến'
-      : `Tầng ${clash.floor || 1}${packTag} · Đang giao chiến`;
-    showModal(clash.titleVi || 'Giao chiến', modalSub, [stage]);
+      ? t('clash.fightingArena')
+      : t('clash.fightingFloor', { floor: clash.floor || 1, pack: packTag });
+    showModal(clash.titleVi || t('clash.title'), modalSub, [stage]);
 
     let finished = false;
     let skipped = false;
@@ -1019,7 +1071,7 @@ function playClashScene(clash) {
 
     const triggerVfx = (round) => {
       const vfxClass = `is-vfx-${round.vfx || 'slash'}`;
-      vfxLayer.innerHTML = '';
+      vfxLayer.replaceChildren();
       vfxLayer.className = `clash-vfx-layer ${vfxClass} is-from-${round.side}`;
       vfxLayer.append(
         el('span', 'clash-slash-beam'),
@@ -1060,7 +1112,7 @@ function playClashScene(clash) {
       stage.classList.remove('is-hit-player', 'is-hit-enemy', 'is-lunge-player', 'is-lunge-enemy', 'is-casting');
       setHp(player, script.playerHp, true);
       player.card.classList.remove('is-acting');
-      turnTag.textContent = `${script.turns} lượt`;
+      turnTag.textContent = t('clash.turnsTotal', { total: script.turns });
       player.card.classList.toggle('is-down', !clash.win);
       for (const e of enemies) {
         const unit = enemyUnits.get(e.id);
@@ -1093,7 +1145,7 @@ function playClashScene(clash) {
     const paintClashVerdict = () => {
       const details = clashDetailLines(clash);
       verdict.replaceChildren(document.createTextNode(clashVerdictText(clash, script)));
-      if (details.length > 0) verdict.appendChild(helpButton('giao chiến', details));
+      if (details.length > 0) verdict.appendChild(helpButton(t('clash.helpTopic'), details));
     };
 
     let pillBusy = false;
@@ -1120,7 +1172,7 @@ function playClashScene(clash) {
               { includeMap: false }
             );
             if (!res?.ok) {
-              toast(res?.message || 'Không dùng được.', 'error');
+              toast(res?.message || t('clash.cannotUse'), 'error');
               return;
             }
             if (res.state) updateHud(res.state);
@@ -1167,7 +1219,7 @@ function playClashScene(clash) {
         stage.classList.remove('is-hit-player', 'is-hit-enemy', 'is-lunge-player', 'is-lunge-enemy', 'is-casting');
         arena.classList.remove('is-shake');
         for (const u of enemyUnits.values()) u.card.classList.remove('is-hit', 'is-lunge', 'is-acting');
-        turnTag.textContent = `Lượt ${round.turn}/${script.turns}`;
+        turnTag.textContent = t('clash.turnOf', { turn: round.turn, total: script.turns });
         player.card.classList.toggle('is-acting', round.side === 'player');
         if (round.kind === 'skill') stage.classList.add('is-casting');
         stage.classList.add(round.side === 'player' ? 'is-lunge-player' : 'is-lunge-enemy');
@@ -1281,7 +1333,7 @@ async function exportCurrentSave() {
     lazyModals.get(),
   ]);
   modals.downloadJsonFile(exported.filename, exported.json);
-  toast(`Đã tải bản lưu ${exported.filename}`);
+  toast(t('toasts.downloaded', { file: exported.filename }));
 }
 
 async function openSaveList() {
@@ -1335,52 +1387,52 @@ function renderSaves(saves) {
   }
 
   dom.savesSection.classList.remove('hidden');
-  dom.savesList.innerHTML = '';
+  dom.savesList.replaceChildren();
   for (const s of saves) {
     const row = el('div', 'save-row');
     const info = el('div');
     info.append(
       el('strong', '', s.name),
-      el('div', 'tile-sub', `${s.gender === 'female' ? 'Tiên Tử' : 'Đạo Hữu'} · ${s.realmNameVi || 'Phàm Nhân'} · Đời ${s.generation || 1} · ${formatInt(Math.round(Number(s.liquidCash) || 0))} linh thạch · ${s.gameDate || ''}${s.startCityNameVi ? ` · ${s.startCityNameVi}` : ''}`)
+      el('div', 'tile-sub', `${s.gender === 'female' ? t('saves.femaleHonorific') : t('saves.maleHonorific')} · ${s.realmNameVi || t('saves.mortal')} · ${t('saves.generation', { n: s.generation || 1 })} · ${formatInt(Math.round(Number(s.liquidCash) || 0))} ${t('currency.stones')} · ${s.gameDate || ''}${s.startCityNameVi ? ` · ${s.startCityNameVi}` : ''}`)
     );
 
     const actions = el('div', 'action-btn-group');
-    const play = el('button', 'btn btn-sm btn-seal', 'Tiếp tục');
+    const play = el('button', 'btn btn-sm btn-seal', t('saves.continue'));
     play.type = 'button';
     play.addEventListener('click', () => enterCampaign(() => Api.openSave(s.campaignId)));
 
-    const dup = el('button', 'btn btn-sm btn-ghost', 'Nhân bản');
+    const dup = el('button', 'btn btn-sm btn-ghost', t('saves.duplicate'));
     dup.type = 'button';
     dup.addEventListener('click', async () => {
       try {
         await Api.duplicateSave(s.campaignId);
         renderSaves(await Api.listSaves());
-        toast('Đã nhân bản bản lưu.');
+        toast(t('saves.duplicated'));
       } catch (err) {
         toast(err.message, 'error');
       }
     });
 
-    const exp = el('button', 'btn btn-sm btn-ghost', 'Xuất file');
+    const exp = el('button', 'btn btn-sm btn-ghost', t('saves.exportFile'));
     exp.type = 'button';
     exp.addEventListener('click', async () => {
       try {
         const [exported, modals] = await Promise.all([Api.exportSave(s.campaignId), lazyModals.get()]);
         modals.downloadJsonFile(exported.filename, exported.json);
-        toast(`Đã xuất file ${exported.filename}`);
+        toast(t('saves.exported', { file: exported.filename }));
       } catch (err) {
         toast(err.message, 'error');
       }
     });
 
-    const del = el('button', 'btn btn-sm btn-danger', 'Xóa');
+    const del = el('button', 'btn btn-sm btn-danger', t('saves.delete'));
     del.type = 'button';
     del.addEventListener('click', async () => {
-      if (!window.confirm(`Xóa bản lưu "${s.name}"?`)) return;
+      if (!window.confirm(t('saves.confirmDelete', { name: s.name }))) return;
       try {
         await Api.deleteSave(s.campaignId);
         renderSaves(await Api.listSaves());
-        toast('Đã xóa bản lưu.');
+        toast(t('saves.deleted'));
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -1393,12 +1445,12 @@ function renderSaves(saves) {
 }
 
 async function showCampaign(hud) {
-  bootLoader.step('Dựng sa bàn Cửu Châu…');
+  bootLoader.step(t('boot.buildingMap'));
   // The map comes first: updateHud drops the title screen, and showHome measures the HUD.
   await mapCanvas.render(await Api.getMap());
   updateHud(hud);
   mapCanvas.showHome();
-  bootLoader.step('Nhập thế…');
+  bootLoader.step(t('boot.entering'));
   await nextPaint();
   warmActiveGameChunks();
 }
@@ -1407,11 +1459,11 @@ async function enterCampaign(loader) {
   if (dom.startNewBtn.disabled) return;
   dom.titleError.classList.add('hidden');
   dom.startNewBtn.disabled = true;
-  bootLoader.show('Khai mở thiên địa…', { delay: 150 });
+  bootLoader.show(t('boot.opening'), { delay: 150 });
   try {
     const hud = await loader();
     await showCampaign(hud);
-    toast(`Chào mừng ${hud.playerName} đến ${hud.currentCityName}.`);
+    toast(t('toasts.welcome', { name: hud.playerName, city: hud.currentCityName }));
   } catch (err) {
     dom.titleError.textContent = err.message;
     dom.titleError.classList.remove('hidden');
@@ -1425,7 +1477,13 @@ async function enterCampaign(loader) {
 function openSecludeModal() {
   const pool = state.hud?.cultivation?.experiencePoints ?? 100;
   const grid = el('div', 'seclude-grid');
-  const presets = [[30, '1 tháng (30 ngày)'], [90, '3 tháng (90 ngày)'], [360, '1 năm (360 ngày)'], [1800, '5 năm'], [3600, '10 năm']];
+  const presets = [
+    [30, t('seclude.month1')],
+    [90, t('seclude.month3')],
+    [360, t('seclude.year1')],
+    [1800, t('seclude.year5')],
+    [3600, t('seclude.year10')],
+  ];
   presets.forEach(([days, label], idx) => {
     const btn = el('button', idx === 0 ? 'btn btn-seal' : 'btn', label);
     btn.type = 'button';
@@ -1435,17 +1493,23 @@ function openSecludeModal() {
     });
     grid.appendChild(btn);
   });
-  showModal('Bế Quan Tu Luyện', `Lịch luyện hiện có: ${pool}/100`, [
-    el('p', 'session-narrative', 'Bế quan tiêu hao Lịch luyện theo bậc cảnh giới: bậc tu luyện càng cao, lượng tiêu hao mỗi ngày càng lớn. Thời gian bế quan cũng trừ trực tiếp vào thọ nguyên; hãy cân nhắc số năm còn lại và thời gian ước tính để đột phá.'),
+  showModal(t('seclude.title'), t('seclude.expPoolStatus', { pool }), [
+    el('p', 'session-narrative', t('seclude.desc')),
     grid
   ]);
 }
 
 function bindUi() {
-  if (dom.localModeBadge) {
-    dom.localModeBadge.textContent = Api.mode === 'server'
-      ? 'Server Mode · /api/*'
-      : 'Local-First · Lưu trên máy';
+  syncModeBadge();
+  const titleLocaleToggle = document.getElementById('title-locale-toggle');
+  if (titleLocaleToggle) {
+    syncTitleLocaleToggle(getLocale());
+    titleLocaleToggle.querySelectorAll('.locale-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const code = btn.dataset.locale;
+        if (code) globalThis.dispatchEvent(new CustomEvent('simt:locale-changed', { detail: { locale: code } }));
+      });
+    });
   }
   const versionBadge = document.getElementById('btn-version-badge');
   if (versionBadge) {
@@ -1464,7 +1528,7 @@ function bindUi() {
       const input = isSimz ? new Uint8Array(await file.arrayBuffer()) : await file.text();
       const imported = await Api.importSave(input);
       renderSaves(await Api.listSaves());
-      toast(`Đã nhập bản lưu "${imported.name}"!`);
+      toast(t('saves.imported', { name: imported.name }));
       if (state.hud?.hasActiveSave) await openSaveList();
     } catch (err) {
       toast(err.message, 'error');

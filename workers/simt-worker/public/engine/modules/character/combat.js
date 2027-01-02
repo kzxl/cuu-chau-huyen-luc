@@ -474,7 +474,7 @@ export function renderArenaScreen(state) {
       metric('Linh khí', `${state.cultivation?.spiritQi ?? 0}`, 'Ngự Khí Trảm cần 20 khí', (state.cultivation?.spiritQi ?? 0) >= 20 ? 'Positive' : 'Neutral'),
     ],
     sections: [
-      section('Yêu Vương các phương', ['Yêu', 'Cảnh', 'Hiểm', 'Trấn tại', 'Sổ'], rows),
+      { ...section('Yêu Vương các phương', ['Yêu', 'Cảnh', 'Hiểm', 'Trấn tại', 'Sổ'], rows), viewMode: 'BountyBoard' },
       renderPuppetsSection(state),
       renderSpiritBeastsSection(state, { unlockedTitles: computeTitleBonuses(state).unlockedCodes }),
     ],

@@ -190,7 +190,7 @@ function tradeDetails(city) {
 
 export function renderCityInspector(box, city) {
   box.classList.remove('hidden');
-  box.innerHTML = '';
+  box.replaceChildren();
   const { scene } = this;
   const isHere = city.id === scene.currentCityId;
 
