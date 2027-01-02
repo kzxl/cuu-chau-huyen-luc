@@ -1,0 +1,73 @@
+.filter-chip-count,
+.section-fold-count {
+  margin-inline-start: 0.45rem;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.arts-tabbar {
+  display: flex;
+  gap: 0.5rem;
+  border-bottom: 2px solid var(--border);
+}
+
+.arts-tab {
+  min-height: 2.75rem;
+  padding: 0.55rem 0.9rem;
+  border: 2px solid var(--border);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: var(--surface);
+  color: var(--ink-secondary);
+  font-family: var(--font-display);
+  cursor: pointer;
+  transition: transform 160ms var(--ease-out), opacity 160ms var(--ease-out);
+}
+
+.arts-tab.is-active {
+  background: var(--selected);
+  color: var(--selected-ink);
+}
+
+.arts-tabpanel {
+  padding-block: 0.75rem;
+}
+
+.section-fold {
+  margin-block: 0.55rem;
+  border: 2px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.section-fold-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.8rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.section-fold-summary:focus-visible,
+.arts-tab:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: 2px;
+}
+
+.section-fold > .section-block {
+  padding: 0.75rem;
+}
+
+@media (max-width: 900px), (max-height: 480px) {
+  .arts-tab,
+  .section-fold-summary {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arts-tab {
+    transition: none;
+  }
+}
