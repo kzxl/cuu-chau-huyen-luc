@@ -48,9 +48,9 @@ test('world catalogs have required counts, unique lore, and connected routes', (
   assert.equal(WORLD_CANVAS.height, 4200);
   assert.equal(SCENARIOS.length, 4);
   assert.equal(FACTIONS.length, 12);
-  assert.equal(CITIES.length, 132);
+  assert.equal(CITIES.length, 164);
   assert.equal(STARTER_VILLAGE_IDS.length, 6);
-  assert.equal(MYSTIC_REALMS.length, 53);
+  assert.equal(MYSTIC_REALMS.length, 64);
   assert.ok(MYSTIC_REALMS.filter((realm) => realm.minRealmTier === 5).length >= 2);
   assert.equal(LEY_LINES.length, 13);
   assert.equal(CULTIVATION_TIERS.length, 6);

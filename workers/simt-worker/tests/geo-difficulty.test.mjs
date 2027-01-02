@@ -13,9 +13,9 @@ const newGame = (seed, startCityId) => SimEngine.createNew({
 });
 
 test('mystic realm catalog appends two valid Tier-5 regional realms', () => {
-  assert.equal(MYSTIC_REALMS.length, 53);
-  assert.deepEqual(MYSTIC_REALMS.map((realm) => realm.id), Array.from({ length: 53 }, (_, i) => i + 1));
-  assert.equal(new Set(MYSTIC_REALMS.map((realm) => realm.code)).size, 53);
+  assert.equal(MYSTIC_REALMS.length, 64);
+  assert.deepEqual(MYSTIC_REALMS.map((realm) => realm.id), Array.from({ length: 64 }, (_, i) => i + 1));
+  assert.equal(new Set(MYSTIC_REALMS.map((realm) => realm.code)).size, 64);
   assert.ok(MYSTIC_REALMS.every((realm) => CITIES.some((city) => city.id === realm.anchorCitadelId)));
   const eternalNight = MYSTIC_REALMS.find((realm) => realm.id === 52);
   const featheredSun = MYSTIC_REALMS.find((realm) => realm.id === 53);
