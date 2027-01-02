@@ -38,6 +38,7 @@ import { tickGuildDays } from './guilds.js'; import { tickLifespanDays } from '.
 import { tickAuctionDays } from './auction-nemesis.js'; import { tickCityEconomyDay } from './world-sim/city-economy.js';
 import { tickAbodeAndEventsDays, tickTournamentDay } from './abode-events.js';
 import { awaitingCare, renderPartySection, tickParty } from './party.js';
+import { renderSectExpansionSection } from './sect-expansion.js';
 import { jobBoardView, lateJobAlerts, tickJobs } from './town-jobs.js';
 import { noticeNews, tickNotices } from './notices.js';
 import { renderHuntsSection, tickHunts } from './hunts.js';
@@ -101,7 +102,10 @@ const CHARACTER_RENDERERS = {
   'social.network': renderSocialNetworkScreen,
   'society.rankings': renderRankingsScreen,
   'society.chronicle': renderChronicleScreen,
-  'politics.court': renderCourtScreen,
+  'politics.court': (state) => {
+    const screen = renderCourtScreen(state);
+    return { ...screen, sections: [...screen.sections, renderSectExpansionSection(state)] };
+  },
   'military.arena': (state) => {
     const screen = renderArenaScreen(state);
     return { ...screen, sections: [renderPartySection(state), renderHuntsSection(state), ...screen.sections] };

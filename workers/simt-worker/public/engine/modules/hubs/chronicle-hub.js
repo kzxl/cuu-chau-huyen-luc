@@ -114,6 +114,7 @@ import {
 } from '../expansion-screens.js';
 import { readLeisureState, renderSketchbookSection } from '../leisure.js';
 import { readSpiritVein } from '../spirit-vein.js';
+import { renderRegionalEventSection } from '../ascension-endgame.js';
 
 
 function renderWonderSection(state) {
@@ -332,6 +333,7 @@ export function renderChronicleHub(state) {
       ...(fallen.rows.length ? [tagRows(fallen, 'chronicle')] : []),
       wonders.section,
       tagRows(renderSketchbookSection(state), 'wonder'),
+      tagRows(renderRegionalEventSection(state), 'chronicle'),
     ],
   };
 }

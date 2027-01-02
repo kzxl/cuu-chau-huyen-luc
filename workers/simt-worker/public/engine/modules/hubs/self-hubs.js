@@ -85,6 +85,7 @@ import { executeAuctionCommand, renderAuctionSection } from '../auction-nemesis.
 import { executeAbodeEventCommand, renderAbodeSection, renderCommissionSection, renderTournamentSection } from '../abode-events.js';
 import { renderTacticsAvatarSection } from '../tactics-avatar-queue.js';
 import { renderReincarnationSection } from '../reincarnation.js';
+import { renderAscensionSection } from '../ascension-endgame.js';
 import { executeGateCommand } from '../gates.js';
 import { executeWildCommand, previewWildCommand, renderWildernessBestiarySections } from '../wilderness.js';
 import { renderRealmsHub } from '../realms-screen.js';
@@ -545,6 +546,8 @@ export function renderCultivationHub(state) {
     tagRows(renderTacticsAvatarSection(state), 'destiny'),
     tagRows(renderReincarnationSection(state), 'destiny'),
   ];
+  const ascensionSec = renderAscensionSection(state);
+  if (ascensionSec) sections.push(ascensionSec);
 
   const pacing = getCultivationPacingSummary(state);
   const pacingNotes = [];

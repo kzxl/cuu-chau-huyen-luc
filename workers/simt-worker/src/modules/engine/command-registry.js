@@ -63,6 +63,8 @@ import { executeRecipeScrollCommand, previewRecipeScrollCommand } from '../recip
 import { executeCampCommand, previewCampCommand } from '../world/camp.js';
 import { executeDynamicNpcCommand, previewDynamicNpcCommand } from '../dynamic-npc-interactions.js';
 import { executeMaritimeCommand, previewMaritimeCommand } from '../maritime-trade.js';
+import { executeSectExpansionCommand, previewSectExpansionCommand } from '../sect-expansion.js';
+import { executeAscensionCommand, previewAscensionCommand } from '../ascension-endgame.js';
 
 /** Route order mirrors the engine's historical verb precedence; verbs are disjoint across routes. */
 export const COMMAND_ROUTES = Object.freeze([
@@ -114,6 +116,8 @@ export const COMMAND_ROUTES = Object.freeze([
   { verbs: ['camp'], handler: 'camp' },
   { verbs: ['dyn_npc'], handler: 'dyn_npc' },
   { verbs: ['maritime'], handler: 'maritime' },
+  { verbs: ['sect_exp'], handler: 'sect_exp' },
+  { verbs: ['ascend'], handler: 'ascend' },
 ]);
 
 function verbOf(commandId) {
@@ -572,6 +576,14 @@ export const ENGINE_COMMAND_HANDLERS = Object.freeze({
   maritime: {
     preview: (id, { state }) => previewMaritimeCommand(state, id),
     execute: (id, { state }) => executeMaritimeCommand(state, id),
+  },
+  sect_exp: {
+    preview: (id, { state }) => previewSectExpansionCommand(state, id),
+    execute: (id, { state }) => executeSectExpansionCommand(state, id),
+  },
+  ascend: {
+    preview: (id, { state }) => previewAscensionCommand(state, id),
+    execute: (id, { state }) => executeAscensionCommand(state, id),
   },
 });
 

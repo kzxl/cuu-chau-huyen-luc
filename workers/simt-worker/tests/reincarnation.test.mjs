@@ -39,14 +39,14 @@ test('PATH_MULTIPLIERS, boons, and achievements catalogs match spec', () => {
   assert.equal(PATH_MULTIPLIERS.default.mult, 1.0);
   assert.equal(PATH_MULTIPLIERS.sword.mult, 1.1);
   assert.equal(Object.keys(PATH_MULTIPLIERS).length, 10);
-  assert.equal(REINCARNATION_BOONS.length, 10);
+  assert.equal(REINCARNATION_BOONS.length, 11);
   assert.ok(Object.isFrozen(REINCARNATION_BOONS));
   assert.ok(REINCARNATION_BOONS.every((b) => Object.isFrozen(b)));
   const costs = Object.fromEntries(REINCARNATION_BOONS.map((b) => [b.code, b.cost]));
   assert.deepEqual(costs, {
     boon_root_plus: 60, boon_destiny_pts: 40, boon_wealth: 35, boon_keep_method: 80,
     boon_keep_skill: 60, boon_dao_insight: 50, boon_beast_egg: 70, boon_lifespan: 55,
-    boon_heirloom_weapon: 75, boon_meridian_imprint: 65
+    boon_heirloom_weapon: 75, boon_meridian_imprint: 65, boon_ascended_dao: 90
   });
   assert.ok(LIFE_ACHIEVEMENTS.length >= 16);
   assert.equal(new Set(LIFE_ACHIEVEMENTS.map((a) => a.code)).size, LIFE_ACHIEVEMENTS.length);
@@ -270,6 +270,22 @@ test('confirmReincarnation free rebirth resets life state and preserves reincarn
   assert.equal(res.message, 'Kiếp thứ 2 · Tái nhập hồng trần');
 });
 
+test('ascension boon, cause, and achievement are available', () => {
+  const s = makeState();
+  triggerLifeEnd(s);
+  s.reincarnation.points = 90;
+  const res = confirmReincarnation(s, { boonCodes: ['boon_ascended_dao'] });
+  assert.equal(res.ok, true);
+  assert.equal(s.cultivation.daoInsights, 3);
+  assert.equal(s.cultivation.foundation, 95);
+  assert.equal(s.cultivation.ascendedDaoMark, true);
+  assert.equal(DEATH_CAUSES.ascension, 'Phi thăng tiên giới, lưu danh vạn cổ');
+  s.ascension = { ascended: true };
+  assert.deepEqual(evaluateLifeAchievements(s).filter((a) => a.code === 'ascended_immortal'), [
+    { code: 'ascended_immortal', labelVi: 'Phi Thăng Tiên Giới', points: 80 }
+  ]);
+});
+
 test('confirmReincarnation validates boons: unknown, duplicates, insufficient points', () => {
   const s = makeState();
   triggerLifeEnd(s);
@@ -309,8 +325,8 @@ test('confirmReincarnation applies all boons with carryover snapshots and stacki
   assert.equal(res.remainingPoints, 1000 - totalCost);
   const c = s.cultivation;
   assert.equal(c.rootGrade, 2);
-  assert.equal(c.daoInsights, 2);
-  assert.equal(c.foundation, 88);
+  assert.equal(c.daoInsights, 5);
+  assert.equal(c.foundation, 100);
   assert.equal(c.reincarnationLifespanBonus, 30, 'lifespan bonus stacks across lives');
   assert.equal(s.player.destinyPoints, 3);
   assert.equal(s.ledger.liquid, 520);
@@ -352,7 +368,7 @@ test('getPastLivesView exposes archive and boon affordability', () => {
   const s = makeState();
   const v = getPastLivesView(s);
   assert.deepEqual(Object.keys(v).sort(), ['availableBoons', 'lifeNumber', 'pastLives', 'pathRecords', 'pendingDeath', 'points', 'totalPointsEarned'].sort());
-  assert.equal(v.availableBoons.length, 10);
+  assert.equal(v.availableBoons.length, 11);
   assert.ok(v.availableBoons.every((b) => b.affordable === false));
   s.reincarnation.points = 40;
   assert.equal(getPastLivesView(s).availableBoons.find((b) => b.code === 'boon_destiny_pts').affordable, true);

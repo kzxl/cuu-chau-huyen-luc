@@ -38,7 +38,8 @@ export const REINCARNATION_BOONS = Object.freeze([
   Object.freeze({ code: 'boon_beast_egg', nameVi: 'Linh Thú Tiền Duyên', cost: 70, descVi: 'Khởi đầu với một Linh Thú Noãn thuộc huyết mạch mạnh nhất kiếp trước.' }),
   Object.freeze({ code: 'boon_heirloom_weapon', nameVi: 'Tiền Kiếp Bội Binh', cost: 75, descVi: 'Mang theo binh khí bản mệnh (hoặc vũ khí đang cầm) sang kiếp mới, giữ nguyên Binh Lịch và danh vọng, giảm nửa phẩm cấp.' }),
   Object.freeze({ code: 'boon_lifespan', nameVi: 'Trường Sinh Túc Căn', cost: 55, descVi: '+15 năm thọ nguyên tối đa (cộng dồn qua các kiếp).' }),
-  Object.freeze({ code: 'boon_meridian_imprint', nameVi: 'Mạch Văn Tiền Kiếp', cost: 65, descVi: 'Lưu giữ bố cục huyệt vị của 1 mạch tâm đắc nhất sang kiếp mới (xóa sẹo và đặt lại mức tôi luyện về 0).' })
+  Object.freeze({ code: 'boon_meridian_imprint', nameVi: 'Mạch Văn Tiền Kiếp', cost: 65, descVi: 'Lưu giữ bố cục huyệt vị của 1 mạch tâm đắc nhất sang kiếp mới (xóa sẹo và đặt lại mức tôi luyện về 0).' }),
+  Object.freeze({ code: 'boon_ascended_dao', nameVi: 'Phi Thăng Đạo Ấn', cost: 90, descVi: 'Mang đạo ấn Phi Thăng sang kiếp mới: +3 Ngộ Đạo, +15 Căn Cơ và +20% tốc độ tu vi đầu kiếp.' })
 ]);
 
 const BOON_BY_CODE = new Map(REINCARNATION_BOONS.map((b) => [b.code, b]));
@@ -53,7 +54,8 @@ export const DEATH_CAUSES = Object.freeze({
   tribulation: 'Bỏ mạng dưới thiên kiếp',
   battle: 'Tử trận nơi sa trường',
   heart_demon: 'Tâm ma phản phệ, bỏ mạng',
-  voluntary: 'Tự nguyện tọa hóa'
+  voluntary: 'Tự nguyện tọa hóa',
+  ascension: 'Phi thăng tiên giới, lưu danh vạn cổ'
 });
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -105,6 +107,7 @@ export const LIFE_ACHIEVEMENTS = Object.freeze([
   { code: 'artifact_master', label: () => 'Khí sư', points: 5, test: (s) => num(s.player?.workshop?.forgeXp) >= 40 },
   { code: 'beast_tamer', label: () => 'Ngự thú sư', points: 8, test: (s) => arrLen(s.player?.beasts?.roster) >= 1 },
   { code: 'soul_puppeteer', label: () => 'Luyện Hồn Khôi', points: 6, test: (s) => arrLen(s.player?.puppets?.active) >= 1 },
+  { code: 'ascended_immortal', label: () => 'Phi Thăng Tiên Giới', points: 80, test: (s) => Boolean(s.ascension?.ascended) },
   {
     code: 'dao_perish', label: () => 'Thân tử đạo tiêu', points: 2,
     test: (_s, ctx) => /đột phá|kiếp|bỏ mạng|tử/u.test(String(ctx.causeVi ?? '').toLowerCase())
@@ -519,6 +522,11 @@ function applyBoon(state, code, snapshots) {
     case 'boon_dao_insight':
       c.daoInsights = int(c.daoInsights) + 2;
       c.foundation = num(c.foundation) + 8;
+      break;
+    case 'boon_ascended_dao':
+      c.daoInsights = int(c.daoInsights) + 3;
+      c.foundation = Math.min(100, num(c.foundation) + 15);
+      c.ascendedDaoMark = true;
       break;
     case 'boon_beast_egg': {
       const b = p.beasts;
