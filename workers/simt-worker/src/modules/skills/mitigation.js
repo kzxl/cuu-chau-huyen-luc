@@ -215,6 +215,7 @@ export function resolveCombatMitigation({
   const effEnemyResPct = attackEl ? clamp(Math.round(rawEnemyRes - (Number(pDef.elemPenPct) || 0)), RES_MIN, RES_MAX) : 0;
   let offenseMult = Number((physShare * (1 - enemyArmorDr) + elemShare * (1 - effEnemyResPct / 100)).toFixed(3));
   const conversionNotesVi = [];
+  const elLabel = (el) => ELEMENT_LABELS_VI[el] || el;
   const extraNotesVi = [];
   if (hasConversions || hasExtra || hasMonsterMods) {
     const effElemPen = clamp((Number(pDef.elemPenPct) || 0) - (Number(effMonsterMods?.elemPenResistPct) || 0), 0, 65);
@@ -257,7 +258,6 @@ export function resolveCombatMitigation({
   defenseMult = Number(clamp(defenseMult, 0.50, hasMonsterMods ? 1.45 : 1.25).toFixed(3));
   const effectiveEnemyThreat = Math.max(1, Math.round(scaledThreat * defenseMult));
 
-  const elLabel = (el) => ELEMENT_LABELS_VI[el] || el;
   const enemyResLabel = attackEl ? `${elLabel(attackEl)} ${effEnemyResPct >= 0 ? '+' : ''}${effEnemyResPct}%` : 'thuần vật lý';
   const summaryVi = `Giáp địch -${Math.round(enemyArmorDr * 100)}% · Kháng địch (${enemyResLabel}) -> ST ${effectivePlayerDamage} | Giáp ta -${Math.round(playerArmorDr * 100)}% · Kháng ${elLabel(enemyEl)} ${playerElemResPct >= 0 ? '+' : ''}${playerElemResPct}% -> Áp ${effectiveEnemyThreat}`;
 
