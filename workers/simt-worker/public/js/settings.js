@@ -17,7 +17,8 @@ export const DEFAULT_SETTINGS = {
   chatDialog: true,
   autoSkill: true,
   fastClash: false,
-  ambienceAudio: false
+  ambienceAudio: false,
+  combatSfx: true
 };
 
 const FONT = new Set(['md', 'lg', 'xl']);
@@ -52,7 +53,8 @@ export function normalizeSettings(raw, legacyHintDismissed = false) {
     chatDialog: source.chatDialog !== false,
     autoSkill: source.autoSkill !== false,
     fastClash: source.fastClash === true,
-    ambienceAudio: source.ambienceAudio === true
+    ambienceAudio: source.ambienceAudio === true,
+    combatSfx: Boolean(source?.combatSfx ?? true)
   };
 }
 

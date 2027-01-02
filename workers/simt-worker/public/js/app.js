@@ -15,6 +15,7 @@ import {
   visibleFeed
 } from './settings.js';
 import { createAmbienceController } from './ambience-audio.js';
+import { playCombatSfx } from './combat-sfx.js';
 import { buildClashTurns, clashBeatTiming, clashLogEntry, clashPace, normalizeClashEnemies, skillCastPercents } from './clash-turns.js';
 import { attachTip, helpButton } from './screen-sections.js';
 import { deltaParts } from './delta-chips.js';
@@ -858,6 +859,14 @@ function clashVerdictText(clash, script) {
 }
 
 function playClashScene(clash) {
+  const sfxEnabled = state.settings.combatSfx !== false;
+  const kind = String(clash?.kind || '').toLowerCase();
+  if (/domain/.test(kind)) playCombatSfx('domain', sfxEnabled);
+  if (/detonate/.test(kind)) playCombatSfx('detonate', sfxEnabled);
+  if (/heal/.test(kind)) playCombatSfx('heal', sfxEnabled);
+  if (/thunder|lôi/.test(kind)) playCombatSfx('thunder', sfxEnabled);
+  else if (/fire|hỏa/.test(kind)) playCombatSfx('fire', sfxEnabled);
+  else playCombatSfx('slash', sfxEnabled);
   return new Promise((resolve) => {
     const enemies = normalizeClashEnemies(clash);
     const script = buildClashTurns(clash, state.settings.autoSkill !== false);
@@ -1041,6 +1050,11 @@ function playClashScene(clash) {
       if (!beat || logged.has(beat)) return;
       logged.add(beat);
       const entry = clashLogEntry(beat, clash, enemies);
+      const beatText = `${beat?.text || ''} ${beat?.outcome || ''}`.toLowerCase();
+      if (/hồi|heal/.test(beatText)) playCombatSfx('heal', sfxEnabled);
+      else if (/lôi|thunder/.test(beatText)) playCombatSfx('thunder', sfxEnabled);
+      else if (/hỏa|fire/.test(beatText)) playCombatSfx('fire', sfxEnabled);
+      else if (beat?.side === 'player') playCombatSfx('slash', sfxEnabled);
       for (const row of log.querySelectorAll('.is-latest')) row.classList.remove('is-latest');
       const item = el('li', `clash-log-line is-${entry.tone} is-latest`);
       item.append(
@@ -1192,6 +1206,7 @@ function playClashScene(clash) {
     clashAbort = finish;
 
     const revealVerdict = () => {
+      playCombatSfx(clash.win ? 'victory' : 'defeat', sfxEnabled);
       clearTimers();
       stage.classList.remove('is-hit-player', 'is-hit-enemy', 'is-lunge-player', 'is-lunge-enemy', 'is-casting');
       setHp(player, script.playerHp, true);

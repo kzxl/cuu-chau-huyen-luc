@@ -4,6 +4,7 @@ import { bloodMetric } from '../core/state-utils.js';
 import { renderGatesSection } from './gates.js';
 import { renderPartySection } from './party.js';
 import { cooldownDays, realmTierName } from './world-mystic.js';
+import { getEndlessTowerView } from './endless-tower.js';
 
 /** Late in the game most places are open; the best ones stay in view and the rest fold away. */
 const MAX_OPEN_SHOWN = 8;
@@ -232,6 +233,7 @@ export function renderRealmsHub(state) {
     defaultChip,
     layout: 'realm-atlas',
     title: 'Liệt Phùng & Huyền Cảnh',
+    endlessTower: getEndlessTowerView(state),
     statusLine: [tier.nameVi, `${celestial.nameVi} còn ${celestial.daysRemaining} ngày`, skyNote].filter(Boolean).join(' · '),
     recommendation: '',
     isUnlocked: true,

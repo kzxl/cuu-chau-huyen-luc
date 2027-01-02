@@ -414,6 +414,15 @@ function snapshotMeridianImprint(state) {
 }
 
 function resetLifeState(state, lifeNumber, newName) {
+  const reincarnation = isPlainObject(state.reincarnation) ? state.reincarnation : {};
+  const oldLegacy = Math.max(0, int(reincarnation.towerBestFloor));
+  const oldSlain = Math.max(0, int(state.player?.heartDemonsSlain));
+  reincarnation.towerBestFloor = Math.max(
+    oldLegacy,
+    int(state.endlessTower?.bestFloor),
+    int(state.endlessTower?.legacyBestFloor),
+  );
+  state.reincarnation = reincarnation;
   const previousCityId = state.meta?.startCityId ?? state.player?.currentCityId;
   const pool = STARTER_VILLAGE_IDS.filter((id) => id !== Number(previousCityId));
   const seed = Number(state.meta?.seed) || 1840502;
@@ -448,6 +457,7 @@ function resetLifeState(state, lifeNumber, newName) {
     wildSiteCityId: null, maxStamina, stamina: maxStamina, fatigue: 0, stress: 0, fame: 0, wounds: [],
     equipment: {}, treasures: null, gearMemory: null, sockets: null, artifacts: null, puppets: null, tactics: null, flameTrib: null, craftEvo: null, workshop: null, alchemy: null, appraisal: null, cooking: null, meal: null,
   });
+  p.heartDemonsSlain = Math.max(oldSlain, int(p.heartDemonsSlain));
   delete p.qiCircuit;
   p.attributes = { war: 50, int: 50, wil: 50, con: 50, cha: 50, lck: 50, ldr: 50 };
   p.spiritRoot = getSpiritRootTier(1).nameVi;

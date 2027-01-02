@@ -1,8 +1,18 @@
-export const GAME_VERSION = '2.2.0';
+export const GAME_VERSION = '2.3.0';
 export const GAME_RELEASE_DATE = '2027-01-02';
-export const GAME_VERSION_LABEL = 'v2.2.0';
+export const GAME_VERSION_LABEL = 'v2.3.0';
 
 export const CHANGELOG_ENTRIES = Object.freeze([
+  Object.freeze({
+    version: '2.3.0', date: '2027-01-02', titleVi: 'Cấu Hình Chiến Đấu, Thông Thiên Tháp, Tâm Ma & Âm Thanh',
+    summaryVi: 'Thêm 3 bộ lưu cấu hình, leo tháp vô hạn kèm Cược Tầng, boss phản chiếu Tâm Ma Hóa Thân và âm thanh thực chiến Web Audio.',
+    categories: Object.freeze({ added: Object.freeze([
+      '3 bộ cấu hình chiến đấu (Săn Quái / Diệt Boss / Lôi Đài): lưu và nạp nhanh tuyệt kỹ, Phụ Ấn, trang bị, tâm pháp và chiến thuật.',
+      'Vô Tận Thông Thiên Tháp: leo tầng vô hạn với dị biến cộng dồn, Hộ Tháp Cổ Yêu/Chúa Tể Tháp, Cược Tầng +60% thưởng và kỷ lục truyền qua luân hồi.',
+      'Tâm Ma Hóa Thân: đối đầu bản sao mang đúng kỹ năng & Phụ Ấn hiện tại để củng cố Đạo Tâm Kiên Cố (+kháng & +XP).',
+      'Âm thanh chiến đấu Web Audio (`combat-sfx.js`) nhẹ, không tải asset nặng, bật/tắt trong Cài đặt.'
+    ]) })
+  }),
   Object.freeze({
     version: '2.2.0', date: '2027-01-02', titleVi: 'Bảng Chọn Phụ Ấn, Tinh Luyện, Đồng Đội & Mộc Nhân',
     summaryVi: 'Thay dropdown Phụ Ấn bằng bảng chọn có mô tả chi tiết, thêm tinh luyện/Dị Hóa, đồng đội trợ chiến, Mộc Nhân Thí Kiếm và bổ sung i18n Anh/Trung.',

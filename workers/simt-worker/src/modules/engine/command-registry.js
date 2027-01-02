@@ -69,6 +69,9 @@ import { executeSectExpansionCommand, previewSectExpansionCommand } from '../sec
 import { executeAscensionCommand, previewAscensionCommand } from '../ascension-endgame.js';
 import { previewWandererCommand, executeWandererCommand } from '../wanderers-easter.js';
 import { previewFarmCommand, executeFarmCommand } from '../farm-systems.js';
+import { previewPresetCommand, executePresetCommand } from '../build-presets.js';
+import { previewTowerCommand, executeTowerCommand } from '../endless-tower.js';
+import { previewHeartDemonCommand, executeHeartDemonCommand } from '../heart-demon.js';
 
 /** Route order mirrors the engine's historical verb precedence; verbs are disjoint across routes. */
 export const COMMAND_ROUTES = Object.freeze([
@@ -125,6 +128,9 @@ export const COMMAND_ROUTES = Object.freeze([
   { verbs: ['maritime'], handler: 'maritime' },
   { verbs: ['sect_exp'], handler: 'sect_exp' },
   { verbs: ['ascend'], handler: 'ascend' },
+  { verbs: ['preset'], handler: 'preset' },
+  { verbs: ['tower'], handler: 'tower' },
+  { verbs: ['heart_demon'], handler: 'heart_demon' },
 ]);
 
 function verbOf(commandId) {
@@ -341,6 +347,9 @@ const okReincarnation = requireOk('reincarnation.invalid', 'Lệnh luân hồi k
 const okBreed = requireOk('breed.invalid', 'Lệnh linh thú không thành.');
 
 export const ENGINE_COMMAND_HANDLERS = Object.freeze({
+  preset: { preview: (id, { state }) => previewPresetCommand(state, id), execute: (id, { state }) => executePresetCommand(state, id) },
+  tower: { preview: (id, { state }) => previewTowerCommand(state, id), execute: (id, { state }) => executeTowerCommand(state, id) },
+  heart_demon: { preview: (id, { state }) => previewHeartDemonCommand(state, id), execute: (id, { state }) => executeHeartDemonCommand(state, id) },
   wanderer: { preview: (id, { state }) => previewWandererCommand(state, id), execute: (id, { state }) => executeWandererCommand(state, id) },
   farm: { preview: (id, { state }) => previewFarmCommand(state, id), execute: (id, { state }) => executeFarmCommand(state, id) },
   craft_request: {

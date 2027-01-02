@@ -1223,3 +1223,10 @@ button.inv-socket-empty { min-width:44px; padding-inline:.6rem; }
 .seal-picker-dialog { overflow-x: hidden; }
 .seal-picker-dialog button:focus-visible,.tactics-strip button:focus-visible,.dummy-dps-card button:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .seal-picker-dialog,.seal-picker-card,.seal-picker-backdrop { transition: none; animation: none; } }
+.preset-strip { grid-template-columns:1fr; }
+.preset-card,.preset-actions,.tower-actions { width:100%; }
+.preset-actions button,.tower-actions button,.heart-demon-card button { min-height:44px; }
+.tower-stats-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.preset-card,.heart-demon-card,.tower-deck-card { overflow-wrap:anywhere; }
+.preset-actions button:focus-visible,.tower-actions button:focus-visible,.heart-demon-card button:focus-visible { outline:2px solid var(--seal); outline-offset:2px; }
+@media (prefers-reduced-motion: reduce) { .preset-card,.heart-demon-card,.tower-deck-card { scroll-behavior:auto; } }
