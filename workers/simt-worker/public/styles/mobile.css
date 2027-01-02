@@ -1215,3 +1215,11 @@ button.inv-socket-empty { min-width:44px; padding-inline:.6rem; }
 .clash-domain-banner { overflow-wrap:anywhere; }
 .skill-seal-chip:focus-visible,.skill-seal-select:focus-visible { outline:2px solid var(--seal); outline-offset:2px; }
 @media (prefers-reduced-motion: reduce) { .clash-status-pill,.skill-seal-chip,.skill-seal-select { transition:none; } }
+.seal-picker-backdrop { align-items: end; padding: 0; }
+.seal-picker-dialog { width: 100%; max-height: 92vh; max-height: 92dvh; padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom)); border-radius: var(--radius-md) var(--radius-md) 0 0; }
+.seal-picker-grid { grid-template-columns: minmax(0,1fr); }
+.seal-picker-dialog button,.tactics-strip button,.dummy-dps-card button { min-height: 44px; }
+.seal-picker-dialog,.seal-picker-card,.seal-card-head,.seal-card-actions,.tactics-strip,.dummy-dps-grid { min-width: 0; max-width: 100%; }
+.seal-picker-dialog { overflow-x: hidden; }
+.seal-picker-dialog button:focus-visible,.tactics-strip button:focus-visible,.dummy-dps-card button:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .seal-picker-dialog,.seal-picker-card,.seal-picker-backdrop { transition: none; animation: none; } }

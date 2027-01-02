@@ -2154,6 +2154,25 @@ export class ScreenRenderer {
     head.appendChild(el('h3', 'section-heading', `Kỹ năng chiến đấu (${equipped.length}/${maxSlots})`));
     wrap.appendChild(head);
 
+    const tactics = el('div', 'tactics-strip');
+    tactics.appendChild(el('strong', '', 'Chiến Thuật Thực Chiến'));
+    for (const [stance, label] of [['balanced', 'Cân bằng'], ['burst', 'Toàn lực'], ['guard', 'Thủ chắc'], ['focus_heal', 'Ưu tiên hồi']]) {
+      const button = el('button', 'btn btn-sm btn-ghost', label);
+      button.type = 'button';
+      button.addEventListener('click', () => this.triggerCommand({ id: `skill:tactics:${stance}` }));
+      tactics.appendChild(button);
+    }
+    wrap.appendChild(tactics);
+    if (skills?.woodenDummyPreview) {
+      const preview = skills.woodenDummyPreview;
+      const dummy = el('section', 'dummy-dps-card');
+      dummy.appendChild(el('strong', '', `Tổng ST ${preview.turns ?? 0} hiệp`));
+      const grid = el('div', 'dummy-dps-grid');
+      for (const [label, value] of [['DPS/hiệp', preview.dpsPerTurn ?? preview.dps ?? 0], ['Hồi/Thuẫn', preview.healShield ?? 0], ['Đạo Vực', preview.domain ?? '—'], ['Phụ Ấn kích', preview.sealsTriggered ?? 0]]) grid.appendChild(el('span', '', `${label}: ${value}`));
+      const retry = el('button', 'btn btn-sm btn-ghost', 'Thử lại'); retry.type = 'button'; retry.addEventListener('click', () => this.triggerCommand({ id: 'skill:dummy:run' }));
+      dummy.append(grid, retry); wrap.appendChild(dummy);
+    }
+
     if (activeCombos.length > 0) {
       const comboBar = el('div', 'dao-method-resonances');
       for (const c of activeCombos) {
@@ -2191,31 +2210,14 @@ export class ScreenRenderer {
       sealBar.appendChild(el('span', 'dao-sheet-note', `Phụ Ấn ${seals.length}/${Number(sk.maxSealSlots) || 0}`));
       for (const seal of seals) {
         const sealId = String(seal.id || seal.code || '');
-        const chip = el('button', 'skill-seal-chip is-active', `× ${seal.nameVi || sealId}`);
+        const chip = el('button', 'skill-seal-chip is-active', `${seal.nameVi} · ${seal.rankLabelVi || `C${seal.tier || 1}`}${seal.corrupted ? ' · Dị' : ''}`);
         chip.type = 'button';
-        chip.title = seal.descVi || '';
+        attachTip(chip, [seal.scaledDescVi || seal.descVi || ''], seal.nameVi);
         chip.addEventListener('click', () => this.triggerCommand({ id: `skill:seal:unequip:${sk.code}:${sealId}` }));
         sealBar.appendChild(chip);
       }
-      const available = catalog.filter((seal) => !equippedIds.has(String(seal.id || seal.code || '')));
-      if (seals.length < (Number(sk.maxSealSlots) || 0) && available.length) {
-        const select = el('select', 'skill-seal-select');
-        select.setAttribute('aria-label', 'Chọn Phụ Ấn hỗ trợ');
-        const placeholder = el('option', '', 'Chọn Phụ Ấn');
-        placeholder.value = '';
-        select.appendChild(placeholder);
-        for (const seal of available) {
-          const option = el('option', '', seal.nameVi || seal.id || seal.code);
-          option.value = String(seal.id || seal.code || '');
-          select.appendChild(option);
-        }
-        const equip = el('button', 'btn btn-sm', 'Khảm');
-        equip.type = 'button';
-        equip.addEventListener('click', () => {
-          if (select.value) this.triggerCommand({ id: `skill:seal:equip:${sk.code}:${select.value}` });
-        });
-        sealBar.append(select, equip);
-      }
+      const pick = el('button', 'btn btn-sm btn-ghost seal-picker-trigger', 'Chọn & Nâng Phụ Ấn');
+      pick.type = 'button'; pick.addEventListener('click', () => this.openSupportSealPicker(sk, skills, pick)); sealBar.appendChild(pick);
       card.appendChild(sealBar);
 
       const btns = el('div', 'dao-skill-btns');
@@ -2364,5 +2366,22 @@ export class ScreenRenderer {
     }
 
     return wrap;
+  }
+
+  openSupportSealPicker(sk, skills, trigger) {
+    const catalog = Array.isArray(skills?.supportSealsCatalog) ? skills.supportSealsCatalog : [];
+    const equipped = (sk.supportSeals || sk.seals || []).map((item) => typeof item === 'string' ? catalog.find((seal) => String(seal.id || seal.code) === item) : item).filter(Boolean);
+    const max = Number(sk.maxSealSlots) || 0;
+    const backdrop = el('div', 'seal-picker-backdrop');
+    const dialog = el('section', 'seal-picker-dialog'); dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+    const close = () => { backdrop.remove(); trigger?.focus(); document.removeEventListener('keydown', onKey); };
+    const onKey = (event) => { if (event.key === 'Escape') close(); };
+    const header = el('header', 'seal-picker-head'); header.appendChild(el('strong', '', `Kho Phụ Ấn — ${sk.nameVi} (${equipped.length}/${max})`));
+    const x = el('button', 'btn btn-sm btn-ghost', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Đóng'); x.addEventListener('click', close); header.appendChild(x); dialog.appendChild(header);
+    const filters = el('nav', 'seal-picker-filters'); const grid = el('div', 'seal-picker-grid');
+    const categories = ['Tất cả', 'Công kích', 'Hình thái', 'Nguyên tố', 'Hộ thể', 'Nhịp & Khí']; let filter = 'Tất cả';
+    const render = () => { grid.replaceChildren(); for (const seal of catalog) { const category = seal.categoryLabelVi || seal.categoryVi || seal.category || ''; if (filter !== 'Tất cả' && !String(category).includes(filter)) continue; const id = String(seal.id || seal.code || ''); const isEquipped = equipped.some((item) => String(item.id || item.code) === id); const card = el('article', 'seal-picker-card'); const head = el('div', 'seal-card-head'); head.appendChild(el('strong', '', seal.nameVi || id)); const badges = el('div', 'seal-card-badges'); badges.append(el('span', '', category), el('span', 'seal-tier-badge', seal.rankLabelVi || ['Nhất Phẩm', 'Nhị Phẩm', 'Tam Phẩm', 'Tứ Phẩm', 'Ngũ Phẩm'][(seal.tier || 1) - 1])); if (seal.corrupted) badges.appendChild(el('span', 'is-corrupted', 'Dị Hóa')); head.appendChild(badges); card.append(head, el('p', 'seal-card-desc', `${seal.scaledDescVi || seal.descVi || ''}${seal.corrupted && seal.corruptTradeoffVi ? ` ${seal.corruptTradeoffVi}` : ''}`)); const actions = el('div', 'seal-card-actions'); const add = (label, command, cls = 'btn btn-sm btn-ghost') => { const button = el('button', cls, label); button.type = 'button'; button.addEventListener('click', async () => { close(); await this.triggerCommand({ id: command }); }); actions.appendChild(button); }; if (isEquipped) add('Tháo', `skill:seal:unequip:${sk.code}:${id}`); else if (equipped.length < max) add('Khảm', `skill:seal:equip:${sk.code}:${id}`, 'btn btn-sm btn-seal'); if (seal.canUpgrade !== false && (seal.tier || 1) < 5) add(`Nâng (${seal.upgradeCost?.cash ?? 120} LT · ${seal.upgradeCost?.essence ?? 4} TH)`, `skill:seal:upgrade:${id}`); if (seal.canCorrupt) add('Dị Hóa (12 TH)', `skill:seal:corrupt:${id}`); card.appendChild(actions); grid.appendChild(card); } };
+    for (const category of categories) { const button = el('button', 'btn btn-sm btn-ghost', category); button.type = 'button'; button.addEventListener('click', () => { filter = category; render(); }); filters.appendChild(button); }
+    dialog.append(filters, grid); backdrop.appendChild(dialog); backdrop.addEventListener('click', (event) => { if (event.target === backdrop) close(); }); document.addEventListener('keydown', onKey); document.body.appendChild(backdrop); x.focus(); render();
   }
 }
