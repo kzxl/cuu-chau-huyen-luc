@@ -164,6 +164,7 @@ export const EXACT_PHRASES = {
   'gảy bàn tính: "Khách quen thì ta còn nói chuyện được."': 'clicks the abacus: "For a regular, I can still talk numbers."',
   'nhìn món hàng rồi nhìn bạn: "Hàng tốt đấy. Khách định trả bao nhiêu?"': 'eyes the goods, then you: "Fine stock. What will you offer?"',
   'Phụ Ấn': 'Support Seal', 'Phụ ấn địch': 'Enemy Support Seal', 'Phụ Ấn đối thủ': 'Opponent Support Seal', 'Đạo Vực': 'Dao Domain', 'Yêu Vực': 'Demon Domain', 'Du Hiệp': 'Wandering Knight', 'Sát Khí Bạo Phát': 'Killing Intent Burst', 'Dị Hóa': 'Corruption', 'Mộc Nhân Thí Kiếm': 'Wooden Dummy Trial', 'Song Tu Hợp Kích': 'Dual Cultivation Combo', 'Nhất Phẩm': 'First Grade', 'Nhị Phẩm': 'Second Grade', 'Tam Phẩm': 'Third Grade', 'Tứ Phẩm': 'Fourth Grade', 'Ngũ Phẩm': 'Fifth Grade', 'Thông Thiên Tháp': 'Heaven-Piercing Tower', 'Tâm Ma Hóa Thân': 'Heart-Demon Avatar',
+  'Kỳ Ngộ Trường Thiên': 'Fated Encounters', 'Tranh Bá Linh Mạch': 'Leyline War', 'Chính Đạo': 'Righteous Path', 'Ma Đạo': 'Demonic Path', 'Tiêu Dao': 'Unbound Path', 'Linh Mạch Chiếm Đóng': 'Leyline Occupation', 'Thu Hoạch Linh Mạch': 'Harvest Leyline', 'Điều Quân Tranh Đoạt': 'Deploy Troops to Contest', 'Cấu Hình Chiến Đấu': 'Combat Configuration', 'Đạo Tâm Kiên Cố': 'Steadfast Dao Heart', 'Cược Tầng': 'Floor Wager',
 };
 
 export const PATTERNS = [

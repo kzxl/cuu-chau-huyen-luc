@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.4.0] - 2027-01-02
+
+### Added
+- **Multi-Chapter Story Arcs (`story-arcs.js`)**: added 5 branching 5-chapter Xianxia story arcs (`sword_tomb`, `blood_moon_palace`, `alchemy_schism`, `thunder_sea_secret`, `heavenly_samsara`) surfaced in `world.chronicle`, with `righteous` (*Chính Đạo*), `demonic` (*Ma Đạo*), and `free` (*Tiêu Dao*) consequences modifying spirit stones, exp, karma, heart-demon tension, and granting an ancient Support Seal drop on completion.
+- **Sect Spirit-Vein Wars (`sect-vein-war.js`)**: added capture/defense and daily harvest mechanics across all 13 world Ley Lines in `politics.court`, using authoritative `simulateTurnBattle` with allies (`vein_war:deploy:<veinId>`, `vein_war:collect`).
+- **i18n (`en`/`zh`)**: added English and Chinese DTO phrase translations for v2.3–v2.4 features.
+
+### Changed
+- Unified static asset cache busting in `public/index.html` at `?v=96`.
+
 ## [2.3.0] - 2027-01-02
 
 ### Added

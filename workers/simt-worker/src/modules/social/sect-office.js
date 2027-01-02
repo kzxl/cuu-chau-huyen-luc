@@ -2,6 +2,7 @@
 import { SimError, ensureWorldSimState } from '../../core/state.js';
 import { CULTIVATION_TIERS, FACTIONS, findFaction } from '../../core/world-data.js';
 import { COURT_OFFICES, findHero } from '../character-data.js';
+import { getSectVeinWarView } from '../sect-vein-war.js';
 import {
   addFame,
   addFatigue,
@@ -106,6 +107,7 @@ export function renderCourtScreen(state) {
   };
   const screen = screenDto({
     screenId: 'politics.court',
+    sectVeinWar: getSectVeinWarView(state),
     title: 'Tông Môn',
     statusLine: `${sect?.nameVi ?? 'Chưa quy tông'} · ${courtTitle(state)}`,
     recommendation: founded

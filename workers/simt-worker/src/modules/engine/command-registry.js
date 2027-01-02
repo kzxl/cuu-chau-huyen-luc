@@ -72,6 +72,8 @@ import { previewFarmCommand, executeFarmCommand } from '../farm-systems.js';
 import { previewPresetCommand, executePresetCommand } from '../build-presets.js';
 import { previewTowerCommand, executeTowerCommand } from '../endless-tower.js';
 import { previewHeartDemonCommand, executeHeartDemonCommand } from '../heart-demon.js';
+import { previewStoryCommand, executeStoryCommand } from '../story-arcs.js';
+import { previewVeinWarCommand, executeVeinWarCommand } from '../sect-vein-war.js';
 
 /** Route order mirrors the engine's historical verb precedence; verbs are disjoint across routes. */
 export const COMMAND_ROUTES = Object.freeze([
@@ -131,6 +133,8 @@ export const COMMAND_ROUTES = Object.freeze([
   { verbs: ['preset'], handler: 'preset' },
   { verbs: ['tower'], handler: 'tower' },
   { verbs: ['heart_demon'], handler: 'heart_demon' },
+  { verbs: ['story'], handler: 'story' },
+  { verbs: ['vein_war'], handler: 'vein_war' },
 ]);
 
 function verbOf(commandId) {
@@ -350,6 +354,8 @@ export const ENGINE_COMMAND_HANDLERS = Object.freeze({
   preset: { preview: (id, { state }) => previewPresetCommand(state, id), execute: (id, { state }) => executePresetCommand(state, id) },
   tower: { preview: (id, { state }) => previewTowerCommand(state, id), execute: (id, { state }) => executeTowerCommand(state, id) },
   heart_demon: { preview: (id, { state }) => previewHeartDemonCommand(state, id), execute: (id, { state }) => executeHeartDemonCommand(state, id) },
+  story: { preview: (id, { state }) => previewStoryCommand(state, id), execute: (id, { state }) => executeStoryCommand(state, id) },
+  vein_war: { preview: (id, { state }) => previewVeinWarCommand(state, id), execute: (id, { state }) => executeVeinWarCommand(state, id) },
   wanderer: { preview: (id, { state }) => previewWandererCommand(state, id), execute: (id, { state }) => executeWandererCommand(state, id) },
   farm: { preview: (id, { state }) => previewFarmCommand(state, id), execute: (id, { state }) => executeFarmCommand(state, id) },
   craft_request: {
