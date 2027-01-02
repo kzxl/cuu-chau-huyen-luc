@@ -4,6 +4,7 @@
  */
 import { formatInt } from '@kzxl/zerojs/text';
 import { el } from '../dom-utils.js';
+import { t } from '../../engine/core/i18n.js';
 
 export function createReincarnationModals(shared) {
   const { showModal, closeModal, executeCommand } = shared;
@@ -12,7 +13,7 @@ export function createReincarnationModals(shared) {
     const data = view || {};
     const nodes = [];
     const stats = el('div', 'past-life-stats');
-    for (const [label, value] of [['Kiếp hiện tại', data.lifeNumber ?? 1], ['Điểm luân hồi', data.points ?? 0], ['Tổng điểm từng nhận', data.totalPointsEarned ?? 0]]) {
+    for (const [label, value] of [[t('reincarnationUi.currentLife'), data.lifeNumber ?? 1], [t('reincarnationUi.points'), data.points ?? 0], [t('reincarnationUi.totalEarned'), data.totalPointsEarned ?? 0]]) {
       const item = el('p', 'past-life-stat');
       item.append(el('span', 'past-life-label', label), el('strong', 'tabular', formatInt(Number(value) || 0)));
       stats.append(item);
@@ -20,29 +21,29 @@ export function createReincarnationModals(shared) {
     nodes.push(stats);
     const records = Object.entries(data.pathRecords || {});
     if (records.length) {
-      nodes.push(el('h3', 'past-life-heading', 'Kỷ lục đạo lộ'));
+      nodes.push(el('h3', 'past-life-heading', t('reincarnationUi.pathRecords')));
       const grid = el('div', 'past-life-records');
       for (const [code, record] of records) {
         const card = el('article', 'past-life-card');
-        card.append(el('h3', '', record.pathLabelVi || code), el('p', '', `${record.realmVi} · ${record.ageYears} tuổi`), el('strong', 'tabular', `${formatInt(Number(record.score) || 0)} điểm`));
+        card.append(el('h3', '', record.pathLabelVi || code), el('p', '', `${record.realmVi} · ${t('reincarnationUi.ageYears', { n: record.ageYears })}`), el('strong', 'tabular', t('reincarnationUi.scoreUnit', { n: formatInt(Number(record.score) || 0) })));
         grid.append(card);
       }
       nodes.push(grid);
     }
     const lives = Array.isArray(data.pastLives) ? [...data.pastLives].reverse() : [];
-    if (!lives.length) nodes.push(el('p', 'past-life-empty', 'Cuộn Phù Sinh Lục còn trắng. Mỗi đời khép lại sẽ được lưu tại đây.'));
+    if (!lives.length) nodes.push(el('p', 'past-life-empty', t('reincarnationUi.emptyLives')));
     for (const life of lives) {
       const card = el('article', `past-life-card${life.stamp?.isNewRecord ? ' is-record' : ''}`);
-      card.append(el('h3', '', `Kiếp ${life.lifeNumber} · ${life.nameVi}`));
-      card.append(el('p', '', `${life.realmFullVi} · ${life.ageYears} tuổi · ${life.causeVi}`));
-      card.append(el('p', '', `${life.stamp?.pathLabelVi || 'Đạo lộ'}${life.stamp?.isNewRecord ? ' · Kỷ lục mới' : ''} · ${life.deathPlaceVi}`));
-      card.append(el('strong', 'past-life-score tabular', `+${formatInt(Number(life.totalScore) || 0)} Điểm luân hồi`));
+      card.append(el('h3', '', t('reincarnationUi.lifeTitle', { num: life.lifeNumber, name: life.nameVi })));
+      card.append(el('p', '', `${life.realmFullVi} · ${t('reincarnationUi.ageYears', { n: life.ageYears })} · ${life.causeVi}`));
+      card.append(el('p', '', `${life.stamp?.pathLabelVi || t('reincarnationUi.pathFallback')}${life.stamp?.isNewRecord ? ` · ${t('reincarnationUi.newRecord')}` : ''} · ${life.deathPlaceVi}`));
+      card.append(el('strong', 'past-life-score tabular', t('reincarnationUi.scoreDelta', { n: formatInt(Number(life.totalScore) || 0) })));
       for (const highlight of (life.highlights || []).slice(0, 3)) card.append(el('p', 'past-life-highlight', `${highlight.title}${highlight.text ? ` — ${highlight.text}` : ''}`));
       nodes.push(card);
     }
-    const close = el('button', 'btn', 'Khép cuộn');
+    const close = el('button', 'btn', t('reincarnationUi.closeScroll'));
     close.type = 'button'; close.addEventListener('click', closeModal); nodes.push(close);
-    showModal('Phù Sinh Lục', 'Dấu tích những kiếp đã qua', nodes);
+    showModal(t('reincarnationUi.pastLivesTitle'), t('reincarnationUi.pastLivesSub'), nodes);
   }
 
   function showReincarnationModal(view, summary = null) {
@@ -54,7 +55,7 @@ export function createReincarnationModals(shared) {
     const options = Array.isArray(data.availableBoons) ? data.availableBoons : [];
     const updateBudget = () => {
       const spent = options.filter((boon) => selected.has(boon.code)).reduce((sum, boon) => sum + boon.cost, 0);
-      budget.textContent = `Điểm luân hồi: ${formatInt(data.points || 0)} · Đã chọn: ${formatInt(spent)} · Còn: ${formatInt((data.points || 0) - spent)}`;
+      budget.textContent = t('reincarnationUi.budget', { total: formatInt(data.points || 0), spent: formatInt(spent), left: formatInt((data.points || 0) - spent) });
       for (const input of list.querySelectorAll('input[type="checkbox"]')) {
         const boon = options.find((item) => item.code === input.value);
         input.disabled = !selected.has(input.value) && (!boon?.affordable || spent + boon.cost > (data.points || 0));
@@ -65,50 +66,50 @@ export function createReincarnationModals(shared) {
       const input = document.createElement('input'); input.type = 'checkbox'; input.value = boon.code; input.disabled = !boon.affordable;
       input.addEventListener('change', () => { input.checked ? selected.add(boon.code) : selected.delete(boon.code); updateBudget(); });
       const copy = el('span', 'boon-copy'); copy.append(el('strong', '', boon.nameVi), el('span', '', boon.descVi));
-      label.append(input, copy, el('span', 'boon-cost tabular', `${formatInt(boon.cost)} điểm`)); list.append(label);
+      label.append(input, copy, el('span', 'boon-cost tabular', t('reincarnationUi.scoreUnit', { n: formatInt(boon.cost) }))); list.append(label);
     }
     nodes.push(list);
-    const name = document.createElement('input'); name.className = 'boon-name'; name.type = 'text'; name.maxLength = 40; name.autocomplete = 'name'; name.placeholder = 'Tên mới (không bắt buộc)'; name.setAttribute('aria-label', 'Tên mới không bắt buộc'); nodes.push(name);
+    const name = document.createElement('input'); name.className = 'boon-name'; name.type = 'text'; name.maxLength = 40; name.autocomplete = 'name'; name.placeholder = t('reincarnationUi.newNamePlaceholder'); name.setAttribute('aria-label', t('reincarnationUi.newNameAria')); nodes.push(name);
     const status = el('p', 'boon-status'); status.setAttribute('aria-live', 'polite');
     nodes.push(status);
     const canRebirth = Boolean(data.pendingDeath);
     if (!canRebirth) {
-      status.textContent = 'Kiếp này vẫn còn tiếp diễn. Muốn nhập luân hồi thì phải khép lại kiếp này trước.';
-      const end = el('button', 'btn btn-danger', 'Kết thúc kiếp này'); end.type = 'button';
+      status.textContent = t('reincarnationUi.stillAlive');
+      const end = el('button', 'btn btn-danger', t('reincarnationUi.endLife')); end.type = 'button';
       let isArmed = false;
       end.addEventListener('click', async () => {
         if (!isArmed) {
           isArmed = true;
-          end.textContent = 'Bấm lần nữa để kết thúc';
-          status.textContent = 'Nhân vật này sẽ mất và không lấy lại được. Đóng cửa sổ nếu muốn tu luyện tiếp.';
+          end.textContent = t('reincarnationUi.endLifeConfirm');
+          status.textContent = t('reincarnationUi.endLifeWarn');
           return;
         }
         end.disabled = true;
         const result = await executeCommand?.('self.cultivation', 'reincarnate:end_life:voluntary', null);
-        if (!result?.ok) { end.disabled = false; status.textContent = result?.message || 'Chưa thể khép lại kiếp này.'; }
+        if (!result?.ok) { end.disabled = false; status.textContent = result?.message || t('reincarnationUi.endLifeFailed'); }
       });
       nodes.push(end);
     }
     const actions = el('div', 'life-actions');
-    const confirm = el('button', 'btn btn-seal', 'Luân hồi'); confirm.type = 'button';
+    const confirm = el('button', 'btn btn-seal', t('reincarnationUi.rebirth')); confirm.type = 'button';
     confirm.disabled = !canRebirth;
     confirm.addEventListener('click', async () => {
       if (!canRebirth) return;
       confirm.disabled = true;
-      confirm.textContent = 'Đang xử lý';
+      confirm.textContent = t('reincarnationUi.processing');
       const codes = [...selected].join(',');
       const suffix = name.value.trim() ? `|name=${encodeURIComponent(name.value.trim())}` : '';
       const result = await executeCommand?.('self.cultivation', `reincarnate:rebirth:${codes}${suffix}`, null);
       if (result?.ok) return;
       else {
         confirm.disabled = false;
-        confirm.textContent = 'Thử lại';
-        status.textContent = result?.message || 'Chưa thể luân hồi. Kiểm tra điểm và thử lại.';
+        confirm.textContent = t('reincarnationUi.retry');
+        status.textContent = result?.message || t('reincarnationUi.rebirthFailed');
       }
     });
-    const history = el('button', 'btn', 'Phù Sinh Lục'); history.type = 'button'; history.addEventListener('click', () => showPastLivesModal(data));
+    const history = el('button', 'btn', t('reincarnationUi.pastLivesTitle')); history.type = 'button'; history.addEventListener('click', () => showPastLivesModal(data));
     actions.append(confirm, history); nodes.push(actions); updateBudget();
-    showModal('Luân hồi', 'Chọn phúc duyên mang sang kiếp mới', nodes);
+    showModal(t('reincarnationUi.rebirthTitle'), t('reincarnationUi.rebirthSub'), nodes);
   }
 
   function showLifeSummaryModal(summary, pastLivesView) {
@@ -128,14 +129,14 @@ export function createReincarnationModals(shared) {
       const row = el('div', `life-row${item.tone === 'loss' ? ' is-loss' : ''}`);
       row.append(el('span', '', item.labelVi), el('strong', 'tabular', `${item.delta > 0 ? '+' : ''}${formatInt(item.delta)}`)); ledger.append(row);
     }
-    const total = el('div', 'life-total'); total.append(el('strong', '', summary.isPreview ? 'Điểm luân hồi tạm tính' : 'Điểm luân hồi'), el('strong', 'tabular', `+${formatInt(summary.totalScore || 0)}`)); ledger.append(total); scroll.append(ledger);
+    const total = el('div', 'life-total'); total.append(el('strong', '', summary.isPreview ? t('reincarnationUi.previewScore') : t('reincarnationUi.points')), el('strong', 'tabular', `+${formatInt(summary.totalScore || 0)}`)); ledger.append(total); scroll.append(ledger);
     const actions = el('div', 'life-actions');
-    const rebirth = el('button', summary.isPreview ? 'btn' : 'btn btn-seal', summary.isPreview ? 'Khép lại sớm' : 'Luân hồi'); rebirth.type = 'button'; rebirth.addEventListener('click', () => showReincarnationModal(pastLivesView, summary));
-    const past = el('button', 'btn', 'Phù Sinh Lục'); past.type = 'button'; past.addEventListener('click', () => showPastLivesModal(pastLivesView));
+    const rebirth = el('button', summary.isPreview ? 'btn' : 'btn btn-seal', summary.isPreview ? t('reincarnationUi.endEarly') : t('reincarnationUi.rebirth')); rebirth.type = 'button'; rebirth.addEventListener('click', () => showReincarnationModal(pastLivesView, summary));
+    const past = el('button', 'btn', t('reincarnationUi.pastLivesTitle')); past.type = 'button'; past.addEventListener('click', () => showPastLivesModal(pastLivesView));
     if (summary.isPreview) actions.append(past, rebirth);
     else actions.append(rebirth, past);
     scroll.append(actions);
-    showModal('Thông Tin Một Đời', '', [scroll]);
+    showModal(t('reincarnationUi.summaryTitle'), '', [scroll]);
   }
 
   return {

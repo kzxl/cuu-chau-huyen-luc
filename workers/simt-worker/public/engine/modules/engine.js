@@ -12,16 +12,8 @@ import { refreshStoredNpcNames } from './npc-names.js';
 import { SEEDS } from './economy-data.js';
 import { baseExpPerDayForTier, estimateYearsToBreakthrough } from '../core/time-balance.js';
 import {
-  executeEconomyCommand,
-  previewEconomyCommand,
-  renderBankScreen,
-  renderCaravanScreen,
-  renderFarmScreen,
-  renderItemHubScreen,
-  renderMarketScreen,
-  renderProfessionsScreen,
-  renderWarehouseScreen,
-  tickEconomyDays,
+  executeEconomyCommand, previewEconomyCommand, renderBankScreen, renderCaravanScreen, renderFarmScreen,
+  renderItemHubScreen, renderMarketScreen, renderProfessionsScreen, renderWarehouseScreen, tickEconomyDays,
 } from './economy.js';
 import {
   executeCharacterPowerCommand,
@@ -67,6 +59,7 @@ import { computeHeavenlyBoardBonuses } from './heavenly-board.js';
 import { renderPersonScreen } from './hubs/social-hubs.js';
 import { HUB_SCREEN_IDS, executeHubCommand, previewHubCommand, renderHubScreen } from './hub-screens.js';
 import { ENGINE_COMMAND_REGISTRY, espionageCombatOptions, isDomainError, resolveCommandRoute } from './engine/command-registry.js';
+import { buildTornHud } from './hud-torn-dto.js';
 
 export { getStaticWorldAtlas };
 
@@ -445,6 +438,7 @@ export class SimEngine {
     const reputation = getReputationTitle(state.player.fame ?? 0);
     state.player.reputationTier = reputation.tier;
     return {
+      tornHud: buildTornHud(state),
       hasActiveSave: true,
       campaignId: state.meta?.campaignId ?? null,
       campaignName: state.meta?.name ?? '',

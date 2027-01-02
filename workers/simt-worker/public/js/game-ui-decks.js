@@ -50,7 +50,7 @@ function renderBountyCard(row, renderer) {
   addLocate(locations, row, renderer);
   if (locations.childNodes.length) body.appendChild(locations);
 
-  const reward = row?.details?.find?.((detail) => /thưởng/i.test(String(detail?.label || detail?.title || '')))?.value;
+  const reward = row?.details?.find?.((detail) => /thưởng|reward|报酬/i.test(String(detail?.label || detail?.title || '')))?.value;
   if (reward) body.appendChild(el('p', 'gdeck-reward', `Thưởng: ${reward}`));
   if (cells[4]) body.appendChild(el('p', 'gdeck-status', cells[4]));
 
@@ -89,7 +89,7 @@ function renderQuestCard(row, renderer) {
   addChip(metadata, cells[3]);
   if (metadata.childNodes.length) card.appendChild(metadata);
   for (const command of commandsOf(row)) {
-    if (/claim|nhận/i.test(`${command.id || ''} ${command.label || command.labelVi || ''}`)) {
+    if (/claim|nhận|领取/i.test(`${command.id || ''} ${command.label || command.labelVi || ''}`)) {
       addCommandButton(card, command, renderer, 'gdeck-action gdeck-quest-action');
     }
   }

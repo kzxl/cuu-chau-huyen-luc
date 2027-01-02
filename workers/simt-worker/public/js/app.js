@@ -18,7 +18,8 @@ import { createAmbienceController } from './ambience-audio.js';
 import { buildClashTurns, clashBeatTiming, clashLogEntry, clashPace, normalizeClashEnemies, skillCastPercents } from './clash-turns.js';
 import { attachTip, helpButton } from './screen-sections.js';
 import { deltaParts } from './delta-chips.js';
-import { applyDomTranslations, getLocale, resolveLocale, setLocale, t, translateNavLabel, translateScreenHeading } from '../engine/core/i18n.js';
+import { renderHudStatusStrip, renderHudMissionPin, formatVitalRateTag } from './hud-torn.js';
+import { applyDomTranslations, getLocale, resolveLocale, setLocale, t, tr, translateNavLabel, translateScreenHeading } from '../engine/core/i18n.js';
 
 const ambience = createAmbienceController();
 
@@ -163,6 +164,12 @@ const dom = {
   valFatigue: document.getElementById('val-fatigue'),
   barExp: document.getElementById('bar-exp'),
   valExp: document.getElementById('val-exp'),
+  rateStamina: document.getElementById('rate-stamina'),
+  rateFatigue: document.getElementById('rate-fatigue'),
+  rateExp: document.getElementById('rate-exp'),
+  rateExpPool: document.getElementById('rate-exp-pool'),
+  hudStatusStrip: document.getElementById('hud-status-strip'),
+  hudMissionPin: document.getElementById('hud-mission-pin'),
   btnBreakthrough: document.getElementById('btn-breakthrough'),
   barQi: document.getElementById('bar-qi'),
   valQi: document.getElementById('val-qi'),
@@ -430,6 +437,23 @@ function updateHud(hud) {
     dom.barExpPool.className = `vital-fill${pool < 20 ? ' is-danger' : ' is-azure'}`;
     dom.valExpPool.textContent = `${pool}/100`;
   }
+  const fullLabel = tr('hudTorn.full', 'ĐẦY');
+  for (const [elRate, kind] of [
+    [dom.rateStamina, 'stamina'],
+    [dom.rateFatigue, 'fatigue'],
+    [dom.rateExp, 'exp'],
+    [dom.rateExpPool, 'pool'],
+  ]) {
+    if (!elRate) continue;
+    const label = formatVitalRateTag(kind, hud);
+    elRate.textContent = label;
+    elRate.classList.toggle('is-full', label === fullLabel);
+  }
+  renderHudStatusStrip(dom.hudStatusStrip, hud.tornHud?.statusBadges || []);
+  renderHudMissionPin(dom.hudMissionPin, hud.tornHud?.activeMission || null, {
+    onOpenScreen: (screenId) => openScreen(screenId),
+    onFocusCity: (cityId) => mapCanvas.focusCity(cityId),
+  });
   if (dom.starterHintText && hud.starterGuide?.hintVi) {
     dom.starterHintText.textContent = hud.starterGuide.hintVi;
   }
@@ -959,7 +983,7 @@ function playClashScene(clash) {
         const code = String(sk.code);
         const uses = cast.counts[code] || 0;
         const pct = cast.pct[code] || 0;
-        const tip = [t('clash.castPct', { pct })];
+        const tip = [tr('clash.castPct', `Thi triển ${pct}%`, { pct })];
         if (cast.total > 0) tip.push(t('clash.castUses', { uses, total: cast.total }));
         if (pct === 0) tip.push(state.settings.autoSkill === false ? t('clash.autoDisabled') : t('clash.noCast'));
         else if (clash.daoTech?.nameVi && pct < 100) tip.push(t('clash.interleave', { name: clash.daoTech.nameVi }));
@@ -1477,13 +1501,7 @@ async function enterCampaign(loader) {
 function openSecludeModal() {
   const pool = state.hud?.cultivation?.experiencePoints ?? 100;
   const grid = el('div', 'seclude-grid');
-  const presets = [
-    [30, t('seclude.month1')],
-    [90, t('seclude.month3')],
-    [360, t('seclude.year1')],
-    [1800, t('seclude.year5')],
-    [3600, t('seclude.year10')],
-  ];
+  const presets = [[30, t('seclude.month1')], [90, t('seclude.month3')], [360, t('seclude.year1')], [1800, t('seclude.year5')], [3600, t('seclude.year10')]];
   presets.forEach(([days, label], idx) => {
     const btn = el('button', idx === 0 ? 'btn btn-seal' : 'btn', label);
     btn.type = 'button';

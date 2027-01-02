@@ -14,6 +14,16 @@ import {
 } from '@kzxl/zerojs/http';
 import { safeParse, v } from '@kzxl/zerojs/validate';
 import { buildSaveSummary } from './core/save-summary.js';
+import { resolveLocale } from './core/i18n.js';
+import {
+  localizeAtlas,
+  localizeCommandResult,
+  localizeHud,
+  localizeMapScene,
+  localizeSaveSummaries,
+  localizeScreen,
+  localizeText
+} from './core/localize-dto.js';
 import { SimError } from './core/state.js';
 import { SimEngine, getScenariosDto, getStaticWorldAtlas } from './modules/engine.js';
 import { runExclusive } from './client-lock.js';
@@ -247,6 +257,13 @@ async function listSavesDto(store, cookieState = {}) {
   }));
 }
 
+function requestLocale(request, url) {
+  return resolveLocale({
+    queryLang: url.searchParams.get('lang'),
+    storedLocale: request.headers.get('X-SimT-Locale') || parseCookies(request.headers.get('Cookie')).get('simt_lang')
+  });
+}
+
 const apiRouter = createRouter()
   .get('/api/health', async ({ store }) => jsonResponse({
     ok: true,
@@ -256,8 +273,8 @@ const apiRouter = createRouter()
     modulesReady: true
   }))
   .get('/api/scenarios', async () => jsonResponse(getScenariosDto()))
-  .get('/api/saves', async ({ store, cookieState }) => jsonResponse(await listSavesDto(store, cookieState)))
-  .post('/api/saves', async ({ request, store, cookieState }) => {
+  .get('/api/saves', async ({ store, cookieState, locale }) => jsonResponse(localizeSaveSummaries(await listSavesDto(store, cookieState), locale)))
+  .post('/api/saves', async ({ request, store, cookieState, locale }) => {
     const body = validateBody(createSaveSchema, await readObjectBody(request));
     const campaignId = randomId(16);
     const seed = randomUint32();
@@ -268,15 +285,16 @@ const apiRouter = createRouter()
       seed,
       gender: body.gender || 'male'
     });
+    if (engine.state?.meta) engine.state.meta.locale = locale;
     await saveEngine(store, campaignId, engine, { cookieState, prevRev: 0 });
-    return jsonResponse(engine.getHudState());
+    return jsonResponse(localizeHud(engine.getHudState(), locale));
   })
   .post('/api/saves/close', async ({ store, cookieState }) => {
     if (store.usesCookieActive) cookieState.nextActive = null;
     else await store.setActiveId(null);
     return jsonResponse(emptyHud());
   })
-  .post('/api/saves/:id/open', async ({ params, store, cookieState }) => {
+  .post('/api/saves/:id/open', async ({ params, store, cookieState, locale }) => {
     const id = params.id;
     const raw = await store.getRaw(id);
     if (!raw) throw new SimError('save.not_found', `Không tìm thấy bản lưu '${id}'.`);
@@ -287,7 +305,7 @@ const apiRouter = createRouter()
     } else {
       await saveEngine(store, id, engine);
     }
-    return jsonResponse(engine.getHudState());
+    return jsonResponse(localizeHud(engine.getHudState(), locale));
   })
   .post('/api/saves/:id/duplicate', async ({ params, store }) => {
     const id = params.id;
@@ -314,29 +332,32 @@ const apiRouter = createRouter()
     if (store.usesCookieActive && cookieState.active?.id === params.id) cookieState.nextActive = null;
     return jsonResponse({ ok: true });
   })
-  .get('/api/state', async ({ store, cookieState }) => {
+  .get('/api/state', async ({ store, cookieState, locale }) => {
     const active = await loadActiveEngine(store, cookieState);
-    return jsonResponse(active ? active.engine.getHudState() : emptyHud());
+    return jsonResponse(active ? localizeHud(active.engine.getHudState(), locale) : emptyHud());
   })
-  .get('/api/world-atlas', async () => jsonResponse(getStaticWorldAtlas(), { cacheControl: 'public, max-age=3600' }))
-  .get('/api/map', async ({ url, store, cookieState }) => {
+  .get('/api/world-atlas', async ({ locale }) => withHeaders(
+    jsonResponse(localizeAtlas(getStaticWorldAtlas(), locale), { cacheControl: 'public, max-age=3600' }),
+    { Vary: 'X-SimT-Locale' }
+  ))
+  .get('/api/map', async ({ url, store, cookieState, locale }) => {
     const { engine } = await requireActiveEngine(store, cookieState);
     const recommendation = url.searchParams.get('recommendation');
     const compact = url.searchParams.get('compact') === '1';
     const quotesKey = url.searchParams.get('quotesKey') || null;
-    return jsonResponse(engine.getMapScene(recommendation, compact ? { compact: true, quotesKey } : {}));
+    return jsonResponse(localizeMapScene(engine.getMapScene(recommendation, compact ? { compact: true, quotesKey } : {}), locale));
   })
-  .post('/api/screens/:screenId/preview', async ({ request, params, store, cookieState }) => {
+  .post('/api/screens/:screenId/preview', async ({ request, params, store, cookieState, locale }) => {
     const body = await readObjectBody(request);
     const { engine } = await requireActiveEngine(store, cookieState);
     const preview = engine.previewCommand(params.screenId, body.commandId, Number(body.quantity ?? 1));
-    return jsonResponse({ ok: true, preview });
+    return jsonResponse({ ok: true, preview: localizeText(preview, locale) });
   })
-  .get('/api/screens/:screenId', async ({ params, store, cookieState }) => {
+  .get('/api/screens/:screenId', async ({ params, store, cookieState, locale }) => {
     const { engine } = await requireActiveEngine(store, cookieState);
-    return jsonResponse(engine.getScreen(params.screenId));
+    return jsonResponse(localizeScreen(engine.getScreen(params.screenId), locale));
   })
-  .post('/api/commands', async ({ request, store, cookieState }) => {
+  .post('/api/commands', async ({ request, store, cookieState, locale }) => {
     const body = validateBody(commandSchema, await readObjectBody(request));
     const active = await requireActiveEngine(store, cookieState);
     const result = active.engine.executeCommand(body.screenId, body.commandId, body.quantity ?? null, {
@@ -347,9 +368,9 @@ const apiRouter = createRouter()
     if (result.ok) {
       await saveActive(store, active, cookieState);
     }
-    return jsonResponse(result);
+    return jsonResponse(localizeCommandResult(result, locale));
   })
-  .post('/api/advance', async ({ request, store, cookieState }) => {
+  .post('/api/advance', async ({ request, store, cookieState, locale }) => {
     const body = validateBody(advanceSchema, await readObjectBody(request));
     const active = await requireActiveEngine(store, cookieState);
     const result = active.engine.advanceDays(Number(body.days ?? 1), {
@@ -359,9 +380,9 @@ const apiRouter = createRouter()
       quotesKey: body.quotesKey || null
     });
     await saveActive(store, active, cookieState);
-    return jsonResponse(result);
+    return jsonResponse(localizeCommandResult(result, locale));
   })
-  .post('/api/rest', async ({ request, store, cookieState }) => {
+  .post('/api/rest', async ({ request, store, cookieState, locale }) => {
     const raw = await readObjectBody(request);
     const body = raw && typeof raw === 'object' ? raw : {};
     const active = await requireActiveEngine(store, cookieState);
@@ -372,9 +393,9 @@ const apiRouter = createRouter()
       quotesKey: typeof body.quotesKey === 'string' ? body.quotesKey : null
     });
     await saveActive(store, active, cookieState);
-    return jsonResponse(result);
+    return jsonResponse(localizeCommandResult(result, locale));
   })
-  .post('/api/stroll', async ({ request, store, cookieState }) => {
+  .post('/api/stroll', async ({ request, store, cookieState, locale }) => {
     const raw = await readObjectBody(request);
     const body = raw && typeof raw === 'object' ? raw : {};
     const active = await requireActiveEngine(store, cookieState);
@@ -384,9 +405,9 @@ const apiRouter = createRouter()
       quotesKey: typeof body.quotesKey === 'string' ? body.quotesKey : null
     });
     await saveActive(store, active, cookieState);
-    return jsonResponse(outcome);
+    return jsonResponse(localizeCommandResult(outcome, locale));
   })
-  .post('/api/stroll/choice', async ({ request, store, cookieState }) => {
+  .post('/api/stroll/choice', async ({ request, store, cookieState, locale }) => {
     const body = validateBody(strollChoiceSchema, await readObjectBody(request));
     const active = await requireActiveEngine(store, cookieState);
     const outcome = active.engine.resolveStrollChoice(body.choiceKey, body.param ?? null, {
@@ -395,7 +416,7 @@ const apiRouter = createRouter()
       quotesKey: body.quotesKey || null
     });
     await saveActive(store, active, cookieState);
-    return jsonResponse(outcome);
+    return jsonResponse(localizeCommandResult(outcome, locale));
   });
 
 export default {
@@ -404,6 +425,7 @@ export default {
 
     if (url.pathname.startsWith('/api/')) {
       const { clientId, setCookie } = resolveClient(request);
+      const locale = requestLocale(request, url);
       const store = createSaveStore(env, clientId);
       // `nextActive`: undefined = leave the cookie alone, null = clear it, string = set it.
       const cookieState = { active: parseActiveCookie(request.headers.get('Cookie')), nextActive: undefined };
@@ -413,7 +435,7 @@ export default {
         if (!match) {
           response = errorResponse('not_found', `Không tìm thấy API '${url.pathname}'.`, 404);
         } else {
-          const handle = () => match.handler({ request, url, env, store, cookieState, params: match.params });
+          const handle = () => match.handler({ request, url, env, store, cookieState, locale, params: match.params });
           if (request.method === 'GET') {
             response = await handle();
           } else {
@@ -429,11 +451,11 @@ export default {
         } else if (err instanceof SimError || (err && typeof err.code === 'string')) {
           response = errorResponse(
             err.code || 'sim_error',
-            err.message || 'Lỗi xử lý.',
+            localizeText(err.message || 'Lỗi xử lý.', locale),
             err.code === 'save.not_found' ? 404 : 400
           );
         } else {
-          response = errorResponse('internal_error', err?.message || 'Lỗi nội bộ Worker.', 500);
+          response = errorResponse('internal_error', localizeText(err?.message || 'Lỗi nội bộ Worker.', locale), 500);
         }
       }
 

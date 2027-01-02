@@ -12,6 +12,7 @@ import { renderAbodeDioramaSection } from './abode-diorama.js';
 import { renderCompanionSanctuary } from './companion-sanctuary-card.js';
 import { renderParchmentDossierSection } from './parchment-dossier.js';
 import { renderGameUiDeckSection } from './game-ui-decks.js';
+import { renderBazaarHeader, renderBazaarSellStrip, renderBazaarBuyGrid } from './bazaar-shelf.js';
 
 const commandListForCrafts = (row) => (Array.isArray(row?.commands) ? row.commands : []).some((cmd) => /^(workshop:(upgrade|craft|study)|alchemy:(brew|study))/.test(String(cmd?.id || '')));
 
@@ -60,11 +61,11 @@ export function shouldHideDrawerSearch(rowCount, query = '') {
 }
 
 const SKILL_ROLE_TIPS = {
-  single: 'Dồn lực vào Thủ Lĩnh.',
-  cleave: 'Đánh lan sang hai yêu phụ.',
-  aoe: 'Làm yếu cả bầy yêu.',
-  support: 'Hồi phục hoặc che chắn cho bản thân.',
-  none: 'Có tác dụng sẵn, không cần xuất chiêu.',
+  single: 'screenUi.skillRole.single',
+  cleave: 'screenUi.skillRole.cleave',
+  aoe: 'screenUi.skillRole.aoe',
+  support: 'screenUi.skillRole.support',
+  none: 'screenUi.skillRole.none',
 };
 
 /** A skill's seal: its glyph, bordered by grade and tinted by element. Hover or tap for the full sheet. */
@@ -89,25 +90,25 @@ function skillEmblem(sk) {
   }
   btn.dataset.element = sk.element || 'hư';
   btn.dataset.grade = sk.grade || 'pham';
-  btn.setAttribute('aria-label', `${sk.nameVi}, ${sk.gradeVi || 'Cơ bản'}`);
+  btn.setAttribute('aria-label', `${sk.nameVi}, ${sk.gradeVi || t('screenUi.basicGrade')}`);
   const elements = [sk.elementLabelVi, sk.secondaryElementLabelVi].filter(Boolean).join('/');
   return attachTip(btn, [
-    [sk.gradeVi, sk.roleLabelVi, elements && `hệ ${elements}`].filter(Boolean).join(' · '),
+    [sk.gradeVi, sk.roleLabelVi, elements && t('screenUi.elementPrefix', { name: elements })].filter(Boolean).join(' · '),
     sk.descVi,
     sk.effectSummaryVi,
-    sk.teacherNameVi && `Học từ ${sk.teacherNameVi}`,
+    sk.teacherNameVi && t('screenUi.learnedFrom', { name: sk.teacherNameVi }),
   ].filter(Boolean), sk.nameVi);
 }
 
 /** The row of tag icons under a skill's name: lead mark, awakened intent, role, element(s). */
 function skillTagRow(sk) {
   const row = el('div', 'skill-tag-row');
-  if (sk.isPinned) row.appendChild(skillTagIcon('lead', 'Chiêu chủ lực', ['Được ghim làm chiêu chính khi giao chiến.'], 'is-lead'));
+  if (sk.isPinned) row.appendChild(skillTagIcon('lead', t('screenUi.leadSkill'), [t('screenUi.leadSkillTip')], 'is-lead'));
   if (sk.evolution) row.appendChild(skillTagIcon(`evo-${sk.evolution.code}`, sk.evolution.nameVi, [sk.evolution.descVi], 'is-evolution'));
-  row.appendChild(skillTagIcon(`role-${sk.targeting || 'single'}`, sk.roleLabelVi || 'Chiêu thức', [SKILL_ROLE_TIPS[sk.targeting] || ''].filter(Boolean), `is-role-${sk.targeting || 'single'}`));
+  row.appendChild(skillTagIcon(`role-${sk.targeting || 'single'}`, sk.roleLabelVi || t('screenUi.skillDefault'), [SKILL_ROLE_TIPS[sk.targeting] ? t(SKILL_ROLE_TIPS[sk.targeting]) : ''].filter(Boolean), `is-role-${sk.targeting || 'single'}`));
   for (const [element, label] of [[sk.element, sk.elementLabelVi], [sk.secondaryElement, sk.secondaryElementLabelVi]]) {
     if (!element) continue;
-    const icon = skillTagIcon(`el-${element}`, `Hệ ${label || element}`);
+    const icon = skillTagIcon(`el-${element}`, t('screenUi.elementPrefix', { name: label || element }));
     icon.dataset.element = element;
     row.appendChild(icon);
   }
@@ -161,10 +162,10 @@ export class ScreenRenderer {
     this.syncDrawerSearchChrome(0);
     const panel = el('div', 'state-panel');
     panel.append(
-      el('strong', '', 'Không thể tải màn hình'),
-      el('p', '', message || 'Đã xảy ra lỗi ngoài ý muốn.')
+      el('strong', '', t('screenUi.loadErrorHeading')),
+      el('p', '', message || t('screenUi.unexpectedError'))
     );
-    const retry = el('button', 'btn btn-seal btn-sm', 'Thử lại');
+    const retry = el('button', 'btn btn-seal btn-sm', t('screenUi.retry'));
     retry.type = 'button';
     retry.addEventListener('click', () => this.onRetry?.());
     panel.appendChild(retry);
@@ -244,13 +245,13 @@ export class ScreenRenderer {
     if (rest.length === 0) return;
 
     const selectedRest = keepSelection && rest.some((item) => item.sIdx === this.selectedSectionIdx);
-    const more = this.disclosure('trade-side-more', `Việc khác (${rest.length})`, 'more', {
+    const more = this.disclosure('trade-side-more', t('screenUi.otherTasks', { n: rest.length }), 'more', {
       isOpen: selectedRest,
       isForced: isFiltering
     });
     const panes = [];
     for (const item of rest) {
-      const heading = item.sec.heading || 'Việc khác';
+      const heading = item.sec.heading || t('screenUi.otherTasksLabel');
       const paneKey = `trade-side:${item.sIdx}`;
       const pane = this.disclosure(paneKey, heading, 'more', {
         isOpen: keepSelection && item.sIdx === this.selectedSectionIdx,
@@ -292,12 +293,12 @@ export class ScreenRenderer {
 
   createLocateBtn(row) {
     if (!row || (!row.focusGateId && !row.focusWildLairId && !row.focusRealmCode && !row.focusCityId)) return null;
-    const btn = el('button', 'btn btn-ghost btn-sm btn-locate', 'Định vị');
+    const btn = el('button', 'btn btn-ghost btn-sm btn-locate', t('screenUi.locate'));
     btn.type = 'button';
     btn.title = row.focusGateId
-      ? 'Bay tới Liệt Phùng Bí Cảnh trên bản đồ'
+      ? t('screenUi.locateGateTip')
       : row.focusWildLairId
-        ? 'Bay tới hang ổ đặc trưng trên bản đồ'
+        ? t('screenUi.locateLairTip')
         : row.focusRealmCode
           ? 'Bay tới huyền cảnh trên bản đồ'
           : 'Bay tới thành trì trên bản đồ';
@@ -373,7 +374,8 @@ export class ScreenRenderer {
       this.bodyEl.appendChild(strip);
     }
 
-    if (!isRpgCraftsHeader && screen.recommendation) {
+    const isBazaarShelf = screen.screenId === 'trade.bazaar' && screen.layout === 'trade-workspace' && (screen.sections || []).length >= 2;
+    if (!isRpgCraftsHeader && !isBazaarShelf && screen.recommendation) {
       const advice = el('div', 'advice-bar', screen.recommendation);
       if (screen.adviceNotes?.length > 0) advice.appendChild(helpButton('chi tiết', screen.adviceNotes));
       this.bodyEl.appendChild(advice);
@@ -447,13 +449,70 @@ export class ScreenRenderer {
       tradeSide = el('div', 'trade-col-side');
       tradeGrid.append(tradeMain, tradeSide);
       this.bodyEl.appendChild(tradeGrid);
-      if (screen.vendor) tradeMain.appendChild(this.renderVendor(screen.vendor));
-      if (sections.some((sec) => sec.counter)) tradeMain.appendChild(this.renderCounterSwitch(sections));
+      if (isBazaarShelf) {
+        tradeMain.appendChild(renderBazaarHeader(screen, {
+          onOpenScreen: (id) => this.onOpenScreen?.(id),
+          onOpenPerson: (npcId) => this.onOpenPerson?.(npcId),
+        }));
+        const isFilteringShelf = Boolean(this.query) || this.activeChip !== 'all';
+        const sellIdx = sections.findIndex((sec) => sec.counter === 'sell');
+        const buyIdx = sections.findIndex((sec) => sec.counter === 'buy');
+        const registerShelfEntries = (sIdx, filtered) => {
+          filtered.forEach((entry) => {
+            if (!firstVisibleRow) firstVisibleRow = { row: entry.row, sIdx, rIdx: entry.origIdx };
+            if (sIdx === this.selectedSectionIdx && entry.origIdx === this.selectedRowIdx) {
+              this.selectedRow = entry.row;
+              selectionValid = true;
+            }
+          });
+        };
+        const selectShelfRow = (sIdx, allRows, row) => {
+          const origIdx = allRows.indexOf(row);
+          if (origIdx < 0) return;
+          this.selectedRow = row;
+          this.selectedSectionIdx = sIdx;
+          this.selectedRowIdx = origIdx;
+          this.render(this.screen, { keepSelection: true });
+        };
+        if (sellIdx >= 0) {
+          const sellSec = sections[sellIdx];
+          const sellAll = sellSec.rows || [];
+          const sellFiltered = this.filterRows(sellAll);
+          totalRowsCount += sellAll.length;
+          renderedRowsCount += sellFiltered.length;
+          registerShelfEntries(sellIdx, sellFiltered);
+          tradeMain.appendChild(renderBazaarSellStrip(sellSec, sellFiltered.map((entry) => entry.row), {
+            triggerCommand: (cmd, qtyOverride) => this.triggerCommand(cmd, qtyOverride),
+            onSelectRow: (row) => selectShelfRow(sellIdx, sellAll, row),
+          }));
+        }
+        if (buyIdx >= 0) {
+          const buySec = sections[buyIdx];
+          const buyAll = buySec.rows || [];
+          const buyFiltered = this.filterRows(buyAll);
+          totalRowsCount += buyAll.length;
+          renderedRowsCount += buyFiltered.length;
+          registerShelfEntries(buyIdx, buyFiltered);
+          const buyBlock = el('div', 'section-block');
+          if (!buySec.isHeadingHidden) buyBlock.appendChild(sectionHeading(buySec));
+          buyBlock.appendChild(renderBazaarBuyGrid(buySec, buyFiltered.map((entry) => entry.row), {
+            triggerCommand: (cmd, qtyOverride) => this.triggerCommand(cmd, qtyOverride),
+            onSelectRow: (row) => selectShelfRow(buyIdx, buyAll, row),
+            selectedKey: this.selectedRow?.key ?? null,
+            keepsOpen: isFilteringShelf,
+          }));
+          tradeMain.appendChild(buyBlock);
+        }
+      } else {
+        if (screen.vendor) tradeMain.appendChild(this.renderVendor(screen.vendor));
+        if (sections.some((sec) => sec.counter)) tradeMain.appendChild(this.renderCounterSwitch(sections));
+      }
     }
     if (showSheet) this.bodyEl.appendChild(this.renderCharacterSheet(screen.characterSheet));
 
     sections.forEach((sec, sIdx) => {
-      if (sec.counter && sec.counter !== this.counter) return;
+      if (isBazaarShelf && sec.counter) return;
+      if (!isBazaarShelf && sec.counter && sec.counter !== this.counter) return;
       const allRows = sec.rows || [];
       totalRowsCount += allRows.length;
       if (showSheet && sec.heading === 'Đạo thân') return;
@@ -938,9 +997,9 @@ export class ScreenRenderer {
     }
   }
 
-  triggerCommand(cmd) {
+  triggerCommand(cmd, qtyOverride = null) {
     if (!this.screen) return;
-    const qty = cmd.requiresQuantity ? this.qty : null;
+    const qty = qtyOverride ?? (cmd.requiresQuantity ? this.qty : null);
     this.onCommand(this.screen.screenId, cmd.id, qty);
   }
 

@@ -12,30 +12,101 @@ const MESSAGES = { vi, en, zh };
 const CATALOG = { vi: viCatalog, en: enCatalog, zh: zhCatalog };
 let currentLocale = DEFAULT_LOCALE;
 let missingKeyHandler = null;
+
+export function getMessages(locale = getLocale()) { return MESSAGES[normalizeLocale(locale)] ?? MESSAGES.vi; }
+export function getCatalog(locale = getLocale()) { return CATALOG[normalizeLocale(locale)] ?? CATALOG.vi; }
 export function normalizeLocale(raw) { const loc = String(raw ?? '').trim().toLowerCase().split(/[-_]/)[0]; return SUPPORTED_LOCALES.includes(loc) ? loc : DEFAULT_LOCALE; }
 export function resolveLocale({ queryLang, saveLocale, storedLocale } = {}) { for (const value of [queryLang, saveLocale, storedLocale]) { if (value != null && SUPPORTED_LOCALES.includes(String(value).trim().toLowerCase().split(/[-_]/)[0])) return normalizeLocale(value); } return DEFAULT_LOCALE; }
 export function getLocale() { return currentLocale; }
 export function setLocale(locale) { currentLocale = normalizeLocale(locale); return currentLocale; }
 export function setMissingKeyHandler(fn) { missingKeyHandler = typeof fn === 'function' ? fn : null; }
 function lookup(obj, key) { return String(key).split('.').reduce((value, part) => value?.[part], obj); }
+function interpolate(template, params) {
+  return template.replace(/\{([\w.-]+)\}/g, (match, name) => params[name] === undefined ? match : String(params[name]));
+}
 export function t(key, params = {}, locale = getLocale()) {
   const loc = normalizeLocale(locale); let value = lookup(MESSAGES[loc], key); if (value === undefined) value = lookup(MESSAGES.vi, key);
   if (value === undefined) { try { missingKeyHandler?.(key, loc); } catch { /* diagnostics must not affect rendering */ } return key; }
   if (value && typeof value === 'object' && params.count !== undefined) value = value[new Intl.PluralRules(loc).select(Number(params.count))] ?? value.other ?? value.one;
   if (typeof value !== 'string') return key;
-  return value.replace(/\{([\w.-]+)\}/g, (match, name) => params[name] === undefined ? match : String(params[name]));
+  return interpolate(value, params);
+}
+export function tr(key, fallbackVi, params = {}, locale = getLocale()) {
+  const loc = normalizeLocale(locale);
+  const value = lookup(MESSAGES[loc], key);
+  if (typeof value === 'string') return interpolate(value, params);
+  const viValue = lookup(MESSAGES.vi, key);
+  if (typeof viValue === 'string') return interpolate(viValue, params);
+  return typeof fallbackVi === 'string' ? interpolate(fallbackVi, params) : key;
 }
 export function catalogText(entity, field = 'name', locale = getLocale()) {
   if (!entity) return '';
-  const code = entity.code; const loc = normalizeLocale(locale); const overlay = code && (CATALOG[loc]?.[code]?.[field] ?? CATALOG[loc]?.items?.[code]?.[field] ?? CATALOG[loc]?.recipes?.[code]?.[field] ?? CATALOG[loc]?.realms?.[code]?.[field]);
+  const code = entity.code; const loc = normalizeLocale(locale);
+  const overlay = code && (
+    CATALOG[loc]?.[code]?.[field]
+    ?? CATALOG[loc]?.items?.[code]?.[field]
+    ?? CATALOG[loc]?.recipes?.[code]?.[field]
+    ?? CATALOG[loc]?.realms?.[code]?.[field]
+    ?? CATALOG[loc]?.cities?.[code]?.[field]
+    ?? CATALOG[loc]?.continents?.[code]?.[field]
+    ?? CATALOG[loc]?.mysticRealms?.[code]?.[field]
+    ?? CATALOG[loc]?.wonders?.[code]?.[field]
+    ?? CATALOG[loc]?.factions?.[code]?.[field]
+  );
   return overlay ?? entity[`${field}Vi`] ?? entity[field] ?? code ?? '';
 }
 export function formatNumber(value, locale = getLocale()) { return new Intl.NumberFormat(normalizeLocale(locale)).format(value); }
+export function formatLocaleNumber(value, options = {}, locale = getLocale()) {
+  return new Intl.NumberFormat(normalizeLocale(locale), options).format(value);
+}
+export function formatLocaleDate(date, format = 'short', locale = getLocale()) {
+  if (!date || typeof date !== 'object') return String(date ?? '');
+  const loc = normalizeLocale(locale);
+  const day = Math.trunc(Number(date.day) || 1);
+  const month = Math.trunc(Number(date.month) || 1);
+  const year = Math.trunc(Number(date.year) || 184);
+  if (format === 'long') {
+    if (loc === 'zh') return `${year}年${month}月${day}日`;
+    if (loc === 'en') return `Day ${day}, Month ${month}, Year ${year}`;
+    return `Ngày ${day} Tháng ${month} Năm ${year}`;
+  }
+  const dd = String(day).padStart(2, '0');
+  const mm = String(month).padStart(2, '0');
+  if (loc === 'zh') return `${year}/${mm}/${dd}`;
+  if (loc === 'en') return `${year}-${mm}-${dd}`;
+  return `${dd}/${mm}/${year}`;
+}
+function translateKeyIfPresent(key, loc) {
+  const value = t(key, {}, loc);
+  return value !== key ? value : null;
+}
+
 export function applyDomTranslations(root = globalThis.document, locale = getLocale()) {
   const loc = normalizeLocale(locale); if (!root) return loc;
   if (root.documentElement) root.documentElement.lang = loc; else if (root.lang !== undefined) root.lang = loc;
-  const nodes = root.querySelectorAll?.('[data-i18n], [data-i18n-title], [data-i18n-placeholder], [data-i18n-aria]') ?? [];
-  for (const node of nodes) { if (node.dataset.i18n) node.textContent = t(node.dataset.i18n, {}, loc); if (node.dataset.i18nTitle) node.title = t(node.dataset.i18nTitle, {}, loc); if (node.dataset.i18nPlaceholder) node.placeholder = t(node.dataset.i18nPlaceholder, {}, loc); if (node.dataset.i18nAria) node.setAttribute('aria-label', t(node.dataset.i18nAria, {}, loc)); }
+  const nodes = root.querySelectorAll?.('[data-i18n], [data-i18n-title], [data-i18n-placeholder], [data-i18n-aria], [data-i18n-label]') ?? [];
+  for (const node of nodes) {
+    if (node.dataset.i18n) {
+      const text = translateKeyIfPresent(node.dataset.i18n, loc);
+      if (text !== null) node.textContent = text;
+    }
+    if (node.dataset.i18nTitle) {
+      const text = translateKeyIfPresent(node.dataset.i18nTitle, loc);
+      if (text !== null) node.title = text;
+    }
+    if (node.dataset.i18nPlaceholder) {
+      const text = translateKeyIfPresent(node.dataset.i18nPlaceholder, loc);
+      if (text !== null) node.placeholder = text;
+    }
+    if (node.dataset.i18nAria) {
+      const text = translateKeyIfPresent(node.dataset.i18nAria, loc);
+      if (text !== null) node.setAttribute('aria-label', text);
+    }
+    if (node.dataset.i18nLabel) {
+      const text = translateKeyIfPresent(node.dataset.i18nLabel, loc);
+      if (text !== null) node.label = text;
+    }
+  }
   return loc;
 }
 

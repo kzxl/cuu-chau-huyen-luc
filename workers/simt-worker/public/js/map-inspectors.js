@@ -3,6 +3,7 @@
  * Split from map-canvas.js.
  */
 import { el, leaderRow } from './dom-utils.js';
+import { t } from '../engine/core/i18n.js';
 
 export const REALM_TIER_NAMES = [
   'Phàm Nhân',
@@ -53,70 +54,70 @@ export function renderTooltip(entity, clientX, clientY) {
   tip.replaceChildren();
   if (entity.kind === 'city') {
     const c = entity.data;
-    const heroes = c.presentHeroes?.length ? ` · ${c.presentHeroes.length} danh sĩ` : '';
+    const heroes = c.presentHeroes?.length ? t('mapInspector.heroesCount', { n: c.presentHeroes.length }) : '';
     const sigs = this.scene?.signals || {};
     const sigLabels = [];
-    if (sigs.auction && Number(sigs.auction.cityId) === c.id) sigLabels.push('Đấu Giá');
-    if (sigs.tournament && Number(sigs.tournament.cityId) === c.id) sigLabels.push('Đại Hội');
-    if (sigs.calamity && Number(sigs.calamity.cityId) === c.id) sigLabels.push('Đại Kiếp');
-    if (sigs.abode && Number(sigs.abode.cityId) === c.id) sigLabels.push('Động Phủ');
-    if (sigs.sect && Number(sigs.sect.cityId) === c.id) sigLabels.push(sigs.sect.nameVi || 'Sơn môn');
-    if ((sigs.escortCityIds || []).some((e) => Number(e.cityId) === c.id)) sigLabels.push('Hộ Pháp');
+    if (sigs.auction && Number(sigs.auction.cityId) === c.id) sigLabels.push(t('legend.auction'));
+    if (sigs.tournament && Number(sigs.tournament.cityId) === c.id) sigLabels.push(t('legend.tournament'));
+    if (sigs.calamity && Number(sigs.calamity.cityId) === c.id) sigLabels.push(t('legend.calamity'));
+    if (sigs.abode && Number(sigs.abode.cityId) === c.id) sigLabels.push(t('legend.abode'));
+    if (sigs.sect && Number(sigs.sect.cityId) === c.id) sigLabels.push(sigs.sect.nameVi || t('screenTitle.politics.court'));
+    if ((sigs.escortCityIds || []).some((e) => Number(e.cityId) === c.id)) sigLabels.push(t('legend.escort'));
     tip.append(
-      el('div', 'map-tooltip-title', `${c.nameVi}${c.underSiege ? ' (Tranh linh mạch)' : ''}`),
-      el('div', 'map-tooltip-sub', `${c.regionVi}${c.factionNameVi ? ` · ${c.factionNameVi}` : ''} · Giá ${(c.priceFactorPermille / 1000).toFixed(2)}×${heroes}`)
+      el('div', 'map-tooltip-title', `${c.nameVi}${c.underSiege ? t('mapInspector.siegeTag') : ''}`),
+      el('div', 'map-tooltip-sub', `${c.regionVi}${c.factionNameVi ? ` · ${c.factionNameVi}` : ''}${t('mapInspector.pricePrefix', { val: (c.priceFactorPermille / 1000).toFixed(2) })}${heroes}`)
     );
-    if (c.wonderVi) tip.append(el('div', 'map-tooltip-sub', `Kỳ quan: ${c.wonderVi}`));
+    if (c.wonderVi) tip.append(el('div', 'map-tooltip-sub', t('mapInspector.wonderPrefix', { name: c.wonderVi })));
     if (sigLabels.length > 0) {
-      tip.append(el('div', 'map-tooltip-sub', `Sự kiện: ${sigLabels.join(' · ')}`));
+      tip.append(el('div', 'map-tooltip-sub', t('mapInspector.eventsPrefix', { list: sigLabels.join(' · ') })));
     }
     if (c.bestTradeHintVi) {
-      tip.append(el('div', 'map-tooltip-sub', `Thương cơ: ${c.bestTradeHintVi}`));
+      tip.append(el('div', 'map-tooltip-sub', t('mapInspector.tradeHintPrefix', { text: c.bestTradeHintVi })));
     }
   } else if (entity.kind === 'event') {
     const { title, placeVi, daysLeft } = entity.data;
     tip.append(
       el('div', 'map-tooltip-title', title),
-      el('div', 'map-tooltip-sub', `${placeVi}${daysLeft != null ? ` · Còn ${daysLeft} ngày` : ''}`)
+      el('div', 'map-tooltip-sub', `${placeVi}${daysLeft != null ? t('mapInspector.daysLeftPrefix', { n: daysLeft }) : ''}`)
     );
   } else if (entity.kind === 'gate') {
     const g = entity.data;
     tip.append(
-      el('div', 'map-tooltip-title', `${g.titleVi} (Cấp ${g.rank})`),
-      el('div', 'map-tooltip-sub', `${g.isRedGate ? 'Huyết Môn · ' : ''}Gần ${g.anchorCityNameVi} · Còn ${g.daysRemaining} ngày trước Bạo Động`)
+      el('div', 'map-tooltip-title', `${g.titleVi}${t('mapInspector.rankLevel', { rank: g.rank })}`),
+      el('div', 'map-tooltip-sub', `${g.isRedGate ? t('mapInspector.redGatePrefix') : ''}${t('mapInspector.nearCity', { city: g.anchorCityNameVi, n: g.daysRemaining })}`)
     );
   } else if (entity.kind === 'wildSite') {
     const c = entity.data;
     tip.append(
       el('div', 'map-tooltip-title', c.wildSite.nameVi),
-      el('div', 'map-tooltip-sub', `Ngoài thành ${c.nameVi} · ${c.wildSite.biomeNameVi}`)
+      el('div', 'map-tooltip-sub', t('mapInspector.outsideCity', { city: c.nameVi, biome: c.wildSite.biomeNameVi }))
     );
   } else if (entity.kind === 'realm') {
     const r = entity.data;
-    const req = REALM_TIER_NAMES[r.minRealmTier] || 'Phàm Nhân';
-    const cd = r.cooldownDays > 0 ? ` · Hồi ${r.cooldownDays}n` : '';
+    const req = REALM_TIER_NAMES[r.minRealmTier] || t('saves.mortal');
+    const cd = r.cooldownDays > 0 ? t('mapInspector.cooldownShort', { n: r.cooldownDays }) : '';
     tip.append(
       el('div', 'map-tooltip-title', `${r.nameHan} · ${r.nameVi}`),
-      el('div', 'map-tooltip-sub', `${r.regionVi} · ${r.isUnlocked ? 'Đã mở' : `Cần ${req}`}${cd}`)
+      el('div', 'map-tooltip-sub', `${r.regionVi} · ${r.isUnlocked ? t('mapInspector.unlocked') : t('mapInspector.requiresRealm', { realm: req })}${cd}`)
     );
   } else if (entity.kind === 'traveller') {
-    const t = entity.data;
+    const tr = entity.data;
     const roleMap = {
-      nemesis: 'Tử Địch',
-      army: 'Đệ tử trợ trận',
-      rival: 'Thương thủ',
-      caravan: 'Linh chu',
-      npc: 'Danh sĩ',
-      seeker: 'Khách Cầu Nghệ',
+      nemesis: t('mapInspector.role.nemesis'),
+      army: t('mapInspector.role.army'),
+      rival: t('mapInspector.role.rival'),
+      caravan: t('mapInspector.role.caravan'),
+      npc: t('mapInspector.role.npc'),
+      seeker: t('mapInspector.role.seeker'),
     };
     tip.append(
-      el('div', 'map-tooltip-title', t.labelVi || 'Lữ khách'),
-      el('div', 'map-tooltip-sub', roleMap[t.kind] || 'Hành giả')
+      el('div', 'map-tooltip-title', tr.labelVi || t('mapInspector.travellerFallback')),
+      el('div', 'map-tooltip-sub', roleMap[tr.kind] || t('mapInspector.role.default'))
     );
-    if (t.kind === 'seeker') {
-      const dest = this.cityById?.get(Number(t.toId))?.nameVi;
-      const purpose = t.purposeVi || 'Tìm danh sư rèn khí, cầu một món thần binh';
-      tip.appendChild(el('div', 'map-tooltip-sub', dest ? `Đến ${dest} · ${purpose}` : purpose));
+    if (tr.kind === 'seeker') {
+      const dest = this.cityById?.get(Number(tr.toId))?.nameVi;
+      const purpose = tr.purposeVi || t('mapInspector.seekerDefaultPurpose');
+      tip.appendChild(el('div', 'map-tooltip-sub', dest ? t('mapInspector.goingTo', { city: dest, purpose }) : purpose));
     }
   }
 

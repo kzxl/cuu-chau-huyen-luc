@@ -1,4 +1,5 @@
 // @ts-check
+import { toHex } from './bytes.js';
 
 const FNV32_OFFSET = 0x811c9dc5;
 const FNV32_PRIME = 0x01000193;
@@ -65,23 +66,29 @@ function updateCrcBytes(crc, bytes, start = 0) {
 export function updateCrc32(crc, input) {
   let state = ((crc >>> 0) ^ 0xffffffff) >>> 0;
   if (typeof input === 'string') {
+    const len = input.length;
     let i = 0;
-    for (; i < input.length; i += 1) {
+    // Single-pass ASCII Slicing-by-4 loop; falls back to UTF-8 only from first non-ASCII code unit.
+    while (i + 3 < len) {
+      const c0 = input.charCodeAt(i);
+      const c1 = input.charCodeAt(i + 1);
+      const c2 = input.charCodeAt(i + 2);
+      const c3 = input.charCodeAt(i + 3);
+      if ((c0 | c1 | c2 | c3) >= 0x80) break;
+      const value = (state ^ (c0 | (c1 << 8) | (c2 << 16) | (c3 << 24))) >>> 0;
+      state = (CRC32_T3[value & 0xff] ^ CRC32_T2[(value >>> 8) & 0xff] ^ CRC32_T1[(value >>> 16) & 0xff] ^ CRC32_T0[value >>> 24]) >>> 0;
+      i += 4;
+    }
+    while (i < len) {
       const code = input.charCodeAt(i);
       if (code >= 0x80) {
-        for (let j = 0; j < i; j += 1) state = updateCrcByte(state, input.charCodeAt(j));
         const rest = textEncoder.encode(input.slice(i));
         state = updateCrcBytes(state, rest);
         return (state ^ 0xffffffff) >>> 0;
       }
+      state = updateCrcByte(state, code);
+      i += 1;
     }
-    // ASCII code units are bytes; process the string without allocating UTF-8 storage.
-    for (i = 0; i + 3 < input.length; i += 4) {
-      const word = input.charCodeAt(i) | (input.charCodeAt(i + 1) << 8) | (input.charCodeAt(i + 2) << 16) | (input.charCodeAt(i + 3) << 24);
-      const value = (state ^ word) >>> 0;
-      state = (CRC32_T3[value & 0xff] ^ CRC32_T2[(value >>> 8) & 0xff] ^ CRC32_T1[(value >>> 16) & 0xff] ^ CRC32_T0[value >>> 24]) >>> 0;
-    }
-    for (; i < input.length; i += 1) state = updateCrcByte(state, input.charCodeAt(i));
     return (state ^ 0xffffffff) >>> 0;
   }
   const bytes = asBytes(input);
@@ -311,4 +318,29 @@ export function hashCanonical32(value) {
     (s) => { hash = fnv32UpdateStr(hash, s); },
   );
   return hash >>> 0;
+}
+
+/**
+ * Computes a SHA-256 digest using Web Crypto (`globalThis.crypto.subtle`).
+ * @param {HashBytesInput} input
+ * @returns {Promise<Uint8Array>}
+ */
+export async function sha256(input) {
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle || typeof subtle.digest !== 'function') {
+    throw new Error('Web Crypto subtle.digest is unavailable');
+  }
+  const bytes = typeof input === 'string' ? textEncoder.encode(input) : asBytes(input);
+  const owned = new Uint8Array(bytes.byteLength);
+  owned.set(bytes);
+  return new Uint8Array(await subtle.digest('SHA-256', owned));
+}
+
+/**
+ * Computes a lowercase hex SHA-256 digest using Web Crypto (`globalThis.crypto.subtle`).
+ * @param {HashBytesInput} input
+ * @returns {Promise<string>}
+ */
+export async function sha256Hex(input) {
+  return toHex(await sha256(input));
 }

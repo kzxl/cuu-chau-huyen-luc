@@ -1,5 +1,6 @@
 import { createLazy } from '@kzxl/zerojs/lazy';
 import { createLocalApi } from './local-store.js';
+import { getLocale, t } from '../engine/core/i18n.js';
 
 export function hydrateCompactMap(compact, atlas, prevFullMap = null) {
   if (!compact || compact.kind !== 'map_compact' || !atlas) return compact;
@@ -105,7 +106,7 @@ const serverResilienceLazy = createLazy(() => Promise.all([
 
 async function rawFetchJson(path, options = {}, signal = null) {
   const res = await fetch(path, {
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    headers: { 'Content-Type': 'application/json', 'X-SimT-Locale': getLocale(), ...(options.headers || {}) },
     ...options,
     signal: signal ?? options.signal
   });
@@ -121,7 +122,7 @@ async function rawFetchJson(path, options = {}, signal = null) {
   }
 
   if (!res.ok) {
-    const err = new Error(payload?.message || `Yêu cầu thất bại (${res.status})`);
+    const err = new Error(payload?.message || t('toasts.httpError', { status: res.status }));
     err.status = res.status;
     err.code = payload?.code || 'http_error';
     throw err;
@@ -153,12 +154,16 @@ async function serverRequest(path, options = {}) {
   }));
 }
 
-const atlasLazy = createLazy(() => serverRequest('/api/world-atlas'));
+const atlasByLocale = new Map();
 let lastHydratedMap = null;
 let lastQuotesKey = null;
 
 function getAtlas() {
-  return atlasLazy.get();
+  const locale = getLocale();
+  if (!atlasByLocale.has(locale)) {
+    atlasByLocale.set(locale, serverRequest(`/api/world-atlas?lang=${encodeURIComponent(locale)}`));
+  }
+  return atlasByLocale.get(locale);
 }
 
 async function maybeHydrateMap(mapPayload) {
@@ -245,10 +250,10 @@ const serverApi = {
       includeMap: options?.includeMap !== false
     }),
   exportSave: async () => {
-    throw new Error('Xuất file trực tiếp chỉ hỗ trợ ở chế độ Local-First.');
+    throw new Error(t('toasts.serverOnlyExport'));
   },
   importSave: async () => {
-    throw new Error('Nhập file trực tiếp chỉ hỗ trợ ở chế độ Local-First.');
+    throw new Error(t('toasts.serverOnlyImport'));
   }
 };
 

@@ -50,8 +50,8 @@ function pickWeightedWith(next, entries, weightOf = null) {
     const w = weightOf ? weightOf(entries[i]) : entries[i]?.weight;
     if (Number.isFinite(w) && w > 0) total += w;
   }
-  if (!(total > 0)) {
-    throw new RangeError('pickWeighted requires positive total weight');
+  if (!(total > 0) || !Number.isFinite(total)) {
+    throw new RangeError('pickWeighted requires a finite positive total weight');
   }
   let r = next() * total;
   let lastValidIdx = -1;
@@ -104,8 +104,15 @@ export function createMulberry32(seed) {
 
 /** @param {number | bigint | string} seed */
 export function createSplitMix64(seed) {
+  /** @param {number | bigint | string} raw */
+  const parseState = (raw) => {
+    if (typeof raw === 'bigint') return raw & MASK64;
+    if (typeof raw === 'number') return BigInt(raw) & MASK64;
+    const s = raw.trim();
+    return BigInt(s.startsWith('0x') || s.startsWith('0X') ? s : `0x${s}`) & MASK64;
+  };
   let state;
-  try { state = (typeof seed === 'string' ? BigInt(seed.startsWith('0x') ? seed : `0x${seed}`) : BigInt(seed)) & MASK64; }
+  try { state = parseState(seed); }
   catch { throw new RangeError('seed must be a number, bigint, or hexadecimal string'); }
   /** @returns {bigint} */
   function nextUint64() {
@@ -143,6 +150,6 @@ export function createSplitMix64(seed) {
     next,
     nextInt, pick, chance, pickWeighted, shuffleInPlace,
     getState: () => state.toString(16).padStart(16, '0'),
-    setState: (value) => { try { state = (typeof value === 'bigint' ? value : BigInt(value.startsWith('0x') ? value : `0x${value}`)) & MASK64; } catch { throw new RangeError('state must be hexadecimal or bigint'); } },
+    setState: (value) => { try { state = parseState(value); } catch { throw new RangeError('state must be a number, bigint, or hexadecimal string'); } },
   };
 }

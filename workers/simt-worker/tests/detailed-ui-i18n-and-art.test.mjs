@@ -38,7 +38,8 @@ test('crafting emblems are non-empty WebP files', () => {
 
 test('message dictionaries have full locale parity and Vietnamese avoids legacy currency spelling', () => {
   parity('messages', [vi, en, zh]);
-  assert.equal(/\bquan\b(?!\s+(?:trọng|hệ))/iu.test(flatten(vi).map(([, value]) => value).join(' ')), false);
+  const legacyCurrencyQuan = /(?:\d+\s*quan\b|\bquan\s*tiền\b)/iu;
+  assert.equal(legacyCurrencyQuan.test(flatten(vi).map(([, value]) => value).join(' ')), false);
 });
 
 test('catalog dictionaries cover every locale key with non-empty labels', () => {
@@ -86,7 +87,7 @@ test('static HTML chrome keeps default Vietnamese text identical to the vi dicti
   const lookup = (key) => key.split('.').reduce((node, part) => node?.[part], vi);
   const textNodes = [...html.matchAll(/<(\w+)[^>]*\sdata-i18n="([\w.]+)"[^>]*>([^<]*)</g)];
   assert.ok(textNodes.length >= 20, 'static chrome is annotated');
-  for (const [, , key, text] of textNodes) assert.equal(lookup(key), text.trim(), `data-i18n ${key}`);
+  for (const [, , key, text] of textNodes) assert.equal(lookup(key), text.trim().replaceAll('&amp;', '&'), `data-i18n ${key}`);
   for (const [, key] of html.matchAll(/data-i18n-(?:title|aria|placeholder)="([\w.]+)"/g)) assert.equal(typeof lookup(key), 'string', `${key} exists`);
 });
 
@@ -125,15 +126,26 @@ test('app persists locale changes, updates document chrome, and re-renders activ
   assert.doesNotMatch(source, /langSelect/);
 });
 
-test('locale switcher lives in Settings and emits one locale change event', () => {
+test('locale switcher lives in both the Start Screen and Settings and emits one locale change event', () => {
   const html = read('public/index.html');
+  const app = read('public/js/app.js');
   const modal = read('public/js/modals/utility-modals.js');
+  const css = read('public/styles/app.css');
   assert.doesNotMatch(html, /id=["']langSelect|class=["'][^"']*language-switcher/);
+  assert.match(html, /id=["']title-locale-toggle["']/);
+  for (const code of ['vi', 'en', 'zh']) {
+    assert.match(html, new RegExp(`data-locale=["']${code}["']`));
+  }
+  assert.match(app, /simt:locale-changed/);
+  assert.match(app, /syncTitleLocaleToggle/);
   assert.match(modal, /function settingsLanguage\(\)/);
   assert.match(modal, /settingsLanguage\(\)/);
   assert.match(modal, /dispatchEvent\(new CustomEvent\('simt:locale-changed', \{ detail: \{ locale: code \} \}\)\)/);
   assert.match(modal, /showSettingsModal\(\);/);
   assert.doesNotMatch(modal, /langSelect/);
+  const localeSection = css.slice(css.indexOf('.locale-toggle {'), css.indexOf('.locale-btn:focus-visible {') + 120);
+  assert.ok(localeSection.length > 0, 'locale toggle style exists');
+  assert.doesNotMatch(localeSection, /#[0-9a-f]{3,8}\b/i);
 });
 
 test('crafting and provenance style additions use semantic color tokens', () => {

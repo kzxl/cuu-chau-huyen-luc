@@ -4,6 +4,7 @@
  */
 import { creatureArt, el, leaderRow, portrait } from './dom-utils.js';
 import { siteUrl } from './site-url.js';
+import { t } from '../engine/core/i18n.js';
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -114,7 +115,7 @@ function appendRowEmblems(title, row) {
   if (String(row.icon || '').startsWith('crafting/')) title.prepend(craftEmblem(row.icon, 16));
   if (isEscrowRow(row)) {
     const badge = el('span', 'craft-escrow-badge');
-    badge.title = 'Vật ký gửi (Escrow)';
+    badge.title = t('screenUi.escrowTitle');
     badge.appendChild(craftEmblem('crafting/escrow_chest', 16));
     title.appendChild(badge);
   }

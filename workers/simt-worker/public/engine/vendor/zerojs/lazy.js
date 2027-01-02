@@ -117,9 +117,18 @@ export function createLazyRegistry(loaders = {}, options = {}) {
 
   const useLru = maxCached > 0 || ttlMs > 0;
   /** @type {LruTtlCache<K, V> | null} */
-  const lru = useLru ? new LruTtlCache({ maxSize: maxCached > 0 ? maxCached : 256, ttlMs, now }) : null;
+  const lru = useLru
+    ? new LruTtlCache({
+        maxSize: maxCached > 0 ? maxCached : 256,
+        ttlMs,
+        now,
+        onEvict: dispose ? (key, value) => { dispose(key, value); } : null,
+      })
+    : null;
   /** @type {Map<K, V> | null} */
   const plain = useLru ? null : new Map();
+  /** @type {Map<K, number>} */
+  const epochs = new Map();
 
   const flight = new SingleFlight();
   const sem = new Semaphore(Math.max(1, Math.trunc(maxConcurrency)));
@@ -146,25 +155,28 @@ export function createLazyRegistry(loaders = {}, options = {}) {
 
   /** @param {K} key @returns {Promise<V>} */
   function load(key) {
-    const cached = readCache(key);
-    if (cached !== undefined) {
+    if (hasCache(key)) {
       hits += 1;
-      return Promise.resolve(cached);
+      return Promise.resolve(/** @type {V} */ (readCache(key)));
     }
     const fn = factories.get(key);
     if (!fn) {
       return Promise.reject(new RangeError(`Unknown lazy registry key: ${String(key)}`));
     }
+    const startEpoch = epochs.get(key) ?? 0;
     return flight.do(key, () => sem.run(async () => {
-      const again = readCache(key);
-      if (again !== undefined) {
+      if (hasCache(key)) {
         hits += 1;
-        return again;
+        return /** @type {V} */ (readCache(key));
       }
       misses += 1;
       try {
         const res = await fn();
-        writeCache(key, res);
+        if ((epochs.get(key) ?? 0) === startEpoch) {
+          writeCache(key, res);
+        } else {
+          dispose?.(key, res);
+        }
         return res;
       } catch (err) {
         onError?.(key, err);
@@ -182,6 +194,7 @@ export function createLazyRegistry(loaders = {}, options = {}) {
     },
     /** @param {K} key */
     unregister(key) {
+      epochs.set(key, (epochs.get(key) ?? 0) + 1);
       this.evict(key);
       return factories.delete(key);
     },
@@ -208,17 +221,26 @@ export function createLazyRegistry(loaders = {}, options = {}) {
     },
     /** @param {K} key */
     evict(key) {
-      const prev = readCache(key);
-      const removed = lru ? lru.delete(key) : Boolean(plain?.delete(key));
-      if (removed && prev !== undefined) dispose?.(key, prev);
-      return removed;
+      if (lru) return lru.delete(key);
+      const had = Boolean(plain?.has(key));
+      if (!had) return false;
+      const prev = /** @type {V} */ (plain?.get(key));
+      plain?.delete(key);
+      dispose?.(key, prev);
+      return true;
     },
     clear() {
-      if (dispose && plain) {
-        for (const [k, v] of plain) dispose(k, v);
+      if (lru) {
+        lru.clear();
+      } else if (plain) {
+        if (dispose) {
+          const entries = [...plain.entries()];
+          plain.clear();
+          for (const [k, v] of entries) dispose(k, v);
+        } else {
+          plain.clear();
+        }
       }
-      if (lru) lru.clear();
-      else plain?.clear();
     },
     keys() {
       return [...factories.keys()];
@@ -248,12 +270,10 @@ export function createIdlePrefetcher(options = {}) {
     : (cb) => { Promise.resolve().then(cb); };
   const onError = options.onError;
 
-  /** @type {BinaryHeap<{ key: string, task: () => unknown | Promise<unknown>, priority: number, seq: number }>} */
+  /** @type {BinaryHeap<{ key: string, task: () => unknown | Promise<unknown>, priority: number, seq: number, cancelled: boolean }>} */
   const heap = new BinaryHeap((a, b) => (b.priority - a.priority) || (a.seq - b.seq));
-  /** @type {Set<string>} */
-  const seen = new Set();
-  /** @type {Set<string>} */
-  const cancelled = new Set();
+  /** @type {Map<string, { key: string, task: () => unknown | Promise<unknown>, priority: number, seq: number, cancelled: boolean }>} */
+  const active = new Map();
   let seq = 0;
   let running = 0;
   let paused = false;
@@ -287,11 +307,7 @@ export function createIdlePrefetcher(options = {}) {
     }
     while (running < concurrency && !heap.isEmpty) {
       const item = heap.pop();
-      if (!item) break;
-      if (cancelled.has(item.key)) {
-        cancelled.delete(item.key);
-        continue;
-      }
+      if (!item || item.cancelled) continue;
       running += 1;
       Promise.resolve()
         .then(() => item.task())
@@ -301,7 +317,7 @@ export function createIdlePrefetcher(options = {}) {
           },
           (err) => {
             failed += 1;
-            seen.delete(item.key);
+            if (active.get(item.key) === item) active.delete(item.key);
             onError?.(item.key, err);
           }
         )
@@ -322,10 +338,10 @@ export function createIdlePrefetcher(options = {}) {
      */
     enqueue(key, task, opts = {}) {
       if (typeof task !== 'function') throw new TypeError('Prefetch task must be a function.');
-      if (seen.has(key)) return false;
-      cancelled.delete(key);
-      seen.add(key);
-      heap.push({ key, task, priority: Number(opts.priority) || 0, seq: seq++ });
+      if (active.has(key)) return false;
+      const item = { key, task, priority: Number(opts.priority) || 0, seq: seq++, cancelled: false };
+      active.set(key, item);
+      heap.push(item);
       schedulePump();
       return true;
     },
@@ -339,15 +355,16 @@ export function createIdlePrefetcher(options = {}) {
     },
     /** @param {string} key */
     cancel(key) {
-      if (!seen.has(key)) return false;
-      seen.delete(key);
-      cancelled.add(key);
+      const item = active.get(key);
+      if (!item) return false;
+      item.cancelled = true;
+      active.delete(key);
       return true;
     },
     clear() {
+      for (const item of active.values()) item.cancelled = true;
       heap.clear();
-      seen.clear();
-      cancelled.clear();
+      active.clear();
       notifyIdleIfDone();
     },
     flush() {
@@ -392,29 +409,50 @@ export function createResourceLoader(options = {}) {
   const sem = new Semaphore(Math.max(1, Math.trunc(maxConcurrency)));
 
   /**
+   * @template T
+   * @param {Promise<T>} promise
+   * @param {AbortSignal | undefined} signal
+   * @returns {Promise<T>}
+   */
+  function raceAbort(promise, signal) {
+    if (!signal) return promise;
+    if (signal.aborted) {
+      return Promise.reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+    }
+    return new Promise((resolve, reject) => {
+      const onAbort = () => reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+      signal.addEventListener('abort', onAbort, { once: true });
+      promise.then(
+        (v) => { signal.removeEventListener('abort', onAbort); resolve(v); },
+        (e) => { signal.removeEventListener('abort', onAbort); reject(e); }
+      );
+    });
+  }
+
+  /**
    * @param {K} key
    * @param {(signal?: AbortSignal) => V | Promise<V>} fetcher
    * @param {{ ttlMs?: number, signal?: AbortSignal }} [opts]
    * @returns {Promise<V>}
    */
   function load(key, fetcher, opts = {}) {
-    const cached = cache.get(key);
-    if (cached !== undefined) return Promise.resolve(cached);
+    if (cache.has(key)) return Promise.resolve(/** @type {V} */ (cache.get(key)));
     if (opts.signal?.aborted) {
       return Promise.reject(opts.signal.reason ?? new DOMException('Aborted', 'AbortError'));
     }
-    return flight.do(key, () => sem.run(async () => {
-      const again = cache.get(key);
-      if (again !== undefined) return again;
+    // Keep the shared flight decoupled from any individual caller's AbortSignal so one cancel cannot abort peers.
+    const shared = flight.do(key, () => sem.run(async () => {
+      if (cache.has(key)) return /** @type {V} */ (cache.get(key));
       try {
-        const res = await fetcher(opts.signal);
+        const res = await fetcher();
         cache.set(key, res, opts.ttlMs);
         return res;
       } catch (err) {
         onError?.(key, err);
         throw err;
       }
-    }, opts.signal));
+    }));
+    return raceAbort(shared, opts.signal);
   }
 
   return {

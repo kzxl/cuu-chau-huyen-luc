@@ -15,6 +15,8 @@ const REQUIRED_PUBLIC_FILES = [
   'js/site-url.js',
   'js/api.js',
   'js/dom-utils.js',
+  'js/ui-kit.js',
+  'styles/ui-kit.css',
   'js/local-store.js',
   'js/idb-store.js',
   'js/map-canvas.js',
