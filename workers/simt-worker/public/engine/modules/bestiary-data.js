@@ -74,7 +74,7 @@ export const BIOMES = {
   },
 };
 
-export const VOLCANIC_CITY_IDS = new Set([11, 35, 58, 63, 74, 85, 112]);
+export const VOLCANIC_CITY_IDS = new Set([11, 35, 58, 63, 74, 85, 112, 134, 148]);
 
 const CITY_BIOME_OVERRIDE = {
   // Home continent explicit overrides
@@ -96,6 +96,12 @@ const CITY_BIOME_OVERRIDE = {
   111: 'coast', 112: 'mountain', 113: 'snow', 114: 'snow', 116: 'swamp', 117: 'forest',
   118: 'desert', 119: 'coast', 120: 'desert', 121: 'forest', 122: 'thunder', 123: 'coast',
   125: 'forest', 126: 'coast', 127: 'coast', 128: 'mountain', 129: 'coast', 132: 'mountain',
+  133: 'snow', 134: 'mountain', 135: 'snow', 136: 'forest', 137: 'coast', 138: 'snow',
+  139: 'thunder', 140: 'coast', 141: 'forest', 142: 'forest', 143: 'snow', 144: 'coast',
+  145: 'coast', 146: 'forest', 147: 'mountain', 148: 'mountain', 149: 'forest', 150: 'desert',
+  151: 'desert', 152: 'forest', 153: 'mountain', 154: 'forest', 155: 'snow', 156: 'desert',
+  157: 'desert', 158: 'desert', 159: 'forest', 160: 'mountain', 161: 'desert', 162: 'coast',
+  163: 'swamp', 164: 'coast',
 };
 
 const REGION_BIOME_DEFAULT = [

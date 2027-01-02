@@ -5,6 +5,7 @@
  */
 import { createMulberry32 } from '@kzxl/zerojs/rng';
 import { sampleCatmullRom } from '@kzxl/zerojs/geom';
+import { createNoise2D, fbm2D } from '@kzxl/zerojs/noise';
 
 export const HOME_SHIFT = { x: 2300, y: 760 };
 
@@ -376,18 +377,8 @@ export function isInside(ring, x, y) {
 
 /** Smooth 0..1 noise for deciding where woods and hills gather. */
 export function makePatchNoise(seed) {
-  const rng = mulberry32(seed);
-  const cells = Float32Array.from({ length: 64 * 64 }, () => rng());
-  const at = (x, y) => cells[(y & 63) * 64 + (x & 63)];
-  return (x, y) => {
-    const x0 = Math.floor(x);
-    const y0 = Math.floor(y);
-    const fx = (x - x0) ** 2 * (3 - 2 * (x - x0));
-    const fy = (y - y0) ** 2 * (3 - 2 * (y - y0));
-    const top = at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx;
-    const bottom = at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx;
-    return top * (1 - fy) + bottom * fy;
-  };
+  const noise = createNoise2D(seed);
+  return (x, y) => Math.max(0, Math.min(1, 0.5 + 0.5 * fbm2D((nx, ny) => noise.value(nx, ny), x, y, { octaves: 2 })));
 }
 
 /** Covers land with thousands of tiny trees and hills in patches, row by row so each row crosses the coast once. */
@@ -730,6 +721,20 @@ const WIDE_LANDMARKS = [
   ['Hắc Hà Ngư Long', '湖', 6580, 2380], ['Cổ Tuyến Thiên Đồ', '原', 6360, 2700], ['Xà Vĩ Hỏa Giác', '峰', 6760, 3040], ['Lam Băng Tháp Phong', '峰', 6560, 3140], ['Loan Nguyệt Nội Loan', '淵', 6100, 2360],
   ['Hồng Sa Vô Tận', '原', 5520, 3440], ['Thập Nhị Hải Trụ', '峰', 5220, 3800], ['Mộng Ca Cốc', '淵', 5340, 3700], ['Bạch Kình Hải Lộ', '淵', 4960, 3360], ['Huỳnh Quang Động', '淵', 5960, 3760], ['Tam Giác Quỷ Hải', '淵', 5900, 2680],
   ['Tuyệt Đối Hàn Cực', '原', 2200, 4040], ['Vạn Niên Băng Phách', '淵', 1820, 4060], ['Cực Quang Nam Môn', '峰', 2110, 3700],
+  ['Hàn Sa Cô Đảo', '島', 5028, 606], ['Vụ Môn Thạch Đảo', '島', 2129, 875], ['Lôi Vực Tiêu Đảo', '島', 5135, 1344],
+  ['Đông Hải Vọng Đảo', '島', 6940, 1710], ['Tây Mạc Hỏa Tiêu', '島', 180, 2263], ['Vô Biên Đá Ngầm', '淵', 4908, 2652],
+  ['Tinh Trầm Cổ Đảo', '島', 2146, 2719], ['Hồng San Thạch Hoàn', '島', 5406, 2820], ['Bích San Đảo', '島', 4224, 3336],
+  ['Thiên Nhai Băng Đảo', '島', 6873, 3699], ['Nam Cực Hỏa Đảo', '島', 4724, 3865], ['Phạm Hải Thiền Đảo', '島', 2935, 3861],
+  ['Minh Triều Cô Đảo', '島', 3554, 3913],
+  ['Cực Bắc Ngân Tùng', '林', 3800, 300], ['Băng Tủy Thiên Khanh', '淵', 4300, 390], ['Tuyết Tê Bình Nguyên', '原', 3000, 430], ['Huyền Băng Cổ Tháp', '塔', 4500, 540],
+  ['Lôi Điểu Thạch Trận', '峰', 5700, 460], ['Thiên Lôi Cổ Hồ', '湖', 6400, 1100],
+  ['Vụ Ẩn Thanh Trúc', '林', 800, 320], ['Bạch Vụ Linh Hồ', '湖', 1120, 520], ['Cửu Khúc Thạch Lâm', '林', 1640, 1120], ['Ẩn Long Cổ Phong', '峰', 720, 880],
+  ['Tinh Sa Lưu Ly Hồ', '湖', 1160, 1780], ['Tàn Nguyệt Sa Lĩnh', '峰', 1740, 2360], ['Kim Vũ Thạch Nguyên', '原', 1520, 1700],
+  ['Xích Dương Hỏa Tùng', '林', 680, 3380], ['Đan Hà Thiên Trụ', '峰', 1140, 2860], ['Hỏa Tinh Cổ Hồ', '湖', 960, 3200], ['Liệt Nhật Thạch Lâm', '林', 1500, 3500],
+  ['Phạm Âm Bồ Đề Lâm', '林', 2540, 3220], ['Tịnh Tâm Liên Hồ', '湖', 2860, 3500], ['Kim Chung Cổ Tháp', '塔', 2380, 3220],
+  ['Vạn Thú Thanh Nguyên', '原', 5360, 3300], ['Hồng Hoang Thạch Phong', '峰', 5600, 3560], ['Cổ Mộc U Lâm', '林', 5240, 3160], ['Địa Mạch Linh Hồ', '湖', 5800, 3240],
+  ['Vũ Xà Linh Thụ', '林', 6040, 1980], ['Thanh Lân Thạch Lâm', '峰', 6600, 2180], ['Xà Vĩ Cổ Hồ', '湖', 6320, 2860], ['Vạn Vũ Bình Nguyên', '原', 6720, 2700],
+  ['Nam Minh San Hô Lâm', '林', 3820, 2900], ['Bích Triều Linh Hồ', '湖', 3520, 3200], ['Vạn Đảo Thiên Tháp', '塔', 3740, 3220],
 ].map(([name, glyph, x, y]) => ({ name, glyph, x, y }));
 
 const OCEAN_LABELS = [
@@ -741,6 +746,11 @@ const OCEAN_LABELS = [
   { text: 'Hàn Triều', x: 3700, y: 640, size: 26, alpha: 0.42 },
   { text: 'Trầm Nguyệt Nội Hải', x: 1080, y: 690, size: 22, alpha: 0.4 },
   { text: 'Xà Loan', x: 6040, y: 2460, size: 24, alpha: 0.4 },
+  { text: 'Bắc Minh Đại Dương', x: 1980, y: 430, size: 30, alpha: 0.42 },
+  { text: 'Hồng Hoang Ngoại Hải', x: 5260, y: 2940, size: 30, alpha: 0.42 },
+  { text: 'Đông Lôi Hải', x: 7140, y: 980, size: 28, alpha: 0.42 },
+  { text: 'Tây Xích Hải', x: 180, y: 2800, size: 28, alpha: 0.42 },
+  { text: 'Nam Cực U Hải', x: 4700, y: 4100, size: 30, alpha: 0.42 },
 ];
 
 const fromHome = (item) => ({ ...item, x: item.x + HOME_SHIFT.x, y: item.y + HOME_SHIFT.y });

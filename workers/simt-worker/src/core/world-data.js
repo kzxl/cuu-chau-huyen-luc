@@ -1,6 +1,6 @@
 import { createGraph, shortestPath } from '@kzxl/zerojs/graph';
 import {
-  HOME_CONTINENT, HOME_SHIFT, REGION_CITIES, REGION_LEY_LINES, REGION_REALMS, REGION_ROUTE_SEEDS,
+  HOME_CONTINENT, HOME_SHIFT, REGION_CITIES, REGION_LEY_LINES, REGION_REALMS, EXPANDED_REGION_REALMS, REGION_ROUTE_SEEDS,
   WORLD_CANVAS, WORLD_FACTIONS, artOfCity, continentOfCityId, wonderOfCity
 } from './world-regions.js';
 
@@ -378,7 +378,8 @@ const TIER_FIVE_REALMS = [
 export const MYSTIC_REALMS = [
   ...HOME_REALMS.map((realm) => ({ ...realm, x: realm.x + HOME_SHIFT.x, y: realm.y + HOME_SHIFT.y })),
   ...REGION_REALMS,
-  ...TIER_FIVE_REALMS
+  ...TIER_FIVE_REALMS,
+  ...EXPANDED_REGION_REALMS
 ];
 
 const GATE_OFFSETS = [

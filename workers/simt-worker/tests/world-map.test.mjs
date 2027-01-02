@@ -65,7 +65,7 @@ test('Every city is reachable and journeys between home cities never leave the h
 test('citiesNear and realmsNear stay on the continent of the given city', () => {
   assert.deepEqual(ids(citiesNear(1)), range(1, HOME_COUNT));
   assert.deepEqual(ids(realmsNear(1)), range(1, 24));
-  assert.deepEqual(ids(citiesNear(61)), [...range(61, 64), 114]);
+  assert.deepEqual(ids(citiesNear(61)), [...range(61, 64), 114, ...range(133, 137)]);
   for (const city of CITIES) {
     const near = citiesNear(city.id);
     assert.ok(near.includes(city), `City ${city.id} is missing from its own continent`);
