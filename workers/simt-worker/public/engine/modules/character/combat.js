@@ -42,6 +42,7 @@ import { constitutionEffects, constitutionExpMult, ensurePlayerConstitution, sca
 import { hasSwiftMount, wornGear } from '../equipment.js';
 import { wornTreasures } from '../treasures.js';
 import { computeSocketBonuses } from '../talisman-socketing.js';
+import { computeCompanionAssistBonuses } from '../companion/sanctuary.js';
 import { partyPower, riskCompanion, sharePartyLoot } from '../party.js';
 import { computeArtifactBonuses } from '../artifact-abode-wards.js';
 import { computePuppetCombatBonus, computeWoundPenalties, inflictDaoWound, recordDefeatedBossSoul, renderPuppetsSection } from '../soul-puppets-wounds.js';
@@ -152,6 +153,8 @@ export function computeCombatBreakdown(state, { withParty = false } = {}) {
   const skillBonus = Math.min(5, state?.social?.learnedSkills?.length ?? 0) * 6;
   const gear = computeActiveGear(state);
   const rawTotal = war + realmBonus + retainerBonus + skillBonus + gear.combatBonus;
+  const companionAssistPct = computeCompanionAssistBonuses(state).combatPct || 0;
+  const companionBonus = companionAssistPct > 0 ? Math.max(1, Math.round(rawTotal * companionAssistPct / 100)) : 0;
   const daoPath = state?.cultivation?.daoPath;
   const swordBonus = daoPath === 'sword' ? Math.round(rawTotal * 0.18) : 0;
   const bodyBonus = daoPath === 'body' ? Math.round(rawTotal * 0.12) : 0;
@@ -178,7 +181,7 @@ export function computeCombatBreakdown(state, { withParty = false } = {}) {
     mitigationPct: (boardBonuses.woundMitigationPct || 0) + (resBonuses.woundMitigationPct || 0) + (tb.woundMitigationPct || 0),
   });
   // Flaw affixes may push the workshop line negative; the player's own total never drops below 1.
-  const preWoundTotal = Math.max(1, rawTotal + swordBonus + bodyBonus + constitutionBonus + puppetBonus + boardBonus + methodBonus + workshopBonus + provenanceBonus + comboBonus + beastBonus + titleBonus + qiCircuitBonus);
+  const preWoundTotal = Math.max(1, rawTotal + swordBonus + bodyBonus + constitutionBonus + puppetBonus + boardBonus + methodBonus + workshopBonus + provenanceBonus + comboBonus + beastBonus + titleBonus + qiCircuitBonus + companionBonus);
   const partyBonus = withParty ? partyPower(state) : 0;
   const total = partyBonus + (woundInfo.combatPenaltyPct > 0
     ? Math.max(1, Math.round(preWoundTotal * (1 - woundInfo.combatPenaltyPct / 100)))
@@ -204,6 +207,7 @@ export function computeCombatBreakdown(state, { withParty = false } = {}) {
     beastDeployedCount: beastInfo.deployedCount || 0,
     titleBonus,
     qiCircuitBonus,
+    companionBonus,
     partyBonus,
     woundPenaltyPct: woundInfo.combatPenaltyPct,
     gear,
@@ -388,7 +392,7 @@ const BREAKDOWN_PARTS_VI = [
   ['war', 'Võ'], ['realmBonus', 'Cảnh'], ['retainerBonus', 'Môn đồ'], ['skillBonus', 'Kỹ'], ['gearBonus', 'Pháp bảo'],
   ['swordBonus', 'Kiếm đạo'], ['bodyBonus', 'Thể đạo'], ['constitutionBonus', 'Thể chất'], ['puppetBonus', 'Khôi lỗi'],
   ['boardBonus', 'Thiên bảng'], ['methodBonus', 'Công pháp'], ['workshopBonus', 'Xưởng'], ['provenanceBonus', 'Thần binh'], ['comboBonus', 'Tổ hợp chiêu'],
-  ['beastBonus', 'Linh thú'], ['titleBonus', 'Danh hiệu'], ['partyBonus', 'Đồng hành'],
+  ['beastBonus', 'Linh thú'], ['titleBonus', 'Danh hiệu'], ['companionBonus', 'Đạo lữ'], ['partyBonus', 'Đồng hành'],
 ];
 
 /** "Chiến lực N = Võ a + Cảnh b - ..." listing every non-zero part, so the line adds up. */

@@ -47,5 +47,5 @@ test('companion active actions add deterministic bond experience', async () => {
   assert.match(social, /bond\.dualCount = \(Number\(bond\.dualCount\) \|\| 0\) \+ 1;[\s\S]{0,100}bond\.bondXp = \(Number\(bond\.bondXp\) \|\| 0\) \+ 30/);
   assert.match(social, /bond\.bondXp = \(Number\(bond\.bondXp\) \|\| 0\) \+ 15/);
   assert.match(social, /bond\.bondXp = \(Number\(bond\.bondXp\) \|\| 0\) \+ 25/);
-  assert.match(social, /const \{ bond \} = requireLiveBond\(state, hero\);[\s\S]{0,100}bond\.bondXp = \(Number\(bond\.bondXp\) \|\| 0\) \+ 5/);
+  assert.match(social, /const \{ bond \} = requireLiveBond\(state, hero\);[\s\S]{0,260}limit\.markUsed\(\);[\s\S]{0,80}bond\.bondXp = \(Number\(bond\.bondXp\) \|\| 0\) \+ 5/);
 });

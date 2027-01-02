@@ -61,10 +61,14 @@ export function renderParchmentDossierSection(sec, items, sIdx) {
     addLocate(place, row, this);
     if (cells[1] || row.focusCityId) card.appendChild(place);
     if (cells[3]) card.appendChild(el('p', 'parchment-dossier-stamp', cells[3]));
-    if (Number.isFinite(Number(row.progress))) {
+    const rawProgress = row.progress;
+    const progressRatio = rawProgress && typeof rawProgress === 'object'
+      ? (Number(rawProgress.max) > 0 ? Number(rawProgress.value) / Number(rawProgress.max) : NaN)
+      : Number(rawProgress);
+    if (Number.isFinite(progressRatio)) {
       const track = el('div', 'parchment-dossier-track');
       const fill = el('span', 'parchment-dossier-progress');
-      fill.style.transform = `scaleX(${Math.max(0, Math.min(1, Number(row.progress)))})`;
+      fill.style.transform = `scaleX(${Math.max(0, Math.min(1, progressRatio))})`;
       track.appendChild(fill);
       card.appendChild(track);
     }

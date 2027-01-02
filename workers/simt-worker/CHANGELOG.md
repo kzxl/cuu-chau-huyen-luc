@@ -2,6 +2,16 @@
 
 All notable changes to Cửu Châu Huyền Lục are documented here. This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses semantic versioning.
 
+## [1.5.2] - 2027-01-02
+
+### Added
+- Wired **Dao Companion 3.0** passive effects directly into gameplay formulas: `companionBonus` in `computeCombatBreakdown` and `BREAKDOWN_PARTS_VI`, seclusion EXP & heart-demon relief in `world/cultivation.js`, `companionShieldMod` in `evaluateBreakthrough`, `companionAbodeDefensePct` in `applyAbodeThreat`, and linear daily `bondXp` / `affinity` accrual for residing companions in `tickExpansionDays`.
+- Added deterministic `bondXp` (and `dualCount` on dual cultivation) gains inside `executeCompanionCommand` (`dual_cultivate` +30, `give_elixir` +15, `send_token` +25, `remote_letter` +5 after the daily limit check).
+- Wave B3 UI (`parchment-dossier.js`, `parchment-dossier.css`): sumi-e **Omen Dossier** (`OmenScroll`), **Spy Seal Grid** (`SpySealGrid`), and **Sealed Letters** (`SealedLetters`) mounted in `screen-renderer.js` for `society.espionage` and `social.letters` while preserving existing section headings, columns, and `isHiddenWhenEmpty` contracts.
+
+### Changed
+- Unified asset cache-bust version in `public/index.html` to `?v=76` and linked `parchment-dossier.js` and `parchment-dossier.css`.
+
 ## [1.5.1] - 2027-01-01
 
 ### Added

@@ -365,10 +365,10 @@ export function executeCompanionCommand(state, commandId) {
   }
   if (action === 'remote_letter') {
     const { bond } = requireLiveBond(state, hero);
-    bond.bondXp = (Number(bond.bondXp) || 0) + 5;
     const limit = checkDailyActionLimit(state, 'companionLetter', String(hero.id), 1, day);
     if (!limit.allowed) throw new SimError('companion.letter_limit', `Hôm nay đã gửi thư cho ${hero.nameVi}.`);
     limit.markUsed();
+    bond.bondXp = (Number(bond.bondXp) || 0) + 5;
     const gain = Math.round(applyDailyGainCap(state, 'bondAffinity', String(hero.id), COMPANION_LETTER_AFFINITY, { fullCap: 6, halfCap: 12, hardCap: 18, currentDay: day }).applied);
     if (gain > 0) adjustAffinity(state, hero.id, gain);
     const travel = travelBetween(here, companionCityOf(state, hero));

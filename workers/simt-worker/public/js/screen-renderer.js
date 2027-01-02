@@ -10,6 +10,7 @@ import { renderCraftsRpgHeader, renderCraftsRpgSection } from './crafts-rpg-pane
 import { renderRealmGateDeck } from './realm-gate-deck.js';
 import { renderAbodeDioramaSection } from './abode-diorama.js';
 import { renderCompanionSanctuary } from './companion-sanctuary-card.js';
+import { renderParchmentDossierSection } from './parchment-dossier.js';
 
 const commandListForCrafts = (row) => (Array.isArray(row?.commands) ? row.commands : []).some((cmd) => /^(workshop:(upgrade|craft|study)|alchemy:(brew|study))/.test(String(cmd?.id || '')));
 
@@ -512,6 +513,7 @@ export class ScreenRenderer {
         if (sec.groupings) return this.renderRelationSection(sec, items, sIdx, isFiltering);
         if (screen.layout === 'realm-atlas') return renderRealmGateDeck.call(this, sec, items, sIdx);
         if (['SpiritFieldPlots', 'VeinGauge', 'FormationDiscs'].includes(sec.viewMode)) return renderAbodeDioramaSection.call(this, sec, items, sIdx);
+        if (['OmenScroll', 'SpySealGrid', 'SealedLetters'].includes(sec.viewMode)) return renderParchmentDossierSection.call(this, sec, items, sIdx);
         if (sec.viewMode === 'RankingBoard') return this.renderRankingSection(items, sIdx);
         if (sec.viewMode === 'DestinyWheel') return renderDestinyWheel.call(this, sec, items, sIdx);
         return this.detailMode === 'none' ? this.renderCardsSection(sec, items, sIdx) : this.renderRowsSection(sec, items, sIdx);

@@ -27,7 +27,9 @@ test('companion passives wire into combat, cultivation, abode defense, and deter
   assert.equal(noCompanionThreat.companionAbodeDefensePct, 0);
 
   const state = makeState();
-  state.worldSim.npcStates[1] = { alive: true, cityId: 1 };
+  state.worldSim.npcStates[1] = { alive: true };
+  state.worldSim.npcLocations[1] = 1;
+  state.worldSim.lineage.bonds[0].bondXp = 120; // kindred_spirit unlocks breakthroughShieldPct
   const combat = computeCombatBreakdown(state);
   assert.ok(combat.companionBonus > 0);
   assert.ok(combat.total > computeCombatBreakdown(createCampaignState({ campaignId: 'bare', seed: 73, startCityId: 1 })).total);
@@ -42,9 +44,12 @@ test('companion passives wire into combat, cultivation, abode defense, and deter
   const without = evaluateBreakthrough(createCampaignState({ campaignId: 'bare2', seed: 73, startCityId: 1 }));
   assert.ok(breakthrough.totalScore > without.totalScore);
   const seclude = structuredClone(state);
-  const heartBefore = seclude.cultivation.heartDemon;
+  seclude.cultivation.heartDemon = 20;
+  const secludeBare = createCampaignState({ campaignId: 'bare_demon', seed: 73, startCityId: 1 });
+  secludeBare.cultivation.heartDemon = 20;
   executeWorldCommand(seclude, 'mystic:seclude:7');
-  assert.ok(seclude.cultivation.heartDemon < heartBefore);
+  executeWorldCommand(secludeBare, 'mystic:seclude:7');
+  assert.ok(seclude.cultivation.heartDemon < secludeBare.cultivation.heartDemon);
   const noCompanionPacing = getCultivationPacingSummary(createCampaignState({ campaignId: 'bare3', seed: 73, startCityId: 1 }));
   assert.ok(getCultivationPacingSummary(state).rawBonusPct > noCompanionPacing.rawBonusPct);
 
@@ -63,6 +68,6 @@ test('companion passives wire into combat, cultivation, abode defense, and deter
   tickExpansionDays(one, 30);
   for (let i = 0; i < 30; i++) tickExpansionDays(many, 1);
   assert.equal(one.worldSim.lineage.bonds[0].bondXp, many.worldSim.lineage.bonds[0].bondXp);
-  assert.equal(one.worldSim.lineage.bonds[0].affinity, many.worldSim.lineage.bonds[0].affinity);
+  assert.equal(one.social.affinity[1], many.social.affinity[1]);
   assert.equal(many.rngState, rng);
 });
