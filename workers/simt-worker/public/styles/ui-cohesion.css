@@ -5,6 +5,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+.preset-strip,.tower-stats-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5rem; margin-block:.65rem; }
+.preset-card,.heart-demon-card,.tower-deck-card { min-width:0; padding:.75rem; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface); color:var(--ink); }
+.preset-card,.preset-actions,.tower-actions { display:flex; align-items:center; justify-content:space-between; gap:.5rem; flex-wrap:wrap; }
+.heart-demon-card,.tower-deck-card { display:grid; gap:.55rem; }
+.tower-stats-grid { grid-template-columns:repeat(2,minmax(0,1fr)); color:var(--ink-secondary); font-variant-numeric:tabular-nums; }
+.preset-actions button,.tower-actions button,.heart-demon-card button { min-height:2.75rem; }
+.preset-actions button:focus-visible,.tower-actions button:focus-visible,.heart-demon-card button:focus-visible { outline:2px solid var(--seal); outline-offset:2px; }
+
 .arts-tabbar {
   display: flex;
   gap: 0.5rem;
