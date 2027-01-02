@@ -846,8 +846,9 @@ export function previewSkillEquipCommand(state, commandId) {
   if (!skill) return 'Không tìm thấy tuyệt kỹ này.';
   if (verb === 'equip_skill') {
     const count = ensureEquippedSkills(state).length;
+    const maxSlots = maxSkillSlotsForRealm(state?.cultivation?.realmTier ?? 0);
     const m = getSkillMastery(state, code);
-    return `Trang bị ${skill.nameVi} vào ô kỹ năng chiến đấu (${count}/${MAX_EQUIPPED_SKILLS}). Tự động thi triển +${m.powerBonus} lực (${m.nameVi}).`;
+    return `Trang bị ${skill.nameVi} vào ô kỹ năng chiến đấu (${count}/${maxSlots}). Tự động thi triển +${m.powerBonus} lực (${m.nameVi}).`;
   }
   if (verb === 'unequip_skill') {
     return `Tháo ${skill.nameVi} khỏi ô kỹ năng chiến đấu.`;
@@ -887,7 +888,7 @@ export function executeSkillEquipCommand(state, commandId) {
     if (idx < 0) throw new SimError('skill.not_equipped', 'Tuyệt kỹ này hiện chưa được trang bị.');
     equipped.splice(idx, 1);
     if (social.pinnedSkill === code) social.pinnedSkill = null;
-    return { message: `Đã tháo ${skill?.nameVi || code} khỏi ô kỹ năng chiến đấu (${equipped.length}/${MAX_EQUIPPED_SKILLS}).`, daysAdvanced: 0 };
+    return { message: `Đã tháo ${skill?.nameVi || code} khỏi ô kỹ năng chiến đấu (${equipped.length}/${maxSlots}).`, daysAdvanced: 0 };
   }
 
   throw new SimError('skill.command', `Lệnh tuyệt kỹ không hợp lệ: ${commandId}.`);

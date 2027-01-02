@@ -105,10 +105,23 @@ export function simulateTurnBattle({
       power: basePower * scale,
       buffs: { regen: 0, sword_intent: 0, ...(e?.buffs || {}) },
       debuffs: { burn: 0, poison: 0, shock: 0, shred: 0, void_mark: 0, ...(e?.debuffs || {}) },
+      battleQi: 40,
       seals,
       cooldown: 0,
     };
   });
+
+  const rollChance = (key, pct) => (hash32(`${seed}:${turn}:${key}`) % 100) < pct;
+  const resolveConvertedDamage = (rawAmount, seals) => {
+    const s = Array.isArray(seals) ? seals : [];
+    const hasVoid = s.includes('convert_void');
+    const hasFire = s.includes('convert_fire');
+    const hasThunder = s.includes('convert_thunder');
+    // 50% physical converted to element; Hư ignores armor/shred reduction while Hỏa/Lôi carry elemental resonance
+    const convertedElement = hasVoid ? 'hư' : hasFire ? 'hỏa' : hasThunder ? 'lôi' : null;
+    const effective = hasVoid ? rawAmount * 1.12 : (hasFire || hasThunder) ? rawAmount * 1.05 : rawAmount;
+    return { effective, convertedElement, hasVoid };
+  };
 
   const toPct = (e) => clamp(Math.round((Math.max(0, e.hp) / Math.max(1, e.maxHp)) * 100), 0, 100);
   const firstLivingFoe = () => foes.find((e) => e.hp > 0) || foes[0];
@@ -242,17 +255,21 @@ export function simulateTurnBattle({
         const hitList = [];
         const triggered = [];
         if (quickDelta) triggered.push('quick_cycle');
+        const castQiSurge = activeSeals.includes('qi_surge') && p.battleQi >= 8;
+        if (castQiSurge) {
+          p.battleQi -= 8;
+          triggered.push('qi_surge');
+        }
         let totalDealt = 0;
 
-        for (const target of targets) {
+        for (let tIdx = 0; tIdx < targets.length; tIdx += 1) {
+          const target = targets[tIdx];
           let base = playerPower * (1 + Math.min(0.15, p.buffs.sword_intent * 0.05));
-          if (activeSeals.includes('qi_surge') && p.battleQi >= 8) {
-            p.battleQi -= 8;
-            base *= 1.38;
-            if (!triggered.includes('qi_surge')) triggered.push('qi_surge');
-          }
+          if (castQiSurge && tIdx === 0) base *= 1.38;
           if (concentrated) base *= 1.45;
           if (chain && !concentrated) base *= 0.75;
+          const conv = resolveConvertedDamage(base, activeSeals);
+          base = conv.effective;
 
           const strikes = multi ? 2 : 1;
           let targetDealt = 0;
@@ -263,18 +280,23 @@ export function simulateTurnBattle({
           if (chain && !concentrated && !triggered.includes('chain_aoe')) triggered.push('chain_aoe');
           if (concentrated && !triggered.includes('concentrated')) triggered.push('concentrated');
 
-          const statusGain = multi ? 2 : 1;
           if (activeSeals.includes('convert_fire')) {
-            target.debuffs.burn = Math.min(5, target.debuffs.burn + statusGain);
             if (!triggered.includes('convert_fire')) triggered.push('convert_fire');
+            for (let s = 0; s < strikes; s += 1) {
+              if (rollChance(`p:fire:${target.id}:${s}`, 35)) target.debuffs.burn = Math.min(5, target.debuffs.burn + 1);
+            }
           }
           if (activeSeals.includes('convert_thunder')) {
-            target.debuffs.shock = Math.min(5, target.debuffs.shock + statusGain);
             if (!triggered.includes('convert_thunder')) triggered.push('convert_thunder');
+            for (let s = 0; s < strikes; s += 1) {
+              if (rollChance(`p:thunder:${target.id}:${s}`, 35)) target.debuffs.shock = Math.min(5, target.debuffs.shock + 1);
+            }
           }
           if (activeSeals.includes('convert_void')) {
-            target.debuffs.void_mark = Math.min(3, target.debuffs.void_mark + 1);
             if (!triggered.includes('convert_void')) triggered.push('convert_void');
+            for (let s = 0; s < strikes; s += 1) {
+              if (rollChance(`p:void:${target.id}:${s}`, 30)) target.debuffs.void_mark = Math.min(3, target.debuffs.void_mark + 1);
+            }
           }
           if (activeSeals.includes('detonate_ailment') && (target.debuffs.burn > 0 || target.debuffs.poison > 0)) {
             const stacks = target.debuffs.burn + target.debuffs.poison;
@@ -351,6 +373,8 @@ export function simulateTurnBattle({
 
     // Enemy turns
     for (const e of foes.filter((x) => x.hp > 0)) {
+      e.battleQi = Math.min(80, (Number(e.battleQi) || 40) + 5);
+      e.cooldown = Math.max(0, (Number(e.cooldown) || 0) - 1);
       if (e.debuffs.burn > 0 || e.debuffs.poison > 0) {
         const dot = (e.debuffs.burn + e.debuffs.poison) * Math.max(2, Math.round(playerPower * 0.08));
         damageEnemy(e, dot, true);
@@ -361,23 +385,61 @@ export function simulateTurnBattle({
         emit('enemy', 'stun', `${e.nameVi} bị chấn động, mất lượt.`, { attackerIds: [e.id], outcome: 'Choáng!' });
         continue;
       }
-      const taken = damagePlayer(e.power);
+
+      const eMulti = e.seals.includes('multistrike');
+      const eChain = e.seals.includes('chain_aoe') && !e.seals.includes('concentrated');
+      const eConc = e.seals.includes('concentrated');
+      const eQuick = e.seals.includes('quick_cycle');
       const triggered = [];
+      let eBase = e.power;
+      if (e.seals.includes('qi_surge') && e.battleQi >= 8 && e.cooldown <= 0) {
+        e.battleQi -= 8;
+        eBase *= 1.38;
+        e.cooldown = Math.max(1, 2 - (eQuick ? 1 : 0));
+        triggered.push('qi_surge');
+        if (eQuick) triggered.push('quick_cycle');
+      }
+      if (eConc) {
+        eBase *= 1.45;
+        triggered.push('concentrated');
+      }
+      if (eChain) {
+        eBase *= 0.75;
+        triggered.push('chain_aoe');
+      }
+      const eConv = resolveConvertedDamage(eBase, e.seals);
+      eBase = eConv.effective;
+
+      const eStrikes = eMulti ? 2 : 1;
+      if (eMulti) triggered.push('multistrike');
+      let taken = 0;
+      for (let s = 0; s < eStrikes; s += 1) {
+        taken += damagePlayer(eBase * (eMulti ? 0.62 : 1));
+      }
+      if (eChain && p.hp > 0 && turn % 2 === 1) {
+        taken += damagePlayer(eBase * 0.25);
+      }
+
       if (e.seals.includes('convert_fire')) {
-        p.debuffs.burn = Math.min(5, p.debuffs.burn + 1);
         triggered.push('convert_fire');
+        for (let s = 0; s < eStrikes; s += 1) {
+          if (rollChance(`e:${e.id}:fire:${s}`, 35)) p.debuffs.burn = Math.min(5, p.debuffs.burn + 1);
+        }
       }
       if (e.seals.includes('convert_thunder')) {
-        p.debuffs.shock = Math.min(5, p.debuffs.shock + 1);
         triggered.push('convert_thunder');
+        for (let s = 0; s < eStrikes; s += 1) {
+          if (rollChance(`e:${e.id}:thunder:${s}`, 35)) p.debuffs.shock = Math.min(5, p.debuffs.shock + 1);
+        }
       }
       if (e.seals.includes('convert_void')) {
-        p.debuffs.void_mark = Math.min(3, p.debuffs.void_mark + 1);
         triggered.push('convert_void');
+        for (let s = 0; s < eStrikes; s += 1) {
+          if (rollChance(`e:${e.id}:void:${s}`, 30)) p.debuffs.void_mark = Math.min(3, p.debuffs.void_mark + 1);
+        }
       }
-      if (e.seals.includes('concentrated')) {
+      if (eConc) {
         p.debuffs.shred = Math.min(3, p.debuffs.shred + 1);
-        triggered.push('concentrated');
       }
       if (e.seals.includes('fortify_shield')) {
         e.shield += Math.max(1, Math.round(e.power * 0.25));
