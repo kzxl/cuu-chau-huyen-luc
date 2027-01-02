@@ -143,6 +143,8 @@ import { renderAscensionSection } from '../ascension-endgame.js';
 import { executeGateCommand } from '../gates.js';
 import { executeWildCommand, previewWildCommand, renderWildernessBestiarySections } from '../wilderness.js';
 import { renderRealmsHub } from '../realms-screen.js';
+import { getBuildPresetsView } from '../build-presets.js';
+import { getHeartDemonView } from '../heart-demon.js';
 import {
   executeSmuggleCommand,
   getCityTradePolicy,
@@ -656,6 +658,7 @@ export function renderCultivationHub(state) {
     alerts: baseAlerts,
     commands,
     sections,
+    heartDemon: getHeartDemonView(state),
   };
 }
 
@@ -688,6 +691,7 @@ export function renderArtsHub(state) {
     supportSealsCatalog: hydrateSupportSealCatalog(state),
     tacticalPlan,
     woodenDummyPreview,
+    buildPresets: getBuildPresetsView(state),
   };
   const methods = buildCultivationMethodsView(state);
   const passivesOverview = buildPassiveSkillsOverview(state);
