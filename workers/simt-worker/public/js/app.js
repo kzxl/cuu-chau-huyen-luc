@@ -1555,28 +1555,28 @@ function bindUi() {
     }
   });
   dom.worldFeedTicker?.addEventListener('click', () => openScreen('world.chronicle'));
-  document.getElementById('btn-alerts').addEventListener('click', showAlertsModal);
+  document.getElementById('btn-alerts')?.addEventListener('click', showAlertsModal);
 
-  document.getElementById('btn-zoom-in').addEventListener('click', () => mapCanvas.zoomBy(1.22));
-  document.getElementById('btn-zoom-out').addEventListener('click', () => mapCanvas.zoomBy(1 / 1.22));
-  document.getElementById('btn-zoom-reset').addEventListener('click', () => mapCanvas.fitView());
-  document.getElementById('btn-toggle-events').addEventListener('click', (e) => {
+  document.getElementById('btn-zoom-in')?.addEventListener('click', () => mapCanvas.zoomBy(1.22));
+  document.getElementById('btn-zoom-out')?.addEventListener('click', () => mapCanvas.zoomBy(1 / 1.22));
+  document.getElementById('btn-zoom-reset')?.addEventListener('click', () => mapCanvas.fitView());
+  document.getElementById('btn-toggle-events')?.addEventListener('click', (e) => {
     const active = mapCanvas.toggleEvents();
     e.currentTarget.classList.toggle('is-active', active);
   });
-  document.getElementById('btn-toggle-factions').addEventListener('click', (e) => {
+  document.getElementById('btn-toggle-factions')?.addEventListener('click', (e) => {
     const active = mapCanvas.toggleFactions();
     e.currentTarget.classList.toggle('is-active', active);
   });
-  document.getElementById('btn-toggle-leylines').addEventListener('click', (e) => {
+  document.getElementById('btn-toggle-leylines')?.addEventListener('click', (e) => {
     const active = mapCanvas.toggleLeyLines();
     e.currentTarget.classList.toggle('is-active', active);
   });
-  document.getElementById('btn-toggle-mystic').addEventListener('click', (e) => {
+  document.getElementById('btn-toggle-mystic')?.addEventListener('click', (e) => {
     const active = mapCanvas.toggleMystic();
     e.currentTarget.classList.toggle('is-active', active);
   });
-  document.getElementById('btn-toggle-travellers').addEventListener('click', (e) => {
+  document.getElementById('btn-toggle-travellers')?.addEventListener('click', (e) => {
     const active = mapCanvas.toggleTravellers();
     e.currentTarget.classList.toggle('is-active', active);
     state.settings = saveSettings({ ...state.settings, travellers: active });
@@ -1632,41 +1632,43 @@ function bindUi() {
   dom.btnHintReopen?.addEventListener('click', () => setHintHidden(false, true));
   const layersBtn = document.getElementById('btn-map-layers');
   const layersPopover = document.getElementById('map-layers-popover');
-  layersBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const isHidden = layersPopover.classList.toggle('hidden');
-    layersBtn.setAttribute('aria-expanded', String(!isHidden));
-  });
-  document.addEventListener('click', (e) => {
-    if (!e.target.closest('.map-layers-wrap')) {
-      layersPopover.classList.add('hidden');
-      layersBtn.setAttribute('aria-expanded', 'false');
-    }
-  });
-  document.getElementById('map-region-select').addEventListener('change', (e) => {
+  if (layersBtn && layersPopover) {
+    layersBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isHidden = layersPopover.classList.toggle('hidden');
+      layersBtn.setAttribute('aria-expanded', String(!isHidden));
+    });
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.map-layers-wrap')) {
+        layersPopover.classList.add('hidden');
+        layersBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+  document.getElementById('map-region-select')?.addEventListener('change', (e) => {
     mapCanvas.focusRegion(e.currentTarget.value);
     e.currentTarget.value = '';
   });
-  document.getElementById('btn-map-home').addEventListener('click', () => {
+  document.getElementById('btn-map-home')?.addEventListener('click', () => {
     closeDrawer();
     mapCanvas.focusPlayer();
   });
 
-  dom.btnStroll.addEventListener('click', exploreHere);
+  dom.btnStroll?.addEventListener('click', exploreHere);
   document.getElementById('btn-quick-cult')?.addEventListener('click', () => openScreen('self.cultivation'));
-  dom.btnBreakthrough.addEventListener('click', () => { openBreakthroughRitualModal().catch(() => openScreen('self.cultivation')); });
-  document.getElementById('btn-camp').addEventListener('click', () => executeCommand('world.map', 'camp:rest', null));
+  dom.btnBreakthrough?.addEventListener('click', () => { openBreakthroughRitualModal().catch(() => openScreen('self.cultivation')); });
+  document.getElementById('btn-camp')?.addEventListener('click', () => executeCommand('world.map', 'camp:rest', null));
 
-  document.getElementById('btn-drawer-close').addEventListener('click', closeDrawer);
-  dom.drawerBackdrop.addEventListener('click', (e) => {
+  document.getElementById('btn-drawer-close')?.addEventListener('click', closeDrawer);
+  dom.drawerBackdrop?.addEventListener('click', (e) => {
     if (e.target === dom.drawerBackdrop) closeDrawer();
   });
-  document.getElementById('btn-modal-close').addEventListener('click', closeModal);
-  dom.modalBackdrop.addEventListener('click', (e) => {
+  document.getElementById('btn-modal-close')?.addEventListener('click', closeModal);
+  dom.modalBackdrop?.addEventListener('click', (e) => {
     if (e.target === dom.modalBackdrop) closeModal();
   });
 
-  dom.drawerSearch.addEventListener('input', () => debouncedSearch(dom.drawerSearch.value));
+  dom.drawerSearch?.addEventListener('input', () => debouncedSearch(dom.drawerSearch.value));
   if (dom.genderToggle) {
     dom.genderToggle.querySelectorAll('.gender-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1680,7 +1682,7 @@ function bindUi() {
     });
   }
 
-  dom.startNewBtn.addEventListener('click', () =>
+  dom.startNewBtn?.addEventListener('click', () =>
     enterCampaign(() => Api.createSave(dom.playerNameInput.value.trim(), DEFAULT_SCENARIO, state.selectedGender))
   );
 

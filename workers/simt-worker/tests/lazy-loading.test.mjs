@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createLocalApi } from '../public/js/local-store.js';
 import { SimEngine, getScenariosDto } from '../src/modules/engine.js';
@@ -9,6 +9,30 @@ import { SimEngine, getScenariosDto } from '../src/modules/engine.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.resolve(__dirname, '..', 'public');
 const vendorDir = path.join(publicDir, 'engine', 'vendor', 'zerojs');
+
+async function collectJavaScriptFiles(directory) {
+  const entries = await readdir(directory, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    const entryPath = path.join(directory, entry.name);
+    if (entry.isDirectory()) files.push(...await collectJavaScriptFiles(entryPath));
+    else if (entry.isFile() && entry.name.endsWith('.js')) files.push(entryPath);
+  }
+  return files;
+}
+
+test('index importmap covers every public JavaScript module with cache version 87', async () => {
+  const html = await readFile(path.join(publicDir, 'index.html'), 'utf8');
+  const importMapText = html.match(/<script type="importmap">([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(importMapText, 'index.html must contain an importmap');
+  const imports = JSON.parse(importMapText).imports;
+  const files = await collectJavaScriptFiles(path.join(publicDir, 'js'));
+
+  for (const file of files) {
+    const modulePath = `./js/${path.relative(path.join(publicDir, 'js'), file).split(path.sep).join('/')}`;
+    assert.equal(imports[modulePath], `${modulePath}?v=87`, `${modulePath} must be mapped with cache version 87`);
+  }
+});
 
 test('Vendored browser ZeroJs lazy.js resolves rewritten relative imports cleanly', async () => {
   const url = new URL(`file://${path.join(vendorDir, 'lazy.js').replace(/\\/g, '/')}`).href;
