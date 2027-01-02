@@ -76,16 +76,36 @@ export function formatLocaleDate(date, format = 'short', locale = getLocale()) {
   if (loc === 'en') return `${year}-${mm}-${dd}`;
   return `${dd}/${mm}/${year}`;
 }
+function translateKeyIfPresent(key, loc) {
+  const value = t(key, {}, loc);
+  return value !== key ? value : null;
+}
+
 export function applyDomTranslations(root = globalThis.document, locale = getLocale()) {
   const loc = normalizeLocale(locale); if (!root) return loc;
   if (root.documentElement) root.documentElement.lang = loc; else if (root.lang !== undefined) root.lang = loc;
   const nodes = root.querySelectorAll?.('[data-i18n], [data-i18n-title], [data-i18n-placeholder], [data-i18n-aria], [data-i18n-label]') ?? [];
   for (const node of nodes) {
-    if (node.dataset.i18n) node.textContent = t(node.dataset.i18n, {}, loc);
-    if (node.dataset.i18nTitle) node.title = t(node.dataset.i18nTitle, {}, loc);
-    if (node.dataset.i18nPlaceholder) node.placeholder = t(node.dataset.i18nPlaceholder, {}, loc);
-    if (node.dataset.i18nAria) node.setAttribute('aria-label', t(node.dataset.i18nAria, {}, loc));
-    if (node.dataset.i18nLabel) node.label = t(node.dataset.i18nLabel, {}, loc);
+    if (node.dataset.i18n) {
+      const text = translateKeyIfPresent(node.dataset.i18n, loc);
+      if (text !== null) node.textContent = text;
+    }
+    if (node.dataset.i18nTitle) {
+      const text = translateKeyIfPresent(node.dataset.i18nTitle, loc);
+      if (text !== null) node.title = text;
+    }
+    if (node.dataset.i18nPlaceholder) {
+      const text = translateKeyIfPresent(node.dataset.i18nPlaceholder, loc);
+      if (text !== null) node.placeholder = text;
+    }
+    if (node.dataset.i18nAria) {
+      const text = translateKeyIfPresent(node.dataset.i18nAria, loc);
+      if (text !== null) node.setAttribute('aria-label', text);
+    }
+    if (node.dataset.i18nLabel) {
+      const text = translateKeyIfPresent(node.dataset.i18nLabel, loc);
+      if (text !== null) node.label = text;
+    }
   }
   return loc;
 }

@@ -151,3 +151,34 @@ test('worker.js isolates locale per request via X-SimT-Locale without leaking gl
   assert.equal(atlasZh.cities[0].nameVi, '天京仙城');
   assert.equal(getLocale(), 'vi');
 });
+
+test('applyDomTranslations preserves fallback DOM text and engine i18n modules are cache-busted', () => {
+  const nodes = [
+    { dataset: { i18n: 'hud.nonExistentKey' }, textContent: 'Năm' },
+    { dataset: { i18nTitle: 'hud.nonExistentTip' }, title: 'Gợi ý gốc' },
+    { dataset: { i18nPlaceholder: 'hud.nonExistentPh' }, placeholder: 'Tìm...' },
+    { dataset: { i18nAria: 'hud.nonExistentAria' }, attrs: { 'aria-label': 'Nhãn gốc' }, setAttribute(k, v) { this.attrs[k] = v; } },
+    { dataset: { i18nLabel: 'hud.nonExistentLbl' }, label: 'Đại lục' },
+  ];
+  applyDomTranslations({ documentElement: { lang: 'vi' }, querySelectorAll: () => nodes }, 'vi');
+  assert.equal(nodes[0].textContent, 'Năm');
+  assert.equal(nodes[1].title, 'Gợi ý gốc');
+  assert.equal(nodes[2].placeholder, 'Tìm...');
+  assert.equal(nodes[3].attrs['aria-label'], 'Nhãn gốc');
+  assert.equal(nodes[4].label, 'Đại lục');
+
+  const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
+  const appVersion = html.match(/\.\/js\/app\.js\?v=(\d+)/)?.[1];
+  assert.ok(appVersion, 'app.js has ?v= version');
+  for (const mod of [
+    './engine/core/i18n.js',
+    './engine/core/localize-dto.js',
+    './engine/locales/vi/messages.js',
+    './engine/locales/en/messages.js',
+    './engine/locales/zh/messages.js',
+  ]) {
+    assert.ok(html.includes(`"${mod}": "${mod}?v=${appVersion}"`), `importmap versions ${mod}?v=${appVersion}`);
+  }
+  const headers = fs.readFileSync(path.join(root, 'public/_headers'), 'utf8');
+  assert.match(headers, /\/engine\/\*\s*\r?\n\s*Cache-Control:\s*no-cache/);
+});

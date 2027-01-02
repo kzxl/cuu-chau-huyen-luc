@@ -14,30 +14,47 @@
   <script type="importmap">
   {
     "imports": {
-      "./js/boot-loader.js": "./js/boot-loader.js?v=77",
-      "./js/city-inspector.js": "./js/city-inspector.js?v=77",
-      "./js/dom-utils.js": "./js/dom-utils.js?v=77",
-      "./js/delta-chips.js": "./js/delta-chips.js?v=77",
-      "./js/clash-turns.js": "./js/clash-turns.js?v=77",
-      "./js/api.js": "./js/api.js?v=77",
-      "./js/local-store.js": "./js/local-store.js?v=77",
-      "./js/idb-store.js": "./js/idb-store.js?v=77",
-      "./js/settings.js": "./js/settings.js?v=77",
-      "./js/map-canvas.js": "./js/map-canvas.js?v=77",
-      "./js/map-engine.js": "./js/map-engine.js?v=77",
-      "./js/map-geography.js": "./js/map-geography.js?v=77",
-      "./js/map-events.js": "./js/map-events.js?v=77",
-      "./js/map-world-layers.js": "./js/map-world-layers.js?v=77",
-      "./js/map-screen-layers.js": "./js/map-screen-layers.js?v=77",
-      "./js/map-inspectors.js": "./js/map-inspectors.js?v=77",
-      "./js/screen-renderer.js": "./js/screen-renderer.js?v=77",
-      "./js/screen-sections.js": "./js/screen-sections.js?v=77",
-      "./js/app-modals.js": "./js/app-modals.js?v=77",
-      "./js/legal-content.js": "./js/legal-content.js?v=77",
-      "./js/site-url.js": "./js/site-url.js?v=77",
-      "./js/companion-sanctuary-card.js": "./js/companion-sanctuary-card.js?v=77",
-      "./js/parchment-dossier.js": "./js/parchment-dossier.js?v=77",
-      "./js/game-ui-decks.js": "./js/game-ui-decks.js?v=77",
+      "./js/boot-loader.js": "./js/boot-loader.js?v=80",
+      "./js/city-inspector.js": "./js/city-inspector.js?v=80",
+      "./js/dom-utils.js": "./js/dom-utils.js?v=80",
+      "./js/ui-kit.js": "./js/ui-kit.js?v=80",
+      "./js/delta-chips.js": "./js/delta-chips.js?v=80",
+      "./js/clash-turns.js": "./js/clash-turns.js?v=80",
+      "./js/api.js": "./js/api.js?v=80",
+      "./js/local-store.js": "./js/local-store.js?v=80",
+      "./js/idb-store.js": "./js/idb-store.js?v=80",
+      "./js/settings.js": "./js/settings.js?v=80",
+      "./js/map-canvas.js": "./js/map-canvas.js?v=80",
+      "./js/map-engine.js": "./js/map-engine.js?v=80",
+      "./js/map-geography.js": "./js/map-geography.js?v=80",
+      "./js/map-events.js": "./js/map-events.js?v=80",
+      "./js/map-world-layers.js": "./js/map-world-layers.js?v=80",
+      "./js/map-screen-layers.js": "./js/map-screen-layers.js?v=80",
+      "./js/map-inspectors.js": "./js/map-inspectors.js?v=80",
+      "./js/screen-renderer.js": "./js/screen-renderer.js?v=80",
+      "./js/screen-sections.js": "./js/screen-sections.js?v=80",
+      "./js/app-modals.js": "./js/app-modals.js?v=80",
+      "./js/legal-content.js": "./js/legal-content.js?v=80",
+      "./js/site-url.js": "./js/site-url.js?v=80",
+      "./js/companion-sanctuary-card.js": "./js/companion-sanctuary-card.js?v=80",
+      "./js/parchment-dossier.js": "./js/parchment-dossier.js?v=80",
+      "./js/game-ui-decks.js": "./js/game-ui-decks.js?v=80",
+      "./js/bazaar-shelf.js": "./js/bazaar-shelf.js?v=80",
+      "./js/hud-torn.js": "./js/hud-torn.js?v=80",
+      "./engine/core/i18n.js": "./engine/core/i18n.js?v=80",
+      "./engine/core/localize-dto.js": "./engine/core/localize-dto.js?v=80",
+      "./engine/locales/vi/messages.js": "./engine/locales/vi/messages.js?v=80",
+      "./engine/locales/en/messages.js": "./engine/locales/en/messages.js?v=80",
+      "./engine/locales/zh/messages.js": "./engine/locales/zh/messages.js?v=80",
+      "./engine/locales/vi/catalog.js": "./engine/locales/vi/catalog.js?v=80",
+      "./engine/locales/en/catalog.js": "./engine/locales/en/catalog.js?v=80",
+      "./engine/locales/zh/catalog.js": "./engine/locales/zh/catalog.js?v=80",
+      "./engine/locales/en/dto-phrases.js": "./engine/locales/en/dto-phrases.js?v=80",
+      "./engine/locales/zh/dto-phrases.js": "./engine/locales/zh/dto-phrases.js?v=80",
+      "./engine/modules/engine.js": "./engine/modules/engine.js?v=80",
+      "./engine/modules/hud-torn-dto.js": "./engine/modules/hud-torn-dto.js?v=80",
+      "./engine/modules/haggling.js": "./engine/modules/haggling.js?v=80",
+      "./engine/modules/hubs/trade-hubs.js": "./engine/modules/hubs/trade-hubs.js?v=80",
       "@kzxl/zerojs/math": "./engine/vendor/zerojs/math.js",
       "@kzxl/zerojs/text": "./engine/vendor/zerojs/text.js",
       "@kzxl/zerojs/rng": "./engine/vendor/zerojs/rng.js",
@@ -55,24 +72,28 @@
     }
   }
   </script>
-  <link rel="modulepreload" href="./js/app.js?v=77" />
-  <link rel="modulepreload" href="./js/boot-loader.js?v=77" />
-  <link rel="modulepreload" href="./js/dom-utils.js?v=77" />
-  <link rel="modulepreload" href="./js/api.js?v=77" />
-  <link rel="modulepreload" href="./js/local-store.js?v=77" />
-  <link rel="modulepreload" href="./js/settings.js?v=77" />
+  <link rel="modulepreload" href="./js/app.js?v=80" />
+  <link rel="modulepreload" href="./js/boot-loader.js?v=80" />
+  <link rel="modulepreload" href="./js/dom-utils.js?v=80" />
+  <link rel="modulepreload" href="./js/ui-kit.js?v=80" />
+  <link rel="modulepreload" href="./js/api.js?v=80" />
+  <link rel="modulepreload" href="./js/local-store.js?v=80" />
+  <link rel="modulepreload" href="./js/settings.js?v=80" />
   <link rel="modulepreload" href="./engine/vendor/zerojs/lazy.js" />
-  <link rel="stylesheet" href="./styles/tokens.css?v=77" />
-  <link rel="stylesheet" href="./styles/app.css?v=77" />
-  <link rel="stylesheet" href="./styles/qi-meridian.css?v=77" />
-  <link rel="stylesheet" href="./styles/breakthrough-modal.css?v=77" />
-  <link rel="stylesheet" href="./styles/changelog-modal.css?v=77" />
-  <link rel="stylesheet" href="./styles/realm-gate-deck.css?v=77" />
-  <link rel="stylesheet" href="./styles/abode-diorama.css?v=77" />
-  <link rel="stylesheet" href="./styles/companion-sanctuary.css?v=77" />
-  <link rel="stylesheet" href="./styles/parchment-dossier.css?v=77" />
-  <link rel="stylesheet" href="./styles/game-ui-decks.css?v=77" />
-  <link rel="stylesheet" href="./styles/mobile.css?v=77" media="(max-width: 900px), (max-height: 480px)" />
+  <link rel="stylesheet" href="./styles/tokens.css?v=80" />
+  <link rel="stylesheet" href="./styles/ui-kit.css?v=80" />
+  <link rel="stylesheet" href="./styles/app.css?v=80" />
+  <link rel="stylesheet" href="./styles/qi-meridian.css?v=80" />
+  <link rel="stylesheet" href="./styles/breakthrough-modal.css?v=80" />
+  <link rel="stylesheet" href="./styles/changelog-modal.css?v=80" />
+  <link rel="stylesheet" href="./styles/realm-gate-deck.css?v=80" />
+  <link rel="stylesheet" href="./styles/abode-diorama.css?v=80" />
+  <link rel="stylesheet" href="./styles/companion-sanctuary.css?v=80" />
+  <link rel="stylesheet" href="./styles/parchment-dossier.css?v=80" />
+  <link rel="stylesheet" href="./styles/game-ui-decks.css?v=80" />
+  <link rel="stylesheet" href="./styles/bazaar-shelf.css?v=80" />
+  <link rel="stylesheet" href="./styles/hud-torn.css?v=80" />
+  <link rel="stylesheet" href="./styles/mobile.css?v=80" media="(max-width: 900px), (max-height: 480px)" />
 </head>
 <body>
   <main id="app-shell" class="app-shell" aria-label="Cửu Châu Huyền Lục" data-i18n-aria="chrome.titleName">
@@ -107,6 +128,7 @@
                 <div class="hero-sub">
                   <span id="hud-city-name">—</span> · <span id="hud-season">Hạ</span> · <span id="hud-turn">Lượt 1</span>
                 </div>
+                <div id="hud-status-strip" class="hud-status-strip hidden" aria-label="Trạng thái" data-i18n-aria="hudTorn.statusAria"></div>
               </div>
             </div>
             <div id="hero-card-body" class="hero-card-body">
@@ -115,16 +137,19 @@
                   <span class="vital-label" data-i18n="hud.blood">Khí huyết</span>
                   <div class="vital-track"><div id="bar-stamina" class="vital-fill"></div></div>
                   <span id="val-stamina" class="vital-val tabular">120/120</span>
+                  <span id="rate-stamina" class="vital-rate tabular"></span>
                 </div>
                 <div class="vital-row">
                   <span class="vital-label" data-i18n="hud.fatigue">Mệt mỏi</span>
                   <div class="vital-track"><div id="bar-fatigue" class="vital-fill is-calm"></div></div>
                   <span id="val-fatigue" class="vital-val tabular">0</span>
+                  <span id="rate-fatigue" class="vital-rate tabular"></span>
                 </div>
                 <div class="vital-row">
                   <span class="vital-label" data-i18n="hud.exp">Tu vi</span>
                   <div class="vital-track"><div id="bar-exp" class="vital-fill is-jade"></div></div>
                   <span id="val-exp" class="vital-val tabular">0/100</span>
+                  <span id="rate-exp" class="vital-rate tabular"></span>
                 </div>
                 <div class="vital-row">
                   <span class="vital-label" data-i18n="hud.spiritQi">Linh khí</span>
@@ -135,6 +160,7 @@
                   <span class="vital-label" data-i18n="hud.expPool">Lịch luyện</span>
                   <div class="vital-track"><div id="bar-exp-pool" class="vital-fill is-azure"></div></div>
                   <span id="val-exp-pool" class="vital-val tabular">100/100</span>
+                  <span id="rate-exp-pool" class="vital-rate tabular"></span>
                 </div>
               </div>
               <button type="button" id="btn-breakthrough" class="btn btn-sm btn-seal hero-ready-btn hidden" title="Tu vi viên mãn, mở Tu Luyện để độ kiếp" data-i18n="chrome.tribulation" data-i18n-title="chrome.tribulationTip">Độ kiếp</button>
@@ -152,6 +178,8 @@
               </div>
             </div>
           </header>
+
+          <div id="hud-mission-pin" class="hud-mission-pin seal-frame hidden"></div>
 
           <!-- Dismissible Starter / Context Hint Card -->
           <div class="hint-cluster">
@@ -371,6 +399,6 @@
   <!-- Toast Notifications -->
   <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=77"></script>
+  <script type="module" src="./js/app.js?v=80"></script>
 </body>
 </html>
