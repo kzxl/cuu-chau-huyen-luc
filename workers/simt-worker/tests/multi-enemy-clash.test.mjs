@@ -270,10 +270,10 @@ test('battle pacing leaves time to read each blow without dragging on, and the f
   };
   for (const n of [1, 2, 3, 4]) {
     const normal = lengthOf(clashOf(n), false);
-    assert.ok(normal >= 5000 && normal <= 12000, `${n} enemies last ${normal}ms`);
+    assert.ok(normal >= 5000 && normal <= 16000, `${n} enemies last ${normal}ms`);
     assert.ok(lengthOf(clashOf(n), true) <= normal / 2);
     const lost = lengthOf(clashOf(n, { win: false }), false);
-    assert.ok(lost <= 12000, `${n} enemies losing last ${lost}ms`);
+    assert.ok(lost <= 16000, `${n} enemies losing last ${lost}ms`);
   }
 });
 

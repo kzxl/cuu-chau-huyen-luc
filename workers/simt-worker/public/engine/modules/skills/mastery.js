@@ -13,12 +13,14 @@ import {
   TRAIN_RANKS,
   MAX_CUSTOM_SKILLS,
   MAX_EQUIPPED_SKILLS,
+  maxSkillSlotsForRealm,
   SKILL_COMBOS,
   SKILL_EVOLUTIONS,
   findBasicSkill,
   getSkillMeta,
   hash32,
 } from './catalog.js';
+import { findSupportSeal, getSkillSupportSeals, maxSealSlotsForRank } from './support-seals.js';
 
 function ensureSocial(state) {
   if (!state.social) {
@@ -301,6 +303,7 @@ export function breakthroughSkillMastery(state, skillCode) {
 }
 
 export function ensureEquippedSkills(state) {
+  const maxSlots = maxSkillSlotsForRealm(state?.cultivation?.realmTier ?? 0);
   const social = ensureSocial(state);
   const learnedSet = new Set(social.learnedSkills.map((s) => String(s?.code ?? '')).filter(Boolean));
   const seen = new Set();
@@ -310,7 +313,7 @@ export function ensureEquippedSkills(state) {
     if (!code || !learnedSet.has(code) || seen.has(code)) continue;
     seen.add(code);
     next.push(code);
-    if (next.length >= MAX_EQUIPPED_SKILLS) break;
+    if (next.length >= maxSlots) break;
   }
   social.equippedSkills = next;
   return next;
@@ -321,7 +324,7 @@ export function autoEquipIfSlotFree(state, skillCode) {
   if (!code) return false;
   const equipped = ensureEquippedSkills(state);
   const learned = state.social.learnedSkills.some((s) => String(s?.code ?? '') === code);
-  if (!learned || equipped.includes(code) || equipped.length >= MAX_EQUIPPED_SKILLS) return false;
+  if (!learned || equipped.includes(code) || equipped.length >= maxSkillSlotsForRealm(state?.cultivation?.realmTier ?? 0)) return false;
   equipped.push(code);
   return true;
 }
@@ -594,7 +597,17 @@ export function getEquippedSkillDetails(state) {
   return equipped
     .map((code) => byCode.get(code))
     .filter(Boolean)
-    .map((skill) => hydrateSkillDetail(state, skill));
+    .map((skill) => {
+      const detail = hydrateSkillDetail(state, skill);
+      return {
+        ...detail,
+        supportSeals: getSkillSupportSeals(state, detail.code).map((id) => {
+          const found = findSupportSeal(id);
+          return found ? { id: found.id, nameVi: found.nameVi, shortVi: found.shortVi, descVi: found.descVi } : { id, nameVi: id, shortVi: id, descVi: '' };
+        }),
+        maxSealSlots: maxSealSlotsForRank(detail.mastery?.rank ?? 1),
+      };
+    });
 }
 
 export function getLearnedUnequippedDetails(state) {
@@ -855,17 +868,18 @@ export function executeSkillEquipCommand(state, commandId) {
 
   const social = ensureSocial(state);
   const equipped = ensureEquippedSkills(state);
+  const maxSlots = maxSkillSlotsForRealm(state?.cultivation?.realmTier ?? 0);
   const skill = social.learnedSkills.find((s) => String(s?.code ?? '') === code);
 
   if (verb === 'equip_skill') {
     if (!skill) throw new SimError('skill.not_learned', 'Bạn chưa lĩnh hội tuyệt kỹ này.');
     if (equipped.includes(code)) throw new SimError('skill.already_equipped', `${skill.nameVi} đã được trang bị sẵn.`);
-    if (equipped.length >= MAX_EQUIPPED_SKILLS) {
-      throw new SimError('skill.slots_full', `Đã trang bị đủ ${MAX_EQUIPPED_SKILLS} tuyệt kỹ chiến đấu. Hãy tháo bớt 1 kỹ năng trước.`);
+    if (equipped.length >= maxSlots) {
+      throw new SimError('skill.slots_full', `Đã trang bị đủ ${maxSlots} tuyệt kỹ chiến đấu. Hãy tháo bớt 1 kỹ năng trước.`);
     }
     equipped.push(code);
     const m = getSkillMastery(state, code);
-    return { message: `Đã trang bị ${skill.nameVi} (${equipped.length}/${MAX_EQUIPPED_SKILLS}). Tự động tung chiêu khi giao chiến (+${m.powerBonus} lực · ${m.nameVi}).`, daysAdvanced: 0 };
+    return { message: `Đã trang bị ${skill.nameVi} (${equipped.length}/${maxSlots}). Tự động tung chiêu khi giao chiến (+${m.powerBonus} lực · ${m.nameVi}).`, daysAdvanced: 0 };
   }
 
   if (verb === 'unequip_skill') {

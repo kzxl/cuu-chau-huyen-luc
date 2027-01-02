@@ -21,7 +21,7 @@ async function collectJavaScriptFiles(directory) {
   return files;
 }
 
-test('index importmap covers every public JavaScript module with cache version 92', async () => {
+test('index importmap covers every public JavaScript module with cache version 93', async () => {
   const html = await readFile(path.join(publicDir, 'index.html'), 'utf8');
   const importMapText = html.match(/<script type="importmap">([\s\S]*?)<\/script>/)?.[1];
   assert.ok(importMapText, 'index.html must contain an importmap');
@@ -30,7 +30,7 @@ test('index importmap covers every public JavaScript module with cache version 9
 
   for (const file of files) {
     const modulePath = `./js/${path.relative(path.join(publicDir, 'js'), file).split(path.sep).join('/')}`;
-    assert.equal(imports[modulePath], `${modulePath}?v=92`, `${modulePath} must be mapped with cache version 92`);
+    assert.equal(imports[modulePath], `${modulePath}?v=93`, `${modulePath} must be mapped with cache version 93`);
   }
 });
 

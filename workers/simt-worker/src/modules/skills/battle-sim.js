@@ -1,60 +1,508 @@
 import { hash32 } from './catalog.js';
-import { deriveOpponentSeals } from './support-seals.js';
+import { deriveOpponentSeals, findSupportSeal } from './support-seals.js';
 
 export const DOMAIN_DEFS = Object.freeze(Object.fromEntries([
-  ['sword','Kiếm Vực','Kiếm ý gia tăng sát thương mỗi lượt.'],['body','Thể Vực','Thể phách giảm sát thương nhận vào.'],['alchemy','Đan Vực','Đan khí hồi phục sinh lực.'],['thunder','Lôi Vực','Lôi lực gây thêm chấn động.'],['formation','Trận Vực','Trận thế gây sát thương lên toàn địch.'],['demon','Ma Vực','Ma khí bào mòn sinh lực địch.'],['default','Đạo Vực','Đạo ý tăng sức mạnh chiến đấu.'],
-].map(([code,nameVi,descVi])=>[code,Object.freeze({code,nameVi,durationTurns:3,descVi})])));
-const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-const sealCount=x=>Array.isArray(x)?x.length:Object.values(x||{}).reduce((n,v)=>n+(Array.isArray(v)?v.length:0),0);
-export function simulateTurnBattle({ seed='',playerName='Ngươi',playerPower=50,playerMaxHp=120,playerStartHp=null,playerDefense=null,attackMods=null,equippedSkills=[],skillSeals={},daoPath='',enemies=[],enemyDefense=null,monsterMods=null,isBoss=false,isNpc=false,realmTier=0,legacyWin=null }={}) {
-  const totalSeals=sealCount(skillSeals), elite=isBoss||isNpc||enemies.some(e=>e.isBoss||e.elite);
-  const scale=elite?1+Math.min(.45,Math.max(0,(equippedSkills.length-3)*.08)+totalSeals*.03):1;
-  const p={hp:clamp(Number(playerStartHp??playerMaxHp),0,playerMaxHp),maxHp:playerMaxHp,shield:0,battleQi:40,domainCharge:0,domain:null,buffs:{regen:0,sword_intent:0},debuffs:{burn:0,poison:0,shock:0,shred:0,void_mark:0}};
-  const foes=(enemies.length?enemies:[{id:'enemy-1',nameVi:'Yêu thú',glyph:'妖',hp:Math.max(35,playerPower*1.8),power:Math.max(12,playerPower*.55)}]).map((e,i)=>({...e,id:e.id??`enemy-${i+1}`,nameVi:e.nameVi??'Địch thủ',glyph:e.glyph??'妖',maxHp:e.maxHp??e.hp??100,hp:e.hp??100,shield:e.shield??0,power:(e.power??playerPower*.55)*scale,debuffs:{burn:0,poison:0,shock:0,shred:0,void_mark:0,...e.debuffs},seals:e.seals??deriveOpponentSeals({seed:`${seed}:${e.id??i}`,monsterMods:e.mods??monsterMods,isBoss:e.isBoss??isBoss,realmTier,daoPath:e.daoPath??daoPath,isNpc:e.isNpc??isNpc}),cooldown:0}));
-  const beats=[], cds=Object.create(null); let enemyCharge=0, enemyDomain=null, turn=0;
-  const snapshot=()=>foes.map(e=>({id:e.id,nameVi:e.nameVi,hp:e.hp,maxHp:e.maxHp,shield:e.shield,debuffs:{...e.debuffs}}));
-  function beat(side,kind,text,extra={}){ beats.push({turn,side,kind,mode:extra.mode??'combat',vfx:extra.vfx??kind,glyph:extra.glyph??'✦',skillCode:extra.skillCode??null,skillName:extra.skillName??'',isAuto:!!extra.isAuto,isCrit:false,text,outcome:extra.outcome??kind,hits:extra.hits??1,attackerIds:extra.attackerIds??[],playerHp:p.hp,playerShield:p.shield,playerDamage:extra.playerDamage??0,playerHeal:extra.playerHeal??0,playerBuffs:{...p.buffs},playerDebuffs:{...p.debuffs},enemyStates:snapshot(),triggeredSeals:extra.triggeredSeals??[],domainEvent:extra.domainEvent??null}); }
-  function damageEnemy(e,amount){let d=Math.max(1,Math.round(amount*(1+.15*Math.max(0,turn-12))));let absorb=Math.min(e.shield,d);e.shield-=absorb;d-=absorb;e.hp=Math.max(0,e.hp-d);return d;}
-  while(turn<20 && p.hp>0 && foes.some(e=>e.hp>0)) {
-    turn++; p.battleQi=Math.min(80,p.battleQi+5); if(p.buffs.regen){const h=Math.min(p.maxHp-p.hp,p.buffs.regen);p.hp+=h;}
-    const living=foes.filter(e=>e.hp>0); const sealIds=Object.values(skillSeals).flat();
-    const active=(equippedSkills||[]).map(s=>typeof s==='string'?{code:s,nameVi:s}:s).filter(s=>(cds[s.code]||0)<=0);
-    const skill=active.find(s=>/heal|shield|guard|breath|spring/i.test(s.code)&&p.hp<p.maxHp*.55)||active[0]||null;
-    if(skill?.targeting==='support'||/heal|shield|guard/i.test(skill?.code||'')) {const h=Math.min(p.maxHp-p.hp,Math.max(8,playerPower*.55));p.hp+=h;p.domainCharge=Math.min(100,p.domainCharge+25);cds[skill.code]=3;beat('player','skill',`${playerName} thi triển ${skill.nameVi??skill.code}, hồi ${h} HP.`,{skillCode:skill.code,skillName:skill.nameVi,playerHeal:h});}
-    else {
-      const chain=sealIds.includes('chain_aoe'), multi=sealIds.includes('multistrike'), concentrated=sealIds.includes('concentrated');
-      const targets=chain?living.slice(0,3):[living[0]]; let dealt=0; const triggered=[];
-      for(const target of targets){let n=playerPower*(1+(turn>12?.15*(turn-12):0)); if(sealIds.includes('qi_surge')&&p.battleQi>=8){p.battleQi-=8;n*=1.38;triggered.push('qi_surge');} if(concentrated)n*=1.45; if(chain)n*=.75;
-        const hits=multi?2:1; for(let i=0;i<hits;i++){const d=damageEnemy(target,n*(multi?.62:1));dealt+=d;}
-        if(sealIds.includes('convert_fire'))target.debuffs.burn+=1; if(sealIds.includes('convert_thunder'))target.debuffs.shock+=1; if(sealIds.includes('convert_void'))target.debuffs.void_mark+=1;
-        if(sealIds.includes('detonate_ailment')&&(target.debuffs.burn||target.debuffs.poison)){const stacks=target.debuffs.burn+target.debuffs.poison;dealt+=damageEnemy(target,playerPower*1.8*stacks);target.debuffs.burn=0;target.debuffs.poison=0;triggered.push('detonate_ailment');}
-      }
-      if(sealIds.includes('life_leech'))p.hp=Math.min(p.maxHp,p.hp+Math.round(dealt*.1)); if(sealIds.includes('fortify_shield'))p.shield+=Math.round(dealt*.25);
-      p.domainCharge=Math.min(100,p.domainCharge+25+(triggered.length?12:0)); if(p.domainCharge>=100&&!p.domain){const d=DOMAIN_DEFS[daoPath]??DOMAIN_DEFS.default;p.domain={...d,turnsLeft:3};beat('player','domain',`${d.nameVi} khai mở.`,{domainEvent:{side:'player',code:d.code}});}
-      if(skill){cds[skill.code]=Math.max(1,Number(skill.cooldown)||2);}
-      beat('player','attack',`${playerName} gây ${dealt} sát thương.`,{skillCode:skill?.code,skillName:skill?.nameVi,isAuto:!skill,hits:multi?2:1,attackerIds:[...new Set(targets.map(e=>e.id))],triggeredSeals:triggered});
+  ['sword', 'Kiếm Vực', 'Kiếm ý gia tăng 15% sát thương mỗi lượt.'],
+  ['body', 'Thể Vực', 'Thể phách giảm 15% sát thương nhận vào.'],
+  ['alchemy', 'Đan Vực', 'Đan khí hồi phục sinh lực mỗi lượt.'],
+  ['thunder', 'Lôi Vực', 'Lôi lực tích tụ chấn động lên đối thủ.'],
+  ['formation', 'Trận Vực', 'Trận thế gây sát thương đều lên toàn địch.'],
+  ['demon', 'Ma Vực', 'Ma khí bào mòn sinh lực đối thủ mỗi lượt.'],
+  ['default', 'Đạo Vực', 'Đạo ý gia tăng 10% sức mạnh chiến đấu.'],
+].map(([code, nameVi, descVi]) => [code, Object.freeze({ code, nameVi, durationTurns: 3, descVi })])));
+
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const sealCount = (x) => (Array.isArray(x) ? x.length : Object.values(x || {}).reduce((n, v) => n + (Array.isArray(v) ? v.length : 0), 0));
+const isSupportSkill = (skill) => Boolean(skill && (skill.targeting === 'support' || /heal|shield|guard|breath|spring/i.test(String(skill.code || ''))));
+
+function formatStatus(unit) {
+  return {
+    burn: Number(unit?.debuffs?.burn) || 0,
+    poison: Number(unit?.debuffs?.poison) || 0,
+    paralysis: Number(unit?.debuffs?.shock) || 0,
+    armorBreak: Number(unit?.debuffs?.shred) || 0,
+    voidMark: Number(unit?.debuffs?.void_mark) || 0,
+    renewal: Number(unit?.buffs?.regen) || 0,
+    killingIntent: Number(unit?.buffs?.sword_intent) || 0,
+  };
+}
+
+function hydrateSealList(ids) {
+  const unique = [...new Set((ids || []).map((x) => (typeof x === 'string' ? x : x?.id)).filter(Boolean))];
+  return unique.map((id) => {
+    const found = findSupportSeal(id);
+    return found ? { id: found.id, nameVi: found.nameVi, shortVi: found.shortVi } : { id, nameVi: id, shortVi: id };
+  });
+}
+
+export function simulateTurnBattle({
+  seed = '',
+  playerName = 'Ngươi',
+  playerPower = 50,
+  playerMaxHp = 120,
+  playerStartHp = null,
+  playerEndHpHint = null,
+  playerDefense = null,
+  attackMods = null,
+  equippedSkills = [],
+  skillSeals = {},
+  daoPath = '',
+  enemies = [],
+  enemyDefense = null,
+  monsterMods = null,
+  isBoss = false,
+  isNpc = false,
+  realmTier = 0,
+  legacyWin = null,
+} = {}) {
+  const normalizedSkills = (Array.isArray(equippedSkills) ? equippedSkills : []).map((s) => (typeof s === 'string' ? { code: s, nameVi: s } : { ...s, code: String(s?.code || ''), nameVi: String(s?.nameVi || s?.code || '') })).filter((s) => s.code);
+  const allPlayerSealIds = [...new Set(Object.values(skillSeals || {}).flat().filter(Boolean))];
+  const totalSeals = sealCount(skillSeals);
+  const elite = Boolean(isBoss || isNpc || (enemies || []).some((e) => e?.isBoss || e?.elite || e?.role === 'elite'));
+  const scale = elite ? 1 + Math.min(0.45, Math.max(0, (normalizedSkills.length - 3) * 0.08) + totalSeals * 0.03) : 1;
+  const maxHp = Math.max(1, Math.round(Number(playerMaxHp) || 120));
+  const startHp = clamp(Math.round(Number(playerStartHp ?? maxHp)), 0, maxHp);
+
+  const p = {
+    hp: startHp,
+    maxHp,
+    shield: 0,
+    battleQi: 40,
+    domainCharge: 0,
+    domain: null,
+    buffs: { regen: 0, sword_intent: 0 },
+    debuffs: { burn: 0, poison: 0, shock: 0, shred: 0, void_mark: 0 },
+  };
+
+  const rawEnemies = Array.isArray(enemies) && enemies.length > 0
+    ? enemies.slice(0, 4)
+    : [{ id: 'e0', nameVi: 'Yêu thú', glyph: '妖', hp: Math.max(35, Math.round(playerPower * 1.8)), power: Math.max(12, Math.round(playerPower * 0.55)) }];
+
+  const foes = rawEnemies.map((e, i) => {
+    const id = String(e?.id ?? `e${i}`);
+    const basePower = Math.max(1, Number(e?.power) || Math.max(12, playerPower * 0.55));
+    const maxFoeHp = Math.max(25, Math.round(Number(e?.maxHp ?? e?.hp ?? basePower * 2.4) || 100));
+    const curHp = clamp(Math.round(Number(e?.hp ?? maxFoeHp)), 0, maxFoeHp);
+    const seals = Array.isArray(e?.seals)
+      ? [...new Set(e.seals.map((x) => (typeof x === 'string' ? x : x?.id)).filter(Boolean))]
+      : deriveOpponentSeals({
+        seed: `${seed}:${id}`,
+        monsterMods: e?.mods ?? monsterMods,
+        isBoss: Boolean(e?.isBoss ?? isBoss),
+        realmTier,
+        daoPath: e?.daoPath ?? daoPath,
+        isNpc: Boolean(e?.isNpc ?? isNpc),
+      });
+    return {
+      id,
+      nameVi: String(e?.nameVi || 'Địch thủ'),
+      glyph: String(e?.glyph || (e?.isBoss ? '王' : '妖')),
+      isBoss: Boolean(e?.isBoss),
+      daoPath: String(e?.daoPath || ''),
+      maxHp: maxFoeHp,
+      hp: curHp,
+      shield: Math.max(0, Math.round(Number(e?.shield) || 0)),
+      power: basePower * scale,
+      buffs: { regen: 0, sword_intent: 0, ...(e?.buffs || {}) },
+      debuffs: { burn: 0, poison: 0, shock: 0, shred: 0, void_mark: 0, ...(e?.debuffs || {}) },
+      seals,
+      cooldown: 0,
+    };
+  });
+
+  const toPct = (e) => clamp(Math.round((Math.max(0, e.hp) / Math.max(1, e.maxHp)) * 100), 0, 100);
+  const firstLivingFoe = () => foes.find((e) => e.hp > 0) || foes[0];
+  const totalEnemyShield = () => foes.reduce((sum, e) => sum + (e.hp > 0 ? e.shield : 0), 0);
+  const hasAnyPlayerSeal = (id) => allPlayerSealIds.includes(id);
+
+  const beats = [];
+  const cds = Object.create(null);
+  let enemyCharge = 0;
+  let enemyDomain = null;
+  let turn = 0;
+
+  const snapshot = () => foes.map((e) => ({ id: e.id, nameVi: e.nameVi, hp: e.hp, maxHp: e.maxHp, hpPct: toPct(e), shield: e.shield, debuffs: { ...e.debuffs } }));
+  const emit = (side, kind, text, extra = {}) => {
+    const refFoe = firstLivingFoe();
+    beats.push({
+      turn,
+      side,
+      kind,
+      mode: extra.mode ?? 'single',
+      vfx: extra.vfx ?? kind,
+      glyph: extra.glyph ?? '✦',
+      skillCode: extra.skillCode ?? null,
+      skillName: extra.skillName ?? '',
+      isAuto: Boolean(extra.isAuto),
+      isCrit: Boolean(extra.isCrit),
+      text,
+      outcome: extra.outcome ?? '',
+      hits: Array.isArray(extra.hits) ? extra.hits : [],
+      attackerIds: Array.isArray(extra.attackerIds) ? extra.attackerIds : [],
+      playerHp: p.hp,
+      playerShield: p.shield,
+      playerDamage: Math.max(0, Math.round(Number(extra.playerDamage) || 0)),
+      playerHeal: Math.max(0, Math.round(Number(extra.playerHeal) || 0)),
+      playerBuffs: { ...p.buffs },
+      playerDebuffs: { ...p.debuffs },
+      playerStatus: formatStatus(p),
+      enemyStatus: formatStatus(refFoe),
+      enemyShield: totalEnemyShield(),
+      enemyStates: snapshot(),
+      triggeredSeals: Array.isArray(extra.triggeredSeals) ? extra.triggeredSeals : [],
+      domainEvent: extra.domainEvent ?? null,
+    });
+  };
+
+  function damageEnemy(e, rawAmount, ignoreDomain = false) {
+    let mult = 1 + 0.15 * Math.max(0, turn - 12);
+    if (e.debuffs.void_mark > 0) mult *= 1 + Math.min(3, e.debuffs.void_mark) * 0.12;
+    if (!ignoreDomain && p.domain) {
+      if (p.domain.code === 'sword') mult *= 1.15;
+      else if (p.domain.code === 'default') mult *= 1.1;
     }
-    if(foes.every(e=>e.hp<=0))break;
-    for(const e of foes.filter(x=>x.hp>0)) {
-      if(e.debuffs.shock>=3){e.debuffs.shock=0;beat('enemy','stun',`${e.nameVi} bị choáng, mất lượt.`);continue;}
-      let d=e.power*(1+(turn>12?.15*(turn-12):0)); if(p.debuffs.shred)d*=1+p.debuffs.shred*.12;
-      const absorbed=Math.min(p.shield,Math.round(d));p.shield-=absorbed;p.hp=Math.max(0,p.hp-(Math.round(d)-absorbed));beat('enemy','attack',`${e.nameVi} đánh gây ${Math.round(d)-absorbed} sát thương.`,{playerDamage:Math.round(d)-absorbed,attackerIds:[e.id]});
-      if(e.seals.includes('convert_fire'))p.debuffs.burn++;
-      if(e.seals.includes('convert_thunder'))p.debuffs.shock++;
-      if(e.seals.includes('convert_void'))p.debuffs.void_mark++;
-      if(e.seals.includes('concentrated'))p.debuffs.shred=Math.min(3,p.debuffs.shred+1);
-      if(e.seals.includes('fortify_shield'))e.shield+=Math.round(d*.25);
-      if(e.seals.includes('life_leech'))e.hp=Math.min(e.maxHp,e.hp+Math.round(d*.1));
-      if(sealIds.includes('counter_strike'))damageEnemy(e,playerPower*.45);
-      if(e.seals.includes('counter_strike')){const cd=damageEnemy(e,e.power*.35);p.hp=Math.max(0,p.hp-cd);beat('enemy','counter',`${e.nameVi} phản kích gây ${cd} sát thương.`,{isAuto:true,triggeredSeals:['counter_strike'],playerDamage:cd});}
-      if(p.hp<=0)break;
-    }
-    if(p.domain){p.domain.turnsLeft--;if(p.domain.code==='alchemy')p.hp=Math.min(p.maxHp,p.hp+8);if(p.domain.turnsLeft<=0)p.domain=null;}
-    if(foes.some(e=>e.hp>0&&(e.isBoss||e.seals.length>=2||isNpc&&realmTier>=2))){enemyCharge=Math.min(100,enemyCharge+25);if(enemyCharge>=100){const d=DOMAIN_DEFS[daoPath]??DOMAIN_DEFS.default;enemyDomain={...d,turnsLeft:3};beat('enemy','domain',`Đối thủ khai mở ${d.nameVi}.`,{domainEvent:{side:'enemy',code:d.code}});enemyCharge=0;}}
-    if(enemyDomain){if(enemyDomain.code==='formation'||enemyDomain.code==='demon')p.hp=Math.max(0,p.hp-8);enemyDomain.turnsLeft--;if(enemyDomain.turnsLeft<=0)enemyDomain=null;}
-    for(const k of Object.keys(cds))cds[k]=Math.max(0,cds[k]-1);
+    let d = Math.max(1, Math.round(rawAmount * mult));
+    const absorbed = Math.min(e.shield, d);
+    e.shield -= absorbed;
+    d -= absorbed;
+    e.hp = Math.max(0, e.hp - d);
+    return d;
   }
-  const simWin=foes.every(e=>e.hp<=0), win=legacyWin==null?simWin:Boolean(legacyWin);
-  if(legacyWin!=null&&win!==simWin)beat('system','verdict',win?'Kết quả trận đấu được xác nhận thắng.':'Kết quả trận đấu được xác nhận bại.',{outcome:win?'win':'loss'});
-  return {turns:turn,beats,win,simWin,playerStartHp:Number(playerStartHp??playerMaxHp),playerEndHp:p.hp,playerMaxHp,playerEndShield:p.shield,enemyEndHp:foes.map(e=>e.hp),playerDomain:p.domain,enemyDomain,opponentSeals:foes.map(e=>e.seals),summaryVi:win?'Đạo hữu chiến thắng.':'Trận chiến khép lại.'};
+
+  function damagePlayer(rawAmount, ignoreDomain = false) {
+    let mult = 1 + 0.15 * Math.max(0, turn - 12);
+    if (p.debuffs.shred > 0) mult *= 1 + Math.min(3, p.debuffs.shred) * 0.12;
+    if (p.debuffs.void_mark > 0) mult *= 1 + Math.min(3, p.debuffs.void_mark) * 0.12;
+    if (!ignoreDomain && p.domain?.code === 'body') mult *= 0.85;
+    if (!ignoreDomain && enemyDomain) {
+      if (enemyDomain.code === 'sword') mult *= 1.15;
+      else if (enemyDomain.code === 'default') mult *= 1.1;
+    }
+    let d = Math.max(1, Math.round(rawAmount * mult));
+    const absorbed = Math.min(p.shield, d);
+    p.shield -= absorbed;
+    d -= absorbed;
+    p.hp = Math.max(0, p.hp - d);
+    return d;
+  }
+
+  const pickActiveSeals = (skill) => {
+    if (skill?.code && Array.isArray(skillSeals?.[skill.code])) return skillSeals[skill.code];
+    if (normalizedSkills.length === 0) return allPlayerSealIds;
+    return allPlayerSealIds.length > 0 && !Object.keys(skillSeals || {}).some((k) => normalizedSkills.some((s) => s.code === k))
+      ? allPlayerSealIds
+      : [];
+  };
+
+  while (turn < 20 && p.hp > 0 && foes.some((e) => e.hp > 0)) {
+    turn += 1;
+    p.battleQi = Math.min(80, p.battleQi + 5);
+    if (p.buffs.regen > 0) {
+      const h = Math.min(p.maxHp - p.hp, p.buffs.regen);
+      if (h > 0) p.hp += h;
+    }
+    if (p.debuffs.burn > 0 || p.debuffs.poison > 0) {
+      const dot = (p.debuffs.burn + p.debuffs.poison) * Math.max(2, Math.round(playerPower * 0.08));
+      p.hp = Math.max(0, p.hp - dot);
+      if (p.hp <= 0) break;
+    }
+
+    // Player turn
+    if (p.debuffs.shock >= 3) {
+      p.debuffs.shock = 0;
+      emit('player', 'stun', `${playerName} bị tê liệt, mất một lượt.`, { outcome: 'Choáng!' });
+    } else {
+      const living = foes.filter((e) => e.hp > 0);
+      const ready = normalizedSkills.filter((s) => (cds[s.code] || 0) <= 0);
+      const skill = ready.find((s) => isSupportSkill(s) && p.hp < p.maxHp * 0.55) || ready[0] || null;
+      const activeSeals = pickActiveSeals(skill);
+      const quickDelta = activeSeals.includes('quick_cycle') ? 1 : 0;
+
+      if (isSupportSkill(skill)) {
+        const healAmt = Math.min(p.maxHp - p.hp, Math.max(8, Math.round(playerPower * 0.55)));
+        p.hp += healAmt;
+        p.buffs.regen = Math.max(p.buffs.regen, Math.max(4, Math.round(playerPower * 0.12)));
+        p.domainCharge = Math.min(100, p.domainCharge + 25);
+        cds[skill.code] = Math.max(1, (Number(skill.cooldown) || 3) - quickDelta);
+        emit('player', 'skill', `${playerName} thi triển ${skill.nameVi}, hồi ${healAmt} khí huyết.`, {
+          vfx: skill.vfx || 'heal',
+          glyph: skill.glyph || '生',
+          skillCode: skill.code,
+          skillName: skill.nameVi,
+          isAuto: true,
+          playerHeal: healAmt,
+          outcome: healAmt > 0 ? `Hồi ${healAmt}` : 'Hộ thể',
+          triggeredSeals: quickDelta ? ['quick_cycle'] : [],
+        });
+      } else {
+        const chain = activeSeals.includes('chain_aoe');
+        const multi = activeSeals.includes('multistrike');
+        const concentrated = activeSeals.includes('concentrated');
+        const targets = chain && !concentrated ? living.slice(0, 3) : [living[0]];
+        const hitList = [];
+        const triggered = [];
+        if (quickDelta) triggered.push('quick_cycle');
+        let totalDealt = 0;
+
+        for (const target of targets) {
+          let base = playerPower * (1 + Math.min(0.15, p.buffs.sword_intent * 0.05));
+          if (activeSeals.includes('qi_surge') && p.battleQi >= 8) {
+            p.battleQi -= 8;
+            base *= 1.38;
+            if (!triggered.includes('qi_surge')) triggered.push('qi_surge');
+          }
+          if (concentrated) base *= 1.45;
+          if (chain && !concentrated) base *= 0.75;
+
+          const strikes = multi ? 2 : 1;
+          let targetDealt = 0;
+          for (let s = 0; s < strikes; s += 1) {
+            targetDealt += damageEnemy(target, base * (multi ? 0.62 : 1));
+          }
+          if (multi && !triggered.includes('multistrike')) triggered.push('multistrike');
+          if (chain && !concentrated && !triggered.includes('chain_aoe')) triggered.push('chain_aoe');
+          if (concentrated && !triggered.includes('concentrated')) triggered.push('concentrated');
+
+          const statusGain = multi ? 2 : 1;
+          if (activeSeals.includes('convert_fire')) {
+            target.debuffs.burn = Math.min(5, target.debuffs.burn + statusGain);
+            if (!triggered.includes('convert_fire')) triggered.push('convert_fire');
+          }
+          if (activeSeals.includes('convert_thunder')) {
+            target.debuffs.shock = Math.min(5, target.debuffs.shock + statusGain);
+            if (!triggered.includes('convert_thunder')) triggered.push('convert_thunder');
+          }
+          if (activeSeals.includes('convert_void')) {
+            target.debuffs.void_mark = Math.min(3, target.debuffs.void_mark + 1);
+            if (!triggered.includes('convert_void')) triggered.push('convert_void');
+          }
+          if (activeSeals.includes('detonate_ailment') && (target.debuffs.burn > 0 || target.debuffs.poison > 0)) {
+            const stacks = target.debuffs.burn + target.debuffs.poison;
+            targetDealt += damageEnemy(target, playerPower * 1.8 * stacks);
+            target.debuffs.burn = 0;
+            target.debuffs.poison = 0;
+            if (!triggered.includes('detonate_ailment')) triggered.push('detonate_ailment');
+          }
+
+          totalDealt += targetDealt;
+          hitList.push({ enemyId: target.id, damage: targetDealt, hpAfter: toPct(target), downed: target.hp <= 0 });
+        }
+
+        let healAmt = 0;
+        if (activeSeals.includes('life_leech')) {
+          healAmt = Math.min(p.maxHp - p.hp, Math.max(1, Math.round(totalDealt * 0.1)));
+          p.hp += healAmt;
+          if (!triggered.includes('life_leech')) triggered.push('life_leech');
+        }
+        if (activeSeals.includes('fortify_shield')) {
+          p.shield += Math.max(1, Math.round(totalDealt * 0.25));
+          if (!triggered.includes('fortify_shield')) triggered.push('fortify_shield');
+        }
+
+        p.domainCharge = Math.min(100, p.domainCharge + 25 + (triggered.length ? 12 : 0));
+        if (skill) cds[skill.code] = Math.max(1, (Number(skill.cooldown) || 2) - quickDelta);
+
+        const downedNames = hitList.filter((h) => h.downed).map((h) => foes.find((f) => f.id === h.enemyId)?.nameVi).filter(Boolean);
+        emit('player', skill ? 'skill' : 'strike', `${playerName} gây ${totalDealt} sát thương.`, {
+          mode: targets.length > 1 ? 'aoe' : 'single',
+          vfx: skill?.vfx || 'slash',
+          glyph: skill?.glyph || '劍',
+          skillCode: skill?.code || null,
+          skillName: skill?.nameVi || '',
+          isAuto: Boolean(skill),
+          isCrit: triggered.includes('detonate_ailment') || hitList.some((h) => h.downed),
+          hits: hitList,
+          playerHeal: healAmt,
+          outcome: downedNames.length ? `${downedNames.join(', ')} gục ngã!` : '',
+          triggeredSeals: triggered,
+        });
+
+        if (p.domainCharge >= 100 && !p.domain) {
+          const d = DOMAIN_DEFS[daoPath] || DOMAIN_DEFS.default;
+          p.domain = { ...d, turnsLeft: d.durationTurns };
+          p.domainCharge = 0;
+          emit('player', 'domain', `${playerName} khai mở ${d.nameVi}.`, {
+            vfx: 'domain',
+            glyph: '域',
+            outcome: d.descVi,
+            domainEvent: { side: 'player', code: d.code, nameVi: d.nameVi },
+          });
+        }
+
+        // Enemy counter_strike fires only when player hits a surviving foe with counter_strike
+        for (const hit of hitList) {
+          if (p.hp <= 0 || hit.downed) continue;
+          const target = foes.find((f) => f.id === hit.enemyId);
+          if (!target || target.hp <= 0 || !target.seals.includes('counter_strike')) continue;
+          const taken = damagePlayer(target.power * 0.35);
+          emit('enemy', 'counter', `${target.nameVi} phản chấn gây ${taken} sát thương.`, {
+            vfx: 'enemy',
+            glyph: target.glyph,
+            attackerIds: [target.id],
+            playerDamage: taken,
+            triggeredSeals: ['counter_strike'],
+            outcome: `Phản kích ${taken}`,
+          });
+        }
+      }
+    }
+
+    if (p.hp <= 0 || foes.every((e) => e.hp <= 0)) break;
+
+    // Enemy turns
+    for (const e of foes.filter((x) => x.hp > 0)) {
+      if (e.debuffs.burn > 0 || e.debuffs.poison > 0) {
+        const dot = (e.debuffs.burn + e.debuffs.poison) * Math.max(2, Math.round(playerPower * 0.08));
+        damageEnemy(e, dot, true);
+        if (e.hp <= 0) continue;
+      }
+      if (e.debuffs.shock >= 3) {
+        e.debuffs.shock = 0;
+        emit('enemy', 'stun', `${e.nameVi} bị chấn động, mất lượt.`, { attackerIds: [e.id], outcome: 'Choáng!' });
+        continue;
+      }
+      const taken = damagePlayer(e.power);
+      const triggered = [];
+      if (e.seals.includes('convert_fire')) {
+        p.debuffs.burn = Math.min(5, p.debuffs.burn + 1);
+        triggered.push('convert_fire');
+      }
+      if (e.seals.includes('convert_thunder')) {
+        p.debuffs.shock = Math.min(5, p.debuffs.shock + 1);
+        triggered.push('convert_thunder');
+      }
+      if (e.seals.includes('convert_void')) {
+        p.debuffs.void_mark = Math.min(3, p.debuffs.void_mark + 1);
+        triggered.push('convert_void');
+      }
+      if (e.seals.includes('concentrated')) {
+        p.debuffs.shred = Math.min(3, p.debuffs.shred + 1);
+        triggered.push('concentrated');
+      }
+      if (e.seals.includes('fortify_shield')) {
+        e.shield += Math.max(1, Math.round(e.power * 0.25));
+        triggered.push('fortify_shield');
+      }
+      if (e.seals.includes('life_leech')) {
+        e.hp = Math.min(e.maxHp, e.hp + Math.max(1, Math.round(taken * 0.1)));
+        triggered.push('life_leech');
+      }
+      if (e.seals.includes('detonate_ailment') && (p.debuffs.burn > 0 || p.debuffs.poison > 0)) {
+        const stacks = p.debuffs.burn + p.debuffs.poison;
+        const burst = damagePlayer(e.power * 0.9 * stacks);
+        p.debuffs.burn = 0;
+        p.debuffs.poison = 0;
+        triggered.push('detonate_ailment');
+        emit('enemy', 'attack', `${e.nameVi} dẫn bạo dị trạng gây ${taken + burst} sát thương.`, {
+          vfx: 'enemy',
+          glyph: e.glyph,
+          attackerIds: [e.id],
+          playerDamage: taken + burst,
+          triggeredSeals: triggered,
+          outcome: `Bạo ${burst}`,
+        });
+      } else {
+        emit('enemy', 'attack', `${e.nameVi} tấn công gây ${taken} sát thương.`, {
+          vfx: 'enemy',
+          glyph: e.glyph,
+          attackerIds: [e.id],
+          playerDamage: taken,
+          triggeredSeals: triggered,
+          outcome: taken > 0 ? `Mất ${taken}` : 'Đã đỡ',
+        });
+      }
+
+      if (hasAnyPlayerSeal('counter_strike') && e.hp > 0 && p.hp > 0) {
+        const cd = damageEnemy(e, playerPower * 0.45);
+        emit('player', 'counter', `${playerName} phản chấn ${e.nameVi} gây ${cd} sát thương.`, {
+          vfx: 'slash',
+          glyph: '反',
+          isAuto: true,
+          hits: [{ enemyId: e.id, damage: cd, hpAfter: toPct(e), downed: e.hp <= 0 }],
+          triggeredSeals: ['counter_strike'],
+          outcome: e.hp <= 0 ? `${e.nameVi} gục ngã!` : `Phản ${cd}`,
+        });
+      }
+      if (p.hp <= 0) break;
+    }
+
+    // End-of-turn Domain ticks
+    if (p.domain) {
+      if (p.domain.code === 'alchemy') p.hp = Math.min(p.maxHp, p.hp + 8);
+      else if (p.domain.code === 'thunder') {
+        const livingFoe = foes.find((f) => f.hp > 0);
+        if (livingFoe) livingFoe.debuffs.shock = Math.min(5, livingFoe.debuffs.shock + 1);
+      } else if (p.domain.code === 'formation') {
+        for (const f of foes.filter((x) => x.hp > 0)) damageEnemy(f, 8, true);
+      } else if (p.domain.code === 'demon') {
+        for (const f of foes.filter((x) => x.hp > 0)) {
+          damageEnemy(f, 8, true);
+          p.hp = Math.min(p.maxHp, p.hp + 4);
+        }
+      }
+      p.domain.turnsLeft -= 1;
+      if (p.domain.turnsLeft <= 0) p.domain = null;
+    }
+
+    const canEnemyDomain = foes.some((e) => e.hp > 0 && (e.isBoss || e.seals.length >= 2 || (isNpc && realmTier >= 2)));
+    if (canEnemyDomain && p.hp > 0) {
+      enemyCharge = Math.min(100, enemyCharge + 25);
+      if (enemyCharge >= 100 && !enemyDomain) {
+        const enemyDomainKey = foes.find((e) => e.hp > 0 && e.daoPath)?.daoPath || (isNpc ? daoPath : 'demon');
+        const d = DOMAIN_DEFS[enemyDomainKey] || DOMAIN_DEFS.demon;
+        enemyDomain = { ...d, turnsLeft: d.durationTurns };
+        enemyCharge = 0;
+        emit('enemy', 'domain', `Đối thủ khai mở ${d.nameVi}.`, {
+          vfx: 'domain',
+          glyph: '魔',
+          outcome: d.descVi,
+          domainEvent: { side: 'enemy', code: d.code, nameVi: d.nameVi },
+        });
+      }
+    }
+    if (enemyDomain && p.hp > 0) {
+      if (enemyDomain.code === 'formation' || enemyDomain.code === 'demon') damagePlayer(8, true);
+      else if (enemyDomain.code === 'thunder') p.debuffs.shock = Math.min(5, p.debuffs.shock + 1);
+      else if (enemyDomain.code === 'alchemy') {
+        const f = firstLivingFoe();
+        if (f && f.hp > 0) f.hp = Math.min(f.maxHp, f.hp + 8);
+      }
+      enemyDomain.turnsLeft -= 1;
+      if (enemyDomain.turnsLeft <= 0) enemyDomain = null;
+    }
+
+    for (const k of Object.keys(cds)) cds[k] = Math.max(0, cds[k] - 1);
+  }
+
+  const simWin = foes.every((e) => e.hp <= 0) && p.hp > 0;
+  const win = legacyWin == null ? simWin : Boolean(legacyWin);
+  if (legacyWin != null && win !== simWin) {
+    emit('system', 'verdict', win ? 'Kết quả trận đấu được xác nhận thắng.' : 'Kết quả trận đấu được xác nhận bại.', { outcome: win ? 'win' : 'loss' });
+  }
+
+  const enemyEndHp = Object.fromEntries(foes.map((e) => [e.id, win ? 0 : toPct(e)]));
+  if (!win && Object.values(enemyEndHp).every((v) => v <= 0) && foes.length > 0) {
+    enemyEndHp[foes[0].id] = 1;
+  }
+  const playerEndHp = playerEndHpHint != null
+    ? clamp(Math.round(Number(playerEndHpHint)), 0, maxHp)
+    : (win ? Math.max(1, p.hp) : p.hp);
+
+  const opponentSeals = hydrateSealList(foes.flatMap((e) => e.seals));
+  const enrageNote = turn > 12 ? ` (Sát Khí Bạo Phát hiệp ${turn})` : '';
+  return {
+    turns: turn,
+    beats,
+    win,
+    simWin,
+    playerStartHp: startHp,
+    playerEndHp,
+    playerMaxHp: maxHp,
+    playerEndShield: p.shield,
+    enemyEndHp,
+    playerDomain: p.domain,
+    enemyDomain,
+    opponentSeals,
+    summaryVi: win ? `Giao tranh ${turn} hiệp${enrageNote}: Đạo hữu chiến thắng.` : `Giao tranh ${turn} hiệp${enrageNote}: trận chiến khép lại.`,
+  };
 }

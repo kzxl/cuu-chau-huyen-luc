@@ -120,6 +120,7 @@
 
 .clash-domain-banner,.clash-status-pill,.skill-seal-chip,.skill-seal-select { border: 1px solid var(--border); background: var(--surface); color: var(--ink); }
 .clash-domain-banner { padding: .35rem .6rem; border-radius: var(--radius-sm); text-align: center; font-weight: 650; }
+.clash-status-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; min-width: 0; }
 .clash-status-row,.skill-seal-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; min-width: 0; }
 .clash-status-pill,.skill-seal-chip { display: inline-flex; align-items: center; min-height: 1.75rem; padding: .2rem .5rem; border-radius: var(--radius-sm); font-size: .8rem; font-variant-numeric: tabular-nums; }
 .clash-status-pill.is-debuff { border-color: var(--seal-border); background: var(--seal-soft); color: var(--seal-ink); }

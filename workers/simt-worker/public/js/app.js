@@ -838,7 +838,9 @@ function clashDetailLines(clash) {
   for (const mod of clash.mitigation?.monsterMods?.mods || []) if (mod.nameVi) lines.push(mod.nameVi);
   if (clash.supportResult?.summaryVi) lines.push(t('clash.supportPrefix', { text: clash.supportResult.summaryVi }));
   if (clash.battleSim?.summaryVi) lines.push(clash.battleSim.summaryVi);
-  for (const seal of clash.battleSim?.opponentSeals || []) lines.push(`Phụ Ấn đối thủ: ${seal.nameVi || seal}`);
+  if (Array.isArray(clash.battleSim?.opponentSeals) && clash.battleSim.opponentSeals.length > 0) {
+    lines.push(`Phụ Ấn đối thủ: ${clash.battleSim.opponentSeals.map((seal) => seal.nameVi || seal).join(' · ')}`);
+  }
   if (clash.masteryUpdate?.reachedBottleneck) lines.push(t('clash.bottleneck', { name: clash.masteryUpdate.nameVi }));
   if (clash.masteryUpdate?.insightGained?.length) {
     lines.push(t('clash.insight', { names: clash.masteryUpdate.insightGained.map((s) => s.nameVi).join(', ') }));
@@ -995,12 +997,14 @@ function playClashScene(clash) {
 
     const skillBanner = el('div', 'clash-skill-banner hidden');
     const domainBanner = el('div', 'clash-domain-banner hidden');
+    const statusStrip = el('div', 'clash-status-strip');
     const playerStatus = el('div', 'clash-status-row');
     const enemyStatus = el('div', 'clash-status-row');
+    statusStrip.append(playerStatus, enemyStatus);
     const aoeSweep = el('div', 'clash-aoe-sweep hidden');
     aoeSweep.setAttribute('aria-hidden', 'true');
     const arena = el('div', `clash-arena${isMulti ? ' is-multi' : ''}`);
-    arena.append(skillBanner, domainBanner, aoeSweep, player.card, playerStatus, mid, enemySide, enemyStatus);
+    arena.append(skillBanner, aoeSweep, player.card, mid, enemySide);
 
     const equippedList = Array.isArray(clash.equippedSkills) ? clash.equippedSkills : [];
     const skillPillMap = new Map();
@@ -1090,7 +1094,7 @@ function playClashScene(clash) {
     const turnTag = el('span', 'clash-turn-tag tabular', t('clash.turnOf', { turn: 1, total: script.turns }));
     const kicker = el('p', 'clash-kicker', kickerLabel);
     kicker.appendChild(turnTag);
-    stage.append(kicker, arena);
+    stage.append(kicker, domainBanner, arena, statusStrip);
     if (skillTray) stage.appendChild(skillTray);
     stage.append(log, verdict, pillRow, actions);
 
@@ -1122,7 +1126,8 @@ function playClashScene(clash) {
 
     const spawnFloater = (unit, side, amount, isCrit = false) => {
       if (!unit?.unitFloaters || !amount) return;
-      const node = el('span', `clash-dmg is-${side}${isCrit ? ' is-crit' : ''}`, `${isCrit ? '★ ' : ''}-${amount}`);
+      const sign = side === 'heal' ? '+' : '-';
+      const node = el('span', `clash-dmg is-${side}${isCrit ? ' is-crit' : ''}`, `${isCrit ? '★ ' : ''}${sign}${amount}`);
       unit.unitFloaters.appendChild(node);
       schedule(() => node.remove(), 700);
     };
@@ -1307,26 +1312,34 @@ function playClashScene(clash) {
         appendLog(round);
 
         if (round.side === 'player') {
-          stage.classList.add('is-hit-enemy');
-          if (round.isCrit) arena.classList.add('is-shake');
-          for (const hit of (round.hits || [])) {
-            const unit = enemyUnits.get(hit.enemyId);
-            if (!unit) continue;
-            unit.card.classList.add('is-hit');
-            spawnFloater(unit, 'enemy', hit.damage, round.isCrit);
-            setHp(unit, hit.hpAfter);
-            if (hit.downed) {
-              unit.card.classList.add('is-down');
-              unit.downTag?.classList.remove('hidden');
+          const hits = Array.isArray(round.hits) ? round.hits : [];
+          if (hits.length > 0) {
+            stage.classList.add('is-hit-enemy');
+            if (round.isCrit) arena.classList.add('is-shake');
+            for (const hit of hits) {
+              const unit = enemyUnits.get(hit.enemyId);
+              if (!unit) continue;
+              unit.card.classList.add('is-hit');
+              spawnFloater(unit, 'enemy', hit.damage, round.isCrit);
+              setHp(unit, hit.hpAfter);
+              if (hit.downed) {
+                unit.card.classList.add('is-down');
+                unit.downTag?.classList.remove('hidden');
+              }
             }
           }
-        } else {
-          stage.classList.add('is-hit-player');
-          if (round.isCrit) arena.classList.add('is-shake');
-          spawnFloater(player, 'player', round.playerDamage, round.isCrit);
+          if (round.playerHeal > 0) {
+            setHp(player, round.playerHp);
+            spawnFloater(player, 'heal', round.playerHeal);
+          }
+        } else if (round.side === 'enemy') {
+          if (round.playerDamage > 0) {
+            stage.classList.add('is-hit-player');
+            if (round.isCrit) arena.classList.add('is-shake');
+            spawnFloater(player, 'player', round.playerDamage, round.isCrit);
+          }
           setHp(player, round.playerHp);
         }
-        if (round.playerHeal > 0) spawnFloater(player, 'heal', round.playerHeal);
         await waitRound(clashBeatTiming(round, enemies.length, state.settings.fastClash, pace).hold);
         if (skipped || finished) return;
       }

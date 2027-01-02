@@ -14,6 +14,7 @@ import { executeGateCommand } from '../gates.js';
 import { executeNpcInteractionCommand, previewNpcInteractionCommand } from '../npc-interactions.js';
 import { executeNpcChatCommand, previewNpcChatCommand } from '../npc-dialogue.js';
 import { executeSkillEquipCommand, previewSkillEquipCommand } from '../combat-skills.js';
+import { executeSupportSealCommand, previewSupportSealCommand } from '../skills/support-seals.js';
 import { executeWildCommand, previewWildCommand } from '../wilderness.js';
 import { executeTacticsCommand, previewTacticsCommand } from '../tactics-avatar-queue.js';
 import { appraisalProgress, executeAppraisalCommand, previewAppraisalCommand } from '../appraisal.js';
@@ -88,6 +89,7 @@ export const COMMAND_ROUTES = Object.freeze([
   { verbs: ['wild'], handler: 'wild' },
   { verbs: ['beast'], handler: 'beast' },
   { verbs: ['equip_skill', 'unequip_skill', 'buy_skill', 'practice_skill', 'breakthrough_skill', 'evolve_skill', 'pin_skill', 'fuse_skill'], handler: 'skill' },
+  { verbs: ['skill'], match: (id) => String(id ?? '').startsWith('skill:seal:'), handler: 'skill_seal' },
   { verbs: ['socket', 'unsocket'], handler: 'socket' },
   { verbs: ['artifact'], handler: 'artifact' },
   { verbs: ['abode_ward'], handler: 'abode_ward' },
@@ -420,6 +422,10 @@ export const ENGINE_COMMAND_HANDLERS = Object.freeze({
   skill: {
     preview: (id, { state }) => previewSkillEquipCommand(state, id),
     execute: (id, { state }) => executeSkillEquipCommand(state, id),
+  },
+  skill_seal: {
+    preview: (id, { state }) => previewSupportSealCommand(state, id),
+    execute: (id, { state }) => executeSupportSealCommand(state, id),
   },
   socket: {
     preview: (id, { state }) => previewSocketCommand(state, id),

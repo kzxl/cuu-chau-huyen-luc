@@ -20,7 +20,7 @@ import {
   getSkillMeta,
   hash32,
 } from './catalog.js';
-import { getSkillSupportSeals, maxSealSlotsForRank } from './support-seals.js';
+import { findSupportSeal, getSkillSupportSeals, maxSealSlotsForRank } from './support-seals.js';
 
 function ensureSocial(state) {
   if (!state.social) {
@@ -599,7 +599,14 @@ export function getEquippedSkillDetails(state) {
     .filter(Boolean)
     .map((skill) => {
       const detail = hydrateSkillDetail(state, skill);
-      return { ...detail, supportSeals: getSkillSupportSeals(state, detail.code), maxSealSlots: maxSealSlotsForRank(detail.mastery?.rank ?? 1) };
+      return {
+        ...detail,
+        supportSeals: getSkillSupportSeals(state, detail.code).map((id) => {
+          const found = findSupportSeal(id);
+          return found ? { id: found.id, nameVi: found.nameVi, shortVi: found.shortVi, descVi: found.descVi } : { id, nameVi: id, shortVi: id, descVi: '' };
+        }),
+        maxSealSlots: maxSealSlotsForRank(detail.mastery?.rank ?? 1),
+      };
     });
 }
 
