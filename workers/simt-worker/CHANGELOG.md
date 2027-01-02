@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.3.0] - 2027-01-02
+
+### Added
+- **Build Presets (`build-presets.js`)**: 3 named loadout presets (`Săn Quái`, `Diệt Boss`, `Lôi Đài`) saving/loading skills, Support Seals, equipment, primary method, and tactical stance with owned-skill validation.
+- **Vô Tận Thông Thiên Tháp (`endless-tower.js`)**: infinite floor challenge in `world.realms` with stacked `hash32` monster mods, Guardian (5F) / Sovereign (10F) bosses, `tower:wager` (+60% pending reward risk/reward), seal drops, and reincarnation-persisted `towerBestFloor`.
+- **Tâm Ma Hóa Thân (`heart-demon.js`)**: Mirror Boss trial in `self.cultivation` copying the player's equipped skills, seals, and Dao Path; victory grants permanent **Đạo Tâm Kiên Cố** bonuses (`allResPct` & `bonusMasteryXp`) preserved across reincarnation.
+- **Web Audio Combat SFX (`public/js/combat-sfx.js`)**: zero-asset Node-safe synthesizer triggered on clash beats and verdicts, gated by `settings.combatSfx`.
+
+### Changed
+- Unified static asset cache busting in `public/index.html` at `?v=95` and registered `./js/combat-sfx.js` in the importmap.
+
 ## [2.2.0] - 2027-01-02
 
 ### Added

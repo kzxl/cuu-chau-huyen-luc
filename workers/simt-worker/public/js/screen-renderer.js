@@ -363,9 +363,10 @@ export class ScreenRenderer {
 
     if (screen.screenId === 'self.cultivation' && screen.heartDemon) {
       const demon = screen.heartDemon;
+      const bonus = demon.daoHeartBonus || {};
       const card = el('section', 'heart-demon-card');
-      card.append(el('h3', '', 'Tâm Ma'), el('p', '', `Tâm Ma căng thẳng: ${demon.tension ?? 0} · Đã trảm: ${demon.heartDemonsSlain ?? 0}`));
-      card.appendChild(el('p', '', `Đạo Tâm: +${demon.resistanceBonusPct ?? 0}% kháng · +${demon.xpBonus ?? 0} XP`));
+      card.append(el('h3', '', 'Tâm Ma Hóa Thân'), el('p', '', `Tâm Ma căng thẳng: ${demon.tension ?? 0}/100 · Đã trảm: ${demon.heartDemonsSlain ?? 0}`));
+      card.appendChild(el('p', '', `Đạo Tâm Kiên Cố: +${bonus.allResPct ?? 0}% kháng · +${bonus.bonusMasteryXp ?? 0} XP kỹ năng`));
       const mirrored = Array.isArray(demon.mirroredSkills) ? demon.mirroredSkills : [];
       card.appendChild(el('p', '', mirrored.length ? `Kỹ năng phản chiếu: ${mirrored.map((skill) => skill.nameVi || skill).join(' · ')}` : 'Chưa có kỹ năng phản chiếu'));
       const challenge = el('button', 'btn btn-sm btn-seal', 'Trảm Tâm Ma');
@@ -379,7 +380,8 @@ export class ScreenRenderer {
       const card = el('section', 'tower-deck-card');
       card.appendChild(el('h3', '', 'Vô Tận Thông Thiên Tháp'));
       const stats = el('div', 'tower-stats-grid');
-      for (const [label, value] of [['Tầng', tower.floor ?? 1], ['Kỷ lục', tower.bestFloor ?? tower.legacyBestFloor ?? 0], ['Mod', Array.isArray(tower.stackedMods) ? tower.stackedMods.length : 0], ['Thưởng chờ', tower.pendingRewards ?? 0]]) stats.appendChild(el('div', '', `${label}: ${value}`));
+      const pendingLabel = `${tower.pendingCash ?? 0} LT · ${tower.pendingEssence ?? 0} TH`;
+      for (const [label, value] of [['Tầng', tower.floor ?? 1], ['Kỷ lục', Math.max(Number(tower.bestFloor) || 0, Number(tower.legacyBestFloor) || 0)], ['Dị biến', tower.modCount ?? 0], ['Thưởng chờ', pendingLabel]]) stats.appendChild(el('div', '', `${label}: ${value}`));
       card.appendChild(stats);
       const actions = el('div', 'tower-actions');
       const wager = el('button', 'btn btn-sm btn-ghost', `Cược Tầng: ${tower.wager ? 'Bật' : 'Tắt'}`);
@@ -388,7 +390,7 @@ export class ScreenRenderer {
       const challenge = el('button', 'btn btn-sm btn-seal', 'Khiêu Chiến');
       challenge.type = 'button'; challenge.addEventListener('click', () => this.triggerCommand({ id: 'tower:challenge' }));
       actions.append(wager, challenge);
-      if (Number(tower.pendingRewards) > 0 || Number(tower.floor) > 1) {
+      if (Number(tower.pendingCash) > 0 || Number(tower.pendingEssence) > 0 || Number(tower.floor) > 1) {
         const claim = el('button', 'btn btn-sm btn-ghost', 'Nhận Thưởng');
         claim.type = 'button'; claim.addEventListener('click', () => this.triggerCommand({ id: 'tower:claim' }));
         actions.appendChild(claim);
@@ -1210,26 +1212,6 @@ export class ScreenRenderer {
       el('span', `inv-carry tabular-nums${equipment.overweight ? ' is-over' : ''}`, `${equipment.load}/${equipment.capacity} đơn vị`)
     );
     wrap.appendChild(head);
-
-    if (Array.isArray(skills?.buildPresets)) {
-      const strip = el('section', 'preset-strip');
-      for (const [slot, label] of [['hunt', 'Săn Quái'], ['boss', 'Diệt Boss'], ['arena', 'Lôi Đài']]) {
-        const preset = skills.buildPresets.find((item) => item?.slot === slot) || {};
-        const card = el('div', 'preset-card');
-        card.appendChild(el('strong', '', label));
-        const actions = el('div', 'preset-actions');
-        for (const [verb, action] of [['Lưu', 'save'], ['Nạp', 'load']]) {
-          const button = el('button', 'btn btn-sm btn-ghost', verb);
-          button.type = 'button';
-          button.disabled = action === 'load' && !preset.saved;
-          button.addEventListener('click', () => this.triggerCommand({ id: `preset:${action}:${slot}` }));
-          actions.appendChild(button);
-        }
-        card.append(actions);
-        strip.appendChild(card);
-      }
-      wrap.appendChild(strip);
-    }
     const poeStrip = renderPoEBuildStrip(equipment?.combatAffixSummary);
     if (poeStrip) wrap.appendChild(poeStrip);
     const { natal } = equipment;
@@ -2209,6 +2191,26 @@ export class ScreenRenderer {
     const head = el('div', 'dao-skills-head');
     head.appendChild(el('h3', 'section-heading', `Kỹ năng chiến đấu (${equipped.length}/${maxSlots})`));
     wrap.appendChild(head);
+
+    if (Array.isArray(skills?.buildPresets)) {
+      const strip = el('section', 'preset-strip');
+      for (const [slot, label] of [[1, 'Săn Quái'], [2, 'Diệt Boss'], [3, 'Lôi Đài']]) {
+        const preset = skills.buildPresets.find((item) => Number(item?.slot) === slot) || {};
+        const card = el('div', 'preset-card');
+        card.appendChild(el('strong', '', preset.labelVi || label));
+        const actions = el('div', 'preset-actions');
+        for (const [verb, action] of [['Lưu', 'save'], ['Nạp', 'load']]) {
+          const button = el('button', 'btn btn-sm btn-ghost', verb);
+          button.type = 'button';
+          button.disabled = action === 'load' && !preset.saved;
+          button.addEventListener('click', () => this.triggerCommand({ id: `preset:${action}:${slot}` }));
+          actions.appendChild(button);
+        }
+        card.append(actions);
+        strip.appendChild(card);
+      }
+      wrap.appendChild(strip);
+    }
 
     const activeStance = skills?.tacticalPlan?.stance || 'balanced';
     const tactics = el('div', 'tactics-strip');

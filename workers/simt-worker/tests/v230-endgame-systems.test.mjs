@@ -4,7 +4,7 @@ import { executePresetCommand, getBuildPresetsView } from '../src/modules/build-
 import { executeTowerCommand, getEndlessTowerView } from '../src/modules/endless-tower.js';
 import { executeHeartDemonCommand, getHeartDemonView } from '../src/modules/heart-demon.js';
 
-const state=()=>({meta:{seed:44},clock:{dayIndex:3},player:{name:'Người thử',maxStamina:500,stamina:500,attributes:{war:100},equippedSkills:['slash'],skillSeals:{slash:['multistrike']},equipment:{sword:16},workshop:{artifactEssence:0}},social:{learnedSkills:['slash'],equippedSkills:['slash']},cultivation:{realmTier:2,daoPath:'sword',cultivationExp:0,heartDemon:40}});
+const state=()=>({meta:{seed:44},clock:{dayIndex:3},ledger:{liquid:0,safe:0,entries:[]},player:{name:'Người thử',maxStamina:500,stamina:500,attributes:{war:100},equippedSkills:['slash'],skillSeals:{slash:['multistrike']},equipment:{sword:16},workshop:{artifactEssence:0}},social:{learnedSkills:['slash'],equippedSkills:['slash']},cultivation:{realmTier:2,daoPath:'sword',cultivationExp:0,heartDemon:40}});
 
 test('build presets save, load owned skills and clear; empty load errors',()=>{const s=state();executePresetCommand(s,'preset:save:1');s.player.equippedSkills=['other'];s.social.learnedSkills=['slash'];assert.equal(executePresetCommand(s,'preset:load:1').daysAdvanced,0);assert.deepEqual(s.player.equippedSkills,['slash']);assert.equal(getBuildPresetsView(s)[0].saved,true);executePresetCommand(s,'preset:clear:1');assert.equal(getBuildPresetsView(s)[0].saved,false);assert.throws(()=>executePresetCommand(s,'preset:load:1'));});
 
