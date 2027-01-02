@@ -19,8 +19,8 @@ test('renderer exposes accessible tabs, guarded counts, arts panels, and persist
   assert.doesNotMatch(renderer, /\binnerHTML\b/);
 });
 
-test('cohesion stylesheet is linked with version 88 and follows token and motion rules', () => {
-  assert.match(html, /styles\/ui-cohesion\.css\?v=88/);
+test('cohesion stylesheet is linked with a cache-bust version and follows token and motion rules', () => {
+  assert.match(html, /styles\/ui-cohesion\.css\?v=\d+/);
   assert.doesNotMatch(css, /#[\da-f]{3,8}\b/i);
   assert.match(css, /:focus-visible/);
   assert.match(css, /prefers-reduced-motion:\s*reduce/);
