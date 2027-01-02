@@ -487,7 +487,7 @@ export class ScreenRenderer {
     let selectionValid = false;
     const isTradeWorkspace = screen.layout === 'trade-workspace' && sections.length >= 2;
     const foldableSections = new Set();
-    if (!isTradeWorkspace && !this.query) {
+    if (!isTradeWorkspace && !this.query && !showSheet) {
       const visibleSections = sections.filter((sec) => {
         if ((isBazaarShelf && sec.counter) || (!isBazaarShelf && sec.counter && sec.counter !== this.counter)) return false;
         if (showSheet && sec.heading === 'Đạo thân') return false;
