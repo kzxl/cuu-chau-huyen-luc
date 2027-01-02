@@ -19,6 +19,8 @@ export const TREASURES = [
   { itemId: 97, expPct: 6 },
   { itemId: 98, daoHeart: 5, meditationQi: 2 },
   { itemId: 99, meditationQi: 4, expPct: 5 },
+  { itemId: 133, delvePct: 10, masterworkPct: 12 },
+  { itemId: 134, meditationQi: 5, expPct: 8 },
 ];
 
 function treasureEffectVi(t) {

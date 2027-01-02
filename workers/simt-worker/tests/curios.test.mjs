@@ -51,7 +51,7 @@ function assertNoLeak(payload, label) {
 }
 
 test('(a) catalog appends exactly eight curios 115..122 with valid codes and the curio category', () => {
-  assert.equal(ITEMS.length, 122);
+  assert.equal(ITEMS.length, 140);
   assert.equal(CATEGORY_VI.curio, 'Vật lạ');
   assert.deepEqual([...CURIO_ITEM_IDS], [115, 116, 117, 118, 119, 120, 121, 122]);
   assert.equal(new Set(ITEMS.map((i) => i.id)).size, ITEMS.length);
