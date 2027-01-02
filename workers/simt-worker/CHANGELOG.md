@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.9.1] - 2027-01-02
+
+### Added
+- **PoE Combat & Build UI:** `playClashScene` (`public/js/app.js`) now renders `.clash-mod-strip` with 16px mod emblems (damage conversion, extra/void damage, armor/resistance penetration, monster rarity) and enriches combat verdict details; `self.cultivation` and `self.inventory` render `.poe-build-strip` powered by `combatAffixSummary` from `self-hubs.js`.
+- **Touch & A11y Polish:** monster mod chips in `stroll-event-modals.js` are now toggleable buttons with inline `.monster-mod-detail` panels for mobile; added modal/drawer `Tab` focus trapping and focus restore; disabled session action buttons and toggled `aria-busy="true"` during active commands; added `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard navigation to `self.arts` tabs; added `empty-reset-btn` clear-filter recovery and `(.section-fold-count)` badges.
+- **P2 Loot Scaling Wiring:** `gates.js` and `wilderness.js` now pass `scrollChanceMult` (`bonusPermille`) into `rollRecipeScrollDrop` and roll deterministic `hash32` bonus Qi Essence from `rarityMult` without extra `rngState` draws.
+
+### Changed
+- **Full Z-Craft 100/100 Compliance:** cleared legacy CSS violations in `app.css`, `realm-gate-deck.css`, and `qi-meridian.css` (removed gradients, `text-shadow`, pill badge radius, idle `infinite` animation, and layout `width` transition) and removed remaining chrome emoji glyphs from `app.js` and `changelog-content.js`.
+- Unified static asset cache busting in `public/index.html` at `?v=91`.
+
 ## [1.9.0] - 2027-01-02
 
 ### Added

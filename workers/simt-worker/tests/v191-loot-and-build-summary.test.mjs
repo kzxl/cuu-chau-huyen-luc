@@ -10,7 +10,7 @@ test('cultivation and inventory expose empty then PoE affix summaries without RN
   const e = game();
   const state = e.state;
   state.player.equipment = {};
-  state.player.workshop.slotAffixes = {};
+  state.player.workshop = { ...(state.player.workshop || {}), slotAffixes: {} };
   let before = state.rngState;
   let sheet = renderCultivationHub(state).characterSheet;
   let equipment = renderInventoryHub(state).equipment;
@@ -21,9 +21,12 @@ test('cultivation and inventory expose empty then PoE affix summaries without RN
   assert.ok(EQUIP_SLOTS.some((slot) => slot.key === 'sword'));
   assert.ok(EQUIP_SLOTS.some((slot) => slot.key === 'ring'));
   state.player.equipment = { sword: 16, ring: 37 };
-  state.player.workshop.slotAffixes = {
-    sword: [{ id: 'conv_phys_fire', tier: 5 }, { id: 'extra_void_dmg', tier: 5 }, { id: 'armor_pen_seal', tier: 5 }],
-    ring: [{ id: 'iiq_hoarder', tier: 5 }, { id: 'iir_fortune', tier: 5 }, { id: 'blood_leech', tier: 5 }, { id: 'qi_on_kill', tier: 5 }],
+  state.player.workshop = {
+    ...(state.player.workshop || {}),
+    slotAffixes: {
+      sword: [{ id: 'conv_phys_fire', tier: 5 }, { id: 'extra_void_dmg', tier: 5 }, { id: 'armor_pen_seal', tier: 5 }],
+      ring: [{ id: 'iiq_hoarder', tier: 5 }, { id: 'iir_fortune', tier: 5 }, { id: 'blood_leech', tier: 5 }],
+    },
   };
   before = state.rngState;
   sheet = renderCultivationHub(state).characterSheet;

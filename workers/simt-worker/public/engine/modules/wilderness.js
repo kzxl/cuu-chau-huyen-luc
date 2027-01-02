@@ -306,7 +306,14 @@ function settleWildRewards(state, session, noteVi = '') {
     source: isLair ? 'wild_lair' : 'wild',
     sourceKey: `${session.targetKey}:${session.visitIndex}`,
     sourceTier: Math.max(0, (session.danger || 0) - 1),
+    bonusPermille: Math.max(0, Math.min(350, session.maxScrollBonusPermille || 0)),
   });
+  if ((session.maxRarityBonusPct || 0) >= 25
+    && (hash32(`${state.meta?.seed ?? 1}:wild_iir:${session.targetKey}:${session.visitIndex}:${session.step}`) % 100) < Math.min(55, Math.round(session.maxRarityBonusPct * 0.4))) {
+    const bonusIirEssence = (session.danger >= 4 || session.maxRarityBonusPct >= 80) ? 2 : 1;
+    state.player.workshop = { ...(state.player.workshop || {}), artifactEssence: (Number(state.player.workshop?.artifactEssence) || 0) + bonusIirEssence };
+    noteVi += `${noteVi ? ' · ' : ''}Cơ duyên +${bonusIirEssence} Khí Tinh Hoa`;
+  }
   if ((session.danger || 0) >= 4 && (session.lairId || session.step >= 3)
     && hash32(`wild_longevity:${state.meta?.seed ?? 1}:${session.targetKey}:${session.visitIndex}`) % 100 < 10) {
     addBagItem(state, cityId, LONGEVITY_PILL_ID, 1);
@@ -737,6 +744,8 @@ function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutR
   // Victory! Record bestiary kills & drops
   state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + scaleFatigueGain(state, scaleDaoCombatFatigue(6, daoEffect, true)));
   state.player.stamina = Math.max(0, (state.player.stamina || 0) - 8);
+  session.maxScrollBonusPermille = Math.max(session.maxScrollBonusPermille || 0, Math.round((lootScaling.scrollChanceMult - 1) * 1000));
+  session.maxRarityBonusPct = Math.max(session.maxRarityBonusPct || 0, Math.round((lootScaling.rarityMult - 1) * 100));
   const cashGain = Math.round((24 + session.danger * 16 + session.step * 12) * (daoEffect?.extraCashMult ?? 1) * lootScaling.quantityMult);
   const expGain = Math.round(12 + session.danger * 8 + session.step * 6);
   session.loot.cash += cashGain;

@@ -705,6 +705,7 @@ export class ScreenRenderer {
         const search = document.getElementById('drawer-search');
         if (search) search.value = '';
         this.activeChip = 'all';
+        this.onClearFilter?.();
         this.render(this.screen);
       });
       const hint = el('div', 'state-panel');
