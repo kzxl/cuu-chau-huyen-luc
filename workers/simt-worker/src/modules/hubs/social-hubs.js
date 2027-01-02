@@ -76,6 +76,7 @@ import { executeGateCommand } from '../gates.js';
 import { executeWildCommand, previewWildCommand, renderWildernessBestiarySections } from '../wilderness.js';
 import { renderRealmsHub } from '../realms-screen.js';
 import { getPopulationSummary, getSectRosterView } from '../world-sim/npc-population.js';
+import { renderDynamicNpcsSection } from '../dynamic-npc-interactions.js';
 import {
   executeSmuggleCommand,
   getCityTradePolicy,
@@ -672,6 +673,9 @@ export function renderHeroesHub(state, { personId = null } = {}) {
         rows: sectRows,
         viewMode: 'DefaultTable',
       },
+      ...(Array.isArray(state.worldSim?.dynamicNpcs) && state.worldSim.dynamicNpcs.length > 0
+        ? [renderDynamicNpcsSection(state)]
+        : []),
     ],
   };
 }

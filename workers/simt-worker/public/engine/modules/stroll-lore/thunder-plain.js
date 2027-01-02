@@ -48,7 +48,15 @@ export default {
     { code: 'thunder_plain_stone_rolling_through_feast', cityId: 122, titleVi: 'Đá Lăn Qua Bữa Tiệc', textVi: 'Sân Ném Đá Lăn đang chuẩn bị hội mừng mùa, thì một hòn đá tròn tự lăn khỏi gò đất, cắt ngang bàn thức ăn. Người thi đấu muốn đuổi theo để giữ luật chơi; các cụ đang bày lễ không muốn ai chạm vào đá trước khi mặt trời chạm cột. Ngươi thấy dưới đá mắc một dải vải thêu, và tiếng cười trẻ nhỏ vang từ phía gò.', choices: [
       { label: 'Đuổi theo giữ hòn đá', hintVi: 'Giữ vật thi đấu khỏi lăn xuống dốc, làm gián đoạn lễ bày.', okVi: 'Ngươi chặn hòn đá bằng tấm khiên gỗ. Dải vải được kéo ra, hóa ra là khăn của đứa trẻ đang chơi trốn tìm sau gò. Người thi đấu nhường nó cho đám trẻ làm quả cầu hội.', gains: ['renown'], check: { attr: 'war', level: 'easy' }, failVi: 'Hòn đá lăn qua mép sân trước khi ngươi chặn được. Mọi người cùng chạy xuống dốc và phát hiện nó mắc ở đám cỏ mềm.' },
       { label: 'Dời bàn thức ăn', hintVi: 'Bảo vệ bữa lễ, để người thi đấu tự giữ hòn đá theo luật.', okVi: 'Ngươi cùng các cụ chuyển mâm sang nền cao. Hòn đá lăn chậm lại, đứa trẻ chạy ra nhận chiếc khăn; người thi đấu vẫn giữ được lượt ném của mình.', gains: ['mercy'], cost: 'effort' }
-    ] }
+    ] },
+    { code: 'thunder_plain_frost_bell_at_east_wing', titleVi: 'Chuông sương cánh đông', cityId: 138, textVi: 'Đông Dực Hàn Thành thức dậy dưới lớp sương trắng, chiếc chuông canh cổng ngân một tiếng rất khẽ. Người thợ rèn nói kim loại co lại vì lạnh; đứa trẻ gác đêm bảo tiếng chuông gọi đàn chim trú trong mái vòm. Trên bậc cửa, một chiếc lông bạc nằm cạnh vệt băng mỏng.', choices: [
+      { label: 'Hơ ấm chuông đồng', hintVi: 'Thử xem hơi lạnh có làm tiếng ngân đổi khác.', okVi: 'Ngươi đặt lò than cách chuông một khoảng. Đồng ấm lên, âm thanh trở lại trong trẻo; chiếc lông bạc vẫn nằm yên, không con chim nào bị đánh thức.', gains: ['insight'], check: { attr: 'con', level: 'easy' }, failVi: 'Than tắt giữa luồng gió lạnh. Người thợ phủ vải lên chuông, hẹn thử lại khi trời sáng.' },
+      { label: 'Để chim ngủ yên', hintVi: 'Giữ sự tĩnh lặng cho mái vòm qua đêm đông.', okVi: 'Ngươi quấn chuông bằng dải len mềm. Đứa trẻ gác đêm ngồi nghe tiếng cánh khẽ động trên mái, còn cổng thành vẫn được canh giữ trong yên bình.', gains: ['mercy', 'rest'] }
+    ] },
+    { code: 'thunder_plain_bear_paw_snow_path', titleVi: 'Dấu chân gấu trên đường tuyết', cityId: 141, textVi: 'Hùng Trảo Sơn Trại thấy một hàng dấu chân lớn vòng quanh kho lương rồi dừng bên máng nước. Thợ săn muốn dựng bẫy; bà giữ trại nhận ra dấu chân gấu già từng đến uống nước mỗi mùa tuyết. Một bát nước đã đóng băng, còn trên tuyết có vệt móng nhỏ của con non.', choices: [
+      { label: 'Mở lối tới máng nước', hintVi: 'Giúp đàn thú tìm nước mà không đến gần kho lương.', okVi: 'Ngươi cùng bà giữ trại dọn tuyết thành lối vòng đến con suối kín. Dấu chân lớn rời khỏi kho, dấu nhỏ nối theo sau, và người trong trại thôi lo về chiếc bẫy.', gains: ['mercy', 'insight'] },
+      { label: 'Gia cố cửa kho', hintVi: 'Bảo vệ lương thực, để thú tự tìm đường khác.', okVi: 'Ngươi chèn thêm thanh gỗ vào cửa kho và đặt bó cỏ khô xa trại. Đêm xuống, dấu chân gấu đổi hướng về sườn núi, không chạm vào nơi cất lương.', gains: ['renown'], check: { attr: 'war', level: 'normal' }, failVi: 'Thanh gỗ nứt dưới lớp băng cứng. Ngươi gia cố thêm bằng dây thừng, đủ giữ cửa qua đêm.' }
+    ] },
   ],
   traces: [
     { code: 'thunder_plain_fish_scale_calling_star', titleVi: 'Vảy Cá Gọi Sao', toCityId: 78, clueVi: 'Trên vảy cá có một chấm sáng mang hình Tuệ Tinh Viên Thành; người gác hải đăng nói các đài nơi ấy từng dùng ánh sao để dẫn thuyền qua sương.', arriveVi: 'Tại Tuệ Tinh Viên Thành, ngươi tìm thấy một chậu nước đặt dưới mái đài, nơi người quan sát sao thử đo độ rung của ánh sáng trên mặt hồ. Họ nhận ra nhịp vảy cá trùng với dấu hiệu báo sương ở Phong Diệp Hải Cảng. Người giữ đài ghi lại lời ngươi, để bầu trời và mặt nước cùng chỉ đường cho thuyền lạc.', relic: 'thunder_plain_sleeping_thunder_scale' },
@@ -106,6 +114,8 @@ export default {
     'Mùi da thuộc và khói bếp quấn quanh {place}; những lều trại cúi mình trước cơn gió ngang.',
     'Sương bờ tây bò qua rễ cự sam ở {place}, làm tiếng bước chân ngươi nghe mềm như trên rêu.',
     'Tuyết mỏng bám lên xe chó kéo gần {place}; chiếc chuông cổ vang một tiếng trong trẻo rồi im.',
-    'Nắng cuối ngày nằm trên gò đất của {place}, còn mạch nước dưới chân khẽ rung như sắp phun.'
+    'Nắng cuối ngày nằm trên gò đất của {place}, còn mạch nước dưới chân khẽ rung như sắp phun.',
+    'Sương bám trên mái thành ở {place}; tiếng chuông xa tan vào hơi lạnh xanh nhạt.',
+    'Tuyết mềm phủ lối núi tại {place}, nơi dấu chân thú mờ dần bên dòng nước ấm.'
   ]
 };

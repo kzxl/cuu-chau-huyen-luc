@@ -48,7 +48,15 @@ export default {
     { code: 'mist_hidden_oar_without_owner', cityId: 86, titleVi: 'Mái Chèo Không Chủ', textVi: 'Long thuyền ở bến bị sét đánh xém một mái chèo, nhưng không ai nhận mình đã bỏ quên nó trên vách. Trưởng thuyền muốn thay mái mới trước chuyến vượt sóng; người giữ Bia Đá Cổ Tự khẳng định vết cháy trùng với dấu của một chuyến đi không trở về. Ngươi tìm thấy dưới ghế một dải vải thêu hình giọt nước.', choices: [
       { label: 'Thay mái chèo ngay', hintVi: 'Đưa thuyền về đúng lịch, để câu chuyện cũ ngủ yên.', okVi: 'Ngươi cùng thợ đóng thuyền lắp mái chèo mới bằng gỗ dẻo. Trưởng thuyền thử nhịp trên mặt nước, còn dải vải được cất vào hòm chung thay vì bị ném đi. Chuyến đi sắp tới vẫn mang theo ký ức của người vắng mặt.', gains: ['renown'], cost: 'effort' },
       { label: 'Đọc dấu trên bia', hintVi: 'Trì hoãn chuyến đi để hiểu người đã để lại dải vải.', okVi: 'Ngươi đặt dải vải cạnh hàng chữ cũ, nhận ra hoa văn là dấu hiệu của một bến trú bão. Người giữ bia chỉ đường tới nơi ấy và xin trưởng thuyền đợi thêm một buổi triều.', gains: ['insight'], trace: 'mist_hidden_lamp_through_clouds' }
-    ] }
+    ] },
+    { code: 'mist_hidden_ink_stone_at_old_temple', titleVi: 'Nghiên mực bên cổ tự', cityId: 143, textVi: 'Cổ Tự Tần Thành lưu một nghiên đá trên bậc rêu, dù nơi ấy đã lâu không có người chép kinh. Sáng nay mặt nghiên đầy nước mưa, phản chiếu mái ngói như một trang giấy chưa viết. Vị sư già muốn đem nó vào trong; cô bé quét sân xin để ngoài hiên cho giọt nước cuối cùng rơi xuống.', choices: [
+      { label: 'Mang nghiên vào điện', hintVi: 'Giữ cổ vật khỏi mưa đêm, chấp nhận khép lại khoảng lặng ngoài hiên.', okVi: 'Ngươi nâng nghiên đá vào điện, đặt dưới cửa sổ sáng. Mặt đá khô dần, nhưng vẫn giữ bóng mái ngói như một nét mực xanh dịu.', gains: ['renown'], check: { attr: 'war', level: 'easy' }, failVi: 'Rêu trơn khiến nghiên suýt tuột khỏi tay. Ngươi đặt nó lại an toàn trên bậc thấp.' },
+      { label: 'Đợi giọt mưa cuối', hintVi: 'Tôn trọng nhịp tự nhiên của sân chùa.', okVi: 'Ngươi cùng cô bé ngồi dưới mái hiên. Giọt nước cuối rơi vào nghiên, làm bóng mái ngói tan thành vòng tròn nhỏ; vị sư già mỉm cười rồi mới đem đá vào trong.', gains: ['rest', 'mercy'] }
+    ] },
+    { code: 'mist_hidden_lighthouse_bell_at_old_harbor', titleVi: 'Chuông mù sương nơi cổ cảng', cityId: 145, textVi: 'Lôi Nhai Cổ Cảng chìm trong màn sương mỏng, chiếc chuông dẫn thuyền bỗng ngân dù gió đã lặng. Người gác bến định khóa chuông để khỏi làm khách lo; một ngư phủ già nói âm thanh ấy báo luồng nước đổi chiều. Dưới chân cột, dây chuông ướt đẫm nhưng không hề có dấu tay.', choices: [
+      { label: 'Theo nhịp chuông ra bến', hintVi: 'Kiểm tra luồng nước khi sương còn dày.', okVi: 'Ngươi men theo tiếng ngân, nhận ra dòng chảy đang xoay nhẹ quanh cọc đá. Người gác bến đổi vị trí đèn dẫn đường, giúp chiếc thuyền ngoài khơi tránh được vùng nước xoáy.', gains: ['insight'], check: { attr: 'lck', level: 'normal' }, failVi: 'Sương dày khiến ngươi lạc khỏi lối bến. Người gác vẫn nghe chuông và tạm giữ thuyền ngoài khơi.' },
+      { label: 'Để chuông tự ngân', hintVi: 'Giữ tín hiệu cổ cho người quen mặt nước.', okVi: 'Ngươi xin người gác chưa khóa chuông. Ngư phủ già lắng nhịp âm, gọi thuyền ngoài khơi chờ thêm một canh; khi sương tan, tiếng chuông cũng lặng.', gains: ['mercy', 'rest'] }
+    ] },
   ],
   traces: [
     { code: 'mist_hidden_lamp_through_clouds', titleVi: 'Ánh Đèn Qua Mây', toCityId: 78, clueVi: 'Trên chụp đèn có nét mực nhỏ ghi Tuệ Tinh Viên Thành; người hành hương nói nơi ấy có đài quan sát từng nhận tín hiệu từ những ngọn đèn dẫn thuyền.', arriveVi: 'Đến Tuệ Tinh Viên Thành, ngươi thấy một mái đài tròn phủ bụi sao và chiếc chụp đèn được đặt cạnh bản vẽ đường mây. Người giữ đài nhận ra cách buộc dây từ Thần Sơn, còn bản vẽ nơi này chỉ ra rằng các ngọn đèn từng cùng báo sương cho thuyền ở Vụ Ẩn. Hai miền xa nhau hóa ra đã cùng gìn giữ một lối về.', relic: 'mist_hidden_cloud_amber_shard' },
@@ -106,6 +114,8 @@ export default {
     'Gió chiều lùa qua những viên đá sáng của {place}; ngươi nghe mùi muối thoảng qua giữa rừng thông.',
     'Trên mái ngói vàng ở {place}, vài giọt mưa đọng thành hạt trong veo rồi trượt xuống như giọt mực.',
     'Người qua đường khẽ nhường nhau dưới hiên {place}; một con chim biển đậu trên cột, nghiêng đầu nghe chuyện.',
-    'Bếp than đâu đó vừa tắt, để lại mùi gỗ thơm quanh {place}; sương đêm chậm rãi phủ lên mặt đá.'
+    'Bếp than đâu đó vừa tắt, để lại mùi gỗ thơm quanh {place}; sương đêm chậm rãi phủ lên mặt đá.',
+    'Mùi rêu ẩm lan qua bậc đá ở {place}; một giọt mưa đọng trên mái ngói cũ.',
+    'Chuông bến vọng trong sương tại {place}, ngân chậm như nhịp sóng chạm chân cầu.'
   ]
 };

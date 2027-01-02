@@ -48,7 +48,15 @@ export default {
     { code: 'star_sands_scent_against_the_wind', titleVi: 'Mùi hương đi ngược gió', cityId: 80, textVi: 'Bên Quảng Trường Cát, một lư hương nhỏ tỏa khói ngược chiều gió, dẫn người qua đường tới quầy hàng của một bà lão đang đóng cửa. Bà nói hương ấy là lời hẹn của người bạn đời đã mất tích trong chuyến vượt cát, nhưng thương nhân trẻ muốn mua lư để thử tìm đường tới mạch nước. Ngươi ngửi thấy mùi gỗ ấm lẫn vị muối biển.', choices: [
       { label: 'Theo khói tới đài', hintVi: 'Bà lão phải buông lời hẹn, đổi lại lư hương giúp ích cho nhiều người.', okVi: 'Ngươi mang lư tới Đài Thiên Văn Cổ. Khói dừng ở vết khắc hướng về một giếng cạn; thương nhân nhận lời dò mạch, còn bà lão đặt nén hương cuối bên chân đài.', gains: ['insight'], trace: 'star_sands_smoke_on_ice_mirror' },
       { label: 'Giữ lư cho bà', hintVi: 'Một cuộc hẹn được trân trọng, người đi đường tiếp tục khát.', okVi: 'Ngươi giúp bà lão cất lư vào khăn và ngồi nghe chuyện chuyến vượt cát năm xưa. Bà bình tâm hơn, rồi chỉ cho ngươi lối tìm người đưa tin qua miền băng.', gains: ['mercy'], trace: 'star_sands_message_across_monsoon' }
-    ] }
+    ] },
+    { code: 'star_sands_wind_carved_guest_book', titleVi: 'Sổ khách bị gió khắc', cityId: 156, textVi: 'Phong Thực Cổ Trại giữ một cuốn sổ khách dưới mái đá. Gió cát phủ lên trang giấy, để lại những đường cong như chữ viết. Trưởng trại muốn lau sạch để ghi tên đoàn mới; một thiếu niên lữ hành xin giữ nguyên vì nét gió giống bản đồ quê nhà.', choices: [
+      { label: 'Chép lại nét gió', hintVi: 'Giữ dấu vết trước khi trang sổ được lau sạch.', okVi: 'Ngươi dùng giấy mỏng in lại những đường cát. Thiếu niên nhận ra đó là hướng của một khe nước cũ, còn trưởng trại dành trang kế tiếp cho đoàn khách mới.', gains: ['insight', 'renown'] },
+      { label: 'Để gió viết tiếp', hintVi: 'Tôn trọng cuốn sổ như một mặt cát sống.', okVi: 'Ngươi khép bìa sổ và đặt nó sâu hơn dưới mái đá. Trưởng trại ghi tên đoàn mới ở trang sau, để nét gió tiếp tục nằm yên như ký ức không lời.', gains: ['rest'], check: { attr: 'pol', level: 'easy' }, failVi: 'Cát lọt vào gáy sổ khi ngươi khép bìa. Trưởng trại phủ thêm vải, giữ nguyên những nét còn đọc được.' }
+    ] },
+    { code: 'star_sands_moon_reflection_in_old_well', titleVi: 'Trăng nằm trong giếng cũ', cityId: 157, textVi: 'Nguyệt Tỉnh Sa Trấn có chiếc giếng cạn chỉ phản chiếu trăng vào những đêm không mây. Một người thợ đào muốn lấp giếng để dựng kho; bà bán nước bảo tiếng vọng dưới đáy giúp khách lạc đường nhớ lối về. Trên thành giếng còn một vệt sáng mảnh như sợi chỉ bạc.', choices: [
+      { label: 'Thả dây dò đáy', hintVi: 'Biết giếng sâu đến đâu trước khi quyết định.', okVi: 'Dây chạm vào lớp cát mịn, không gặp nước hay hốc sâu. Người thợ hiểu có thể dựng kho cách miệng giếng, còn bà bán nước giữ lại một vành đá làm chỗ soi trăng.', gains: ['insight'], check: { attr: 'int', level: 'normal' }, failVi: 'Dây mắc vào khe thành giếng, không thể đo chính xác. Hai người đồng ý chờ thợ lành nghề đến xem.' },
+      { label: 'Giữ giếng làm dấu đường', hintVi: 'Để ánh trăng tiếp tục dẫn khách qua đêm.', okVi: 'Ngươi cùng bà bán nước quét sạch cát quanh miệng giếng. Dưới trăng, vệt bạc hiện rõ hơn, và người thợ chuyển kho sang nền đất cao bên cạnh.', gains: ['mercy', 'renown'] }
+    ] },
   ],
   traces: [
     { code: 'star_sands_smoke_on_ice_mirror', titleVi: 'Dấu khói trên gương băng', toCityId: 62, clueVi: 'Vết khắc trên chân đài nhắc tới Băng Kính Linh Hồ Trấn, nơi mặt hồ đóng băng trong như kính. Một người giữ giếng từng mang tới đó cách đọc mạch nước ẩn dưới cát.', arriveVi: 'Tới Băng Kính Linh Hồ Trấn, ngươi gặp người dò nước đang ép tai lên lớp băng, tìm tiếng chảy bên dưới. Vết khắc từ đài sa mạc khiến ông nhận ra cùng một dòng linh mạch bị cát và băng che lấp. Hai người dùng khói hương cùng tiếng gõ để đánh dấu nhánh nước, rồi để lại bản đồ cho khách đường xa.', relic: 'star_sands_guest_star_shard' },
@@ -106,6 +114,8 @@ export default {
     'Một con thằn lằn cát băng ngang {place}, dừng dưới bóng ngươi như thể cũng muốn tránh cái nóng đang rút khỏi mặt đường.',
     'Ở {place}, khói hương quấn thành sợi mảnh, thoảng qua rồi tan khi cơn gió mùa đổi hướng.',
     'Ngươi nghe tiếng guốc gỗ nhịp chậm tại {place}; người qua đường nhường nhau một lối hẹp mà chẳng cần lời.',
-    'Trăng non rọi lên tường đất ở {place}, khiến những vết xước cũ trông như dòng chữ chưa ai đọc hết.'
+    'Trăng non rọi lên tường đất ở {place}, khiến những vết xước cũ trông như dòng chữ chưa ai đọc hết.',
+    'Gió cát khẽ phủ lối quanh {place}, mang theo mùi đá ấm và tiếng vải lều rung.',
+    'Ánh trăng nằm trên vành giếng ở {place}; cát mịn lấp lánh như bụi sao rơi.'
   ]
 };

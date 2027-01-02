@@ -48,7 +48,15 @@ export default {
     { code: 'myriad_isles_conch_calling_the_tide', cityId: 75, titleVi: 'Vỏ ốc gọi con nước', textVi: 'Trên một doi cát giữa các đảo, chiếc vỏ ốc của người vá lưới cứ ngân lên trước khi thủy triều đổi. Đám trẻ muốn thổi nó làm hiệu gọi thuyền, còn bà lão nhặt ốc xin giữ yên vì âm thanh ấy từng dẫn đường cho chồng bà về bến. Ngươi nhận ra vỏ ốc đang mắc trong khe đá, nơi mỗi đợt sóng ép không khí qua miệng vỏ.', choices: [
       { label: 'Gỡ vỏ khỏi khe đá', hintVi: 'Giữ vật kỷ niệm, tiếng gọi con nước sẽ lặng đi.', okVi: 'Ngươi cẩn thận nhấc vỏ ốc khỏi khe. Bà lão ôm nó trong khăn, còn đám trẻ dùng một chiếc tù và khác để gọi thuyền; bãi cát thôi vang tiếng lạ.', gains: ['mercy'], check: { attr: 'wil', level: 'easy' }, failVi: 'Khe đá giữ chặt vỏ ốc, ngươi đành dừng tay trước khi nó nứt. Bà lão hẹn quay lại khi nước xuống, đám trẻ ngồi nghe tiếng sóng thay lời gọi.' },
       { label: 'Để vỏ ốc ngân lên', hintVi: 'Giữ lời nhắc của người xưa, trẻ nhỏ phải chờ lượt.', okVi: 'Ngươi dặn đám trẻ không chạm vào vỏ ốc, rồi cùng bà lão ngồi nghe tiếng nước đi qua. Khi triều đổi, âm ngân lắng xuống; bà kể thêm một chuyện về chuyến thuyền đã trở về.', gains: ['rest'] }
-    ] }
+    ] },
+    { code: 'myriad_isles_rain_letter_under_red_roots', titleVi: 'Thư mưa dưới rễ đỏ', cityId: 163, textVi: 'Ở Hồng Thụ Thủy Trấn, một lá thư mắc giữa rễ cây ngập nước, nét mực chỉ còn loang thành những vệt xanh. Người đưa thư muốn hong nó trên lửa; bà lái đò bảo giấy đã mang lời nhắn của người đi xa, nên hãy để nước tự trả về bờ.', choices: [
+      { label: 'Hong thư bên bếp', hintVi: 'Cứu lấy nét chữ còn lại, dù hơi nóng có thể làm giấy giòn.', okVi: 'Ngươi trải thư trên nia tre cách bếp một khoảng. Mực hiện ra vài chữ nhắc người nhận giữ sức khỏe; bà lái đò đọc chậm từng nét rồi gửi lời hồi âm theo chuyến thuyền sau.', gains: ['insight', 'mercy'] },
+      { label: 'Gửi thư theo dòng', hintVi: 'Tin dòng nước sẽ tìm được người gửi.', okVi: 'Ngươi đặt thư vào chiếc thuyền lá và thả ở mép lạch. Nó trôi êm qua rễ đỏ, không chìm, như mang theo phần lời chưa kịp viết.', gains: ['rest'], check: { attr: 'wil', level: 'easy' }, failVi: 'Một đợt sóng nhỏ làm thuyền lá lật úp. Ngươi vớt thư lên, đặt dưới mái hiên cho khô.' }
+    ] },
+    { code: 'myriad_isles_feather_lantern_on_bird_isle', titleVi: 'Đèn lông trên đảo chim', cityId: 164, textVi: 'Thiên Điểu Linh Đảo chìm trong sương sáng, chỉ nghe tiếng cánh chạm nhau trên vòm cây. Một chiếc đèn lông mắc ở mỏm đá, bên trong còn ánh lửa xanh. Người canh đảo muốn mang nó về tháp; đám chim non lại tụ quanh, tưởng đó là bình minh lạc đường.', choices: [
+      { label: 'Đưa đèn về tháp', hintVi: 'Giữ ngọn lửa khỏi gió biển, có thể làm đàn chim tan ổ.', okVi: 'Ngươi che đèn bằng áo choàng và mang về tháp. Người canh đảo hạ ánh lửa xuống, để chim non thôi đuổi theo bóng sáng và trở lại tổ.', gains: ['renown'], check: { attr: 'con', level: 'normal' }, failVi: 'Gió biển làm lửa chao nghiêng, ngươi đành đặt đèn xuống nơi khuất gió cho đến khi sương tan.' },
+      { label: 'Dập lửa bên mỏm đá', hintVi: 'Trả bầu trời về bóng tối dịu dàng của đàn chim.', okVi: 'Ngươi dùng cát ẩm phủ lên tim đèn. Ánh xanh tắt không khói, đàn chim khép cánh trên cành, còn chiếc vỏ lông được giữ lại làm dấu cho người canh đảo.', gains: ['mercy', 'insight'] }
+    ] },
   ],
   traces: [
     { code: 'myriad_isles_bell_following_the_star', titleVi: 'Tiếng chuông theo sao', toCityId: 78, clueVi: 'Trong lòng quả chuông gạch có một nét khắc chỉ rõ Tuệ Tinh Viên Thành. Người thợ bảo tiếng ngân của nó chỉ trọn vẹn khi hướng về nơi người xem sao ghi chép những vật rơi từ trời.', arriveVi: 'Đến Tuệ Tinh Viên Thành, ngươi tìm thấy chiếc giá đồng không treo chuông mà treo một bản đồ sao cũ. Khi đặt mảnh gạch cạnh giá, âm ngân dịu vang lên, khiến những người quan sát nhận ra một vệt sáng đã nhiều lần đi qua Nam Minh. Họ gửi lại bản chép đường sao cho người giữ tháp, nối tiếng chuông gạch với những đêm trời trong của hai miền.', relic: 'myriad_isles_brick_that_hears_bells' },
@@ -106,6 +114,8 @@ export default {
     'Tại {place}, hương đinh hương thoảng qua rồi nhường chỗ cho mùi nước biển mằn mặn.',
     'Người bán hàng ở {place} khẽ huýt sáo một khúc ngắn khi thu những tấm phên cuối ngày.',
     'Sương chiều phủ {place}, khiến những mái tháp như đang nổi trên một dòng nước trắng.',
-    'Ở {place}, vài chiếc lá mắc vào dây neo, rung khe khẽ mỗi khi thủy triều ngoài khơi đổi nhịp.'
+    'Ở {place}, vài chiếc lá mắc vào dây neo, rung khe khẽ mỗi khi thủy triều ngoài khơi đổi nhịp.',
+    'Rễ cây đỏ soi bóng nước ở {place}; từng gợn sóng khẽ mang theo mùi mưa và lá non.',
+    'Cánh chim lướt qua sương ở {place}, để lại một tiếng gọi trong trẻo trên mặt biển.'
   ]
 };

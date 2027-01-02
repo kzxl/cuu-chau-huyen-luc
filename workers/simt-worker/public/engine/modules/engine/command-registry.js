@@ -61,6 +61,7 @@ import { buildBreakthroughRitualView, executeBreakthroughRitual } from '../world
 import { executeQiCircuitCommand, previewQiCircuitCommand } from '../qi-circuit.js';
 import { executeRecipeScrollCommand, previewRecipeScrollCommand } from '../recipe-scrolls.js';
 import { executeCampCommand, previewCampCommand } from '../world/camp.js';
+import { executeDynamicNpcCommand, previewDynamicNpcCommand } from '../dynamic-npc-interactions.js';
 
 /** Route order mirrors the engine's historical verb precedence; verbs are disjoint across routes. */
 export const COMMAND_ROUTES = Object.freeze([
@@ -110,6 +111,7 @@ export const COMMAND_ROUTES = Object.freeze([
   { verbs: ['qi_circuit'], handler: 'qi_circuit' },
   { verbs: ['recipe_scroll'], handler: 'recipe_scroll' },
   { verbs: ['camp'], handler: 'camp' },
+  { verbs: ['dyn_npc'], handler: 'dyn_npc' },
 ]);
 
 function verbOf(commandId) {
@@ -560,6 +562,10 @@ export const ENGINE_COMMAND_HANDLERS = Object.freeze({
   camp: {
     preview: (id, { state }) => previewCampCommand(state, id),
     execute: (id, { state }) => executeCampCommand(state, id),
+  },
+  dyn_npc: {
+    preview: (id, { state }) => previewDynamicNpcCommand(state, id),
+    execute: (id, { state }) => executeDynamicNpcCommand(state, id),
   },
 });
 
