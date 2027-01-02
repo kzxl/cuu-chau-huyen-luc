@@ -2,6 +2,19 @@
 
 All notable changes to Cửu Châu Huyền Lục are documented here. This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses semantic versioning.
 
+## [1.7.0] - 2027-01-02
+
+### Added
+- **Overseas World Expansion:** expanded the world to **164 settlements**, **64 mystic realms**, and **11 continents**, with 44 cartography landmarks, scaled dynamic NPC populations, and overseas travellers.
+- **Wave 1–3 Gameplay Expansion:** added interactive dynamic NPCs, overseas quest chains, 8 wild lairs, and stroll lore; maritime Linh Chu upgrades, sea-voyage events, and cross-continent trade contracts; overseas sect branches, continental tournaments, regional events, and an ascension endgame.
+- **UI & Localization:** delivered full `vi`/`en`/`zh` i18n with a start-screen language switcher; Torn-style Hero HUD and Bazaar Shelf with shared `ui-kit`; PoE-style Qi Circuit tree with an undo stack; `@kzxl/zerojs` v0.8.0 integration; 16 bespoke ink-wash mystic-realm and rift-gate artworks; and unified passive/life skills in `self.arts` with direct appraisal learning paths.
+
+### Fixed
+- Restored day-replay determinism (`30×1 === 1×30`) across commissions, rift gates, NPC interactions, and `rngState`.
+- Converted `maritime-trade` and `sect-expansion` `previewCommand` handlers to throw-free descriptions while preserving execution guards; guarded null state in `passive-skills-overview`.
+- Updated stale world counts from `132`/`51` to `164`/`64` across HTML and all three locales.
+- Added seven missing JavaScript modules and modals to the `index.html` import map, unified at `?v=87`, and added DOM null guards in `app.js`.
+
 ## [1.6.0] - 2027-01-02
 
 ### Added
