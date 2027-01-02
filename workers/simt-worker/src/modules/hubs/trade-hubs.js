@@ -172,6 +172,21 @@ export function renderBazaarHub(state) {
   const goods = market.sections[0];
   const itemIdOf = (r) => Number(r.key.slice(5));
   const cellOf = (r, column) => r.cells[goods.columns.indexOf(column)];
+  const shelfMeta = (itemId, side) => {
+    const item = findItem(itemId) ?? {};
+    const price = getCityItemPrice(state, city.id, item);
+    const unitPrice = Math.max(0, Math.trunc(Number(side === 'buy' ? price.buyPrice : price.sellPrice) || 0));
+    const basePrice = Math.max(0, Math.trunc(Math.round(Number(item.basePrice) || unitPrice)));
+    const ownedQty = Math.max(0, Math.trunc(Number(state.bag?.[city.id]?.[itemId]) || 0));
+    const specialtyNames = String(city.specialtyVi ?? '').split(/[&、·]/).map((name) => name.trim()).filter(Boolean);
+    return {
+      itemId, itemCode: item.code ?? '', category: item.category ?? '', categoryLabelVi: CATEGORY_VI[item.category] ?? '',
+      rarity: item.rarity ?? 'common', unitPrice, basePrice,
+      priceDeltaPct: Math.round(((unitPrice - basePrice) / Math.max(1, basePrice)) * 100), ownedQty,
+      isSpecialty: Boolean(specialtyNames.some((name) => `${item.nameVi ?? ''} ${item.descVi ?? ''}`.includes(name)) || item.originCityIds?.includes(city.id)),
+      canAfford: side === 'sell' || (state.ledger?.liquid ?? 0) >= unitPrice,
+    };
+  };
   let shownCount = 0;
   const buyRows = goods.rows.filter((r) => r.commands.some((c) => c.id === `buy:${itemIdOf(r)}`)).map((r) => {
     const itemId = itemIdOf(r);
@@ -186,6 +201,7 @@ export function renderBazaarHub(state) {
       flag: isCheap ? { text: 'Giá hời', tone: 'good' } : null,
       isMuted: !buy.isQuick,
       isMore: !isShown,
+      ...shelfMeta(itemId, 'buy'),
     };
   });
   const sellRows = goods.rows.filter((r) => r.tags.includes('owned')).map((r) => {
@@ -202,6 +218,7 @@ export function renderBazaarHub(state) {
         ...(isStallOpen ? [{ id: `list:${itemId}`, label: 'Bày sạp', kind: 'Secondary', requiresQuantity: true, hasPreview: true, cost: 'Bán dần, +12%' }] : []),
       ],
       isMuted: false,
+      ...shelfMeta(itemId, 'sell'),
     };
   });
 
@@ -304,6 +321,20 @@ export function renderBazaarHub(state) {
     metrics: [], // the status line carries the local price level
     alerts: [],
     vendor: marketVendor(state),
+    bazaarMeta: {
+      cityNameVi: city?.nameVi ?? '',
+      priceDeltaPct: Math.round(((city?.priceFactorPermille ?? 1000) - 1000) / 10),
+      policyLabelVi: cityPolicy.labelVi,
+      isShocked: Boolean(isShocked),
+      shockReasonVi: isShocked ? String(shock.reasonVi || '') : '',
+      liquidCash: Math.round(Number(state.ledger?.liquid) || 0),
+      isStallOpen,
+      quickLinks: [
+        { screenId: 'self.inventory', labelVi: 'Hành Trang' },
+        { screenId: 'trade.estate', labelVi: 'Động Phủ' },
+        { screenId: 'trade.crafts', labelVi: 'Bách Nghệ' },
+      ],
+    },
     commands: stall.commands.map((c) => ({ ...c, counter: 'sell' })),
     sections,
   };
