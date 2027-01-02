@@ -105,8 +105,11 @@ export function createStrollEventModals(shared) {
         }
         rarity.appendChild(document.createTextNode(`${modBadges.rarityVi} (${modBadges.mods.length} mod)`));
         badges.appendChild(rarity);
+        let activeModChip = null;
+        let activeModDetail = null;
         for (const mod of modBadges.mods) {
-          const chip = el('span', 'monster-mod-chip');
+          const chip = el('button', 'monster-mod-chip');
+          chip.type = 'button'; chip.setAttribute('aria-expanded', 'false');
           if (mod.iconCode) {
             const emblem = document.createElement('img');
             emblem.src = siteUrl('assets/icons/mods/' + mod.iconCode + '.webp');
@@ -116,6 +119,14 @@ export function createStrollEventModals(shared) {
           }
           chip.appendChild(document.createTextNode(String(mod.nameVi || '')));
           if (mod.descVi) chip.title = mod.descVi;
+          chip.addEventListener('click', () => {
+            if (activeModChip === chip) { activeModDetail?.remove(); activeModDetail = null; activeModChip = null; chip.setAttribute('aria-expanded', 'false'); return; }
+            activeModChip?.setAttribute('aria-expanded', 'false'); activeModDetail?.remove();
+            activeModChip = chip; chip.setAttribute('aria-expanded', 'true');
+            activeModDetail = el('div', 'monster-mod-detail');
+            activeModDetail.append(el('strong', '', String(mod.nameVi || '')), el('p', '', String(mod.descVi || '')));
+            badges.appendChild(activeModDetail);
+          });
           badges.appendChild(chip);
         }
         if (modBadges.lootLineVi) badges.appendChild(el('span', 'monster-mod-loot', modBadges.lootLineVi));
@@ -163,6 +174,9 @@ export function createStrollEventModals(shared) {
     async function runSessionAction(screenId, commandId, resumeScreenId) {
       if (state.busy) return;
       state.busy = true;
+      choiceWrap.setAttribute('aria-busy', 'true');
+      const actionButtons = [...(dom.modalBody || choiceWrap).querySelectorAll('.session-choice-btn, .session-bag-btn')];
+      actionButtons.forEach((button) => { button.disabled = true; });
       try {
         let nextScreen = screenId;
         let nextCommand = commandId;
@@ -228,6 +242,8 @@ export function createStrollEventModals(shared) {
         toast(err.message, 'error');
       } finally {
         state.busy = false;
+        choiceWrap.removeAttribute('aria-busy');
+        actionButtons.forEach((button) => { button.disabled = false; });
       }
     }
 
