@@ -146,6 +146,22 @@
   }
 }
 
+@media (max-width: 600px) {
+  .hud-status-strip,
+  .hud-mission-pin,
+  .hud-mission-pin-inner { min-width: 0; max-width: 100%; }
+
+  .hud-status-strip,
+  .hud-mission-pin { overflow-x: clip; }
+
+  .hud-status-pill,
+  .hud-mission-go { min-height: 40px; }
+
+  .hud-status-pill { height: auto; }
+
+  .hud-mission-pin { margin-bottom: var(--safe-b, env(safe-area-inset-bottom, 0px)); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hud-status-pill,
   .hud-mission-pin,

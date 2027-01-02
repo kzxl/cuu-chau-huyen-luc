@@ -784,9 +784,36 @@ textarea,
 }
 
 .modal-body {
-  padding: 12px 14px calc(14px + var(--safe-b));
+  gap: 8px;
+  padding: 10px 12px calc(24px + var(--safe-b));
+  scroll-padding-bottom: calc(24px + var(--safe-b));
   overscroll-behavior: contain;
 }
+
+.modal-body > * { flex-shrink: 0; }
+.beat-feed { min-height: 0; max-height: 148px; overflow-y: auto; flex-shrink: 0; margin-bottom: 8px; padding: 6px; }
+.beat-card { padding: 6px 8px; overflow-wrap: anywhere; }
+.session-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.session-metric { padding: 5px 8px; min-width: 0; }
+.metrics-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.metric-box { min-width: 0; max-width: none; }
+.dao-combat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.session-narrative { margin-bottom: 6px; font-size: 12.5px; line-height: 1.4; }
+.foe-sight { padding: 7px 9px; }
+.foe-sight-lines { gap: 3px 8px; font-size: 12px; }
+.session-choice-btn { padding: 8px 10px; min-height: 44px; }
+.session-choices { gap: 6px; }
+.monster-mod-chip { min-height: 36px; padding: 4px 8px; font-size: 12px; max-width: 100%; overflow-wrap: anywhere; }
+.monster-mod-detail { padding: 6px 8px; font-size: 12px; }
+
+.arts-tabbar, .filter-chips { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; gap: 6px; padding-bottom: 2px; }
+.arts-tabbar::-webkit-scrollbar, .filter-chips::-webkit-scrollbar { display: none; }
+.arts-tab, .filter-chip { flex: 0 0 auto; min-height: 40px; white-space: nowrap; }
+.section-fold-summary { min-height: 44px; overflow-wrap: anywhere; }
+.trade-workspace-grid { grid-template-columns: 1fr; gap: 10px; min-width: 0; }
+.poe-build-strip, .clash-mod-strip, .dao-equipped-skills { gap: 5px; }
+.poe-build-chip, .clash-mod-chip, .dao-skill-chip { max-width: 100%; overflow-wrap: anywhere; }
+.dao-upgrade-hint { flex-wrap: wrap; gap: 6px; }
 
 .modal-body > .btn,
 .session-choice-btn,
