@@ -1,4 +1,5 @@
 import { stripDiacritics } from '@kzxl/zerojs/text';
+import { createSearchIndex } from '@kzxl/zerojs/search';
 import { bustPortrait, creatureArt, el, isCompactLayout, leaderRow, portrait } from './dom-utils.js';
 import { siteUrl } from './site-url.js';
 import { renderQiCircuitPanel } from './qi-circuit-panel.js';
@@ -142,6 +143,7 @@ export class ScreenRenderer {
     this.qty = 1;
     this.previewSeq = 0;
     this.rowHaystackCache = new WeakMap();
+    this.rowSearchCache = new WeakMap();
     this.openDisclosures = new Map(); // key -> whether the player left it open
     this.groupBy = null;
     this.openSlotKey = null; // equipment slot whose details are open
@@ -636,30 +638,62 @@ export class ScreenRenderer {
 
   filterRows(rows) {
     const out = [];
+    if (!this.query) {
+      rows.forEach((row, origIdx) => {
+        if (this.activeChip !== 'all') {
+          const tags = Array.isArray(row.tags) ? row.tags : [];
+          if (!tags.includes(this.activeChip)) return;
+        }
+        out.push({ row, origIdx });
+      });
+      return out;
+    }
+
+    let searchIdx = this.rowSearchCache.get(rows);
+    if (!searchIdx) {
+      searchIdx = createSearchIndex({ maxDocs: Math.max(64, rows.length + 16), minGram: 2, maxGram: 3 });
+      rows.forEach((row, origIdx) => {
+        let haystack = this.rowHaystackCache.get(row);
+        if (haystack === undefined) {
+          haystack = stripDiacritics([
+            row.title || '',
+            row.subtitle || '',
+            ...(row.cells || []),
+            ...(row.details || []).map((d) => `${d.label} ${d.value}`),
+          ].join(' ')).toLowerCase();
+          this.rowHaystackCache.set(row, haystack);
+        }
+        searchIdx.add(origIdx, haystack);
+      });
+      this.rowSearchCache.set(rows, searchIdx);
+    }
+
+    const scoreByIdx = new Map();
+    if (this.query.length >= 2) {
+      for (const hit of searchIdx.search(this.query, { limit: rows.length, fuzzyFallback: true })) {
+        scoreByIdx.set(Number(hit.id), hit.score);
+      }
+    }
+
+    const matched = [];
     rows.forEach((row, origIdx) => {
       if (this.activeChip !== 'all') {
         const tags = Array.isArray(row.tags) ? row.tags : [];
         if (!tags.includes(this.activeChip)) return;
       }
-      if (!this.query) {
-        out.push({ row, origIdx });
-        return;
-      }
-      let haystack = this.rowHaystackCache.get(row);
-      if (haystack === undefined) {
-        haystack = stripDiacritics([
-          row.title || '',
-          row.subtitle || '',
-          ...(row.cells || []),
-          ...(row.details || []).map((d) => `${d.label} ${d.value}`)
-        ].join(' ')).toLowerCase();
-        this.rowHaystackCache.set(row, haystack);
-      }
-      if (haystack.includes(this.query)) {
-        out.push({ row, origIdx });
-      }
+      const haystack = this.rowHaystackCache.get(row) ?? stripDiacritics([
+        row.title || '',
+        row.subtitle || '',
+        ...(row.cells || []),
+        ...(row.details || []).map((d) => `${d.label} ${d.value}`),
+      ].join(' ')).toLowerCase();
+      this.rowHaystackCache.set(row, haystack);
+      const exactHit = haystack.includes(this.query);
+      const score = scoreByIdx.get(origIdx) ?? (exactHit ? 1 : 0);
+      if (exactHit || score > 0) matched.push({ row, origIdx, score: exactHit ? score + 10 : score });
     });
-    return out;
+    matched.sort((a, b) => b.score - a.score || a.origIdx - b.origIdx);
+    return matched.map(({ row, origIdx }) => ({ row, origIdx }));
   }
 
   /** Bag cells: glyph, rarity wash, and stack count. Empty cells show the carry room still free. */

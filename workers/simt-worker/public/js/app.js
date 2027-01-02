@@ -19,6 +19,7 @@ import { buildClashTurns, clashBeatTiming, clashLogEntry, clashPace, normalizeCl
 import { attachTip, helpButton } from './screen-sections.js';
 import { deltaParts } from './delta-chips.js';
 import { renderHudStatusStrip, renderHudMissionPin, formatVitalRateTag } from './hud-torn.js';
+import { uiEvents } from './ui-kit.js';
 import { applyDomTranslations, getLocale, resolveLocale, setLocale, t, tr, translateNavLabel, translateScreenHeading } from '../engine/core/i18n.js';
 
 const ambience = createAmbienceController();
@@ -125,6 +126,7 @@ async function changeLocale(rawLocale) {
   return locale;
 }
 globalThis.addEventListener?.('simt:locale-changed', (event) => { void changeLocale(event.detail?.locale ?? event.detail ?? bootLocale); });
+uiEvents.on('locale-changed', (locale) => { void changeLocale(locale); });
 applySettings(state.settings);
 
 const dom = {

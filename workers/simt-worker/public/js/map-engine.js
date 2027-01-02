@@ -4,6 +4,7 @@
  */
 import { clamp } from '@kzxl/zerojs/math';
 import { createCamera2D, sampleCatmullRom } from '@kzxl/zerojs/geom';
+import { createSpatialHash } from '@kzxl/zerojs/spatial';
 import { isCompactLayout } from './dom-utils.js';
 import { POINTER_RADIUS, collectMapEvents } from './map-events.js';
 import { HOME_SHIFT, boundsOf, buildGeography, clipRing, isInside, mulberry32 } from './map-geography.js';
@@ -139,6 +140,8 @@ export class MapEngine {
     this.hitGates = [];
     this.hitWildLairs = [];
     this.hitWildSites = [];
+    this.hitIndex = createSpatialHash({ cellSize: 56 });
+    this.hitEntries = [];
     this.hitTravellers = [];
 
     this.cityById = new Map();
@@ -610,7 +613,47 @@ export class MapEngine {
     this.requestRender();
   }
 
+  rebuildHitIndex() {
+    this.hitIndex.clear();
+    this.hitEntries = [];
+    const add = (kind, data, sx, sy, radius, box = null) => {
+      const id = this.hitEntries.length;
+      this.hitEntries.push({ kind, data, sx, sy, radius, box });
+      this.hitIndex.insert(id, sx, sy, radius);
+    };
+    for (const e of this.hitPointers) add('event', e.event, e.sx, e.sy, POINTER_RADIUS + 6);
+    if (this.showMystic) {
+      for (const g of this.hitGates) add('gate', g.gate, g.sx, g.sy, g.radius);
+      for (const wl of this.hitWildLairs) add('wildLair', wl.lair, wl.sx, wl.sy, wl.radius);
+      for (const r of this.hitRealms) add('realm', r.realm, r.sx, r.sy, r.radius);
+    }
+    for (const s of this.hitWildSites) add('wildSite', s.city, s.sx, s.sy, s.radius);
+    for (const c of this.hitCities) add('city', c.city, c.sx, c.sy, 17, c.box || null);
+    if (this.showTravellers) {
+      for (const t of this.hitTravellers) add('traveller', t.traveller, t.sx, t.sy, 13);
+    }
+  }
+
   hitTest(sx, sy) {
+    if (this.hitEntries.length) {
+      const priority = { event: 0, gate: 1, wildLair: 2, realm: 3, wildSite: 4, city: 5, traveller: 6 };
+      const candidates = this.hitIndex.queryRadius(sx, sy, 28);
+      let best = null;
+      let bestRank = Infinity;
+      let bestIdx = -1;
+      for (const id of candidates) {
+        const entry = this.hitEntries[id];
+        if (!entry) continue;
+        const rank = priority[entry.kind] ?? 9;
+        if (rank > bestRank || (rank === bestRank && id < bestIdx)) continue;
+        if (Math.hypot(sx - entry.sx, sy - entry.sy) <= entry.radius) {
+          best = entry;
+          bestRank = rank;
+          bestIdx = id;
+        }
+      }
+      if (best) return { kind: best.kind, data: best.data };
+    }
     const pointer = this.hitPointers.find((e) => Math.hypot(sx - e.sx, sy - e.sy) <= POINTER_RADIUS + 6);
     if (pointer) return { kind: 'event', data: pointer.event };
     if (this.showMystic) {
@@ -649,6 +692,21 @@ export class MapEngine {
 
   /** Fingers miss small pins: picks the closest selectable marker within `radius` screen pixels. */
   hitTestNearest(sx, sy, radius) {
+    if (this.hitEntries.length) {
+      const candidates = this.hitIndex.queryRadius(sx, sy, radius);
+      let best = null;
+      let bestDist = radius;
+      for (const id of candidates) {
+        const entry = this.hitEntries[id];
+        if (!entry || entry.kind === 'event' || entry.kind === 'traveller') continue;
+        const d = Math.hypot(sx - entry.sx, sy - entry.sy);
+        if (d < bestDist) {
+          bestDist = d;
+          best = { kind: entry.kind, data: entry.data };
+        }
+      }
+      return best;
+    }
     let best = null;
     let bestDist = radius;
     const consider = (list, kind, key) => {
@@ -772,6 +830,7 @@ export class MapEngine {
         this.drawWildSitesScreen(ctx, p);
         this.drawCitiesScreen(ctx, p);
         this.drawEventPointers(ctx, p);
+        this.rebuildHitIndex();
       }
     } finally {
       this.frameCenterShift = null;

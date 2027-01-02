@@ -1,13 +1,136 @@
-.abode-diorama{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:var(--radius-md);align-items:center}
-.abode-diorama-tile{display:flex;min-height:140px;flex-direction:column;align-items:center;justify-content:center;gap:.5rem;padding:.75rem;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface-elevated);color:var(--ink);text-align:center}
-.abode-diorama-title{margin:0;font:600 1rem serif}
-.abode-spiritfieldplots{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}.is-plot{aspect-ratio:1;border-radius:var(--radius-md);background:linear-gradient(145deg,var(--surface-sunk),var(--surface-elevated))}
-.is-ripe{border-color:var(--jade);box-shadow:0 0 18px var(--jade-soft)}.abode-plot-stage{color:var(--ink-secondary)}
-.is-medallion{border-radius:50%;aspect-ratio:1;border-color:var(--gold);background:radial-gradient(circle,var(--amber-soft),var(--surface-elevated) 68%)}
-.abode-gauge-value{font:700 1rem serif;color:var(--jade)}.abode-gauge-caption,.abode-disc-status{color:var(--ink-muted)}
-.is-disc{border-radius:50%;aspect-ratio:1;border:3px solid var(--border-strong)}.is-disc.is-active{border-color:var(--jade);box-shadow:inset 0 0 0 5px var(--jade-soft)}.abode-disc-stock{font:700 1.4rem serif;color:var(--gold)}
-.abode-diorama-action{min-height:44px;padding:.5rem .75rem;border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink);cursor:pointer}.abode-diorama-action.is-harvest{background:var(--jade);color:var(--surface-elevated)}.abode-diorama-action:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-@media(max-width:600px){.abode-diorama{grid-template-columns:repeat(2,minmax(0,1fr))}.abode-diorama-action{min-height:44px}}
-@media(prefers-reduced-motion:reduce){.abode-diorama-tile,.abode-diorama-action{scroll-behavior:auto;transition:none}}
+/* Abode diorama cards: rectangular ui-card layout with circular ink medallions. */
 
+.abode-diorama {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 0.65rem;
+  align-items: stretch;
+}
 
+.abode-spiritfieldplots {
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+}
+
+.abode-diorama-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+  color: var(--ink);
+  text-align: left;
+}
+
+.abode-diorama-tile.is-ripe,
+.abode-diorama-tile.is-active {
+  border-color: var(--jade);
+}
+
+.abode-disc-head {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.abode-disc-emblem,
+.abode-vein-emblem {
+  display: grid;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface-sunk);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.abode-vein-emblem {
+  border-color: var(--jade);
+  background: var(--jade-soft);
+  color: var(--jade);
+}
+
+.is-disc.is-active .abode-disc-emblem {
+  border-color: var(--jade);
+  background: var(--jade-soft);
+  color: var(--jade);
+}
+
+.abode-diorama-title {
+  margin: 0;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.abode-disc-stock,
+.abode-gauge-value {
+  margin-inline-start: auto;
+  flex: 0 0 auto;
+}
+
+.abode-disc-status,
+.abode-gauge-caption,
+.abode-plot-stage {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--ink-secondary);
+}
+
+.abode-diorama-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: auto;
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--border);
+}
+
+.abode-diorama-action {
+  flex: 1 1 auto;
+  min-height: 36px;
+}
+
+.abode-diorama-action.is-harvest {
+  border-color: var(--jade);
+  background: var(--jade);
+  color: var(--surface-elevated);
+}
+
+.abode-diorama-action:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  .abode-diorama {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .abode-spiritfieldplots {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .abode-diorama-action {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .abode-diorama-tile,
+  .abode-diorama-action {
+    scroll-behavior: auto;
+    transition: none;
+  }
+}

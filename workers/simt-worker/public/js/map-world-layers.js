@@ -4,6 +4,7 @@
  */
 import { clamp } from '@kzxl/zerojs/math';
 import { lerp, sampleCatmullRom } from '@kzxl/zerojs/geom';
+import { parseHexColor, unpackRgba } from '@kzxl/zerojs/color';
 import { boundsOf, isInside, makePatchNoise, mulberry32 } from './map-geography.js';
 
 export const CONTINENT_LABEL_ZOOM = 0.3;
@@ -39,20 +40,11 @@ export function parseRgb(colorStr) {
   const s = String(colorStr || '').trim();
   if (!s) return null;
   if (s.startsWith('#')) {
-    const raw = s.slice(1);
-    if (raw.length === 3) {
-      return [
-        parseInt(raw[0] + raw[0], 16),
-        parseInt(raw[1] + raw[1], 16),
-        parseInt(raw[2] + raw[2], 16),
-      ];
-    }
-    if (raw.length >= 6) {
-      return [
-        parseInt(raw.slice(0, 2), 16),
-        parseInt(raw.slice(2, 4), 16),
-        parseInt(raw.slice(4, 6), 16),
-      ];
+    try {
+      const { r, g, b } = unpackRgba(parseHexColor(s));
+      return [r, g, b];
+    } catch {
+      return null;
     }
   }
   const m = s.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);

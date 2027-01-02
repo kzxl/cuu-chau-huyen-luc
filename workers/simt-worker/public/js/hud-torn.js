@@ -11,6 +11,13 @@ function safeTone(raw) {
   return SAFE_TONES.has(tone) ? tone : 'neutral';
 }
 
+function formatRateNumber(raw) {
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) return '';
+  if (Number.isInteger(value)) return String(value);
+  return String(Number(value.toFixed(value < 1 ? 2 : 1)));
+}
+
 export function renderHudStatusStrip(container, badges = []) {
   if (!container) return;
   const list = (Array.isArray(badges) ? badges : [])
@@ -70,8 +77,8 @@ export function formatVitalRateTag(kind, hud, locale) {
   switch (kind) {
     case 'exp': {
       if (hud?.cultivation?.canBreakthrough || rates?.expFull) return fullLabel;
-      const expPerDay = Number(rates?.expPerDay);
-      return expPerDay > 0 ? `+${expPerDay}/${dayUnit}` : '';
+      const expText = formatRateNumber(rates?.expPerDay);
+      return expText ? `+${expText}/${dayUnit}` : '';
     }
     case 'pool': {
       const pool = Number(hud?.cultivation?.experiencePoints ?? 0);
@@ -79,15 +86,15 @@ export function formatVitalRateTag(kind, hud, locale) {
     }
     case 'fatigue': {
       if (Number(hud?.fatigue ?? 0) <= 0) return '';
-      const decay = Number(rates?.fatigueDecay ?? 1);
-      return decay > 0 ? `-${decay}/${dayUnit}` : '';
+      const decayText = formatRateNumber(rates?.fatigueDecay ?? 1);
+      return decayText ? `-${decayText}/${dayUnit}` : '';
     }
     case 'stamina': {
       const cur = Number(hud?.stamina ?? 0);
       const max = Math.max(1, Number(hud?.maxStamina ?? 1));
       if (cur >= max) return fullLabel;
-      const regen = Number(rates?.staminaRegen ?? 3);
-      return regen > 0 ? `+${regen}/${dayUnit}` : '';
+      const regenText = formatRateNumber(rates?.staminaRegen ?? 3);
+      return regenText ? `+${regenText}/${dayUnit}` : '';
     }
     default:
       return '';

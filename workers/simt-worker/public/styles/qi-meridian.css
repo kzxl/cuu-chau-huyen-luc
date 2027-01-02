@@ -1,35 +1,522 @@
+/* Path of Exile–style Chu Thiên Khí Đồ passive constellation tree & node inspector. */
+
 .qi-circuit {
   display: grid;
-  grid-template-columns: minmax(18rem, 1fr) minmax(18rem, 1fr);
-  gap: 1rem;
+  grid-template-columns: minmax(0, 1.35fr) minmax(17.5rem, 1fr);
+  gap: 0.85rem;
   color: var(--ink);
 }
-.qi-circuit-head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
-.qi-origin-radios, .qi-kpis, .qi-lane-legend, .qi-picker-actions, .qi-keystones { display: flex; gap: .5rem; flex-wrap: wrap; }
-.qi-origin-seal, .qi-key, .qi-slot, .qi-node, .qi-swap, .qi-temper, .qi-heal, .qi-remove, .qi-tab, .qi-converge-lane {
-  min-height: 44px; border: 1px solid var(--border); border-radius: var(--radius-md);
-  background: var(--surface); color: var(--ink); padding: .55rem .8rem;
+
+.qi-circuit-head {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
 }
-.qi-meridian {
-  position: relative; aspect-ratio: 320 / 400; min-width: 0; margin: 0; overflow: hidden;
-  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-sunk);
+
+.qi-head-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
 }
-.qi-conduit-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.qi-body-aura { fill: var(--surface-elevated); opacity: .62; }
-.qi-conduit { fill: none; stroke: var(--seal); stroke-width: 4; opacity: .52; }
-.qi-xung { stroke: var(--jade); }
-.qi-doc { stroke: var(--amber); }
-.qi-flow-ink { fill: none; stroke: var(--ink-secondary); stroke-width: 2; opacity: .65; animation: qi-flow 1.5s ease-in-out infinite; }
-.qi-relation { fill: none; stroke: var(--border-strong); stroke-width: 2; }
-.qi-relation.is-generate { stroke: var(--jade); }
-.qi-relation.is-clash, .qi-crack { stroke: var(--seal); }
-.qi-dantian, .qi-crown { fill: var(--surface-elevated); stroke: var(--seal); stroke-width: 3; }
-.qi-crown-outer { fill: none; }
-.qi-meridian-points { position: absolute; inset: 0; z-index: 1; }
-.qi-meridian-dantian, .qi-meridian-crown { position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); padding: .15rem .4rem; border-radius: 999px; background: var(--surface-elevated); color: var(--ink-secondary); font-size: .7rem; }
-.qi-meridian-dantian { top: 83%; }
-.qi-meridian-crown { top: 8%; }
-.qi-slot { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%); max-width: 7rem; }
+
+.qi-head-title-group {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.qi-circuit-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+}
+
+.qi-circuit-intro,
+.qi-resonance-line,
+.qi-keystone-note,
+.qi-picker-empty {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--ink-secondary);
+}
+
+.qi-origin {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.qi-origin-label {
+  font-size: 0.82rem;
+  color: var(--ink-secondary);
+}
+
+.qi-origin-radios,
+.qi-kpis,
+.qi-lane-legend,
+.qi-picker-actions,
+.qi-keystones-row,
+.qi-converge-lanes,
+.qi-catalog-tabs {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.qi-kpi-strip {
+  flex: 1 1 14rem;
+}
+
+.qi-origin-seal {
+  min-height: 30px;
+}
+
+.qi-origin-seal.is-active {
+  border-color: var(--seal);
+  box-shadow: inset 0 0 0 1px var(--seal);
+  font-weight: 700;
+}
+
+/* Interactive PoE Passive Tree Stage */
+.qi-tree-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: radial-gradient(circle at 50% 48%, var(--surface-elevated) 0%, var(--surface-sunk) 72%, var(--bg-canvas) 100%);
+  cursor: grab;
+  user-select: none;
+}
+
+.qi-tree-stage.is-dragging {
+  cursor: grabbing;
+}
+
+.qi-tree-controls {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  z-index: 4;
+  display: flex;
+  gap: 0.25rem;
+}
+
+.qi-tree-ctrl {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0 0.45rem;
+  background: var(--surface-elevated);
+}
+
+.qi-tree-world {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 480 / 420;
+  transform-origin: center center;
+  transition: transform 0.16s var(--ease-out);
+}
+
+.qi-conduit-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.qi-body-aura {
+  fill: var(--surface-elevated);
+  opacity: 0.42;
+}
+
+.qi-constellation-ring {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 1;
+  opacity: 0.72;
+}
+
+.qi-conduit {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 3;
+  opacity: 0.45;
+}
+
+.qi-conduit.qi-nham.is-allocated {
+  stroke: var(--seal);
+  stroke-width: 4;
+  opacity: 0.9;
+}
+
+.qi-conduit.qi-xung.is-allocated {
+  stroke: var(--jade);
+  stroke-width: 4;
+  opacity: 0.9;
+}
+
+.qi-conduit.qi-doc.is-allocated {
+  stroke: var(--amber);
+  stroke-width: 4;
+  opacity: 0.9;
+}
+
+.qi-conduit.is-locked {
+  opacity: 0.22;
+}
+
+.qi-keystone-link {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 2;
+  opacity: 0.45;
+}
+
+.qi-keystone-link.is-allocated {
+  stroke: var(--gold);
+  stroke-width: 3.5;
+  opacity: 0.92;
+}
+
+.qi-flow-ink {
+  fill: none;
+  stroke: var(--ink-secondary);
+  stroke-width: 1.8;
+  opacity: 0.5;
+  animation: qi-flow 1.8s ease-in-out infinite;
+}
+
+.qi-relation {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 2;
+  opacity: 0.55;
+}
+
+.qi-relation.is-generate {
+  stroke: var(--jade);
+  opacity: 0.9;
+}
+
+.qi-relation.is-clash,
+.qi-crack {
+  stroke: var(--seal);
+  stroke-width: 2.2;
+}
+
+.qi-dantian {
+  fill: var(--surface-elevated);
+  stroke: var(--seal);
+  stroke-width: 2.5;
+}
+
+.qi-dantian-outer {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 1.4;
+  opacity: 0.7;
+}
+
+.qi-crown {
+  fill: var(--surface-elevated);
+  stroke: var(--gold);
+  stroke-width: 2.5;
+}
+
+.qi-crown-outer {
+  fill: none;
+  stroke: var(--seal);
+  stroke-width: 2;
+}
+
+.qi-meridian-points {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+
+/* Circular PoE Passive Node Sockets */
+.qi-slot {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 2px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface-elevated);
+  color: var(--ink);
+  cursor: pointer;
+  transition: transform 0.16s var(--ease-out), border-color 0.16s var(--ease-out);
+}
+
+.qi-slot.is-empty {
+  border-style: dashed;
+  color: var(--ink-muted);
+}
+
+.qi-slot.is-filled {
+  border-style: solid;
+  border-width: 2.5px;
+}
+
+.qi-slot.is-selected {
+  box-shadow: 0 0 0 3px var(--surface-elevated), 0 0 0 5px var(--seal);
+  z-index: 3;
+}
+
+.qi-slot:hover:not(:disabled) {
+  transform: translate(-50%, -50%) scale(1.06);
+}
+
+.qi-node-glyph {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.qi-node-label {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.15;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.qi-temper-badge,
+.qi-scar-mark {
+  position: absolute;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.qi-temper-badge {
+  top: -8px;
+  right: -10px;
+  background: var(--gold);
+  color: var(--seal-ink);
+}
+
+.qi-scar-mark {
+  bottom: -8px;
+  right: -10px;
+  background: var(--seal);
+  color: var(--seal-ink);
+}
+
+.qi-slot.is-locked {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.qi-slot.is-fresh {
+  animation: qi-ignite 320ms ease-out both;
+}
+
+/* Outer PoE Diamond Keystones */
+.qi-keystone-node {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.qi-keystone-diamond {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  transform: rotate(45deg);
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  transition: border-color 0.16s var(--ease-out), background-color 0.16s var(--ease-out);
+}
+
+.qi-keystone-node.is-active .qi-keystone-diamond {
+  border-color: var(--gold);
+  background: var(--mystic-gold-soft);
+  box-shadow: 0 0 0 2px var(--gold);
+}
+
+.qi-keystone-glyph {
+  transform: rotate(-45deg);
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.qi-keystone-label {
+  margin-top: 10px;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Dantian hub & Heaven Gate crown */
+.qi-meridian-dantian,
+.qi-meridian-crown {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  padding: 2px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.qi-meridian-dantian {
+  top: 85%;
+  cursor: pointer;
+  border-color: var(--seal);
+}
+
+.qi-meridian-crown {
+  top: 3.5%;
+  color: var(--ink-secondary);
+}
+
+.qi-meridian-crown.is-active {
+  border-color: var(--jade);
+  color: var(--jade);
+}
+
+.qi-meridian-crown.is-grand {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.qi-lane-legend {
+  justify-content: center;
+  padding: 0.45rem 0.6rem;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.qi-legend-plaque {
+  font-size: 11px;
+}
+
+/* Right Contextual Inspector */
+.qi-circuit-side {
+  display: grid;
+  align-content: start;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.qi-picker,
+.qi-keystones {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.7rem;
+}
+
+.qi-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.qi-picker-title,
+.qi-keystones-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 0.94rem;
+}
+
+.qi-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.qi-group[hidden] {
+  display: none;
+}
+
+.qi-node {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 0.2rem;
+  padding: 0.45rem 0.55rem;
+  min-height: 44px;
+}
+
+.qi-node-summary {
+  font-size: 11px;
+  color: var(--ink-secondary);
+  line-height: 1.25;
+}
+
+.qi-delta-chips {
+  display: flex;
+  gap: 0.2rem;
+  flex-wrap: wrap;
+}
+
+.qi-teaser {
+  margin: 0;
+  padding: 0.3rem 0.75rem;
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+}
+
+/* Element tints */
 .el-metal { border-color: var(--mystic-gold); background: var(--mystic-gold-soft); }
 .el-wood { border-color: var(--mystic-jade); background: var(--mystic-jade-soft); }
 .el-water { border-color: var(--mystic-azure); background: var(--mystic-azure-soft); }
@@ -37,29 +524,42 @@
 .el-earth { border-color: var(--amber); background: var(--amber-soft); }
 .el-thunder { border-color: var(--mystic-violet); background: var(--mystic-violet-soft); }
 .el-void { border-color: var(--ink-secondary); background: var(--surface-sunk); }
-.qi-temper-badge, .qi-scar-mark { display: block; font-size: .72rem; }
-.qi-slot.is-locked { opacity: .55; }
-.qi-slot.is-fresh { animation: qi-ignite 320ms ease-out both; }
-.qi-lane-legend { justify-content: center; margin-top: .5rem; }
-.qi-lane-name, .qi-legend-plaque { padding: .3rem .55rem; border: 1px solid var(--border-subtle); border-radius: 999px; background: var(--surface-elevated); color: var(--ink-secondary); }
-.qi-picker, .qi-keystones { padding: .75rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
-.qi-group { display: inline-flex; vertical-align: top; flex-direction: column; gap: .4rem; margin: .35rem; }
-.qi-delta-chips { display: flex; gap: .25rem; flex-wrap: wrap; }
-.qi-delta-chip { padding: .12rem .35rem; border-radius: 999px; background: var(--surface-sunk); color: var(--ink-secondary); }
-.qi-circuit :focus-visible, .qi-v2-teasers summary:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
-@keyframes qi-flow { 0%, 100% { opacity: .3; transform: translateY(0); } 50% { opacity: .9; transform: translateY(-2px); } }
-@keyframes qi-ignite { from { opacity: .35; transform: translate(-50%, -50%) scale(.78); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
-@media (max-width: 600px) {
-  .qi-circuit { display: flex; flex-direction: column; gap: .65rem; }
-  .qi-circuit-head { display: contents; }
-  .qi-kpis { order: 0; flex-wrap: nowrap; overflow-x: auto; }
-  .qi-meridian { order: 1; width: 100%; }
-  .qi-origin { order: 2; }
-  .qi-circuit-side { order: 3; }
-  .qi-v2-teasers { order: 4; }
-  .qi-origin-seal, .qi-key, .qi-slot, .qi-node, .qi-swap, .qi-temper, .qi-heal, .qi-remove, .qi-tab, .qi-converge-lane { min-height: 44px; }
-  .qi-lane-legend { justify-content: center; }
+
+.qi-circuit :focus-visible,
+.qi-v2-teasers summary:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: 2px;
 }
+
+@keyframes qi-flow { 0%, 100% { opacity: 0.25; transform: translateY(0); } 50% { opacity: 0.85; transform: translateY(-2px); } }
+@keyframes qi-ignite { from { opacity: 0.35; transform: translate(-50%, -50%) scale(0.78); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+
+@media (max-width: 780px) {
+  .qi-circuit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .qi-tree-ctrl,
+  .qi-origin-seal,
+  .qi-key,
+  .qi-node,
+  .qi-tab,
+  .qi-swap,
+  .qi-temper,
+  .qi-heal,
+  .qi-remove,
+  .qi-converge-lane {
+    min-height: 44px;
+  }
+
+  .qi-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .qi-circuit * { animation: none !important; transition: none !important; }
+  .qi-circuit * {
+    animation: none !important;
+    transition: none !important;
+  }
 }

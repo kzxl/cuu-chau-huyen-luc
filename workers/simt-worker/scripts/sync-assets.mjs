@@ -40,7 +40,7 @@ const REQUIRED_PUBLIC_FILES = [
   '.nojekyll'
 ];
 
-const ZEROJS_VENDOR_MODS = ['math', 'text', 'rng', 'result', 'graph', 'geom', 'async', 'bytes', 'resilience', 'storage', 'collections', 'lazy', 'hash', 'codec'];
+const ZEROJS_VENDOR_MODS = ['math', 'text', 'rng', 'result', 'graph', 'geom', 'async', 'bytes', 'resilience', 'storage', 'collections', 'lazy', 'hash', 'codec', 'spatial', 'noise', 'color', 'search', 'events', 'sync'];
 
 async function exists(filePath) {
   try {

@@ -1,5 +1,8 @@
 /** Canonical reusable sumi-e DOM primitives shared across SimT screens. */
 import { el, portrait } from './dom-utils.js';
+import { createEventBus } from '@kzxl/zerojs/events';
+
+export const uiEvents = createEventBus();
 
 const SAFE_TONES = new Set(['neutral', 'good', 'warn', 'danger', 'gold', 'seal']);
 const VARIANT_CLASS = {
