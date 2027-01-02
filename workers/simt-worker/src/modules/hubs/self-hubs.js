@@ -15,6 +15,7 @@ import { resolvePlayerSect } from '../character/shared.js';
 import { DAO_PATHS, DESTINY_PERKS, HERO_NPCS, SUB_STAGE_NAMES, findDaoPath, findHero, getNpcPersona, getNpcRelations, getReputationTitle, getSpiritRootTier } from '../character-data.js';
 import { findTreasure } from '../treasures.js';
 import { recipeScrollBagRows } from '../recipe-scrolls.js';
+import { computeCombatAffixModifiers } from '../crafting-affixes.js';
 import { allLocalNpcs, localNpcsForCity, playerPortrait, portraitForHero } from '../local-npcs.js';
 import { executeNpcChatCommand, previewNpcChatCommand } from '../npc-dialogue.js';
 import {
@@ -43,6 +44,33 @@ import {
   relicHolders,
 } from '../stroll-lore/index.js';
 import { buildMethodSlots, buildNatalView } from '../gear-loadout.js';
+
+function buildCombatAffixSummary(state) {
+  const mods = computeCombatAffixModifiers(state);
+  const chips = [];
+  const elements = [['kim', 'Kim'], ['mộc', 'Mộc'], ['thủy', 'Thủy'], ['hỏa', 'Hỏa'], ['thổ', 'Thổ'], ['lôi', 'Lôi']];
+  for (const [el, labelVi] of elements) {
+    const n = Math.round(mods.conversions[el] || 0);
+    if (n > 0) chips.push({ iconCode: 'convert_dmg', labelVi: `Vật→${labelVi} ${n}%`, tone: 'accent' });
+  }
+  for (const [el, labelVi] of [...elements, ['hư', 'Hư Không']]) {
+    const n = Math.round(mods.extraDamage[el] || 0);
+    if (n > 0) chips.push({ iconCode: 'extra_dmg', labelVi: `+${n}% ST ${labelVi}`, tone: 'accent' });
+  }
+  for (const [key, labelVi] of [['armorPenBonusPct', 'Xuyên giáp'], ['elemPenBonusPct', 'Xuyên kháng']]) {
+    const n = Math.round(mods[key] || 0);
+    if (n > 0) chips.push({ iconCode: 'nemesis_defense', labelVi: `${labelVi} +${n}%`, tone: 'info' });
+  }
+  for (const [key, labelVi] of [['iiqPct', 'Số lượng'], ['iirPct', 'Phẩm chất']]) {
+    const n = Math.round(mods[key] || 0);
+    if (n > 0) chips.push({ iconCode: 'loot_hoarder', labelVi: `${labelVi} +${n}%`, tone: 'good' });
+  }
+  for (const [key, labelVi] of [['leechHpPct', 'Hấp huyết'], ['qiOnKill', 'Hồi']]) {
+    const n = Math.round(mods[key] || 0);
+    if (n > 0) chips.push({ iconCode: 'loot_hoarder', labelVi: key === 'qiOnKill' ? `${labelVi} +${n} khí/trảm` : `${labelVi} ${n}%`, tone: 'good' });
+  }
+  return { hasAny: chips.length > 0, chips };
+}
 import { getSlotProvenance, formatProvenanceBrief } from '../gear-provenance.js';
 import { constitutionForHero, npcConstitutionDetails, npcConstitutionLabel, playerConstitutionView } from '../constitutions.js';
 import { activeMeal } from '../cooking-data.js';
@@ -213,6 +241,7 @@ function buildCharacterSheet(state, ctx) {
   if (canBreakthrough) notices.push({ text: `Tu vi đã viên mãn. Dự kiến độ kiếp ${forecast.projectedQuality}.`, tone: 'info' });
 
   return {
+    combatAffixSummary: buildCombatAffixSummary(state),
     name: state.player?.name || 'Đạo thân',
     honorific: state.player?.honorificVi || 'Đạo Hữu',
     portrait: playerPortrait(state.player?.gender),
@@ -742,6 +771,7 @@ export function renderInventoryHub(state) {
     lockAdvice: '',
     equipment: {
       ...equipment,
+      combatAffixSummary: buildCombatAffixSummary(state),
       slots: (equipment.slots || []).map((slot) => {
         if (!slot.equipped) return slot;
         const raw = getSlotProvenance(state, slot.key);
