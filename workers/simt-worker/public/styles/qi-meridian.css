@@ -96,7 +96,7 @@
   overflow: hidden;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
-  background: radial-gradient(circle at 50% 48%, var(--surface-elevated) 0%, var(--surface-sunk) 72%, var(--bg-canvas) 100%);
+  background: var(--surface-sunk);
   cursor: grab;
   user-select: none;
 }
@@ -196,7 +196,7 @@
   stroke: var(--ink-secondary);
   stroke-width: 1.8;
   opacity: 0.5;
-  animation: qi-flow 1.8s ease-in-out infinite;
+  animation: qi-flow 1.2s var(--ease-out) 1 forwards;
 }
 
 .qi-relation {

@@ -552,6 +552,7 @@ async function openScreen(screenId, opts = {}) {
     return;
   }
 
+  if (!(document.activeElement instanceof HTMLElement) || !dom.drawerBackdrop.contains(document.activeElement)) lastDrawerFocus = document.activeElement instanceof HTMLElement ? document.activeElement : lastDrawerFocus;
   state.activeScreenId = screenId;
   const groups = state.hud?.navGroups || [];
   const owner = groups.find((g) => g.screens.some((s) => s.id === screenId));
@@ -611,6 +612,9 @@ async function openScreen(screenId, opts = {}) {
   }
 }
 
+let lastDrawerFocus = null;
+let lastModalFocus = null;
+
 function closeDrawer({ skipFlush = false } = {}) {
   state.activeScreenId = null;
   state.activeGroupId = null;
@@ -618,6 +622,8 @@ function closeDrawer({ skipFlush = false } = {}) {
   debouncedSearch.cancel?.();
   renderBottomDock(state.hud?.navGroups || []);
   syncMapPause();
+  if (lastDrawerFocus?.isConnected && typeof lastDrawerFocus.focus === 'function') lastDrawerFocus.focus();
+  lastDrawerFocus = null;
   if (!skipFlush) flushMapIfDirty();
 }
 
@@ -628,6 +634,7 @@ async function executeCommand(screenId, commandId, qty) {
   }
   if (state.busy) return;
   state.busy = true;
+  dom.drawerBody?.setAttribute('aria-busy', 'true');
   const includeMap = !(state.activeScreenId && screenId !== 'world.map');
   try {
     let res = await Api.executeCommand(screenId, commandId, qty, { includeMap });
@@ -712,6 +719,7 @@ async function executeCommand(screenId, commandId, qty) {
     toast(err.message, 'error');
   } finally {
     state.busy = false;
+    dom.drawerBody?.removeAttribute('aria-busy');
   }
 }
 
@@ -744,6 +752,7 @@ function exploreHere() {
 }
 
 function showModal(title, subtitle, bodyNodes) {
+  if (!(document.activeElement instanceof HTMLElement) || !dom.modalBackdrop.contains(document.activeElement)) lastModalFocus = document.activeElement instanceof HTMLElement ? document.activeElement : lastModalFocus;
   dom.modalTitle.textContent = title;
   dom.modalSub.textContent = subtitle || '';
   dom.modalBody.replaceChildren();
@@ -766,6 +775,8 @@ function closeModal() {
   chatAbort?.();
   chatAbort = null;
   syncMapPause();
+  if (lastModalFocus?.isConnected && typeof lastModalFocus.focus === 'function') lastModalFocus.focus();
+  lastModalFocus = null;
 }
 
 function renderBeatFeed(beats, fallbackLogs = []) {
@@ -821,6 +832,10 @@ function prefersReducedMotion() {
 
 function clashDetailLines(clash) {
   const lines = [];
+  if (clash.mitigation?.summaryVi) lines.push(clash.mitigation.summaryVi);
+  for (const note of clash.mitigation?.conversionNotesVi || []) lines.push(`Chuyển sát thương: ${note}`);
+  for (const note of clash.mitigation?.extraNotesVi || []) lines.push(`ST thêm: ${note}`);
+  for (const mod of clash.mitigation?.monsterMods?.mods || []) if (mod.nameVi) lines.push(mod.nameVi);
   if (clash.supportResult?.summaryVi) lines.push(t('clash.supportPrefix', { text: clash.supportResult.summaryVi }));
   if (clash.masteryUpdate?.reachedBottleneck) lines.push(t('clash.bottleneck', { name: clash.masteryUpdate.nameVi }));
   if (clash.masteryUpdate?.insightGained?.length) {
@@ -845,6 +860,18 @@ function playClashScene(clash) {
     const pace = clashPace(script.beats, enemies.length);
     const isMulti = enemies.length >= 2;
     const stage = el('div', 'clash-stage');
+    const mitigation = clash.mitigation || {};
+    const notes = [];
+    for (const note of mitigation.conversionNotesVi || []) notes.push(['convert_dmg', note]);
+    for (const note of mitigation.extraNotesVi || []) notes.push(['extra_dmg', note]);
+    if ((mitigation.armorPenPct || 0) > 0) notes.push(['nemesis_defense', `Xuyên giáp +${mitigation.armorPenPct}%`]);
+    if ((mitigation.elemPenPct || 0) > 0) notes.push(['nemesis_defense', `Xuyên kháng +${mitigation.elemPenPct}%`]);
+    if (mitigation.monsterMods?.mods?.length) notes.push([mitigation.monsterMods.iconCode || 'magic_seal', `${mitigation.monsterMods.rarityVi} (${mitigation.monsterMods.mods.length} mod)`]);
+    if (notes.length) {
+      const strip = el('div', 'clash-mod-strip');
+      for (const [icon, label] of notes) { const chip = el('span', 'clash-mod-chip'); const img = document.createElement('img'); img.className = 'mod-emblem'; img.width = 16; img.height = 16; img.loading = 'lazy'; img.decoding = 'async'; img.alt = ''; img.src = siteUrl(`assets/icons/mods/${icon}.webp`); chip.append(img, document.createTextNode(String(label))); strip.appendChild(chip); }
+      stage.appendChild(strip);
+    }
 
     const timers = new Set();
     const schedule = (fn, ms) => {
@@ -959,7 +986,7 @@ function playClashScene(clash) {
     const enemySide = isMulti ? makeEnemyGrid() : makeSingleEnemy(enemies[0]);
 
     const mid = el('div', 'clash-mid');
-    const spark = el('div', 'clash-spark', '⚔');
+    const spark = el('div', 'clash-spark', '戰');
     const vfxLayer = el('div', 'clash-vfx-layer');
     vfxLayer.setAttribute('aria-hidden', 'true');
     mid.append(spark, vfxLayer);
@@ -1102,7 +1129,7 @@ function playClashScene(clash) {
       vfxLayer.append(
         el('span', 'clash-slash-beam'),
         el('span', 'clash-ring'),
-        el('span', 'clash-glyph-burst', round.glyph || '⚔')
+        el('span', 'clash-glyph-burst', round.glyph || '戰')
       );
 
       if (round.mode === 'aoe' || round.mode === 'cleave') {
@@ -1687,6 +1714,11 @@ function bindUi() {
   );
 
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') {
+      const trap = !dom.modalBackdrop.classList.contains('hidden') ? dom.modalCard : ((!dom.drawerBackdrop.classList.contains('hidden') || state.activeScreenId) ? dom.drawer : null);
+      if (trap) { const focusable = [...trap.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter((node) => node.offsetParent !== null); const first = focusable[0]; const last = focusable[focusable.length - 1]; if (!focusable.length) { e.preventDefault(); trap.focus?.(); } else if (e.shiftKey && (document.activeElement === first || !trap.contains(document.activeElement))) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && (document.activeElement === last || !trap.contains(document.activeElement))) { e.preventDefault(); first.focus(); } }
+      return;
+    }
     if (!dom.modalBackdrop.classList.contains('hidden') && /^[1-4]$/.test(e.key)) {
       const idx = parseInt(e.key, 10) - 1;
       dom.modalBody.querySelectorAll('.session-choice-btn')[idx]?.click();

@@ -81,3 +81,25 @@
 .monster-mod-loot { flex-basis: 100%; color: var(--ink-secondary); }
 .mod-emblem { width: 16px; height: 16px; flex: 0 0 16px; object-fit: contain; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 @media (prefers-reduced-motion: reduce) { .monster-mod-chip { transition: none; } }
+
+.clash-mod-strip,
+.poe-build-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.clash-mod-chip,
+.poe-build-chip { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 1.75rem; padding: 0.2rem 0.5rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.poe-build-chip.is-accent { border-color: var(--seal-border); background: var(--seal-soft); color: var(--seal-ink); }
+.poe-build-chip.is-info { border-color: var(--mystic-azure); background: var(--mystic-azure-soft); color: var(--ink); }
+.poe-build-chip.is-good { border-color: var(--jade); background: var(--jade-soft); color: var(--ink); }
+.monster-mod-chip { appearance: none; font: inherit; cursor: pointer; text-align: start; }
+.monster-mod-chip:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+.monster-mod-chip[aria-expanded="true"] { border-color: var(--seal-border); background: var(--seal-soft); }
+.monster-mod-detail { flex-basis: 100%; padding: 0.65rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-elevated); color: var(--ink); }
+.monster-mod-detail p { margin: 0.25rem 0 0; color: var(--ink-secondary); }
+.section-fold-count { color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
+.empty-reset-btn { margin-block-start: 0.5rem; }
+.session-choices[aria-busy="true"] { opacity: 0.72; }
+.session-choices[aria-busy="true"] button:disabled,
+.session-bag-btn:disabled { cursor: wait; opacity: 0.6; }
+
+@media (prefers-reduced-motion: reduce) {
+  .monster-mod-chip { transition: none; }
+}

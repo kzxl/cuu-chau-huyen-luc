@@ -1,8 +1,20 @@
-export const GAME_VERSION = '1.9.0';
+export const GAME_VERSION = '1.9.1';
 export const GAME_RELEASE_DATE = '2027-01-02';
-export const GAME_VERSION_LABEL = 'v1.9.0';
+export const GAME_VERSION_LABEL = 'v1.9.1';
 
 export const CHANGELOG_ENTRIES = Object.freeze([
+  Object.freeze({
+    version: '1.9.1', date: '2027-01-02', titleVi: 'Hoàn Thiện UI Từng Màn Hình & Nối Loot Rarity/Scroll',
+    summaryVi: 'Hoàn thiện giao diện chiến đấu và xây dựng theo phụ tố, tương tác ma văn trên thiết bị nhỏ, cùng các trạng thái bận và trợ năng.',
+    categories: Object.freeze({
+      added: Object.freeze([
+        'Bổ sung dải phụ tố chiến đấu và xây dựng PoE, hiển thị ghi chú chuyển đổi, sát thương thêm, xuyên giáp/kháng và phẩm chất ma văn.',
+        'Thêm nút bật/tắt chi tiết ma văn trên di động, bẫy và khôi phục focus cho modal/ngăn kéo, khóa lựa chọn khi thao tác đang chạy.',
+        'Hiển thị số mục trong section-fold và thêm nút xóa bộ lọc khi không có kết quả; hoàn tất dọn CSS theo Z-Craft 100/100.',
+        'Nối rarityMult và scrollChanceMult vào phân bổ loot.'
+      ])
+    })
+  }),
   Object.freeze({
     version: '1.9.0', date: '2027-01-02', titleVi: 'Phụ Tố Trang Bị & Ma Văn Yêu Thú',
     summaryVi: 'Mở rộng phụ tố trang bị theo phong cách PoE, thêm hệ phẩm chất và ma văn quái vật, cùng cơ chế tăng chiến lợi phẩm theo số lượng ma văn.',
@@ -113,7 +125,7 @@ export const CHANGELOG_ENTRIES = Object.freeze([
       changed: Object.freeze([
         'Loại bỏ hoàn toàn nút Tĩnh tọa miễn phí (#btn-rest) và phím tắt R khỏi thanh nhanh để cân bằng với Khách Điếm, Y Quán và đan dược.',
         'Tăng hiệu quả giảm mệt của trà linh, cơm lam và Thanh Tâm Đan (bamboo_dew_tea, mist_spirit_tea, brewed_dew_tea, brewed_mist_tea, clear_mind_pill).',
-        'Hành Trang thêm chip Đồ phổ và mục xem chi tiết công thức; Bách Nghệ hiển thị số quyển đang mang và bỏ ký tự trang trí ⚠.',
+        'Hành Trang thêm chip Đồ phổ và mục xem chi tiết công thức; Bách Nghệ hiển thị số quyển đang mang và bỏ ký tự cảnh báo trang trí.',
         'Đồng bộ cache-bust asset lên ?v=74 và sửa hoàn toàn hiển thị công thức bị thiếu source drop.'
       ])
     })

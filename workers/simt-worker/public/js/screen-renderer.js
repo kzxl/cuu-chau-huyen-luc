@@ -16,6 +16,20 @@ import { renderParchmentDossierSection } from './parchment-dossier.js';
 import { renderGameUiDeckSection } from './game-ui-decks.js';
 import { renderBazaarHeader, renderBazaarSellStrip, renderBazaarBuyGrid } from './bazaar-shelf.js';
 
+function renderPoEBuildStrip(summary) {
+  if (!summary?.hasAny || !Array.isArray(summary.chips) || summary.chips.length === 0) return null;
+  const strip = el('div', 'poe-build-strip');
+  for (const chip of summary.chips) {
+    const item = el('span', `poe-build-chip is-${chip.tone || 'info'}`);
+    const img = document.createElement('img');
+    img.className = 'mod-emblem'; img.width = 16; img.height = 16; img.loading = 'lazy'; img.decoding = 'async'; img.alt = '';
+    img.src = siteUrl('assets/icons/mods/' + chip.iconCode + '.webp');
+    item.append(img, document.createTextNode(String(chip.labelVi || '')));
+    strip.appendChild(item);
+  }
+  return strip;
+}
+
 const commandListForCrafts = (row) => (Array.isArray(row?.commands) ? row.commands : []).some((cmd) => /^(workshop:(upgrade|craft|study)|alchemy:(brew|study))/.test(String(cmd?.id || '')));
 
 /** Localized label with a Vietnamese fallback while the key is absent from the catalogs. */
@@ -389,6 +403,17 @@ export class ScreenRenderer {
         button.addEventListener('click', () => activateArtsTab(key));
         tabbar.appendChild(button);
       }
+      tabbar.addEventListener('keydown', (event) => {
+        const buttons = [...tabbar.querySelectorAll('[role="tab"]')];
+        const current = buttons.indexOf(document.activeElement);
+        let next = current;
+        if (event.key === 'ArrowLeft') next = (current + buttons.length - 1) % buttons.length;
+        else if (event.key === 'ArrowRight') next = (current + 1) % buttons.length;
+        else if (event.key === 'Home') next = 0;
+        else if (event.key === 'End') next = buttons.length - 1;
+        else return;
+        event.preventDefault(); buttons[next]?.focus(); buttons[next]?.click();
+      });
       activateArtsTab(panels.some(([key]) => key === this.artsTab) ? this.artsTab : 'skills');
       this.bodyEl.appendChild(tabbar);
       for (const [, , panel] of panels) this.bodyEl.appendChild(panel);
@@ -592,7 +617,7 @@ export class ScreenRenderer {
           const summary = fold.querySelector('summary');
           summary?.classList.add('section-fold-summary');
           if (heading) summary?.appendChild(heading);
-          if (filteredRows.length > 0) summary?.appendChild(el('span', 'section-fold-count tabular', String(filteredRows.length)));
+          if (filteredRows.length > 0) summary?.appendChild(el('span', 'section-fold-count tabular', `(${filteredRows.length})`));
           fold.appendChild(node);
           this.bodyEl.appendChild(fold);
           return;
@@ -672,15 +697,19 @@ export class ScreenRenderer {
 
     this.syncDrawerSearchChrome(renderedRowsCount);
 
-    if (renderedRowsCount === 0 && totalRowsCount > 0 && (this.query || this.activeChip !== 'all')) {
-      const clearBtn = el('button', 'btn btn-sm', 'Xóa bộ lọc');
+    if (renderedRowsCount === 0 && (this.query || this.activeChip !== 'all')) {
+      const clearBtn = el('button', 'btn btn-sm empty-reset-btn', 'Xóa bộ lọc');
       clearBtn.type = 'button';
       clearBtn.addEventListener('click', () => {
+        this.query = '';
+        const search = document.getElementById('drawer-search');
+        if (search) search.value = '';
         this.activeChip = 'all';
         this.onClearFilter?.();
+        this.render(this.screen);
       });
       const hint = el('div', 'state-panel');
-      hint.append(el('strong', '', 'Không tìm thấy kết quả'), el('p', '', 'Không có mục nào khớp bộ lọc hiện tại.'), clearBtn);
+      hint.append(el('strong', '', 'Không tìm thấy kết quả'), el('p', '', 'Không có mục khớp bộ lọc hiện tại.'), clearBtn);
       this.bodyEl.appendChild(hint);
     }
 
@@ -1145,6 +1174,8 @@ export class ScreenRenderer {
       el('span', `inv-carry tabular-nums${equipment.overweight ? ' is-over' : ''}`, `${equipment.load}/${equipment.capacity} đơn vị`)
     );
     wrap.appendChild(head);
+    const poeStrip = renderPoEBuildStrip(equipment?.combatAffixSummary);
+    if (poeStrip) wrap.appendChild(poeStrip);
     const { natal } = equipment;
     const methodSlots = equipment.methods?.slots || [];
     if (methodSlots.length > 0) {
@@ -1522,6 +1553,8 @@ export class ScreenRenderer {
     );
     head.appendChild(id);
     root.appendChild(head);
+    const poeStrip = renderPoEBuildStrip(sheet?.combatAffixSummary);
+    if (poeStrip) root.appendChild(poeStrip);
 
     const bars = el('div', 'dao-sheet-bars');
     for (const bar of sheet.bars || []) {

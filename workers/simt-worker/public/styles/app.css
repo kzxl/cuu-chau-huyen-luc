@@ -160,7 +160,7 @@
 .is-rpg-crafts .cr-emblem img { width: 100%; height: 100%; object-fit: cover; }
 .is-rpg-crafts .cr-card-copy { min-width: 0; display: grid; gap: 4px; }
 .is-rpg-crafts .cr-title { overflow-wrap: anywhere; font-size: 13px; }
-.is-rpg-crafts .cr-status { width: fit-content; padding: 1px 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-sunk); color: var(--ink-secondary); font-size: 10px; }
+.is-rpg-crafts .cr-status { width: fit-content; padding: 1px 6px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-sunk); color: var(--ink-secondary); font-size: 10px; }
 .is-rpg-crafts .cr-status.is-ready { border-color: var(--jade); background: var(--jade-soft); color: var(--jade); }
 .is-rpg-crafts .cr-materials { display: flex; flex-wrap: wrap; gap: 4px; }
 .is-rpg-crafts .cr-material { padding: 2px 5px; border-radius: var(--radius-sm); background: var(--surface-sunk); color: var(--ink-secondary); font-size: 10px; font-variant-numeric: tabular-nums; }
@@ -3078,9 +3078,7 @@ html[data-motion="reduce"] .boot-loader:not(.is-hidden) .boot-loader-retry {
   min-height: 168px;
   padding: 12px 8px;
   border: 1px solid var(--border);
-  background:
-    radial-gradient(circle at 50% 70%, var(--mystic-crimson-soft), transparent 58%),
-    var(--surface-sunk);
+  background: var(--surface-sunk);
 }
 
 .clash-fighter {
@@ -4709,7 +4707,7 @@ html[data-motion="reduce"] *::after {
   padding: 12px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: radial-gradient(ellipse at 50% 42%, var(--surface-elevated) 30%, var(--surface-sunk) 100%);
+  background: var(--surface-sunk);
 }
 
 .inv-doll-figure {
@@ -6122,7 +6120,8 @@ html[data-motion="reduce"] *::after {
   pointer-events: none;
   z-index: 3;
   --sweep-color: var(--mystic-azure);
-  background: linear-gradient(105deg, transparent 20%, var(--sweep-color) 50%, transparent 80%);
+  background: var(--sweep-color);
+  clip-path: polygon(42% 0, 58% 0, 44% 100%, 28% 100%);
   opacity: 0;
 }
 
@@ -7725,7 +7724,7 @@ button:is(.city-governor, .urgent-row):focus-visible,
 .wk-section h4 { color:var(--ink-secondary); font-size:.82rem; font-weight:600; }
 .wk-meta { color:var(--ink-muted); font-size:.78rem; }
 .wk-progress { height:.35rem; overflow:hidden; border-radius:var(--radius-sm); background:var(--border-subtle); }
-.wk-progress-fill { display:block; height:100%; background:var(--seal); transition:width .2s var(--ease-out); }
+.wk-progress-fill { display:block; height:100%; background:var(--seal); }
 .wk-action { justify-self:start; }
 .wk-thunder { border-color:var(--amber); color:var(--amber); }
 .wk-milestones { align-items:flex-start; }

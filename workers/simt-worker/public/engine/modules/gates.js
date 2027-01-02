@@ -563,8 +563,15 @@ function settleGateRewards(state, sim, session, clearedBoss, extraNote = '') {
       source: 'gate_boss',
       sourceKey: session.gateId,
       sourceTier: gateTier,
+      bonusPermille: Math.max(0, Math.min(350, session.maxScrollBonusPermille || 0)),
     });
     dropNote += recipeDrop.noteVi ?? '';
+    if ((session.maxRarityBonusPct || 0) >= 25
+      && (hash32(`${state.meta?.seed ?? 1}:gate_iir:${session.gateId}:${session.step}`) % 100) < Math.min(55, Math.round(session.maxRarityBonusPct * 0.4))) {
+      const bonusIirEssence = (session.isRedGate || session.maxRarityBonusPct >= 80) ? 2 : 1;
+      state.player.workshop = { ...(state.player.workshop || {}), artifactEssence: (Number(state.player.workshop?.artifactEssence) || 0) + bonusIirEssence };
+      dropNote += ` · Cơ duyên +${bonusIirEssence} Khí Tinh Hoa`;
+    }
     const tb = computeTitleBonuses(state);
     const gateTitles = recordTitleProgress(state, 'gatesCleared', 1);
     const tame = recordTameableBeast(state, {
@@ -908,6 +915,8 @@ export function actGate(state, choiceKeyRaw) {
   // Floor victory!
   const victoryModNotes = [];
   if (isCombatAction) {
+    session.maxScrollBonusPermille = Math.max(session.maxScrollBonusPermille || 0, Math.round((lootScaling.scrollChanceMult - 1) * 1000));
+    session.maxRarityBonusPct = Math.max(session.maxRarityBonusPct || 0, Math.round((lootScaling.rarityMult - 1) * 100));
     if (monsterMods.count > 0) victoryModNotes.push(`[${monsterMods.rarityVi} · Rơi ×${lootScaling.quantityMult.toFixed(2)}]`);
     if (lootScaling.bonusEssence > 0) {
       state.player.workshop = { ...(state.player.workshop || {}), artifactEssence: (Number(state.player.workshop?.artifactEssence) || 0) + lootScaling.bonusEssence };
