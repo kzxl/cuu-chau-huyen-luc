@@ -15,6 +15,8 @@ import {
   skillTargeting,
 } from './catalog.js';
 import { computeEquippedSkillCombos, getEquippedSkillDetails } from './mastery.js';
+import { simulateTurnBattle } from './battle-sim.js';
+import { getAllSkillSupportSeals } from './support-seals.js';
 import { computeMethodBonuses } from '../cultivation-methods.js';
 import { getQiCircuitSkillOverride } from '../qi-circuit.js';
 
@@ -442,6 +444,22 @@ export function buildCombatClash(state, {
     ? tacticalCut.mode
     : (autoSkill?.targeting || (isSkillAction ? 'aoe' : 'single'));
   const targetInfo = resolveTargetingHits(normalized, effectiveMode);
+  const battleSim = simulateTurnBattle({
+    seed: `${state?.meta?.seed ?? 1}:${kind}:${floor ?? 1}:${titleVi ?? ''}`,
+    playerName: state?.player?.name || 'Ngươi',
+    playerPower,
+    playerMaxHp: Math.max(1, Number(state?.player?.maxStamina ?? 120)),
+    playerStartHp: Math.max(1, Number(state?.player?.stamina ?? state?.player?.maxStamina ?? 120)),
+    equippedSkills: equipped,
+    skillSeals: getAllSkillSupportSeals(state),
+    daoPath: state?.cultivation?.daoPath || '',
+    enemies: enemies || [],
+    monsterMods: mitigation?.monsterMods || null,
+    isBoss: Boolean(floor >= 3 || (enemies || []).some((e) => e.isBoss)),
+    isNpc: kind === 'arena' || kind === 'spar',
+    realmTier: Number(state?.cultivation?.realmTier) || 0,
+    legacyWin: win,
+  });
 
   return {
     kind,
@@ -460,6 +478,7 @@ export function buildCombatClash(state, {
     enemyPower,
     baseEnemyPower: baseEnemyPower ?? enemyPower,
     mitigation: mitigation || null,
+    battleSim,
     win: Boolean(win),
     formation,
     enemyCount: normalized.length,

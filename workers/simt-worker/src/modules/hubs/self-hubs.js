@@ -46,6 +46,8 @@ import {
 import { buildMethodSlots, buildNatalView } from '../gear-loadout.js';
 import { detectPoEHiddenSynergy, renderEasterEggsSection } from '../wanderers-easter.js';
 import { buildEnemyDefenseProfile, buildPlayerDefenseProfile, resolveCombatMitigation } from '../skills/mitigation.js';
+import { maxSkillSlotsForRealm } from '../skills/catalog.js';
+import { SUPPORT_SEALS, getAllSkillSupportSeals } from '../skills/support-seals.js';
 
 function buildCombatAffixSummary(state) {
   const mods = computeCombatAffixModifiers(state);
@@ -77,6 +79,7 @@ function buildCombatAffixSummary(state) {
 }
 
 function buildCombatProfileView(state, combat) {
+  const maxSkillSlots = maxSkillSlotsForRealm(state.cultivation?.realmTier ?? 0);
   const mods = computeCombatAffixModifiers(state);
   const danger = Math.max(1, (Number(state.cultivation?.realmTier) || 0) + 1);
   const eDef = buildEnemyDefenseProfile({ danger, element: 'thổ' });
@@ -86,12 +89,12 @@ function buildCombatProfileView(state, combat) {
   const equippedSkills = getEquippedSkillDetails(state).map((s) => ({ code: s.code, nameVi: s.nameVi, glyph: s.glyph, elementVi: s.elementVi, powerBonus: s.powerBonus, rankLabelVi: s.rankLabelVi, atBottleneck: s.atBottleneck }));
   const armorPenPct = Math.round(Number(pDef.armorPenPct) || 0), elemPenPct = Math.round(Number(pDef.elemPenPct) || 0);
   const upgradeHints = [];
-  if (equippedSkills.length < MAX_EQUIPPED_SKILLS) upgradeHints.push({ textVi: 'Trang bị thêm tuyệt kỹ chiến đấu.', actionLabelVi: 'Mở Đạo Pháp', targetScreen: 'self.arts' });
+  if (equippedSkills.length < maxSkillSlots) upgradeHints.push({ textVi: 'Trang bị thêm tuyệt kỹ chiến đấu.', actionLabelVi: 'Mở Đạo Pháp', targetScreen: 'self.arts' });
   else if (equippedSkills.some((s) => s.atBottleneck)) upgradeHints.push({ textVi: 'Đột phá tuyệt kỹ đang chạm ngưỡng.', actionLabelVi: 'Đột phá', targetScreen: 'self.arts' });
   if (!state.player?.equipment?.sword || !state.player?.equipment?.armor) upgradeHints.push({ textVi: 'Trang bị hoặc rèn vũ khí và giáp.', actionLabelVi: 'Hành Trang', targetScreen: 'self.inventory' });
   if (armorPenPct + elemPenPct < 10 && (state.cultivation?.realmTier || 0) >= 2) upgradeHints.push({ textVi: 'Khắc ấn thuộc tính xuyên giáp và xuyên kháng.', actionLabelVi: 'Bách Nghệ', targetScreen: 'trade.crafts' });
   if (!upgradeHints.length) upgradeHints.push({ textVi: 'Tinh luyện pháp bảo hoặc săn yêu quái nhiều dị biến.', actionLabelVi: 'Liệt Phùng', targetScreen: 'world.realms' });
-  return { rawPower: combat.total, effectiveDamage: mit.effectivePlayerDamage, armor: Math.round(Number(pDef.armor) || 0), armorDrPct: mit.playerArmorDrPct, armorPenPct, elemPenPct, damageSplitVi, equippedSkills, maxSkillSlots: MAX_EQUIPPED_SKILLS, primaryMethodVi: buildCultivationMethodsView(state)?.primary?.nameVi || '', combos: computeEquippedSkillCombos(state), upgradeHints };
+  return { rawPower: combat.total, effectiveDamage: mit.effectivePlayerDamage, armor: Math.round(Number(pDef.armor) || 0), armorDrPct: mit.playerArmorDrPct, armorPenPct, elemPenPct, damageSplitVi, equippedSkills, maxSkillSlots, totalSealsEquipped: Object.values(getAllSkillSupportSeals(state) || {}).reduce((total, seals) => total + (Array.isArray(seals) ? seals.length : seals ? 1 : 0), 0), primaryMethodVi: buildCultivationMethodsView(state)?.primary?.nameVi || '', combos: computeEquippedSkillCombos(state), upgradeHints };
 }
 import { getSlotProvenance, formatProvenanceBrief } from '../gear-provenance.js';
 import { constitutionForHero, npcConstitutionDetails, npcConstitutionLabel, playerConstitutionView } from '../constitutions.js';
@@ -662,13 +665,14 @@ function inventoryGroup(item) {
 /** Combat arts and cultivation methods: what is equipped, what is in store, and what can be learned. */
 export function renderArtsHub(state) {
   const skills = {
-    maxSlots: MAX_EQUIPPED_SKILLS,
+    maxSlots: maxSkillSlotsForRealm(state.cultivation?.realmTier ?? 0),
     equipped: getEquippedSkillDetails(state),
     unequipped: getLearnedUnequippedDetails(state),
     comprehendable: getComprehendableBasicSkills(state),
     combos: computeEquippedSkillCombos(state),
     pinnedSkill: state.social?.pinnedSkill ?? null,
     fusionCandidates: getFusionCandidates(state),
+    supportSealsCatalog: SUPPORT_SEALS,
   };
   const methods = buildCultivationMethodsView(state);
   const passivesOverview = buildPassiveSkillsOverview(state);

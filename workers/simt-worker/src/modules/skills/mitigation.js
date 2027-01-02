@@ -1,6 +1,7 @@
 /** Scaling armor & elemental resistance mitigation engine (pure ES2022, zero RNG mutation). */
 import { ELEMENT_COUNTERS, ELEMENT_LABELS_VI } from './catalog.js';
 import * as craftingAffixes from '../crafting-affixes.js';
+import { deriveOpponentSeals, findSupportSeal } from './support-seals.js';
 
 export const COMBAT_ELEMENTS = Object.freeze(['kim', 'mộc', 'thủy', 'hỏa', 'thổ', 'lôi']);
 
@@ -321,6 +322,10 @@ export function buildFoeSight({
   const boss = list.find((enemy) => enemy?.isBoss);
   const elite = list.find((enemy) => enemy?.role === 'elite');
   const lines = [];
+  const opponentSeals = Number(monsterMods?.count) >= 2 || Boolean(boss)
+    ? deriveOpponentSeals({ seed: titleVi, monsterMods, isBoss: Boolean(boss), realmTier: Math.max(0, Math.floor((threat || 0) / 40)) })
+    : [];
+  if (opponentSeals.length) lines.push(`Phụ ấn địch: ${opponentSeals.map((id) => findSupportSeal(id)?.shortVi || findSupportSeal(id)?.nameVi || id).join(' · ')}`);
   if (list.length > 1) {
     const marks = [elite ? `có ${elite.nameVi}` : '', boss ? boss.nameVi : ''].filter(Boolean);
     lines.push(`${list.length} yêu${marks.length ? ` · ${marks.join(' · ')}` : ''}`);
@@ -366,7 +371,7 @@ export function buildFoeSight({
     lines.push(`Ước lượng giao chiến: ${Math.max(0, Math.trunc(Number(estimatePower) || 0))} đối ${Math.max(1, Math.trunc(Number(threat) || 1))}`);
   }
   if (eyeOpened) lines.push('Thiên Nhãn đã nhìn ra nhược điểm');
-  return { titleVi, level, lines, modBadges };
+  return { titleVi, level, lines, modBadges, opponentSealPreview: opponentSeals.map((id) => ({ id, nameVi: findSupportSeal(id)?.nameVi || id, shortVi: findSupportSeal(id)?.shortVi || '' })) };
 }
 
 /** Short combat chips: outcome, remaining blood, fatigue, then cultivation notes. */
