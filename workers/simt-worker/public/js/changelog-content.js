@@ -1,8 +1,20 @@
-export const GAME_VERSION = '1.7.0';
+export const GAME_VERSION = '1.8.0';
 export const GAME_RELEASE_DATE = '2027-01-02';
-export const GAME_VERSION_LABEL = 'v1.7.0';
+export const GAME_VERSION_LABEL = 'v1.8.0';
 
 export const CHANGELOG_ENTRIES = Object.freeze([
+  Object.freeze({
+    version: '1.8.0', date: '2027-01-02', titleVi: 'Giao Diện RPG Đồng Bộ & Dễ Theo Dõi',
+    summaryVi: 'Tinh chỉnh nhịp thị giác và điều hướng cho các màn hình RPG, giúp tiếp cận cổng Liệt Phùng, huyền cảnh và công pháp nhanh hơn.',
+    categories: Object.freeze({
+      changed: Object.freeze([
+        'world.realms ưu tiên mở thẳng các cổng Liệt Phùng đang hoạt động (gate) hoặc huyền cảnh có thể vào (open), thay vì liệt kê các khu vực còn khóa trước.',
+        'self.arts được chia thành 3 thẻ: Tuyệt Kỹ & Công Pháp, Chu Thiên Khí Đồ, Nội Tại & Giám Định; mọi bảng nội dung đều truy cập được với nhịp trình bày tập trung.',
+        'Các mục phụ .section-fold có thể thu gọn và kèm huy hiệu số hàng trên màn hình có từ 4 mục hiển thị trở lên, giảm mỏi khi cuộn dọc.',
+        'Thanh thẻ RPG hỗ trợ truy cập bằng role="tablist", role="tab" và aria-selected; huy hiệu .filter-chip-count không còn trùng lặp. public/styles/ui-cohesion.css dùng token thống nhất tại ?v=88.'
+      ])
+    })
+  }),
   Object.freeze({
     version: '1.7.0', date: '2027-01-02', titleVi: 'Đại Mở Mang Hải Ngoại & Tam Đợt Gameplay',
     summaryVi: 'Mở rộng Cửu Châu thành thế giới hải ngoại 164 thành trấn, 64 huyền cảnh, 11 đại lục; hoàn thiện gameplay Wave 1–3, giao diện mới, i18n ba ngôn ngữ và lớp ổn định v1.7.0.',
