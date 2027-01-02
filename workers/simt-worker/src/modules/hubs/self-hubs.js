@@ -132,6 +132,7 @@ import { renderHeavenlyBoardSection } from '../heavenly-board.js';
 import { buildCultivationMethodsView } from '../cultivation-methods.js';
 import { buildSpiritBeastsView } from '../spirit-beasts.js';
 import { buildResistancesTitlesView, computeTitleBonuses, renderResistancesTitlesSection } from '../resistances-titles.js';
+import { buildPassiveSkillsOverview } from '../passive-skills-overview.js';
 
 import { REALM_TIER_NAMES, cityBagQty, effectLabel, tagRows } from './shared.js';
 import { itemSideRows } from '../economy/shared.js';
@@ -618,11 +619,12 @@ export function renderArtsHub(state) {
     fusionCandidates: getFusionCandidates(state),
   };
   const methods = buildCultivationMethodsView(state);
+  const passivesOverview = buildPassiveSkillsOverview(state);
   return {
     screenId: 'self.arts',
     layout: 'dao-phap',
     title: 'Đạo Pháp',
-    statusLine: `${skills.equipped.length}/${skills.maxSlots} ô kỹ năng · ${methods.learnedCount} tâm pháp`,
+    statusLine: `${skills.equipped.length}/${skills.maxSlots} ô kỹ năng · ${methods.learnedCount} tâm pháp · ${passivesOverview.activeCount} bị động · Giám Định ${passivesOverview.appraisal.learned ? `Cấp ${passivesOverview.appraisal.level}` : 'Chưa học'}`,
     recommendation: '',
     isUnlocked: true,
     lockCondition: '',
@@ -634,6 +636,7 @@ export function renderArtsHub(state) {
     skills,
     methods,
     qiCircuit: buildQiCircuitView(state),
+    passivesOverview,
     sections: [],
   };
 }

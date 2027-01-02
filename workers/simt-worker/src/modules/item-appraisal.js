@@ -291,6 +291,9 @@ export function appraiseItemSelf(state, itemId, { appraisalLevel = null } = {}) 
   const level = appraisalLevel !== null && Number.isFinite(Number(appraisalLevel)) ? Number(appraisalLevel) : derivedAppraisalLevel(state);
   let qiSpent = 0;
   if (level < rules.requiredLv) {
+    if (level === 0) {
+      return fail('item_appraise.level_low', 'Chưa học Giám Định! Mở Đạo Pháp (mục Giám Định) để Tự lĩnh ngộ (3 Ngộ Đạo, 20 Linh Khí) hoặc xin học NPC giao tình ≥ 40 cùng thành.', id);
+    }
     if (level < rules.requiredLv - 1) {
       return fail('item_appraise.level_low', `Cần Giám định cấp ${rules.requiredLv} (thiếu một cấp thì vận ${rules.qiCost} linh khí bù vào). Hiện ở cấp ${level}.`, id);
     }

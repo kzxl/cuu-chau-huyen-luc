@@ -92,7 +92,7 @@ import {
   renderRunewordCodexSection,
 } from '../talisman-socketing.js';
 import { evaluateNpcBond } from '../social-dynamics.js';
-import { canSeeThrough, npcConstitutionHelp } from '../appraisal.js';
+import { LEARN_FROM_FRIEND, canSeeThrough, hasLearnedAppraisal, npcConstitutionHelp } from '../appraisal.js';
 import { hasTitle } from '../resistances-titles.js';
 import {
   executeNpcInteractionCommand,
@@ -405,6 +405,7 @@ export function renderHeroesHub(state, { personId = null } = {}) {
   const lastChatDay = state.social?.lastChatDay ?? {};
 
   const isFree = hasTitle(state, 'dao_insight_sage');
+  const needsAppraisalLearn = !hasLearnedAppraisal(state);
   /** Constitution facts of one person, with the "?" panel on the main row. */
   const constitutionDetails = (npcId, code, isKnown, isHere) => {
     const isVisible = isKnown || canSeeThrough(state, code);
@@ -474,6 +475,9 @@ export function renderHeroesHub(state, { personId = null } = {}) {
     if (isHere && !hasSkill && aff >= 40) {
       commands.push({ id: `learn:${hero.id}`, label: 'Học tuyệt kỹ', kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: '1 ngày' });
     }
+    if (needsAppraisalLearn && isHere && aff >= LEARN_FROM_FRIEND.affinity) {
+      commands.push({ id: `appraise:learn:${hero.id}`, label: 'Xin học Giám Định', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${LEARN_FROM_FRIEND.cash} linh thạch, ${LEARN_FROM_FRIEND.days} ngày` });
+    }
     if (isHere && !isRetainer) {
       const recruitCost = aff < 20 ? Math.round(hero.recruitFee * 1.3) : aff >= 50 ? Math.round(hero.recruitFee * 0.9) : hero.recruitFee;
       commands.push({ id: `recruit:${hero.id}`, label: 'Chiêu mộ', kind: 'Primary', group: joinGroup, requiresQuantity: false, hasPreview: true, cost: `${recruitCost} linh thạch` });
@@ -523,6 +527,9 @@ export function renderHeroesHub(state, { personId = null } = {}) {
         { label: 'Thế lực', value: faction?.nameVi ?? '—' },
         { label: 'Tính cách', value: persona.labelVi, help: { lines: [persona.voiceVi], command: null } },
         ...constitutionDetails(hero.id, constitutionForHero(hero).code, aff > 0 || favor > 0 || isRetainer, isHere),
+        ...(needsAppraisalLearn && isHere && aff < LEARN_FROM_FRIEND.affinity
+          ? [{ label: 'Học Giám Định', value: `Giao tình ${aff}/${LEARN_FROM_FRIEND.affinity} (đủ ${LEARN_FROM_FRIEND.affinity} tại thành này có thể xin học, phí ${LEARN_FROM_FRIEND.cash} linh thạch).` }]
+          : []),
         ...(isHere ? [companionFact(state, hero.id), sparFact(state, hero.id)] : []),
         { label: 'Cảnh giới', value: `${liveRealm} (Hội bậc ${dyn?.guildRank || 1})`, isMore: true },
         { label: 'Đang làm', value: goalNote || '—', isMore: true },
@@ -572,7 +579,15 @@ export function renderHeroesHub(state, { personId = null } = {}) {
         person.titleVi,
       ],
       commands: isHere
-        ? [{ id: `local_chat:${person.id}`, label: 'Đàm đạo', kind: 'Primary', isMain: true, requiresQuantity: false, hasPreview: true, cost: hasChatted ? 'mai gặp lại' : '1 lần/ngày' }, ...job.commands, inviteCommand(state, person.id), sparCommand(state, person.id)].filter(Boolean)
+        ? [
+          { id: `local_chat:${person.id}`, label: 'Đàm đạo', kind: 'Primary', isMain: true, requiresQuantity: false, hasPreview: true, cost: hasChatted ? 'mai gặp lại' : '1 lần/ngày' },
+          ...(needsAppraisalLearn && aff >= LEARN_FROM_FRIEND.affinity
+            ? [{ id: `appraise:learn:${person.id}`, label: 'Xin học Giám Định', kind: 'Secondary', requiresQuantity: false, hasPreview: true, cost: `${LEARN_FROM_FRIEND.cash} linh thạch, ${LEARN_FROM_FRIEND.days} ngày` }]
+            : []),
+          ...job.commands,
+          inviteCommand(state, person.id),
+          sparCommand(state, person.id),
+        ].filter(Boolean)
         : [],
       title: person.nameVi,
       subtitle: person.aliasVi || person.titleVi,
@@ -588,6 +603,9 @@ export function renderHeroesHub(state, { personId = null } = {}) {
         { label: 'Đang ở', value: isHere ? `${locName} · cùng thành với bạn` : locName },
         { label: 'Thế lực', value: faction?.nameVi ?? '—' },
         ...constitutionDetails(person.id, person.constitutionCode, aff > 0 || favor > 0, isHere),
+        ...(needsAppraisalLearn && isHere && aff < LEARN_FROM_FRIEND.affinity
+          ? [{ label: 'Học Giám Định', value: `Giao tình ${aff}/${LEARN_FROM_FRIEND.affinity} (đủ ${LEARN_FROM_FRIEND.affinity} tại thành này có thể xin học, phí ${LEARN_FROM_FRIEND.cash} linh thạch).` }]
+          : []),
         ...(isHere ? [...job.details, companionFact(state, person.id), sparFact(state, person.id)] : []),
         { label: 'Tiểu sử', value: person.bioVi, isMore: true },
       ],
