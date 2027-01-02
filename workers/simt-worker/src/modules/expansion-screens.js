@@ -680,6 +680,14 @@ export function tickExpansionDays(state, days) {
 
   // Lineage passive cultivation growth: primary +3, each secondary +1, each heir +1.
   const bonds = activeBonds(state);
+  if (state.abode?.founded && d > 0) {
+    for (const b of bonds) {
+      if (b.inAbode || b.residingInAbode) {
+        b.bondXp = Math.max(0, Math.trunc(Number(b.bondXp) || 0)) + d;
+        adjustAffinity(state, b.npcId, d);
+      }
+    }
+  }
   const bonusPerDay = (sim.lineage.spouseNpcId ? 3 : 0)
     + bonds.filter((b) => Number(b.npcId) !== Number(sim.lineage.spouseNpcId)).length
     + (sim.lineage.heirs?.length ?? 0);
