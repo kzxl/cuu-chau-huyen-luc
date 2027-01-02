@@ -18,6 +18,8 @@ import { bookmarkWildNode, evaluateHarvestReadiness, forceHarvestNode } from './
 import { riskCompanion, sharePartyLoot } from './party.js';
 import { rollRecipeScrollDrop } from './recipe-scrolls.js';
 import { applyDaoCombatTechnique, computeCombatBreakdown, daoCombatTechnique, formatDaoCombatNote, scaleDaoCombatFatigue } from './character-power.js';
+import { computeCombatAffixModifiers } from './crafting-affixes.js';
+import { computeMonsterLootScaling, rollMonsterMods } from './monster-mods.js';
 import {
   ELEMENT_LABELS_VI,
   applyLoseFatigueCut,
@@ -410,18 +412,29 @@ export function refreshWildView(state, session) {
       baseThreshold: sightThreat,
       seedSalt: `${session.targetKey}:${session.visitIndex}`,
     });
+    const wildModSeed = `${state?.meta?.seed ?? 1}:wild:${session.targetKey}:${session.visitIndex}:${session.step}`;
+    const monsterMods = rollMonsterMods({
+      seed: wildModSeed,
+      danger: session.danger,
+      isBoss: enemies.some((enemy) => enemy.isBoss),
+      isElite: enemies.some((enemy) => enemy.role === 'elite'),
+    });
+    const lootScaling = computeMonsterLootScaling(monsterMods, computeCombatAffixModifiers(state));
     const sight = buildFoeSight({
       enemies,
       defense: buildEnemyDefenseProfile({
         danger: session.danger,
         element: session.biomeElement || 'thổ',
         isBoss: enemies.some((enemy) => enemy.isBoss),
+        monsterMods,
       }),
       threat: sightThreat,
       appraisalLevel: appraisalProgress(state).level,
       estimatePower: power,
       eyeOpened: computeTitleBonuses(state).appraisalCutPct > 0,
       titleVi: 'Bầy yêu',
+      monsterMods,
+      lootScaling,
     });
     sight.lines = sight.lines.filter((line) => !/^Hệ /.test(line) && !/^Uy áp /.test(line));
     session.foeSight = sight;
@@ -620,10 +633,19 @@ function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutR
   const flameBonus = state.player?.flameTrib ? (computeFlameCombatBonus(state, autoSkill?.element ?? null).combatBonus || 0) : 0;
   const preFightBase = computeCombatBreakdown(state, { withParty: true }).total;
   const myPower = preFightBase + bonusPower + (fieldFormation.active ? fieldFormation.combatBonus : 0) + (daoEffect?.powerDelta ?? 0) + autoSkillBonus + (beastSupport.synergyPower || 0) + flameBonus + roll(state, 1, 20);
+  const wildModSeed = `${state?.meta?.seed ?? 1}:wild:${session.targetKey}:${session.visitIndex}:${session.step}`;
+  const monsterMods = rollMonsterMods({
+    seed: wildModSeed,
+    danger: session.danger,
+    isBoss: Boolean(lead?.isBoss),
+    isElite: enemies.some((enemy) => enemy.role === 'elite'),
+  });
+  const playerAttackMods = computeCombatAffixModifiers(state);
+  const lootScaling = computeMonsterLootScaling(monsterMods, playerAttackMods);
   const mitigation = resolveCombatMitigation({
     rawPlayerPower: myPower,
     rawEnemyThreat: finalThreshold,
-    enemyDefense: buildEnemyDefenseProfile({ danger: session.danger, element: session.biomeElement || 'thổ', isBoss: Boolean(lead?.isBoss) }),
+    enemyDefense: buildEnemyDefenseProfile({ danger: session.danger, element: session.biomeElement || 'thổ', isBoss: Boolean(lead?.isBoss), monsterMods }),
     playerDefense: buildPlayerDefenseProfile(state, {
       targetElement: session.biomeElement || 'thổ',
       autoSkill,
@@ -636,6 +658,8 @@ function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutR
     }),
     skillElement: autoSkill?.element ?? null,
     secondaryElement: autoSkill?.secondaryElement ?? null,
+    attackMods: playerAttackMods,
+    monsterMods,
   });
   const win = mitigation.win;
   const effectiveThreshold = mitigation.effectiveEnemyThreat;
@@ -713,10 +737,34 @@ function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutR
   // Victory! Record bestiary kills & drops
   state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + scaleFatigueGain(state, scaleDaoCombatFatigue(6, daoEffect, true)));
   state.player.stamina = Math.max(0, (state.player.stamina || 0) - 8);
-  const cashGain = Math.round((24 + session.danger * 16 + session.step * 12) * (daoEffect?.extraCashMult ?? 1));
+  const cashGain = Math.round((24 + session.danger * 16 + session.step * 12) * (daoEffect?.extraCashMult ?? 1) * lootScaling.quantityMult);
   const expGain = Math.round(12 + session.danger * 8 + session.step * 6);
   session.loot.cash += cashGain;
   session.loot.exp += expGain;
+  if (monsterMods.count > 0) notes.push(`[${monsterMods.rarityVi} · Rơi ×${lootScaling.quantityMult.toFixed(2)}]`);
+  if (lootScaling.bonusEssence > 0) {
+    state.player.workshop = { ...(state.player.workshop || {}), artifactEssence: (Number(state.player.workshop?.artifactEssence) || 0) + lootScaling.bonusEssence };
+    notes.push(`+${lootScaling.bonusEssence} Khí Tinh Hoa`);
+  }
+  if (playerAttackMods.leechHpPct > 0) {
+    const maxStamina = Math.max(1, Number(state.player?.maxStamina ?? 120));
+    const curStamina = Math.max(0, Number(state.player?.stamina ?? maxStamina));
+    const heal = Math.max(1, Math.round(mitigation.effectivePlayerDamage * playerAttackMods.leechHpPct / 100));
+    const nextStamina = Math.min(maxStamina, curStamina + heal);
+    state.player.stamina = nextStamina;
+    if (typeof state.player?.hp === 'number') {
+      const maxHp = Math.max(1, Number(state.player?.maxHp ?? maxStamina));
+      state.player.hp = Math.min(maxHp, Math.max(0, state.player.hp) + heal);
+    }
+    if (nextStamina > curStamina) notes.push(`Hấp huyết +${nextStamina - curStamina}`);
+  }
+  if (playerAttackMods.qiOnKill > 0 && state.cultivation) {
+    const maxQi = Math.max(1, Number(state.cultivation.maxSpiritQi ?? 30));
+    const curQi = Math.max(0, Number(state.cultivation.spiritQi) || 0);
+    const nextQi = Math.min(maxQi, curQi + playerAttackMods.qiOnKill);
+    state.cultivation.spiritQi = nextQi;
+    if (nextQi > curQi) notes.push(`+${nextQi - curQi} linh khí`);
+  }
 
   for (const unit of enemies) {
     recordBestiaryKill(state, {
@@ -733,8 +781,10 @@ function resolveWildPackCombat(state, session, { isSkillStrike = false, trapCutR
 
   const dropPool = lair?.dropIds || biomeOfCity(session.anchorCityId).primaryDropIds || [45, 46];
   const dropItemId = dropPool[roll(state, 0, dropPool.length - 1)];
-  addLootItem(session.loot, dropItemId, dropItemId === 55 ? 1 : (session.step >= 3 ? 2 : 1));
+  const extraDrop = lootScaling.extraDropChance > 0 && ((hash32(`${wildModSeed}|extra_drop`) % 1000) / 1000) < lootScaling.extraDropChance ? 1 : 0;
+  addLootItem(session.loot, dropItemId, (dropItemId === 55 ? 1 : (session.step >= 3 ? 2 : 1)) + extraDrop);
   const droppedNames = [findItem(dropItemId)?.nameVi || `#${dropItemId}`];
+  if (extraDrop > 0) notes.push('Rơi thêm +1 yêu tài');
   const familyCode = lair?.familyCode ?? String(enemies[0]?.code).replace(/_(minion|elite|boss)$/, '');
   if (!MEATLESS_FAMILIES.has(familyCode)) {
     addLootItem(session.loot, 56, session.step >= 3 ? 2 : 1);

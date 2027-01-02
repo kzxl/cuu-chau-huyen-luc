@@ -260,8 +260,11 @@ export function ensureWorkshopState(state) {
       continue;
     }
     const arr = ws.slotAffixes[key];
-    if (arr.length > 6 || arr.some((id) => !(typeof id === 'string' ? AFFIX_BY_ID.has(id) : normalizeAffixEntry(id)))) {
-      ws.slotAffixes[key] = arr.filter((id) => (typeof id === 'string' ? AFFIX_BY_ID.has(id) : normalizeAffixEntry(id))).slice(0, 6);
+    const isValidAffix = (id) => (typeof id === 'string'
+      ? (AFFIX_BY_ID.has(id) || Boolean(normalizeAffixEntry(id)))
+      : Boolean(normalizeAffixEntry(id)));
+    if (arr.length > 6 || arr.some((id) => !isValidAffix(id))) {
+      ws.slotAffixes[key] = arr.filter(isValidAffix).slice(0, 6);
     }
   }
   if (!ws.reforgeCounts || typeof ws.reforgeCounts !== 'object') ws.reforgeCounts = {};

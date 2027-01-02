@@ -8,7 +8,6 @@ import { artFigure, el } from '../dom-utils.js';
 import { deltaParts, uncoveredDeltaParts } from '../delta-chips.js';
 import { t } from '../../engine/core/i18n.js';
 import { siteUrl } from '../site-url.js';
-import { siteUrl } from '../site-url.js';
 
 export function createStrollEventModals(shared) {
   const {
