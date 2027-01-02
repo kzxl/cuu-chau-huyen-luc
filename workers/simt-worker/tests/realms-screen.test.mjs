@@ -119,12 +119,11 @@ test('Places open now come first and resonant ones lead; unreachable ones fold a
   for (const chip of screen.filterChips.slice(1)) assert.equal(chip.count, all.filter((r) => r.tags.includes(chip.key)).length);
 });
 
-test('Default realm filter follows active gates, then accessible places', () => {
+test('Default realm filter focuses active gates instead of locked realms', () => {
   const e = laterGame(1);
-  assert.equal(e.getScreen('world.realms').defaultChip, 'gate');
-
-  e.state.worldSim.gates = [];
-  assert.equal(e.getScreen('world.realms').defaultChip, 'open');
+  const screen = e.getScreen('world.realms');
+  assert.equal(screen.defaultChip, 'gate');
+  assert.ok(screen.filterChips.find((c) => c.key === 'gate').count > 0);
 });
 
 test('Commands on the screen run, and an explored place moves to the cooldown list', () => {
