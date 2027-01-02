@@ -772,6 +772,9 @@ export class SimEngine {
       if (macroDays > 0) {
         this.state.clock.dayIndex = finalDayIndex - dailyCap;
         tickAuctionDays(this.state, macroDays);
+        tickGateDays(this.state, macroDays);
+        tickLivingWorld(this.state, macroDays);
+        tickNpcInteractions(this.state, macroDays);
       }
       for (let day = replayStartDay; day <= finalDayIndex; day += 1) {
         this.state.clock.dayIndex = day;
@@ -779,11 +782,14 @@ export class SimEngine {
         tickCommissionRefreshDay(this.state);
         tickTournamentDay(this.state);
         tickCityEconomyDay(this.state);
+        tickGateDays(this.state, 1);
+        tickLivingWorld(this.state, 1);
+        tickNpcInteractions(this.state, 1);
       }
     } finally {
       this.state.clock.dayIndex = finalDayIndex;
     }
-    // Passive abode yields round once per call, so keep yields span-aggregated while tournament replays daily above.
+    // Passive abode yields round once per call; keep avatar/abode ticks after commission refresh so active jobs stay preserved before completion.
     tickAbodeAndEventsDays(this.state, elapsed, { skipTournament: true, skipCommissions: true });
     tickTacticsAvatarQueueDays(this.state, elapsed);
     tickSpiritBeastsDays(this.state, elapsed);
@@ -792,22 +798,7 @@ export class SimEngine {
     const capTier = CULTIVATION_TIERS.find((t) => t.tier === (cult?.realmTier ?? 0)) ?? CULTIVATION_TIERS[0];
     const atRealmCap = (cult?.realmTier ?? 0) < 5 && (cult?.cultivationExp ?? 0) >= (capTier.expMax ?? Number.POSITIVE_INFINITY);
     if (atRealmCap || this.state.player?.flameTrib) tickFlameTribDays(this.state, elapsed, { atRealmCap });
-    try {
-      if (macroDays > 0) {
-        this.state.clock.dayIndex = finalDayIndex - dailyCap;
-        tickGateDays(this.state, macroDays);
-        tickNpcInteractions(this.state, macroDays);
-      }
-      for (let day = replayStartDay; day <= finalDayIndex; day += 1) {
-        this.state.clock.dayIndex = day;
-        tickGateDays(this.state, 1);
-        tickNpcInteractions(this.state, 1);
-      }
-    } finally {
-      this.state.clock.dayIndex = finalDayIndex;
-    }
     tickWorldEvents(this.state, elapsed);
-    tickLivingWorld(this.state, elapsed);
     tickWildBookmarksDays(this.state, elapsed);
     tickNpcWealthDays(this.state, elapsed);
     tickNotices(this.state);
