@@ -1,5 +1,7 @@
 /** World chronicle hub screen: Đại Hội, Dị Văn Lục, Kỳ quan, Hang Ổ, Bách Khoa Quái, Xếp hạng & Biên niên. */
 import { formatInt } from '@kzxl/zerojs/text';
+import { renderHomageEventsSection } from '../wanderers-easter.js';
+import { renderFarmMasterySection } from '../farm-systems.js';
 import { renderWeaponLegendsSection } from '../gear-provenance.js';
 import { payLiquid } from '../../core/ledger.js';
 import { SimError, ensureCultivationState, ensureGuildAndFavorState, ensureWorldSimState, getEffectiveLifespan } from '../../core/state.js';
@@ -334,6 +336,8 @@ export function renderChronicleHub(state) {
       wonders.section,
       tagRows(renderSketchbookSection(state), 'wonder'),
       tagRows(renderRegionalEventSection(state), 'chronicle'),
+      renderFarmMasterySection(state),
+      renderHomageEventsSection(state),
     ],
   };
 }

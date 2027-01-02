@@ -5,6 +5,7 @@ import { SimError, createCampaignState, ensureCultivationState, ensureWorldSimSt
 import { bloodOf } from '../core/state-utils.js';
 import { CITIES, CULTIVATION_TIERS, SCENARIOS, findCity, getCelestialPhenomenon, MYSTIC_REALMS } from '../core/world-data.js';
 import { ensurePlayerConstitution } from './constitutions.js';
+import { applyOriginNameEasterEgg } from './wanderers-easter.js';
 import { readVisit } from './world/shared.js';
 import { assertCommandFitsSession, assertFreeToPassTime, isHeldByEvent } from './session-guard.js';
 import { SUB_STAGE_NAMES, findDaoPath, getReputationTitle } from './character-data.js';
@@ -395,6 +396,7 @@ export class SimEngine {
     const state = createCampaignState({ campaignId, name, scenarioCode, seed, gender, startCityId });
     state.meta.seed = seed;
     ensurePlayerConstitution(state);
+    applyOriginNameEasterEgg(state);
     refreshStoredNpcNames(state);
     ensureInitialGates(state);
     ensureInitialProposal(state);
