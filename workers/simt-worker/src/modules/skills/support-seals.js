@@ -1,5 +1,9 @@
 import { SimError } from '../../core/state.js';
 import { hash32 } from './catalog.js';
+import { chargeLiquid } from '../../core/ledger.js';
+
+export const RANK_LABELS_VI = Object.freeze(['Nhất Phẩm','Nhị Phẩm','Tam Phẩm','Tứ Phẩm','Ngũ Phẩm']);
+export const CATEGORY_LABELS_VI = Object.freeze({ attack:'Công kích', shape:'Hình thái', element:'Nguyên tố', burst:'Bùng nổ', sustain:'Hồi phục', defense:'Hộ thể', counter:'Phản kích', resource:'Chiến khí', cycle:'Nhịp chiêu' });
 
 const seal = (id, nameVi, category, shortVi, descVi, effect) => Object.freeze({ id, nameVi, category, shortVi, descVi, effect: Object.freeze(effect) });
 export const SUPPORT_SEALS = Object.freeze([
@@ -19,6 +23,28 @@ export const SUPPORT_SEALS = Object.freeze([
 
 const BY_ID = new Map(SUPPORT_SEALS.map((x) => [x.id, x]));
 export const findSupportSeal = (id) => BY_ID.get(id) ?? null;
+export function getSealProgress(state, sealId) {
+  const seal = findSupportSeal(sealId); if (!seal) return null;
+  const raw = state?.player?.sealProgress?.[sealId] || {};
+  const tier = Math.max(1, Math.min(5, Math.trunc(Number(raw.tier) || 1)));
+  const corrupted = Boolean(raw.corrupted), copies = Math.max(1, Math.trunc(Number(raw.copies) || 1));
+  const rankLabelVi = RANK_LABELS_VI[tier - 1];
+  const scaleMult = Number((1 + (tier - 1) * 0.15 + (corrupted ? 0.3 : 0)).toFixed(2));
+  return { tier, rankLabelVi, corrupted, copies, scaleMult, scaledDescVi: `${seal.descVi} [${rankLabelVi} · ×${scaleMult}]${corrupted ? ' · Dị Hóa (+30%, hao +4 khí)' : ''}`, categoryLabelVi: CATEGORY_LABELS_VI[seal.category] || seal.category, upgradeCost: { cash: 120 * tier, essence: 4 * tier }, canUpgrade: tier < 5, canCorrupt: tier >= 3 && !corrupted, corruptTradeoffVi: corrupted ? 'Dị Hóa: +30% uy lực ấn, hao +4 chiến khí / -6% HP tối đa.' : '' };
+}
+export const hydrateSupportSealCatalog = (state) => SUPPORT_SEALS.map((s) => ({ ...s, progress: getSealProgress(state, s.id) }));
+export function grantSealDrop(state, seed, { rarity = 'rare', isBoss = false } = {}) {
+  if (!isBoss && rarity !== 'rare' && rarity !== 'ancient') return null;
+  const player = state?.player; if (!player) return null;
+  const progress = player.sealProgress ?? (player.sealProgress = {});
+  const seal = SUPPORT_SEALS[hash32(String(seed ?? '') ) % SUPPORT_SEALS.length];
+  const old = progress[seal.id] || { tier: 1, corrupted: false, copies: 0 };
+  const copies = Math.max(0, Number(old.copies) || 0) + 1;
+  let tier = Math.max(1, Math.min(5, Number(old.tier) || 1));
+  if (copies >= 3 && tier < 5) tier++;
+  progress[seal.id] = { ...old, tier, copies };
+  return { sealId: seal.id, nameVi: seal.nameVi, noteVi: `Nhận ${seal.nameVi} (${copies} bản).` };
+}
 export const maxSealSlotsForRank = (rank) => (Number(rank) >= 5 ? 3 : Number(rank) >= 3 ? 2 : 1);
 export const getSkillSupportSeals = (state, code) => [...(state?.player?.skillSeals?.[code] || [])];
 export const getAllSkillSupportSeals = (state) => Object.fromEntries(Object.entries(state?.player?.skillSeals || {}).map(([k, v]) => [k, [...v]]));
@@ -47,6 +73,10 @@ function getSkillRankForSeals(state, skillCode) {
 }
 
 export function previewSupportSealCommand(state, commandId) {
+  const upgrade = /^skill:seal:upgrade:([^:]+)$/.exec(String(commandId));
+  if (upgrade) { const p = getSealProgress(state, upgrade[1]); return p?.canUpgrade ? `Tinh luyện ${findSupportSeal(upgrade[1]).nameVi}: ${p.upgradeCost.cash} tiền, ${p.upgradeCost.essence} tinh túy.` : 'Ấn không thể tinh luyện.'; }
+  const corrupt = /^skill:seal:corrupt:([^:]+)$/.exec(String(commandId));
+  if (corrupt) return getSealProgress(state, corrupt[1])?.canCorrupt ? `Dị hóa ${findSupportSeal(corrupt[1]).nameVi}, tốn 12 tinh túy.` : 'Ấn chưa đủ phẩm hoặc đã dị hóa.';
   const m = /^skill:seal:(equip|unequip):([^:]+):([^:]+)$/.exec(String(commandId));
   if (!m) return 'Lệnh ấn bổ trợ không hợp lệ.';
   const [, action, skill, sealId] = m;
@@ -56,6 +86,10 @@ export function previewSupportSealCommand(state, commandId) {
 }
 
 export function executeSupportSealCommand(state, commandId) {
+  const up = /^skill:seal:upgrade:([^:]+)$/.exec(String(commandId));
+  if (up) { const id=up[1], prog=getSealProgress(state,id), p=state?.player; if (!prog?.canUpgrade) throw new SimError('seal.tier','Ấn không thể tinh luyện.'); const w=p?.workshop || {}; if ((Number(w.artifactEssence)||0)<prog.upgradeCost.essence) throw new SimError('seal.essence','Tinh túy không đủ.'); chargeLiquid(state, prog.upgradeCost.cash, 'seal.upgrade', `Tinh luyện ${id}`); w.artifactEssence-=prog.upgradeCost.essence; p.sealProgress ??= {}; p.sealProgress[id]={ tier:prog.tier+1, corrupted:prog.corrupted, copies:prog.copies }; return { message:`Đã tinh luyện ${findSupportSeal(id).nameVi} lên ${RANK_LABELS_VI[prog.tier]}.`, daysAdvanced:0 }; }
+  const co = /^skill:seal:corrupt:([^:]+)$/.exec(String(commandId));
+  if (co) { const id=co[1], prog=getSealProgress(state,id), p=state?.player; if (!prog?.canCorrupt) throw new SimError('seal.corrupt','Ấn chưa đủ phẩm hoặc đã dị hóa.'); const w=p?.workshop || (p.workshop={}); if ((Number(w.artifactEssence)||0)<12) throw new SimError('seal.essence','Tinh túy không đủ.'); w.artifactEssence-=12; const success=hash32(`${state?.meta?.seed ?? 1}:corrupt:${id}:${state?.clock?.dayIndex ?? 0}`)%100<65; p.sealProgress ??={}; p.sealProgress[id]={ ...prog, corrupted:success }; if (!success) w.artifactEssence+=6; return { message: success ? `Đã Dị Hóa ${findSupportSeal(id).nameVi}.` : `Dị Hóa thất bại; nhận lại 6 tinh túy.`, daysAdvanced:0 }; }
   const m = /^skill:seal:(equip|unequip):([^:]+):([^:]+)$/.exec(String(commandId));
   if (!m) throw new SimError('seal.command', 'Lệnh ấn bổ trợ không hợp lệ.');
   const [, action, skill, id] = m;
