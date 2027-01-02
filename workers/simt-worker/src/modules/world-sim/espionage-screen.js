@@ -281,13 +281,14 @@ export function renderEspionageScreen(state) {
     alerts,
     commands: [command('buy_rumor', 'Thỉnh thiên cơ', 'Primary', `${RUMOR_COST} linh thạch`)],
     sections: [
-      { ...section('Đại Kiếp & Nhân Quả', ['Thiên tượng', 'Tại', 'Tình hình', 'Kỳ hạn'], [...calamityRows, ...(virtue || sin || pendingKarma ? [karmaRow] : [])]), isHiddenWhenEmpty: true },
+      { ...section('Đại Kiếp & Nhân Quả', ['Thiên tượng', 'Tại', 'Tình hình', 'Kỳ hạn'], [...calamityRows, ...(virtue || sin || pendingKarma ? [karmaRow] : [])]), isHiddenWhenEmpty: true, viewMode: 'OmenScroll' },
       {
         ...section('Thiên Cơ & Dị Tượng', ['Loại', 'Nơi', 'Nội dung', 'Hạn'], [...rumorRows, ...letterRows]),
-        emptyText: 'Chưa có thiên cơ nào. Thỉnh một quẻ để biết dị tượng và giá chợ quanh đây.'
+        emptyText: 'Chưa có thiên cơ nào. Thỉnh một quẻ để biết dị tượng và giá chợ quanh đây.',
+        viewMode: 'OmenScroll'
       },
-      { ...section('Tông Môn Tranh Linh Mạch', ['Linh mạch', 'Bên tranh', 'Bên giữ', 'Hạn'], warRows), isHiddenWhenEmpty: true },
-      { ...section('Truyền Âm Phù', ['Thành', 'Cấp', 'Ngày đặt', 'Nơi'], spyRows), moreLabel: 'Thành khác' }
+      { ...section('Tông Môn Tranh Linh Mạch', ['Linh mạch', 'Bên tranh', 'Bên giữ', 'Hạn'], warRows), isHiddenWhenEmpty: true, viewMode: 'OmenScroll' },
+      { ...section('Truyền Âm Phù', ['Thành', 'Cấp', 'Ngày đặt', 'Nơi'], spyRows), moreLabel: 'Thành khác', viewMode: 'SpySealGrid' }
     ]
   };
 }

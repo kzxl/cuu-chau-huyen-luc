@@ -1,8 +1,22 @@
-export const GAME_VERSION = '1.5.1';
-export const GAME_RELEASE_DATE = '2027-01-01';
-export const GAME_VERSION_LABEL = 'v1.5.1';
+export const GAME_VERSION = '1.5.2';
+export const GAME_RELEASE_DATE = '2027-01-02';
+export const GAME_VERSION_LABEL = 'v1.5.2';
 
 export const CHANGELOG_ENTRIES = Object.freeze([
+  Object.freeze({
+    version: '1.5.2', date: '2027-01-02', titleVi: 'Cộng Hưởng Đạo Lữ & Sớ Thiên Cơ',
+    summaryVi: 'Nối trực tiếp hiệu ứng thụ động của Đạo Lữ 3.0 vào Chiến Lực, Bế Quan, Đột Phá và phòng thủ Động Phủ; nâng cấp màn Thiên Cơ & Thư Tín sang giao diện sớ giấy thủy mặc, lưới truyền âm phù và phong thư niêm sáp.',
+    categories: Object.freeze({
+      added: Object.freeze([
+        'Nối passive Đạo Lữ 3.0 vào engine: cộng Chiến Lực (companionBonus trong bảng phân tích chiến lực), cộng Tu Vi & giảm Tâm Ma khi bế quan, cộng Hộ Kiếp (companionShieldMod) khi đánh giá đột phá, cộng phòng thủ Động Phủ khi chịu yêu triều và tăng tuyến tính bondXp / hảo cảm mỗi ngày cho đạo lữ cư trú.',
+        'Tăng bondXp tất định khi tương tác trực tiếp với Đạo Lữ (song tu +30 và tăng dualCount, tặng thọ nguyên đan +15, trao tín vật +25, gửi thư +5 sau khi kiểm tra giới hạn ngày).',
+        'Wave B3 UI (parchment-dossier.js, parchment-dossier.css): thẻ Sớ Thiên Cơ (OmenScroll), lưới Truyền Âm Phù (SpySealGrid) và Phong Thư Niêm Sáp (SealedLetters) gắn vào màn Thiên Cơ & Thư Tín.'
+      ]),
+      changed: Object.freeze([
+        'Đồng bộ cache-bust asset trong index.html lên ?v=76 và liên kết parchment-dossier.js / parchment-dossier.css.'
+      ])
+    })
+  }),
   Object.freeze({
     version: '1.5.1', date: '2027-01-01', titleVi: 'Khóa Vị Trí Nhân Duyên & Đạo Lữ 3.0',
     summaryVi: 'Khóa chặt hành động theo vị trí giữa thư tín, hộ pháp, đại kiếp và quyết đấu để chặn thao tác từ xa phi lý; mở rộng Đạo Lữ 3.0 với Bậc Duyên Phận, Động Phủ Song Tu, Hộ Kiếp/Chiến Lực và giao diện Động Phủ Bạn Đạo thủy mặc.',

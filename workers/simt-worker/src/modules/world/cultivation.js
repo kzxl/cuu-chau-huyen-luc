@@ -42,6 +42,7 @@ import { HERO_NPCS, SUB_STAGE_NAMES, getSpiritRootTier } from '../character-data
 import { localNpcsForCity } from '../local-npcs.js';
 import { wornGearStat } from '../equipment.js';
 import { computeSocketBonuses } from '../talisman-socketing.js';
+import { computeCompanionAbodeAura, computeCompanionAssistBonuses } from '../companion/sanctuary.js';
 import { treasureStat } from '../treasures.js';
 import { computeHeavenlyBoardBonuses } from '../heavenly-board.js';
 import { computeWoundPenalties } from '../soul-puppets-wounds.js';
@@ -138,7 +139,8 @@ function seclusionBonusPct(state, woundPenalty = null) {
   const spiritOrWardExpPct = Math.max(spiritDisk.expBonusPct, abodeWardExpPct);
   return socketBonuses.expBonusPct + boardBonuses.expBonusPct + methodBonuses.expBonusPct
     + workshopBonuses.expBonusPct + treasureStat(state, 'expPct') + spiritOrWardExpPct + leisureExpPct
-    + (computeQiCircuitBonuses(state).expBonusPct || 0) - penalty;
+    + (computeQiCircuitBonuses(state).expBonusPct || 0)
+    + (computeCompanionAssistBonuses(state).expPct || 0) + (computeCompanionAbodeAura(state).expBonusPct || 0) - penalty;
 }
 
 export function getSeclusionExpScale(rawBonusPct) {
@@ -208,6 +210,7 @@ export function evaluateBreakthrough(state) {
   const abodeSynergyMod = computeAbodeSynergies(state).daoHeartBonus;
   const workshopMod = computeWorkshopArtifactBonuses(state).daoHeartBonus || 0;
   const attemptMod = (c.breakthroughAttempts ?? 0) * 14;
+  const companionShieldMod = Math.round(computeCompanionAssistBonuses(state).breakthroughPct || 0);
   const demonPenalty = Math.floor((c.heartDemon ?? 0) * 0.4);
   const toxicityPenalty = Math.floor((c.pillToxicity ?? 0) * 0.3);
   const trialMod = Math.max(0, (computeResistanceBonuses(state).breakthroughBonus || 0) + (computeTitleBonuses(state).breakthroughBonus || 0));
@@ -217,7 +220,7 @@ export function evaluateBreakthrough(state) {
   const pacingNote = pacing.isSummit
     ? pacing.endgameStatusVi
     : `Dự kiến đột phá ${Number.isFinite(pacing.yearsToBreakthrough) ? `${pacing.yearsToBreakthrough.toFixed(1)} năm` : 'không đủ tốc độ'}; thọ nguyên còn ${pacing.remainingYears} năm${pacing.atRisk ? ' · nguy cơ không kịp đột phá' : ''}.`;
-  const totalScore = baseScore + foundationMod + qiMod + protectorMod + locationMod + insightMod + pathMod + abodeMod + abodeSynergyMod + hiredMod + guildMod + methodMod + treasureMod + workshopMod + attemptMod + trialMod + lifespanMod - demonPenalty - toxicityPenalty;
+  const totalScore = baseScore + foundationMod + qiMod + protectorMod + locationMod + insightMod + pathMod + abodeMod + abodeSynergyMod + hiredMod + guildMod + methodMod + treasureMod + workshopMod + attemptMod + trialMod + lifespanMod + companionShieldMod - demonPenalty - toxicityPenalty;
   const target = next.tribulationTarget || (48 + current.tier * 16);
   const pillId = recommendedBreakthroughPillId(next.tier);
   const pillItem = findItem(pillId);
@@ -249,6 +252,7 @@ export function evaluateBreakthrough(state) {
     guildMod,
     attemptMod,
     trialMod,
+    companionShieldMod,
     lifespanMod,
     demonPenalty,
     toxicityPenalty,
@@ -646,7 +650,7 @@ function doSeclude(state, daysRaw) {
   c.experiencePoints = pool;
   const gainedExp = accrueCultivationExp(c, totalExp, EXP_CAP);
   c.spiritQi = clamp((c.spiritQi || 0) + gainedQi, 0, qiCap(state));
-  const demonDelta = -Math.floor(days / 5) - (socketBonuses.heartDemonRelief || 0) - (methodBonuses.heartDemonRelief || 0) + (methodBonuses.heartDemonGain || 0);
+  const demonDelta = -Math.floor(days / 5) - (socketBonuses.heartDemonRelief || 0) - (methodBonuses.heartDemonRelief || 0) - Math.floor(computeCompanionAssistBonuses(state).heartDemonRelief || 0) + (methodBonuses.heartDemonGain || 0);
   c.heartDemon = clamp((c.heartDemon || 0) + demonDelta, 0, 100);
   if (methodBonuses.toxicityRelief > 0) {
     c.pillToxicity = clamp((c.pillToxicity || 0) - methodBonuses.toxicityRelief, 0, 100);
