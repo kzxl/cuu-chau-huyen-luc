@@ -1,8 +1,21 @@
-export const GAME_VERSION = '1.8.1';
+export const GAME_VERSION = '1.9.0';
 export const GAME_RELEASE_DATE = '2027-01-02';
-export const GAME_VERSION_LABEL = 'v1.8.1';
+export const GAME_VERSION_LABEL = 'v1.9.0';
 
-export const CHANGELOG_ENTRIES = Object.freeze([  Object.freeze({
+export const CHANGELOG_ENTRIES = Object.freeze([
+  Object.freeze({
+    version: '1.9.0', date: '2027-01-02', titleVi: 'Phụ Tố Trang Bị & Ma Văn Yêu Thú',
+    summaryVi: 'Mở rộng phụ tố trang bị theo phong cách PoE, thêm hệ phẩm chất và ma văn quái vật, cùng cơ chế tăng chiến lợi phẩm theo số lượng ma văn.',
+    categories: Object.freeze({
+      added: Object.freeze([
+        'Phụ tố trang bị (crafting-affixes.js): bổ sung 15 phụ tố Xianxia gồm chuyển sát thương vật lý thành Kim/Mộc/Thủy/Hỏa/Thổ/Lôi; nhận thêm sát thương Hỏa/Lôi/Thủy/Hư Không; xuyên giáp và phá kháng; tăng chiến lợi phẩm Tụ Bảo IIQ, Cơ Duyên IIR; cùng Hấp Huyết và hồi linh khí khi hạ địch. Tỷ lệ chuyển đổi được chuẩn hóa tương ứng và mọi hiệu ứng đều có giới hạn nghiêm ngặt.',
+        'Ma Văn & Phẩm Chất Yêu Thú (monster-mods.js): thêm 4 phẩm chất Thường, Ma Hóa, Hiếm, Cổ Yêu và 14 ma văn công kích, phòng thủ, chiến lợi phẩm được gieo tất định bằng hash32 mà không làm đổi rngState. Hệ thống kết nối mitigation.js, gates.js và wilderness.js; số ma văn cao hơn giúp tăng rõ rệt linh thạch, nguyên liệu bổ sung, quyển trục và Khí Tinh Hoa rơi ra.',
+        'Thêm 7 phù hiệu ma văn WebP thủy mặc kích thước 128×128 tại public/assets/icons/mods/; hiển thị gọn trong huy hiệu foeSight và đăng ký qua scripts/sync-assets.mjs.',
+        'Đồng bộ cache-bust tài nguyên tĩnh trong public/index.html lên ?v=90.'
+      ])
+    })
+  }),
+  Object.freeze({
     version: '1.8.1', date: '2027-01-02', titleVi: 'Củng Cố Cân Bằng & Phân Bổ Điểm',
     summaryVi: 'Khóa các lỗ hổng trùng huyệt và siết chặt chuyển trạng thái của bảo trợ chế tác.',
     categories: Object.freeze({
