@@ -1207,3 +1207,11 @@ textarea,
 button.inv-socket-empty { min-width:44px; padding-inline:.6rem; }
 @media (max-width:360px) { .wk-action-grid { grid-template-columns:1fr; } }
 @media (prefers-reduced-motion: reduce) { .wk-action-grid .wk-action,button.inv-socket-empty { transition:none; } }
+
+.clash-domain-banner,.clash-status-row,.skill-seal-bar { min-width:0; max-width:100%; overflow:hidden; }
+.clash-status-row,.skill-seal-bar { flex-wrap:wrap; }
+.clash-status-pill,.skill-seal-chip,.skill-seal-select,.skill-seal-bar .btn { min-height:36px; max-width:100%; }
+.skill-seal-select { flex:1 1 8rem; }
+.clash-domain-banner { overflow-wrap:anywhere; }
+.skill-seal-chip:focus-visible,.skill-seal-select:focus-visible { outline:2px solid var(--seal); outline-offset:2px; }
+@media (prefers-reduced-motion: reduce) { .clash-status-pill,.skill-seal-chip,.skill-seal-select { transition:none; } }

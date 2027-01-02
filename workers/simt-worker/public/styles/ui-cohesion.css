@@ -117,3 +117,17 @@
 @media (prefers-reduced-motion: reduce) {
   .monster-mod-chip, .arts-tab { transition: none; }
 }
+
+.clash-domain-banner,.clash-status-pill,.skill-seal-chip,.skill-seal-select { border: 1px solid var(--border); background: var(--surface); color: var(--ink); }
+.clash-domain-banner { padding: .35rem .6rem; border-radius: var(--radius-sm); text-align: center; font-weight: 650; }
+.clash-status-row,.skill-seal-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; min-width: 0; }
+.clash-status-pill,.skill-seal-chip { display: inline-flex; align-items: center; min-height: 1.75rem; padding: .2rem .5rem; border-radius: var(--radius-sm); font-size: .8rem; font-variant-numeric: tabular-nums; }
+.clash-status-pill.is-debuff { border-color: var(--seal-border); background: var(--seal-soft); color: var(--seal-ink); }
+.clash-status-pill.is-buff { border-color: var(--jade); background: var(--jade-soft); color: var(--ink); }
+.clash-dmg.is-heal { color: var(--jade); }
+.skill-seal-bar { margin-block-start: .5rem; }
+.skill-seal-chip { appearance: none; font: inherit; cursor: pointer; }
+.skill-seal-chip.is-active { border-color: var(--seal-border); background: var(--seal-soft); color: var(--seal-ink); }
+.skill-seal-select { min-width: 0; min-height: 2.25rem; padding: .35rem .5rem; border-radius: var(--radius-sm); }
+.skill-seal-chip:focus-visible,.skill-seal-select:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .skill-seal-chip { transition: none; } }

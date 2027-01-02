@@ -1,8 +1,18 @@
-export const GAME_VERSION = '2.0.0';
+export const GAME_VERSION = '2.1.0';
 export const GAME_RELEASE_DATE = '2027-01-02';
-export const GAME_VERSION_LABEL = 'v2.0.0';
+export const GAME_VERSION_LABEL = 'v2.1.0';
 
 export const CHANGELOG_ENTRIES = Object.freeze([
+  Object.freeze({
+    version: '2.1.0', date: '2027-01-02', titleVi: 'Đại Tu Thực Chiến Đa Hiệp & Phụ Ấn',
+    summaryVi: 'Mở rộng chiến đấu nhiều hiệp, socket Phụ Ấn và hoàn thiện hiệu ứng trạng thái.',
+    categories: Object.freeze({ added: Object.freeze([
+      'Bỏ khóa 3 lượt: chiến đấu tới hết Khí Huyết, tối đa 20 hiệp; Sát Khí Bạo Phát từ hiệp 13 trở đi.',
+      'Mở rộng 3 → 5 ô kỹ năng theo cảnh giới và bổ sung 3 combo 4–5 chiêu.',
+      'Bổ sung 12 Phụ Ấn Hỗ Trợ (PoE Support Seals), đầy đủ Buff/Debuff và Đạo Vực / Yêu Vực.',
+      'Cân bằng đối xứng toàn diện cho Quái và NPC Anh Hùng.'
+    ]) })
+  }),
   Object.freeze({
     version: '2.0.0', date: '2027-01-02', titleVi: 'Đại Tu Du Hiệp & Thực Chiến',
     summaryVi: 'Mở rộng kỳ nhân, sự kiện và chiều sâu săn quái; bổ sung bảng Thực chiến & Tuyệt kỹ cùng tối ưu toàn diện UI Mobile.',

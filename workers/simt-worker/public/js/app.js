@@ -837,6 +837,8 @@ function clashDetailLines(clash) {
   for (const note of clash.mitigation?.extraNotesVi || []) lines.push(`ST thêm: ${note}`);
   for (const mod of clash.mitigation?.monsterMods?.mods || []) if (mod.nameVi) lines.push(mod.nameVi);
   if (clash.supportResult?.summaryVi) lines.push(t('clash.supportPrefix', { text: clash.supportResult.summaryVi }));
+  if (clash.battleSim?.summaryVi) lines.push(clash.battleSim.summaryVi);
+  for (const seal of clash.battleSim?.opponentSeals || []) lines.push(`Phụ Ấn đối thủ: ${seal.nameVi || seal}`);
   if (clash.masteryUpdate?.reachedBottleneck) lines.push(t('clash.bottleneck', { name: clash.masteryUpdate.nameVi }));
   if (clash.masteryUpdate?.insightGained?.length) {
     lines.push(t('clash.insight', { names: clash.masteryUpdate.insightGained.map((s) => s.nameVi).join(', ') }));
@@ -992,10 +994,13 @@ function playClashScene(clash) {
     mid.append(spark, vfxLayer);
 
     const skillBanner = el('div', 'clash-skill-banner hidden');
+    const domainBanner = el('div', 'clash-domain-banner hidden');
+    const playerStatus = el('div', 'clash-status-row');
+    const enemyStatus = el('div', 'clash-status-row');
     const aoeSweep = el('div', 'clash-aoe-sweep hidden');
     aoeSweep.setAttribute('aria-hidden', 'true');
     const arena = el('div', `clash-arena${isMulti ? ' is-multi' : ''}`);
-    arena.append(skillBanner, aoeSweep, player.card, mid, enemySide);
+    arena.append(skillBanner, domainBanner, aoeSweep, player.card, playerStatus, mid, enemySide, enemyStatus);
 
     const equippedList = Array.isArray(clash.equippedSkills) ? clash.equippedSkills : [];
     const skillPillMap = new Map();
@@ -1121,6 +1126,15 @@ function playClashScene(clash) {
       unit.unitFloaters.appendChild(node);
       schedule(() => node.remove(), 700);
     };
+    const paintStatus = (row, status = {}, shield = 0) => {
+      row.replaceChildren();
+      if (Number(shield) > 0) row.appendChild(el('span', 'clash-status-pill', `Thuẫn ${Math.round(shield)}`));
+      const labels = [['burn', 'Thiêu'], ['poison', 'Độc'], ['paralysis', 'Tê'], ['armorBreak', 'Phá Giáp'], ['voidMark', 'Hư Ấn'], ['renewal', 'Hồi Xuân'], ['killingIntent', 'Sát Ý']];
+      for (const [key, label] of labels) {
+        const value = status?.[key];
+        if (value && value !== 0 && value !== false) row.appendChild(el('span', `clash-status-pill ${['renewal', 'killingIntent'].includes(key) ? 'is-buff' : 'is-debuff'}`, label));
+      }
+    };
 
     const triggerVfx = (round) => {
       const vfxClass = `is-vfx-${round.vfx || 'slash'}`;
@@ -1144,6 +1158,14 @@ function playClashScene(clash) {
       } else {
         skillBanner.className = 'clash-skill-banner hidden';
       }
+      if (round.domainEvent) {
+        const domain = round.domainEvent;
+        const owner = domain.side === 'enemy' || domain.owner === 'enemy' ? 'Yêu Vực' : 'Đạo Vực';
+        domainBanner.textContent = `${owner}: ${domain.nameVi || domain.domainNameVi || domain.name || ''}`;
+        domainBanner.classList.remove('hidden');
+      }
+      paintStatus(playerStatus, round.playerStatus || round.playerEffects, round.playerShield ?? script.playerShield ?? 0);
+      paintStatus(enemyStatus, round.enemyStatus || round.enemyEffects, round.enemyShield || 0);
 
       for (const pill of skillPillMap.values()) pill.classList.remove('is-active');
       if (round.skillCode && skillPillMap.has(String(round.skillCode))) {
@@ -1304,6 +1326,7 @@ function playClashScene(clash) {
           spawnFloater(player, 'player', round.playerDamage, round.isCrit);
           setHp(player, round.playerHp);
         }
+        if (round.playerHeal > 0) spawnFloater(player, 'heal', round.playerHeal);
         await waitRound(clashBeatTiming(round, enemies.length, state.settings.fastClash, pace).hold);
         if (skipped || finished) return;
       }
