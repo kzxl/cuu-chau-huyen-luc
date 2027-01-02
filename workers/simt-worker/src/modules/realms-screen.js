@@ -225,9 +225,11 @@ export function renderRealmsHub(state) {
   const skyNote = UNIVERSAL_PHENOMENA.has(celestial.code)
     ? 'mọi nơi cộng hưởng'
     : resonantCount > 0 ? `${resonantCount} nơi cộng hưởng` : '';
+  const defaultChip = gatesSec.rows.length > 0 ? 'gate' : open.length > 0 ? 'open' : 'all';
 
   return {
     screenId: 'world.realms',
+    defaultChip,
     layout: 'realm-atlas',
     title: 'Liệt Phùng & Huyền Cảnh',
     statusLine: [tier.nameVi, `${celestial.nameVi} còn ${celestial.daysRemaining} ngày`, skyNote].filter(Boolean).join(' · '),
