@@ -20,7 +20,7 @@ export const MESSAGES = {
     genderToggleAria: '选择性别',
   },
   title: {
-    verse: '灵气复苏于九州八荒。自六大新手村启程，修道炼丹、经商一百三十二城，渡海游历十一大陆与二十八处天下奇观。',
+    verse: '灵气复苏于九州八荒。自六大新手村启程，修道炼丹、经商164城，渡海游历十一大陆与二十八处天下奇观。',
     localModeBadge: '本地优先 · 存至本机', serverModeBadge: '服务器模式 · /api/*',
     versionTip: '查看版本与更新日志',
     importAria: '选择 .simt.json 或 .simz 存档',

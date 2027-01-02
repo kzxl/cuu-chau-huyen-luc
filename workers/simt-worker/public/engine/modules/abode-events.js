@@ -168,14 +168,20 @@ export function tickTournamentDay(state) {
   }
 }
 
+export function tickCommissionRefreshDay(state) {
+  ensureAbodeAndEventsState(state);
+  const dayNow = state.clock?.dayIndex ?? 0;
+  if (!state.commissions.length || dayNow - (state.lastCommissionRefreshDay ?? -999) >= 15) {
+    refreshCommissions(state, dayNow);
+  }
+}
+
 export function tickAbodeAndEventsDays(state, days, options = {}) {
   ensureAbodeAndEventsState(state);
   const span = Math.max(0, Math.trunc(Number(days) || 0));
   const dayNow = state.clock?.dayIndex ?? 0;
 
-  if (!state.commissions.length || dayNow - (state.lastCommissionRefreshDay ?? -999) >= 15) {
-    refreshCommissions(state, dayNow);
-  }
+  if (!options?.skipCommissions) tickCommissionRefreshDay(state);
 
   // Passive Cave Abode yield
   const abode = state.abode;

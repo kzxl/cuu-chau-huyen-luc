@@ -1,8 +1,25 @@
-export const GAME_VERSION = '1.6.0';
+export const GAME_VERSION = '1.7.0';
 export const GAME_RELEASE_DATE = '2027-01-02';
-export const GAME_VERSION_LABEL = 'v1.6.0';
+export const GAME_VERSION_LABEL = 'v1.7.0';
 
 export const CHANGELOG_ENTRIES = Object.freeze([
+  Object.freeze({
+    version: '1.7.0', date: '2027-01-02', titleVi: 'Đại Mở Mang Hải Ngoại & Tam Đợt Gameplay',
+    summaryVi: 'Mở rộng Cửu Châu thành thế giới hải ngoại 164 thành trấn, 64 huyền cảnh, 11 đại lục; hoàn thiện gameplay Wave 1–3, giao diện mới, i18n ba ngôn ngữ và lớp ổn định v1.7.0.',
+    categories: Object.freeze({
+      added: Object.freeze([
+        'Mở Rộng Thế Giới Hải Ngoại: nâng quy mô lên 164 thành trấn, 64 huyền cảnh và 11 đại lục; bổ sung 44 địa danh bản đồ, dân số NPC động tăng theo quy mô và lữ khách vượt biển.',
+        'Gameplay Wave 1–3: NPC động có tương tác, chuỗi nhiệm vụ hải ngoại, 8 hang ổ hoang dã và truyền thuyết kỳ ngộ dạo chơi; nâng cấp Linh Chu, sự kiện hải hành và khế ước thương mại liên lục địa; chi nhánh tông môn hải ngoại, đại hội tranh tài liên châu, sự kiện vùng miền và hồi kết phi thăng.',
+        'Giao Diện & Đa Ngôn Ngữ: i18n hoàn chỉnh vi/en/zh cùng bộ chọn ngôn ngữ ở màn hình bắt đầu; Hero HUD và Bazaar Shelf phong cách Torn dùng chung ui-kit; cây Khí Mạch phong cách PoE có ngăn hoàn tác; tích hợp @kzxl/zerojs v0.8.0; 16 tranh thủy mặc riêng cho huyền cảnh và cổng Liệt Phùng; hợp nhất kỹ năng thụ động và sinh hoạt vào self.arts, mở đường học giám định trực tiếp.'
+      ]),
+      fixed: Object.freeze([
+        'Khôi phục tính tất định khi mô phỏng ngày (30×1 === 1×30) trên ủy thác, cổng Liệt Phùng, tương tác NPC và rngState.',
+        'Chuyển previewCommand của maritime-trade và sect-expansion thành mô tả không ném lỗi, vẫn giữ nguyên chốt kiểm tra khi thực thi; bổ sung bảo vệ state null cho passive-skills-overview.',
+        'Đồng bộ số liệu cũ 132/51 thành 164/64 trên HTML và cả 3 bộ ngôn ngữ.',
+        'Bổ sung 7 module JavaScript và modal còn thiếu vào importmap của index.html, đồng bộ phiên bản ?v=87; thêm kiểm tra DOM null trong app.js.'
+      ])
+    })
+  }),
   Object.freeze({
     version: '1.6.0', date: '2027-01-02', titleVi: 'Đại Tu Giao Diện Game Wave C & DOM An Toàn',
     summaryVi: 'Hoàn tất đợt nâng cấp giao diện game thủy mặc Wave C cho Trừ Yêu, Danh Lam / Dị Vật và Nhật Trình, đồng thời loại bỏ hoàn toàn gán chuỗi HTML trực tiếp khỏi toàn bộ mã trình duyệt public/js/.',

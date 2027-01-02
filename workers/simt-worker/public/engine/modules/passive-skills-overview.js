@@ -60,7 +60,7 @@ export function buildAppraisalOverview(state) {
 
 export function buildPassiveSkillsOverview(state) {
   const s = safeState(state);
-  const appraisal = buildAppraisalOverview(state);
+  const appraisal = buildAppraisalOverview(s);
   const combat = computeCombatBreakdown(s);
   const method = computeMethodBonuses(s);
   const board = computeHeavenlyBoardBonuses(s);

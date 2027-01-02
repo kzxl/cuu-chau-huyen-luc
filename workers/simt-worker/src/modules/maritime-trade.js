@@ -155,34 +155,61 @@ export function previewMaritimeCommand(state, commandId) {
   if (id === 'maritime:upgrade_ship') {
     const ship = getShipProfile(state);
     const next = SHIP_TIERS[ship.level + 1];
-    if (!next) throw new SimError('maritime.max_level', 'Linh Chu đã đạt cấp tối đa.');
-    if (realmTier(state) < next.minRealmTier) throw new SimError('maritime.realm_required', `Cần cảnh giới ${CULTIVATION_TIERS[next.minRealmTier]?.nameVi} để nâng cấp Linh Chu.`);
+    if (!next) return 'Linh Chu đã đạt cấp tối đa.';
+    if (realmTier(state) < next.minRealmTier) return `Cần cảnh giới ${CULTIVATION_TIERS[next.minRealmTier]?.nameVi ?? 'cao hơn'} để nâng cấp Linh Chu.`;
     return `Nâng lên ${next.nameVi} với phí ${next.upgradeFee} linh thạch.`;
   }
   if (id.startsWith('maritime:accept:')) {
-    if (state?.maritime?.activeContract) throw new SimError('maritime.contract_active', 'Hãy hoàn tất hoặc hủy khế ước đang nhận trước.');
+    if (state?.maritime?.activeContract) return 'Hãy hoàn tất hoặc hủy khế ước đang nhận trước.';
     const contract = listMaritimeContracts(state).find((entry) => entry.id === id.slice('maritime:accept:'.length));
-    if (!contract) throw new SimError('maritime.contract_missing', 'Khế ước hải thương không còn hiệu lực.');
+    if (!contract) return 'Khế ước hải thương không còn hiệu lực; hãy làm mới danh sách.';
     return `Nhận khế ước: ${contractLabel(contract)}; thù lao ${contract.totalReward} linh thạch.`;
   }
   if (id === 'maritime:deliver') {
     const contract = state?.maritime?.activeContract;
-    if (!contract) throw new SimError('maritime.no_contract', 'Hiện không có khế ước hải thương để giao.');
-    if (Number(state?.player?.currentCityId) !== Number(contract.toCityId)) throw new SimError('maritime.wrong_city', `Cần đến ${contract.toCityNameVi} để giao hàng.`);
-    if (safeDay(state) > Number(contract.expiresDay)) throw new SimError('maritime.expired', 'Khế ước đã quá hạn và không thể giao hàng.');
+    if (!contract) return 'Hiện không có khế ước hải thương để giao.';
+    if (Number(state?.player?.currentCityId) !== Number(contract.toCityId)) return `Cần đến ${contract.toCityNameVi ?? 'thành đích'} để giao hàng.`;
+    if (safeDay(state) > Number(contract.expiresDay)) return 'Khế ước đã quá hạn và không thể giao hàng.';
     return `Giao ${contractLabel(contract)} và nhận ${contract.totalReward} linh thạch.`;
   }
   if (id === 'maritime:abandon') {
-    if (!state?.maritime?.activeContract) throw new SimError('maritime.no_contract', 'Hiện không có khế ước hải thương để hủy.');
+    if (!state?.maritime?.activeContract) return 'Hiện không có khế ước hải thương để hủy.';
     return `Hủy khế ước ${state.maritime.activeContract.itemNameVi} đến ${state.maritime.activeContract.toCityNameVi}.`;
   }
   throw new SimError('maritime.invalid_command', 'Lệnh hải trình không hợp lệ.');
 }
 
+function assertMaritimeCommand(state, id) {
+  if (id === 'maritime:upgrade_ship') {
+    const ship = getShipProfile(state);
+    const next = SHIP_TIERS[ship.level + 1];
+    if (!next) throw new SimError('maritime.max_level', 'Linh Chu đã đạt cấp tối đa.');
+    if (realmTier(state) < next.minRealmTier) throw new SimError('maritime.realm_required', 'Chưa đủ cảnh giới để nâng cấp Linh Chu.');
+    return;
+  }
+  if (id.startsWith('maritime:accept:')) {
+    if (state?.maritime?.activeContract) throw new SimError('maritime.contract_active', 'Đang có khế ước hải thương.');
+    if (!listMaritimeContracts(state).some((entry) => entry.id === id.slice('maritime:accept:'.length))) {
+      throw new SimError('maritime.contract_missing', 'Khế ước hải thương không còn hiệu lực.');
+    }
+    return;
+  }
+  if (id === 'maritime:deliver') {
+    const contract = state?.maritime?.activeContract;
+    if (!contract) throw new SimError('maritime.no_contract', 'Hiện không có khế ước hải thương để giao.');
+    if (Number(state?.player?.currentCityId) !== Number(contract.toCityId)) throw new SimError('maritime.wrong_city', 'Chưa đến thành đích để giao hàng.');
+    if (safeDay(state) > Number(contract.expiresDay)) throw new SimError('maritime.expired', 'Khế ước đã quá hạn.');
+    return;
+  }
+  if (id === 'maritime:abandon' && !state?.maritime?.activeContract) {
+    throw new SimError('maritime.no_contract', 'Hiện không có khế ước hải thương để hủy.');
+  }
+}
+
 export function executeMaritimeCommand(state, commandId) {
   const id = String(commandId ?? '');
   if (id === 'maritime:upgrade_ship') {
-    previewMaritimeCommand(state, id);
+    assertMaritimeCommand(state, id);
     const maritime = ensureMaritimeState(state);
     const next = SHIP_TIERS[maritime.shipLevel + 1];
     chargeLiquid(state, next.upgradeFee, 'maritime.ship_upgrade', `Nâng cấp ${next.nameVi}`, 'maritime');
@@ -192,7 +219,7 @@ export function executeMaritimeCommand(state, commandId) {
     return { ok: true, message, daysAdvanced: 0 };
   }
   if (id.startsWith('maritime:accept:')) {
-    previewMaritimeCommand(state, id);
+    assertMaritimeCommand(state, id);
     const contract = listMaritimeContracts(state).find((entry) => entry.id === id.slice('maritime:accept:'.length));
     ensureMaritimeState(state).activeContract = { ...contract };
     const message = `Đã nhận khế ước: ${contractLabel(contract)}.`;
@@ -200,7 +227,7 @@ export function executeMaritimeCommand(state, commandId) {
     return { ok: true, message, daysAdvanced: 0 };
   }
   if (id === 'maritime:deliver') {
-    previewMaritimeCommand(state, id);
+    assertMaritimeCommand(state, id);
     const maritime = ensureMaritimeState(state);
     const contract = maritime.activeContract;
     const payout = contract.totalReward;
@@ -213,7 +240,7 @@ export function executeMaritimeCommand(state, commandId) {
     return { ok: true, message, daysAdvanced: 0 };
   }
   if (id === 'maritime:abandon') {
-    previewMaritimeCommand(state, id);
+    assertMaritimeCommand(state, id);
     ensureMaritimeState(state).activeContract = null;
     return { ok: true, message: 'Đã hủy khế ước hải thương.', daysAdvanced: 0 };
   }
