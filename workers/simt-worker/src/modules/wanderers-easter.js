@@ -16,7 +16,7 @@ export const WANDERING_LEGENDS = Object.freeze([
 ]);
 
 export const HOMAGE_EVENTS = Object.freeze([
-  { id: 'midnight_auction', titleVi: 'Đấu Giá Ám Thị Nửa Đêm', summaryVi: 'Một món hàng bí ẩn đang chờ người trả giá.', cooldownDays: 30, choices: [{ key: 'bid', labelVi: 'Đặt giá (220 linh thạch)', costVi: '220 linh thạch' }, { key: 'observe', labelVi: 'Quan sát', costVi: '' }] },
+  { id: 'midnight_auction', titleVi: 'Đấu Giá Ám Thị Nửa Đêm', summaryVi: 'Một món hàng bí ẩn đang chờ người trả giá.', cooldownDays: 30, choices: [{ key: 'bid', labelVi: 'Đặt giá (220 linh thạch)', costVi: '220 linh thạch' }, { key: 'observe', labelVi: 'Đứng xem', costVi: '' }] },
   { id: 'shadow_monarch_gate', titleVi: 'Tượng Cổ Huyết Môn', summaryVi: 'Cổ môn thử thách ý chí người đến.', cooldownDays: 30, choices: [{ key: 'arise', labelVi: 'Đứng lên (15 linh khí)', costVi: '15 linh khí' }, { key: 'seal', labelVi: 'Phong ấn (+120 linh thạch)', costVi: '' }] },
   { id: 'heart_demon_mirror', titleVi: 'Thiên Kiếp Tâm Ma Kính Ảnh', summaryVi: 'Kính ảnh soi rõ tâm ma.', cooldownDays: 30, choices: [{ key: 'duel', labelVi: 'Đấu với kính ảnh', costVi: '' }, { key: 'calm', labelVi: 'Tĩnh tâm', costVi: '' }] },
   { id: 'gray_fog_council', titleVi: 'Hội Nghị Sương Xám', summaryVi: 'Hội nghị kín mở cửa cho khách hữu duyên.', cooldownDays: 30, choices: [{ key: 'exchange', labelVi: 'Trao đổi (80 linh thạch)', costVi: '80 linh thạch' }, { key: 'listen', labelVi: 'Lắng nghe', costVi: '' }] },

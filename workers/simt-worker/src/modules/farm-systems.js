@@ -1,7 +1,8 @@
-import { chargeLiquid } from '../core/ledger.js';
+import { chargeLiquid, payLiquid } from '../core/ledger.js';
 import { InventoryBag, bagQty } from '../core/inventory-bag.js';
 import { getCelestialPhenomenon } from '../core/world-data.js';
 import { WILD_LAIRS } from './bestiary-data.js';
+import { findItem } from './economy-data.js';
 import { hash32 } from './skills/catalog.js';
 
 export const JUICE_TIERS = Object.freeze({
@@ -143,7 +144,7 @@ export function executeFarmCommand(state, commandId) {
   const dropCount = 1 + hash32(`farm_patrol_count:${seed}`) % 2;
   const cityId = cityIdOf(state);
   try {
-    chargeLiquid(state, amount, 'FARM.PATROL', `Tuần tra ${lair.nameVi}`, 'farm');
+    payLiquid(state, amount, 'FARM.PATROL', `Tuần tra ${lair.nameVi}`, 'farm');
     for (let i = 0; i < dropCount; i += 1) InventoryBag.add(state, cityId, dropIds[hash32(`farm_patrol_drop:${seed}:${i}`) % dropIds.length], 1);
   } catch { return fail('Không đủ điều kiện nhận thưởng tuần tra.'); }
   fs.patrolCooldowns[lair.code] = day;
@@ -152,10 +153,13 @@ export function executeFarmCommand(state, commandId) {
 }
 
 export function renderFarmMasterySection(state) {
-  const rows = Object.values(JUICE_TIERS).map((tier) => ({ key: `juice:${tier.code}`, cells: ['Dẫn yêu', tier.nameVi, getFarmJuiceTier(state).code === tier.code ? 'Đang chọn' : ''], commands: [{ id: `farm:juice:${tier.code}`, label: `Chọn ${tier.nameVi}`, kind: tier.code === 'normal' ? 'Secondary' : 'Primary', requiresQuantity: false, hasPreview: true }] }));
-  for (const itemId of TARGETABLE_FARM_ITEM_IDS) rows.push({ key: `target:${itemId}`, cells: ['Săn tìm', `Vật phẩm ${itemId}`, getTargetFarmItem(state) === itemId ? 'Đang khóa' : ''], commands: [{ id: `farm:target:${itemId}`, label: 'Khóa mục tiêu', kind: 'Secondary', requiresQuantity: false, hasPreview: true }] });
-  if (getTargetFarmItem(state) !== null) rows.push({ key: 'target:clear', cells: ['Săn tìm', 'Bỏ khóa mục tiêu', ''], commands: [{ id: 'farm:target:clear', label: 'Bỏ khóa', kind: 'Secondary', requiresQuantity: false, hasPreview: true }] });
+  const rows = Object.values(JUICE_TIERS).map((tier) => ({ key: `juice:${tier.code}`, title: tier.nameVi, cells: ['Dẫn yêu', tier.nameVi, getFarmJuiceTier(state).code === tier.code ? 'Đang chọn' : ''], commands: [{ id: `farm:juice:${tier.code}`, label: `Chọn ${tier.nameVi}`, kind: tier.code === 'normal' ? 'Secondary' : 'Primary', requiresQuantity: false, hasPreview: true }] }));
+  for (const itemId of TARGETABLE_FARM_ITEM_IDS) {
+    const nameVi = findItem(itemId)?.nameVi || `Vật phẩm ${itemId}`;
+    rows.push({ key: `target:${itemId}`, title: nameVi, cells: ['Săn tìm', nameVi, getTargetFarmItem(state) === itemId ? 'Đang khóa' : ''], commands: [{ id: `farm:target:${itemId}`, label: 'Khóa mục tiêu', kind: 'Secondary', requiresQuantity: false, hasPreview: true }] });
+  }
+  if (getTargetFarmItem(state) !== null) rows.push({ key: 'target:clear', title: 'Bỏ khóa mục tiêu', cells: ['Săn tìm', 'Bỏ khóa mục tiêu', ''], commands: [{ id: 'farm:target:clear', label: 'Bỏ khóa', kind: 'Secondary', requiresQuantity: false, hasPreview: true }] });
   const discovered = new Set((state?.wilds?.discoveredLairIds ?? []).map(Number));
-  if (state?.player?.avatar) for (const lair of WILD_LAIRS) if (discovered.has(Number(lair.id))) rows.push({ key: `patrol:${lair.code}`, cells: ['Tuần tra', lair.nameVi, 'Sẵn sàng'], commands: [{ id: `farm:patrol:${lair.code}`, label: 'Tuần tra', kind: 'Primary', requiresQuantity: false, hasPreview: true }] });
+  if (state?.player?.avatar || (state?.cultivation?.realmTier ?? 0) >= 2) for (const lair of WILD_LAIRS) if (discovered.has(Number(lair.id))) rows.push({ key: `patrol:${lair.code}`, title: lair.nameVi, cells: ['Tuần tra', lair.nameVi, 'Sẵn sàng'], commands: [{ id: `farm:patrol:${lair.code}`, label: 'Tuần tra', kind: 'Primary', requiresQuantity: false, hasPreview: true }] });
   return { heading: 'Tế Đàn Dẫn Yêu & Đồ Giám Tinh Thông', columns: ['Hệ thống', 'Mục tiêu', 'Trạng thái'], rows, viewMode: 'DefaultTable' };
 }
