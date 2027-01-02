@@ -47,7 +47,8 @@ import { buildMethodSlots, buildNatalView } from '../gear-loadout.js';
 import { detectPoEHiddenSynergy, renderEasterEggsSection } from '../wanderers-easter.js';
 import { buildEnemyDefenseProfile, buildPlayerDefenseProfile, resolveCombatMitigation } from '../skills/mitigation.js';
 import { maxSkillSlotsForRealm } from '../skills/catalog.js';
-import { SUPPORT_SEALS, getAllSkillSupportSeals } from '../skills/support-seals.js';
+import { hydrateSupportSealCatalog, getAllSkillSupportSeals } from '../skills/support-seals.js';
+import { runWoodenDummySim } from '../skills/battle-sim.js';
 
 function buildCombatAffixSummary(state) {
   const mods = computeCombatAffixModifiers(state);
@@ -664,15 +665,29 @@ function inventoryGroup(item) {
 
 /** Combat arts and cultivation methods: what is equipped, what is in store, and what can be learned. */
 export function renderArtsHub(state) {
+  const equipped = getEquippedSkillDetails(state);
+  const tacticalPlan = state.player?.tacticalPlan || { stance: 'balanced', holdDomain: false };
+  const combatPower = Math.max(20, Number(computeCombatBreakdown(state)?.total) || 40);
+  const woodenDummyPreview = runWoodenDummySim({
+    turns: 10,
+    targetPower: combatPower,
+    equippedSkills: equipped,
+    skillSeals: getAllSkillSupportSeals(state),
+    sealProgress: state.player?.sealProgress || {},
+    daoPath: state.cultivation?.daoPath || '',
+    tacticalPlan,
+  });
   const skills = {
     maxSlots: maxSkillSlotsForRealm(state.cultivation?.realmTier ?? 0),
-    equipped: getEquippedSkillDetails(state),
+    equipped,
     unequipped: getLearnedUnequippedDetails(state),
     comprehendable: getComprehendableBasicSkills(state),
     combos: computeEquippedSkillCombos(state),
     pinnedSkill: state.social?.pinnedSkill ?? null,
     fusionCandidates: getFusionCandidates(state),
-    supportSealsCatalog: SUPPORT_SEALS,
+    supportSealsCatalog: hydrateSupportSealCatalog(state),
+    tacticalPlan,
+    woodenDummyPreview,
   };
   const methods = buildCultivationMethodsView(state);
   const passivesOverview = buildPassiveSkillsOverview(state);

@@ -15,6 +15,7 @@ import { int, roll, qtyAt, addBagItem, adjustAffinity, adjustFavor, recordNpcMem
 import { SPAR_ROLLS, settleSpar } from '../sparring.js';
 import { findProposal, removeProposal } from './proposals.js';
 import { settleCourtshipAction } from './courtship.js';
+import { buildCombatClash } from '../skills/combat.js';
 
 function refreshCoopChoices(session) {
   session.choices = [
@@ -393,7 +394,13 @@ export function actSparSession(state, action) {
 
   if (session.step >= session.totalSteps && session.challenge) {
     state.activeSession = null;
-    return settleSpar(state, session, bonusInsight);
+    const result = settleSpar(state, session, bonusInsight);
+    if (!result?.clash) {
+      let npcDaoPath = '';
+      try { npcDaoPath = String(findHero(session.npcId)?.daoPath ?? ''); } catch { npcDaoPath = ''; }
+      result.clash = buildCombatClash(state, { kind: 'spar', titleVi: session.titleVi || 'Luận Đạo', enemyName: session.npcNameVi, playerPower: session.playerScore, enemyPower: session.npcScore, win: session.playerScore >= session.npcScore, enemies: [{ id: String(session.npcId), nameVi: session.npcNameVi, power: session.npcScore, isNpc: true, daoPath: npcDaoPath }] });
+    }
+    return result;
   }
   if (session.step >= session.totalSteps) {
     removeProposal(sim, session.proposalId);

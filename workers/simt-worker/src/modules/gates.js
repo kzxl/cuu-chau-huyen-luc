@@ -19,6 +19,7 @@ import { rollRecipeScrollDrop } from './recipe-scrolls.js';
 import { applyDaoCombatTechnique, computeCombatBreakdown, daoCombatTechnique, formatDaoCombatNote, scaleDaoCombatFatigue } from './character-power.js';
 import { computeCombatAffixModifiers } from './crafting-affixes.js';
 import { computeMonsterLootScaling, rollMonsterMods } from './monster-mods.js';
+import { grantSealDrop } from './skills/support-seals.js';
 import {
   applyLoseFatigueCut,
   applySupportSkillEffect,
@@ -889,7 +890,8 @@ export function actGate(state, choiceKeyRaw) {
     if (resBonuses.defeatFatigueCut > 0) failFatigue = Math.max(1, failFatigue - resBonuses.defeatFatigueCut);
     if (fieldFormation?.active) failFatigue = Math.max(0, failFatigue - fieldFormation.defeatFatigueCut);
     state.player.fatigue = Math.min(100, (state.player.fatigue || 0) + scaleFatigueGain(state, failFatigue));
-    state.player.stamina = Math.max(0, (state.player.stamina || 0) - 16);
+    const staminaLoss = Math.max(1, Math.round(16 * (1 - Math.max(0, Math.min(45, Number(clash?.battleSim?.staminaMitigationPct) || 0)) / 100)));
+    state.player.stamina = Math.max(0, (state.player.stamina || 0) - staminaLoss);
     const partyNote = riskCompanion(state, session.titleVi);
     if (session.step === 3 && !session.isRedGate) {
       if (!fieldFormation?.woundDowngrade) resolveDefeatWound(state, 'minor', `bại trận tại ${session.titleVi}`);
@@ -923,6 +925,10 @@ export function actGate(state, choiceKeyRaw) {
 
   // Floor victory!
   const victoryModNotes = [];
+  if (monsterMods?.rarity === 'rare' || monsterMods?.rarity === 'ancient' || session.step >= 3) {
+    const sealDrop = grantSealDrop(state, `${state?.meta?.seed ?? 1}:gate:${session.id ?? session.step}`, { rarity: monsterMods?.rarity, isBoss: session.step >= 3 });
+    if (sealDrop?.noteVi) victoryModNotes.push(sealDrop.noteVi);
+  }
   if (isCombatAction) {
     session.maxScrollBonusPermille = Math.max(session.maxScrollBonusPermille || 0, Math.round((lootScaling.scrollChanceMult - 1) * 1000));
     session.maxRarityBonusPct = Math.max(session.maxRarityBonusPct || 0, Math.round((lootScaling.rarityMult - 1) * 100));

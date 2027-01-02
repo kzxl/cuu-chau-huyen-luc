@@ -163,6 +163,7 @@ export const EXACT_PHRASES = {
   'kéo ghế mời ngồi: "Người nhà cả, cứ nói một giá xem nào."': '拉过椅子请坐：“都是自家人，尽管报个价吧。”',
   'gảy bàn tính: "Khách quen thì ta còn nói chuyện được."': '拨动算盘：“老主顾的话，倒还能商量。”',
   'nhìn món hàng rồi nhìn bạn: "Hàng tốt đấy. Khách định trả bao nhiêu?"': '看看货又看看你：“好货色。客官打算出多少？”',
+  'Phụ Ấn': '辅助印', 'Phụ ấn địch': '敌方辅助印', 'Phụ Ấn đối thủ': '对手辅助印', 'Đạo Vực': '道域', 'Yêu Vực': '妖域', 'Du Hiệp': '游侠', 'Sát Khí Bạo Phát': '杀气爆发', 'Dị Hóa': '异化', 'Mộc Nhân Thí Kiếm': '木人试剑', 'Song Tu Hợp Kích': '双修合击', 'Nhất Phẩm': '一品', 'Nhị Phẩm': '二品', 'Tam Phẩm': '三品', 'Tứ Phẩm': '四品', 'Ngũ Phẩm': '五品', 'Thông Thiên Tháp': '通天塔', 'Tâm Ma Hóa Thân': '心魔化身',
 };
 
 export const PATTERNS = [

@@ -163,6 +163,7 @@ export const EXACT_PHRASES = {
   'kéo ghế mời ngồi: "Người nhà cả, cứ nói một giá xem nào."': 'pulls up a chair: "Old friends here — name your price."',
   'gảy bàn tính: "Khách quen thì ta còn nói chuyện được."': 'clicks the abacus: "For a regular, I can still talk numbers."',
   'nhìn món hàng rồi nhìn bạn: "Hàng tốt đấy. Khách định trả bao nhiêu?"': 'eyes the goods, then you: "Fine stock. What will you offer?"',
+  'Phụ Ấn': 'Support Seal', 'Phụ ấn địch': 'Enemy Support Seal', 'Phụ Ấn đối thủ': 'Opponent Support Seal', 'Đạo Vực': 'Dao Domain', 'Yêu Vực': 'Demon Domain', 'Du Hiệp': 'Wandering Knight', 'Sát Khí Bạo Phát': 'Killing Intent Burst', 'Dị Hóa': 'Corruption', 'Mộc Nhân Thí Kiếm': 'Wooden Dummy Trial', 'Song Tu Hợp Kích': 'Dual Cultivation Combo', 'Nhất Phẩm': 'First Grade', 'Nhị Phẩm': 'Second Grade', 'Tam Phẩm': 'Third Grade', 'Tứ Phẩm': 'Fourth Grade', 'Ngũ Phẩm': 'Fifth Grade', 'Thông Thiên Tháp': 'Heaven-Piercing Tower', 'Tâm Ma Hóa Thân': 'Heart-Demon Avatar',
 };
 
 export const PATTERNS = [

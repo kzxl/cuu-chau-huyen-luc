@@ -15,6 +15,7 @@ import { executeNpcInteractionCommand, previewNpcInteractionCommand } from '../n
 import { executeNpcChatCommand, previewNpcChatCommand } from '../npc-dialogue.js';
 import { executeSkillEquipCommand, previewSkillEquipCommand } from '../combat-skills.js';
 import { executeSupportSealCommand, previewSupportSealCommand } from '../skills/support-seals.js';
+import { runWoodenDummySim } from '../skills/battle-sim.js';
 import { executeWildCommand, previewWildCommand } from '../wilderness.js';
 import { executeTacticsCommand, previewTacticsCommand } from '../tactics-avatar-queue.js';
 import { appraisalProgress, executeAppraisalCommand, previewAppraisalCommand } from '../appraisal.js';
@@ -89,7 +90,7 @@ export const COMMAND_ROUTES = Object.freeze([
   { verbs: ['wild'], handler: 'wild' },
   { verbs: ['beast'], handler: 'beast' },
   { verbs: ['equip_skill', 'unequip_skill', 'buy_skill', 'practice_skill', 'breakthrough_skill', 'evolve_skill', 'pin_skill', 'fuse_skill'], handler: 'skill' },
-  { verbs: ['skill'], match: (id) => String(id ?? '').startsWith('skill:seal:'), handler: 'skill_seal' },
+  { verbs: ['skill'], match: (id) => /^(?:skill:seal:|skill:tactics:|skill:dummy:run$)/.test(String(id ?? '')), handler: 'skill_seal' },
   { verbs: ['socket', 'unsocket'], handler: 'socket' },
   { verbs: ['artifact'], handler: 'artifact' },
   { verbs: ['abode_ward'], handler: 'abode_ward' },
@@ -424,8 +425,44 @@ export const ENGINE_COMMAND_HANDLERS = Object.freeze({
     execute: (id, { state }) => executeSkillEquipCommand(state, id),
   },
   skill_seal: {
-    preview: (id, { state }) => previewSupportSealCommand(state, id),
-    execute: (id, { state }) => executeSupportSealCommand(state, id),
+    preview: (id, { state }) => {
+      const s = String(id ?? '');
+      if (s.startsWith('skill:tactics:')) {
+        const stance = s.split(':')[2] || 'balanced';
+        const labels = { balanced: 'Cân bằng', burst: 'Toàn lực', guard: 'Thủ chắc', focus_heal: 'Ưu tiên hồi' };
+        return `Đổi chiến thuật thực chiến sang ${labels[stance] || stance}.`;
+      }
+      if (s === 'skill:dummy:run') return 'Chạy mô phỏng 10 hiệp trước Mộc Nhân Thí Kiếm (chỉ đọc, không tốn lượt).';
+      return previewSupportSealCommand(state, id);
+    },
+    execute: (id, { state }) => {
+      const s = String(id ?? '');
+      if (s.startsWith('skill:tactics:')) {
+        const parts = s.split(':');
+        const stance = parts[2] || 'balanced';
+        const allowed = new Set(['balanced', 'burst', 'guard', 'focus_heal']);
+        const labels = { balanced: 'Cân bằng', burst: 'Toàn lực', guard: 'Thủ chắc', focus_heal: 'Ưu tiên hồi' };
+        if (!allowed.has(stance)) return { message: 'Chiến thuật không hợp lệ.', daysAdvanced: 0 };
+        const prev = state.player.tacticalPlan || { stance: 'balanced', holdDomain: false };
+        const holdDomain = parts[3] === 'hold_domain' ? !prev.holdDomain : Boolean(prev.holdDomain);
+        state.player.tacticalPlan = { stance, holdDomain };
+        return { message: `Đã chuyển chiến thuật thực chiến: ${labels[stance]}${holdDomain ? ' · Giữ Đạo Vực' : ''}.`, daysAdvanced: 0 };
+      }
+      if (s === 'skill:dummy:run') {
+        const equipped = (state.social?.equippedSkills || []).map((code) => ({ code, nameVi: code }));
+        const report = runWoodenDummySim({
+          turns: 10,
+          targetPower: Math.max(20, Number(computeCombatBreakdown(state).total) || 40),
+          equippedSkills: equipped,
+          skillSeals: state.player?.skillSeals || {},
+          sealProgress: state.player?.sealProgress || {},
+          daoPath: state.cultivation?.daoPath || '',
+          tacticalPlan: state.player?.tacticalPlan || null,
+        });
+        return { message: report.summaryVi, daysAdvanced: 0, dummyReport: report };
+      }
+      return executeSupportSealCommand(state, id);
+    },
   },
   socket: {
     preview: (id, { state }) => previewSocketCommand(state, id),

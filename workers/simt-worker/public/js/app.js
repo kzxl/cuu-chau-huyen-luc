@@ -1066,6 +1066,10 @@ function playClashScene(clash) {
     autoLabel.append(autoCb, el('span', '', t('clash.autoSkill')));
 
     const btnGroup = el('div', 'clash-action-btns');
+    let paused = false;
+    const pauseBtn = el('button', 'btn btn-ghost', 'Tạm dừng');
+    pauseBtn.type = 'button';
+    pauseBtn.addEventListener('click', () => { paused = !paused; pauseBtn.textContent = paused ? 'Tiếp tục' : 'Tạm dừng'; });
     const speedBtn = el('button', 'btn btn-ghost');
     speedBtn.type = 'button';
     const showSpeed = () => {
@@ -1083,7 +1087,7 @@ function playClashScene(clash) {
     nextBtn.type = 'button';
     const againBtn = el('button', 'btn btn-seal hidden', t('clash.nextWave'));
     againBtn.type = 'button';
-    btnGroup.append(speedBtn, skipBtn, nextBtn, againBtn);
+    btnGroup.append(speedBtn, pauseBtn, skipBtn, nextBtn, againBtn);
     const pillRow = el('div', 'clash-pill-row hidden');
     actions.append(autoLabel, btnGroup);
 
@@ -1275,9 +1279,15 @@ function playClashScene(clash) {
       }
     };
 
-    const waitRound = (ms) => new Promise((res) => {
-      schedule(res, ms);
-    });
+    const waitRound = async (ms) => {
+      let remaining = ms;
+      while (remaining > 0 && !finished && !skipped) {
+        if (paused) { await new Promise((res) => window.setTimeout(res, 150)); continue; }
+        const slice = Math.min(150, remaining);
+        await new Promise((res) => window.setTimeout(res, slice));
+        if (!paused) remaining -= slice;
+      }
+    };
 
     nextBtn.addEventListener('click', finish);
     againBtn.addEventListener('click', () => {
@@ -1296,6 +1306,8 @@ function playClashScene(clash) {
           if (dom.modalBackdrop.classList.contains('hidden')) finish();
           return;
         }
+        while (paused && !finished && !skipped) await new Promise((resolveWait) => window.setTimeout(resolveWait, 150));
+        if (finished || skipped) return;
         stage.classList.remove('is-hit-player', 'is-hit-enemy', 'is-lunge-player', 'is-lunge-enemy', 'is-casting');
         arena.classList.remove('is-shake');
         for (const u of enemyUnits.values()) u.card.classList.remove('is-hit', 'is-lunge', 'is-acting');

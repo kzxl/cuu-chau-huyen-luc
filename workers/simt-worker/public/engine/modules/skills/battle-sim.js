@@ -54,13 +54,15 @@ export function simulateTurnBattle({
   isNpc = false,
   realmTier = 0,
   legacyWin = null,
+  sealProgress = {}, allies = [], playerPassives = [], tacticalPlan = null, isHeartDemon = false,
 } = {}) {
   const normalizedSkills = (Array.isArray(equippedSkills) ? equippedSkills : []).map((s) => (typeof s === 'string' ? { code: s, nameVi: s } : { ...s, code: String(s?.code || ''), nameVi: String(s?.nameVi || s?.code || '') })).filter((s) => s.code);
   const allPlayerSealIds = [...new Set(Object.values(skillSeals || {}).flat().filter(Boolean))];
   const totalSeals = sealCount(skillSeals);
   const elite = Boolean(isBoss || isNpc || (enemies || []).some((e) => e?.isBoss || e?.elite || e?.role === 'elite'));
   const scale = elite ? 1 + Math.min(0.45, Math.max(0, (normalizedSkills.length - 3) * 0.08) + totalSeals * 0.03) : 1;
-  const maxHp = Math.max(1, Math.round(Number(playerMaxHp) || 120));
+  const corruptedEquipped = allPlayerSealIds.some((id) => sealProgress?.[id]?.corrupted);
+  const maxHp = Math.max(1, Math.round((Number(playerMaxHp) || 120) * (corruptedEquipped ? 0.94 : 1)));
   const startHp = clamp(Math.round(Number(playerStartHp ?? maxHp)), 0, maxHp);
 
   const p = {
@@ -74,7 +76,9 @@ export function simulateTurnBattle({
     debuffs: { burn: 0, poison: 0, shock: 0, shred: 0, void_mark: 0 },
   };
 
-  const rawEnemies = Array.isArray(enemies) && enemies.length > 0
+  const rawEnemies = isHeartDemon && (!Array.isArray(enemies) || enemies.length <= 1)
+    ? [{ id:'heart-demon', nameVi:'Tâm Ma Hóa Thân', isBoss:true, hp:Math.max(35,Math.round(playerPower*2)), power:playerPower, seals:allPlayerSealIds, daoPath }]
+    : Array.isArray(enemies) && enemies.length > 0
     ? enemies.slice(0, 4)
     : [{ id: 'e0', nameVi: 'Yêu thú', glyph: '妖', hp: Math.max(35, Math.round(playerPower * 1.8)), power: Math.max(12, Math.round(playerPower * 0.55)) }];
 
@@ -127,6 +131,9 @@ export function simulateTurnBattle({
   const firstLivingFoe = () => foes.find((e) => e.hp > 0) || foes[0];
   const totalEnemyShield = () => foes.reduce((sum, e) => sum + (e.hp > 0 ? e.shield : 0), 0);
   const hasAnyPlayerSeal = (id) => allPlayerSealIds.includes(id);
+  const sealScale = (id) => { const x=sealProgress?.[id]; return 1+(Math.max(1,Number(x?.tier)||1)-1)*0.15+(x?.corrupted?0.3:0); };
+  const enemySealScale = 1+Math.min(0.45,Math.max(0,Number(realmTier)-1)*0.12);
+  let totalHeal=0,totalShield=0,revived=false;
 
   const beats = [];
   const cds = Object.create(null);
@@ -183,6 +190,8 @@ export function simulateTurnBattle({
   }
 
   function damagePlayer(rawAmount, ignoreDomain = false) {
+    if (tacticalPlan?.stance === 'burst') rawAmount *= 1.12;
+    if (tacticalPlan?.stance === 'guard') rawAmount *= 0.82;
     let mult = 1 + 0.15 * Math.max(0, turn - 12);
     if (p.debuffs.shred > 0) mult *= 1 + Math.min(3, p.debuffs.shred) * 0.12;
     if (p.debuffs.void_mark > 0) mult *= 1 + Math.min(3, p.debuffs.void_mark) * 0.12;
@@ -212,8 +221,13 @@ export function simulateTurnBattle({
     p.battleQi = Math.min(80, p.battleQi + 5);
     if (p.buffs.regen > 0) {
       const h = Math.min(p.maxHp - p.hp, p.buffs.regen);
-      if (h > 0) p.hp += h;
+      if (h > 0) { p.hp += h; totalHeal += h; }
     }
+    if (playerPassives.includes('water_meridian')) {
+      const r = Math.min(p.maxHp - p.hp, 6);
+      if (r > 0) { p.hp += r; totalHeal += r; }
+    }
+    if (playerPassives.includes('sword_heart')) p.buffs.sword_intent += 1;
     if (p.debuffs.burn > 0 || p.debuffs.poison > 0) {
       const dot = (p.debuffs.burn + p.debuffs.poison) * Math.max(2, Math.round(playerPower * 0.08));
       p.hp = Math.max(0, p.hp - dot);
@@ -227,7 +241,7 @@ export function simulateTurnBattle({
     } else {
       const living = foes.filter((e) => e.hp > 0);
       const ready = normalizedSkills.filter((s) => (cds[s.code] || 0) <= 0);
-      const skill = ready.find((s) => isSupportSkill(s) && p.hp < p.maxHp * 0.55) || ready[0] || null;
+      const skill = ready.find((s) => isSupportSkill(s) && p.hp < p.maxHp * (tacticalPlan?.stance==='focus_heal'?0.75:0.55)) || ready[0] || null;
       const activeSeals = pickActiveSeals(skill);
       const quickDelta = activeSeals.includes('quick_cycle') ? 1 : 0;
 
@@ -255,6 +269,8 @@ export function simulateTurnBattle({
         const hitList = [];
         const triggered = [];
         if (quickDelta) triggered.push('quick_cycle');
+        const corruptCost=activeSeals.some((id)=>sealProgress?.[id]?.corrupted)?4:0;
+        if (corruptCost) p.battleQi=Math.max(0,p.battleQi-corruptCost);
         const castQiSurge = activeSeals.includes('qi_surge') && p.battleQi >= 8;
         if (castQiSurge) {
           p.battleQi -= 8;
@@ -264,7 +280,7 @@ export function simulateTurnBattle({
 
         for (let tIdx = 0; tIdx < targets.length; tIdx += 1) {
           const target = targets[tIdx];
-          let base = playerPower * (1 + Math.min(0.15, p.buffs.sword_intent * 0.05));
+          let base = playerPower * (1 + Math.min(0.15, p.buffs.sword_intent * 0.05)) * (tacticalPlan?.stance==='burst'?1.15:1) * activeSeals.reduce((m,id)=>m*sealScale(id),1);
           if (castQiSurge && tIdx === 0) base *= 1.38;
           if (concentrated) base *= 1.45;
           if (chain && !concentrated) base *= 0.75;
@@ -288,8 +304,9 @@ export function simulateTurnBattle({
           }
           if (activeSeals.includes('convert_thunder')) {
             if (!triggered.includes('convert_thunder')) triggered.push('convert_thunder');
+            const shockPct = playerPassives.includes('thunder_body') ? 50 : 35;
             for (let s = 0; s < strikes; s += 1) {
-              if (rollChance(`p:thunder:${target.id}:${s}`, 35)) target.debuffs.shock = Math.min(5, target.debuffs.shock + 1);
+              if (rollChance(`p:thunder:${target.id}:${s}`, shockPct)) target.debuffs.shock = Math.min(5, target.debuffs.shock + 1);
             }
           }
           if (activeSeals.includes('convert_void')) {
@@ -317,7 +334,7 @@ export function simulateTurnBattle({
           if (!triggered.includes('life_leech')) triggered.push('life_leech');
         }
         if (activeSeals.includes('fortify_shield')) {
-          p.shield += Math.max(1, Math.round(totalDealt * 0.25));
+          const gained=Math.max(1, Math.round(totalDealt * 0.25)); p.shield += gained; totalShield+=gained;
           if (!triggered.includes('fortify_shield')) triggered.push('fortify_shield');
         }
 
@@ -339,7 +356,7 @@ export function simulateTurnBattle({
           triggeredSeals: triggered,
         });
 
-        if (p.domainCharge >= 100 && !p.domain) {
+        if (p.domainCharge >= 100 && !p.domain && (!tacticalPlan?.holdDomain || toPct(firstLivingFoe()) < 60 || enemyDomain)) {
           const d = DOMAIN_DEFS[daoPath] || DOMAIN_DEFS.default;
           p.domain = { ...d, turnsLeft: d.durationTurns };
           p.domainCharge = 0;
@@ -369,14 +386,20 @@ export function simulateTurnBattle({
       }
     }
 
+    if (p.hp <= 0 && playerPassives.includes('immortal_body') && !revived) { p.hp=Math.max(1,Math.round(p.maxHp*0.25)); revived=true; }
     if (p.hp <= 0 || foes.every((e) => e.hp <= 0)) break;
+    const allyHits=[]; for (const ally of allies) { const foe=firstLivingFoe(); if(!foe||foe.hp<=0) break; const dealt=damageEnemy(foe,Math.max(1,Number(ally?.power)||0)); allyHits.push({enemyId:foe.id,damage:dealt,hpAfter:toPct(foe),downed:foe.hp<=0}); }
+    if(allyHits.length) emit('player','ally',`${allyHits.length} đồng minh trợ chiến.`,{hits:allyHits,attackerIds:allies.map(a=>a.id)});
+    if(allies.some(a=>a?.isDaoCompanion)&&turn%3===0){const foe=firstLivingFoe();const dealt=foe?.hp>0?damageEnemy(foe,playerPower*0.25):0;const heal=Math.min(6,p.maxHp-p.hp);p.hp+=heal;totalHeal+=heal;emit('player','combo','Song Tu Hợp Kích!',{hits:foe?[{enemyId:foe.id,damage:dealt,hpAfter:toPct(foe),downed:foe.hp<=0}]:[],playerHeal:heal});}
+    if(tacticalPlan?.stance==='guard'){const shield=Math.round(playerPower*0.18);p.shield+=shield;totalShield+=shield;}
 
     // Enemy turns
     for (const e of foes.filter((x) => x.hp > 0)) {
       e.battleQi = Math.min(80, (Number(e.battleQi) || 40) + 5);
       e.cooldown = Math.max(0, (Number(e.cooldown) || 0) - 1);
       if (e.debuffs.burn > 0 || e.debuffs.poison > 0) {
-        const dot = (e.debuffs.burn + e.debuffs.poison) * Math.max(2, Math.round(playerPower * 0.08));
+        const burnMult = e.debuffs.burn > 0 && playerPassives.includes('flame_blood') ? 1.15 : 1;
+        const dot = Math.round((e.debuffs.burn * burnMult + e.debuffs.poison) * Math.max(2, Math.round(playerPower * 0.08)));
         damageEnemy(e, dot, true);
         if (e.hp <= 0) continue;
       }
@@ -552,6 +575,7 @@ export function simulateTurnBattle({
 
   const opponentSeals = hydrateSealList(foes.flatMap((e) => e.seals));
   const enrageNote = turn > 12 ? ` (Sát Khí Bạo Phát hiệp ${turn})` : '';
+  const staminaMitigationPct=clamp(Math.round((totalHeal+totalShield)/Math.max(1,maxHp)*100),0,45);
   return {
     turns: turn,
     beats,
@@ -565,6 +589,14 @@ export function simulateTurnBattle({
     playerDomain: p.domain,
     enemyDomain,
     opponentSeals,
+    staminaMitigationPct, totalHeal, totalShield,
     summaryVi: win ? `Giao tranh ${turn} hiệp${enrageNote}: Đạo hữu chiến thắng.` : `Giao tranh ${turn} hiệp${enrageNote}: trận chiến khép lại.`,
   };
+}
+
+export function runWoodenDummySim({turns=10,targetPower=60,equippedSkills=[],skillSeals={},sealProgress={},daoPath='',allies=[],playerPassives=[],tacticalPlan=null}={}) {
+  const result=simulateTurnBattle({seed:'wooden-dummy',playerPower:targetPower,equippedSkills,skillSeals,sealProgress,daoPath,allies,playerPassives,tacticalPlan,enemies:[{id:'dummy',nameVi:'Mộc Nhân',hp:99999,maxHp:99999,power:Math.max(8,targetPower*0.35)}]});
+  const sampleBeats=result.beats.filter(b=>b.side==='player').slice(0,Math.max(0,Math.min(4,turns)));
+  const totalDamage=result.beats.flatMap(b=>b.hits||[]).reduce((n,h)=>n+(h.damage||0),0);
+  return {turns:Math.min(result.turns,Math.max(0,turns)),totalDamage,avgDpsPerTurn:totalDamage/Math.max(1,result.turns),totalHeal:result.totalHeal||0,totalShield:result.totalShield||0,domainActivations:result.beats.filter(b=>b.kind==='domain'&&b.side==='player').length,sealTriggers:result.beats.flatMap(b=>b.triggeredSeals||[]),summaryVi:`Mộc Nhân: ${totalDamage} sát thương trong ${result.turns} lượt.`,sampleBeats};
 }

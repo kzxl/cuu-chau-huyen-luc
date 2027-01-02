@@ -132,3 +132,19 @@
 .skill-seal-select { min-width: 0; min-height: 2.25rem; padding: .35rem .5rem; border-radius: var(--radius-sm); }
 .skill-seal-chip:focus-visible,.skill-seal-select:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .skill-seal-chip { transition: none; } }
+.seal-picker-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 1rem; background: var(--backdrop); }
+.seal-picker-dialog { width: min(56rem, 100%); max-height: min(85vh, 52rem); overflow: auto; padding: 1rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); }
+.seal-picker-head,.seal-card-head,.seal-card-actions,.tactics-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.seal-picker-filters,.seal-card-badges { display: flex; flex-wrap: wrap; gap: .4rem; margin-block-start: .35rem; }
+.seal-picker-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6rem; margin-block-start: .7rem; }
+.seal-picker-card,.dummy-dps-card { min-width: 0; padding: .7rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-elevated); color: var(--ink); }
+.seal-picker-card.is-equipped { border-color: var(--seal-border); background: var(--surface); }
+.seal-tier-badge,.seal-cat-badge,.seal-corrupt-badge { padding: .15rem .4rem; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: .78rem; font-variant-numeric: tabular-nums; }
+.seal-corrupt-badge { border-color: var(--seal-border); background: var(--seal-soft); color: var(--seal); font-weight: 650; }
+.seal-card-desc { margin: .45rem 0; color: var(--ink-secondary); font-size: .88rem; line-height: 1.5; }
+.seal-card-actions { justify-content: flex-start; }
+.tactics-strip { margin-block-end: .55rem; }
+.dummy-dps-card { display: grid; gap: .4rem; margin-block-end: .7rem; }
+.dummy-dps-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .35rem; font-variant-numeric: tabular-nums; }
+.seal-picker-dialog button:focus-visible,.tactics-strip button:focus-visible,.dummy-dps-card button:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .seal-picker-dialog,.seal-picker-card,.seal-picker-backdrop { transition: none; animation: none; } }
