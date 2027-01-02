@@ -62,6 +62,7 @@ import { executeQiCircuitCommand, previewQiCircuitCommand } from '../qi-circuit.
 import { executeRecipeScrollCommand, previewRecipeScrollCommand } from '../recipe-scrolls.js';
 import { executeCampCommand, previewCampCommand } from '../world/camp.js';
 import { executeDynamicNpcCommand, previewDynamicNpcCommand } from '../dynamic-npc-interactions.js';
+import { executeMaritimeCommand, previewMaritimeCommand } from '../maritime-trade.js';
 
 /** Route order mirrors the engine's historical verb precedence; verbs are disjoint across routes. */
 export const COMMAND_ROUTES = Object.freeze([
@@ -112,6 +113,7 @@ export const COMMAND_ROUTES = Object.freeze([
   { verbs: ['recipe_scroll'], handler: 'recipe_scroll' },
   { verbs: ['camp'], handler: 'camp' },
   { verbs: ['dyn_npc'], handler: 'dyn_npc' },
+  { verbs: ['maritime'], handler: 'maritime' },
 ]);
 
 function verbOf(commandId) {
@@ -566,6 +568,10 @@ export const ENGINE_COMMAND_HANDLERS = Object.freeze({
   dyn_npc: {
     preview: (id, { state }) => previewDynamicNpcCommand(state, id),
     execute: (id, { state }) => executeDynamicNpcCommand(state, id),
+  },
+  maritime: {
+    preview: (id, { state }) => previewMaritimeCommand(state, id),
+    execute: (id, { state }) => executeMaritimeCommand(state, id),
   },
 });
 

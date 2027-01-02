@@ -4,6 +4,7 @@ import { addDays, formatDateLong, formatDateShort, getSeason, toDayIndex } from 
 import { chargeLiquid, payLiquid } from '../../core/ledger.js';
 import { SimError } from '../../core/state.js';
 import { carryRecipeScrolls } from '../recipe-scroll-catalog.js';
+import { getShipProfile, rollSeaVoyageEvent } from '../maritime-trade.js';
 import {
   CELESTIAL_PHENOMENA,
   CITIES,
@@ -199,10 +200,24 @@ export function evaluatePathHazards(state, path, hazardMap = null) {
   return { danger, blockedReasonVi };
 }
 
-export function buildQuoteFromPath(modeKey, path, danger, blockedReasonVi, hasWarhorse, storageBonus = 0, beastTravelCutPct = 0) {
+export function buildQuoteFromPath(modeKey, path, danger, blockedReasonVi, hasWarhorse, storageBonus = 0, beastTravelCutPct = 0, shipProfile = null) {
   const seaDays = blockedReasonVi ? 0 : pathSeaDays(path);
   const profile = modeProfile(modeKey, blockedReasonVi ? 0 : path.baseDays, { seaDays });
   const isInstant = profile.modeKey === 'talisman';
+  if (!blockedReasonVi && profile.modeKey === 'boat' && shipProfile && shipProfile.level > 0) {
+    if (seaDays > 0) {
+      const landDays = Math.max(0, path.baseDays - seaDays);
+      profile.actualDays = Math.max(1, landDays + Math.ceil(seaDays * 0.55 * shipProfile.seaSpeedMult));
+    }
+    profile.carryCapacity += shipProfile.carryBonus || 0;
+    if (shipProfile.feeDiscountPct > 0) {
+      profile.fee = Math.max(0, Math.round(profile.fee * (1 - shipProfile.feeDiscountPct / 100)));
+    }
+    profile.ambushMult = Number((profile.ambushMult * (shipProfile.ambushMult ?? 1)).toFixed(3));
+    profile.rations = profile.actualDays;
+    profile.fatigue = profile.actualDays * 3;
+    profile.noteVi = `${profile.noteVi} · ${shipProfile.nameVi}`;
+  }
   if (!blockedReasonVi && hasWarhorse && MOUNT_MODES.has(profile.modeKey)) {
     profile.actualDays = Math.max(1, Math.floor(profile.actualDays * 0.8));
     profile.noteVi = `${profile.noteVi} · Cước lực (nhanh 20%)`;
@@ -249,7 +264,8 @@ export function travelQuote(state, fromId, toId, modeKey, hazardMap = null) {
   const storageBonus = storageCarryBonus(state);
   // Read-only: skip saves that never kept beasts so quoting never lazily creates beast state.
   const beastTravelCutPct = state?.player?.beasts ? (computeBeastCombatBonus(state).travelCutPct || 0) : 0;
-  return buildQuoteFromPath(modeKey, path, danger, blockedReasonVi, hasWarhorse, storageBonus, beastTravelCutPct);
+  const shipProfile = state?.maritime ? getShipProfile(state) : null;
+  return buildQuoteFromPath(modeKey, path, danger, blockedReasonVi, hasWarhorse, storageBonus, beastTravelCutPct, shipProfile);
 }
 
 export function moveLuggage(state, fromId, toId, capacity) {
@@ -439,15 +455,21 @@ export function doTravel(state, cityId, modeKey = 'foot') {
   const encounter = roadEncounter(state, modeKey, quote.danger, dest.id);
   const midJourney = midJourneyEncounter(state, quote, origin, dest);
   const midNote = midJourney ? ` Giữa đường: ${midJourney.noteVi}` : '';
+  const seaDays = quote.seaDays ?? pathSeaDays(quote);
+  const seaEvent = quote.modeKey === 'boat' || seaDays >= 3 || (origin.continent !== dest.continent && pathSeaDays(quote) > 0)
+    ? (typeof rollSeaVoyageEvent === 'function' ? rollSeaVoyageEvent(state, origin, dest, quote) : null)
+    : null;
+  const seaNote = seaEvent ? ` Hải trình: ${seaEvent.titleVi} — ${seaEvent.noteVi}` : '';
   const rationNote = missing > 0 ? ` Thiếu ${missing} phần gạo linh, mệt thêm.` : eaten > 0 ? ` Đã dùng ${eaten} gạo linh.` : '';
   const qiNote = quote.qiCost > 0 ? ` Tốn ${quote.qiCost} linh khí.` : '';
-  logChronicle(state, 'Lên đường', `${quote.nameVi} từ ${origin.nameVi} tới ${dest.nameVi}. ${encounter}${midNote}`);
+  logChronicle(state, 'Lên đường', `${quote.nameVi} từ ${origin.nameVi} tới ${dest.nameVi}. ${encounter}${midNote}${seaNote}`);
   return {
-    message: `Đến ${dest.nameVi} vào ${formatDateLong(state.clock)} bằng ${quote.nameVi}.${rationNote}${qiNote} (Lịch luyện ${expPoolAfter}/100) ${encounter}${midNote}`,
+    message: `Đến ${dest.nameVi} vào ${formatDateLong(state.clock)} bằng ${quote.nameVi}.${rationNote}${qiNote} (Lịch luyện ${expPoolAfter}/100) ${encounter}${midNote}${seaNote}`,
     daysAdvanced,
     modeKey: quote.modeKey,
     midJourney,
-    ...(midJourney?.clueUnlocked ? { clueUnlocked: midJourney.clueUnlocked } : {})
+    ...(midJourney?.clueUnlocked ? { clueUnlocked: midJourney.clueUnlocked } : {}),
+    ...(seaEvent ? { seaEvent } : {})
   };
 }
 

@@ -142,6 +142,7 @@ import { REALM_TIER_NAMES, foldLongSideRows, tagRows, verbOf } from './shared.js
 import { getFormationCatalogView } from '../formations.js';
 import { getBreederOverview, getCityProfessionDemand } from '../profession-economy.js';
 import { getCityEconomyView } from '../world-sim/city-economy.js';
+import { renderMaritimeSection } from '../maritime-trade.js';
 
 function localPriceStatus(city) {
   const factor = city?.priceFactorPermille ?? 1000;
@@ -293,6 +294,7 @@ export function renderBazaarHub(state) {
         : 'Chưa có chỗ. Xin một chỗ bày sạp để đồ trong túi tự bán dần với giá cao hơn 12%.',
     },
     ...ships.sections,
+    renderMaritimeSection(state),
     renderRivalGuildSection(state),
     loan,
   ].filter(Boolean).map((sec, index) => (index <= 1 ? sec : tagRows(foldLongSideRows(sec), 'trade')));
