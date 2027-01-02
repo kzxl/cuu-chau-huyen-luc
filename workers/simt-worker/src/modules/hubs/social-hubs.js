@@ -310,6 +310,8 @@ export function executeCompanionCommand(state, commandId) {
     c.heartDemon = Math.max(0, Math.trunc(Number(c.heartDemon) || 0) - 5);
     bond.lastDualDay = day;
     bond.lastSeenDay = Math.max(Number(bond.lastSeenDay) || 0, day);
+    bond.dualCount = (Number(bond.dualCount) || 0) + 1;
+    bond.bondXp = (Number(bond.bondXp) || 0) + 30;
     return { message: `Song tu cùng ${hero.nameVi} ${COMPANION_DUAL_DAYS} ngày: Tu Vi +${gained}, Tâm ma -5.`, daysAdvanced: COMPANION_DUAL_DAYS };
   }
   if (action === 'give_elixir') {
@@ -326,6 +328,7 @@ export function executeCompanionCommand(state, commandId) {
     addBagItem(state, here, item.id, -1);
     bond.lifespanBonus = Math.max(0, Math.trunc(Number(bond.lifespanBonus) || 0)) + bonus;
     bond.pillsTaken = taken + 1;
+    bond.bondXp = (Number(bond.bondXp) || 0) + 15;
     recordNpcMemory(state, hero.id, 'elixir', `Được đạo lữ tặng ${item.nameVi}, thọ nguyên thêm ${bonus} năm.`);
     return { message: `${hero.nameVi} dùng ${item.nameVi}: thọ nguyên +${bonus} năm (${bond.pillsTaken}/${COMPANION_MAX_PILLS}).`, daysAdvanced: 0 };
   }
@@ -351,6 +354,7 @@ export function executeCompanionCommand(state, commandId) {
     addBagItem(state, here, itemId, -1);
     transferProvenanceToNpc(state, record, { npcId: hero.id, npcNameVi: hero.nameVi });
     bond.tokenInstanceId = record.instanceId;
+    bond.bondXp = (Number(bond.bondXp) || 0) + 25;
     const c = ensureCultivationState(state);
     c.heartDemon = Math.min(100, Math.trunc(Number(c.heartDemon) || 0) + COMPANION_TOKEN_HEART_DEMON);
     const tokenName = record.customName || record.itemNameVi || findItem(itemId)?.nameVi || '';
@@ -360,7 +364,8 @@ export function executeCompanionCommand(state, commandId) {
     return { message: `Đã trao ${tokenName} làm tín vật cho ${hero.nameVi}. Tâm ma +${COMPANION_TOKEN_HEART_DEMON}.`, daysAdvanced: 0 };
   }
   if (action === 'remote_letter') {
-    requireLiveBond(state, hero);
+    const { bond } = requireLiveBond(state, hero);
+    bond.bondXp = (Number(bond.bondXp) || 0) + 5;
     const limit = checkDailyActionLimit(state, 'companionLetter', String(hero.id), 1, day);
     if (!limit.allowed) throw new SimError('companion.letter_limit', `Hôm nay đã gửi thư cho ${hero.nameVi}.`);
     limit.markUsed();
@@ -809,8 +814,8 @@ export function renderLettersHub(state) {
       ? [{ id: 'claim_all_letters', label: `Nhận tất cả quà thư (${unclaimed.length})`, kind: 'Primary', requiresQuantity: false, hasPreview: true, cost: null }]
       : [],
     sections: [
-      { ...proposalsSec, rows: proposalRows, isHiddenWhenEmpty: true },
-      { heading: 'Hộp thư cố nhân', columns: ['Người gửi', 'Chủ đề', 'Lễ vật', 'Ngày gửi'], rows: letterRows, moreLabel: 'Thư đã xem', isHiddenWhenEmpty: true, viewMode: 'DefaultTable' },
+      { ...proposalsSec, rows: proposalRows, isHiddenWhenEmpty: true, viewMode: 'SealedLetters' },
+      { heading: 'Hộp thư cố nhân', columns: ['Người gửi', 'Chủ đề', 'Lễ vật', 'Ngày gửi'], rows: letterRows, moreLabel: 'Thư đã xem', isHiddenWhenEmpty: true, viewMode: 'SealedLetters' },
       { heading: 'Môn đồ tùy tùng', columns: ['Danh sĩ', 'Danh hiệu', 'Trung thành', 'Gia nhập'], rows: retainerRows, isHiddenWhenEmpty: true, viewMode: 'DefaultTable' },
     ],
   };
