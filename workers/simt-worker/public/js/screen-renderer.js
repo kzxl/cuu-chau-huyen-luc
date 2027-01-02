@@ -148,6 +148,7 @@ export class ScreenRenderer {
     this.openDisclosures = new Map(); // key -> whether the player left it open
     this.groupBy = null;
     this.openSlotKey = null; // equipment slot whose details are open
+    this.artsTab = 'skills';
   }
 
   setLoading() {
@@ -187,6 +188,7 @@ export class ScreenRenderer {
 
   renderFilterChips(chips) {
     if (!this.filterChipsEl) return;
+    this.filterChipsEl.setAttribute?.('role', 'tablist');
     if (!chips || chips.length === 0) {
       this.filterChipsEl.classList.add('hidden');
       this.filterChipsEl.replaceChildren();
@@ -204,6 +206,11 @@ export class ScreenRenderer {
     for (const chip of shown) {
       const btn = el('button', `filter-chip${this.activeChip === chip.key ? ' is-active' : ''}`, chip.label);
       btn.type = 'button';
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', String(this.activeChip === chip.key));
+      if (chip.count != null && !/\(\d+(?:\/\d+)?\)$/.test(String(chip.label || ''))) {
+        btn.appendChild(el('span', 'filter-chip-count tabular', String(chip.count)));
+      }
       btn.addEventListener('click', () => this.setFilterChip(chip.key));
       this.filterChipsEl.appendChild(btn);
     }
@@ -322,6 +329,7 @@ export class ScreenRenderer {
     this.bodyEl.replaceChildren();
 
     if (!keepSelection) {
+      this.artsTab = 'skills';
       this.selectedSectionIdx = 0;
       this.selectedRowIdx = screen?.layout === 'dao-than' ? -1 : 0;
       this.selectedRow = null;
@@ -352,7 +360,38 @@ export class ScreenRenderer {
         onOpenScreen: (id) => this.onOpenScreen?.(id),
         onFocusCity: (cityId) => this.onFocusCity?.(cityId),
       });
-      this.bodyEl.append(this.renderDaoSkills(screen.skills), this.renderDaoMethods(screen.methods), qiCircuit, passivesPanel);
+      const tabbar = el('div', 'arts-tabbar');
+      tabbar.setAttribute('role', 'tablist');
+      const panels = [
+        ['skills', 'Tuyệt Kỹ & Công Pháp', el('div', 'arts-tabpanel')],
+        ['circuit', 'Chu Thiên Khí Đồ', el('div', 'arts-tabpanel')],
+        ['passives', 'Nội Tại & Giám Định', el('div', 'arts-tabpanel')],
+      ];
+      panels[0][2].append(this.renderDaoSkills(screen.skills), this.renderDaoMethods(screen.methods));
+      panels[1][2].appendChild(qiCircuit);
+      panels[2][2].appendChild(passivesPanel);
+      const activateArtsTab = (key) => {
+        this.artsTab = key;
+        for (const [panelKey, , panel] of panels) {
+          const button = tabbar.querySelector(`[data-arts-tab="${panelKey}"]`);
+          const active = panelKey === key;
+          button?.setAttribute('aria-selected', String(active));
+          button?.classList.toggle('is-active', active);
+          panel.classList.toggle('hidden', !active);
+        }
+      };
+      for (const [key, label] of panels) {
+        const button = el('button', `arts-tab${this.artsTab === key ? ' is-active' : ''}`, label);
+        button.type = 'button';
+        button.dataset.artsTab = key;
+        button.setAttribute('role', 'tab');
+        button.setAttribute('aria-selected', String(this.artsTab === key));
+        button.addEventListener('click', () => activateArtsTab(key));
+        tabbar.appendChild(button);
+      }
+      activateArtsTab(panels.some(([key]) => key === this.artsTab) ? this.artsTab : 'skills');
+      this.bodyEl.appendChild(tabbar);
+      for (const [, , panel] of panels) this.bodyEl.appendChild(panel);
       this.appraisalEl.classList.add('hidden');
       this.syncDrawerSearchChrome(0);
       this.bodyEl.scrollTop = scrollTop;
@@ -447,6 +486,18 @@ export class ScreenRenderer {
     let firstVisibleRow = null;
     let selectionValid = false;
     const isTradeWorkspace = screen.layout === 'trade-workspace' && sections.length >= 2;
+    const foldableSections = new Set();
+    if (!isTradeWorkspace && !this.query && !showSheet) {
+      const visibleSections = sections.filter((sec) => {
+        if ((isBazaarShelf && sec.counter) || (!isBazaarShelf && sec.counter && sec.counter !== this.counter)) return false;
+        if (showSheet && sec.heading === 'Đạo thân') return false;
+        const rows = this.filterRows(sec.rows || []);
+        return !(rows.length === 0 && sec.isHiddenWhenEmpty && sec.viewMode !== 'BagGrid');
+      });
+      if (visibleSections.length >= 4) visibleSections.slice(2).forEach((sec) => {
+        if (!['BagGrid', 'StatusIcons', 'ActionChips'].includes(sec.viewMode)) foldableSections.add(sec);
+      });
+    }
     let tradeGrid = null;
     let tradeMain = null;
     let tradeSide = null;
@@ -531,10 +582,21 @@ export class ScreenRenderer {
       if (filteredRows.length === 0 && (sec.isHiddenWhenEmpty || isFiltering) && !isBagGrid) return;
 
       const block = el('div', 'section-block');
-      if (!sec.isHeadingHidden) block.appendChild(sectionHeading(sec));
+      const heading = sec.isHeadingHidden ? null : sectionHeading(sec);
+      if (heading) block.appendChild(heading);
 
       const targetContainer = isTradeWorkspace ? tradeMain : this.bodyEl;
       const placeSection = (node) => {
+        if (foldableSections.has(sec) && !isTradeWorkspace) {
+          const fold = this.disclosure(`fold:${screen.screenId}:${sIdx}`, '', 'section-fold');
+          const summary = fold.querySelector('summary');
+          summary?.classList.add('section-fold-summary');
+          if (heading) summary?.appendChild(heading);
+          if (filteredRows.length > 0) summary?.appendChild(el('span', 'section-fold-count tabular', String(filteredRows.length)));
+          fold.appendChild(node);
+          this.bodyEl.appendChild(fold);
+          return;
+        }
         if (isTradeWorkspace && !sec.counter) tradeSideBlocks.push({ sec, block: node, sIdx });
         else targetContainer.appendChild(node);
       };

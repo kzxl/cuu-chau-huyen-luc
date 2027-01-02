@@ -2,6 +2,14 @@
 
 All notable changes to Cửu Châu Huyền Lục are documented here. This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses semantic versioning.
 
+## [1.8.0] - 2027-01-02
+
+### Changed
+- **Focused Realm View:** `world.realms` now opens directly on active rift gates (`gate`) or accessible realms (`open`), avoiding a list led by locked realms.
+- **Cultivation Grimoire:** `self.arts` now groups cultivation into three tabs—Ultimate Arts & Manuals, Heavenly Cycle Qi Diagram, and Passives & Appraisal—with every panel accessible and a focused visual rhythm.
+- **Dense Screen Navigation:** collapsible secondary `.section-fold` sections show row-count badges on screens with four or more visible sections, reducing vertical scrolling.
+- **Accessible RPG Tabs:** added `role="tablist"`, `role="tab"`, `aria-selected`, and deduplicated `.filter-chip-count` badges; unified token-clean `public/styles/ui-cohesion.css` at `?v=88`.
+
 ## [1.7.0] - 2027-01-02
 
 ### Added

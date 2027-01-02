@@ -92,6 +92,7 @@ test('A gate fight saved before the grades had names goes on', () => {
 test('Places open now come first and resonant ones lead; unreachable ones fold away by realm', () => {
   const e = laterGame(2);
   const screen = e.getScreen('world.realms');
+  assert.equal(screen.defaultChip, 'gate');
   const open = section(screen, 'Vào được bây giờ');
   const flags = open.rows.map((r) => Boolean(r.flag));
   assert.ok(flags[0], 'Expected a resonant place on top');
@@ -116,6 +117,13 @@ test('Places open now come first and resonant ones lead; unreachable ones fold a
   const all = screen.sections.flatMap((s) => s.rows);
   for (const row of all) assert.equal(row.tags.filter((t) => keys.includes(t)).length, 1);
   for (const chip of screen.filterChips.slice(1)) assert.equal(chip.count, all.filter((r) => r.tags.includes(chip.key)).length);
+});
+
+test('Default realm filter focuses active gates instead of locked realms', () => {
+  const e = laterGame(1);
+  const screen = e.getScreen('world.realms');
+  assert.equal(screen.defaultChip, 'gate');
+  assert.ok(screen.filterChips.find((c) => c.key === 'gate').count > 0);
 });
 
 test('Commands on the screen run, and an explored place moves to the cooldown list', () => {
