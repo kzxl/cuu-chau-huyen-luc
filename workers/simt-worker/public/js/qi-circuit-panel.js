@@ -1,12 +1,13 @@
 import { el } from './dom-utils.js';
 import { buildAcupointButton, buildConduitSvg } from './qi-meridian-graph.js';
 import { deltaParts } from './delta-chips.js';
+import { t, tr, getCatalog } from '../engine/core/i18n.js';
 
 const ELEMENTS = ['metal', 'wood', 'water', 'fire', 'earth', 'void'];
-const ELEMENT_NAMES = { metal: 'Kim', wood: 'Mộc', water: 'Thủy', fire: 'Hỏa', earth: 'Thổ', void: 'Hư' };
-const GROUPS = [['convert', 'Chuyển Hệ'], ['amplify', 'Khuếch Đại'], ['harmony', 'Dưỡng Mạch']];
+const getElementNames = () => Object.fromEntries(ELEMENTS.map((e) => [e, getCatalog()?.elements?.[e]?.name || e]));
+const getGroups = () => [['convert', t('qiUi.groupConvert')], ['amplify', t('qiUi.groupAmplify')], ['harmony', t('qiUi.groupHarmony')]];
 const LANES = ['nham', 'doc', 'xung'];
-const LANE_NAMES = { nham: 'Nhâm Mạch', doc: 'Đốc Mạch', xung: 'Xung Mạch' };
+const getLaneNames = () => ({ nham: t('qiUi.laneNham'), doc: t('qiUi.laneDoc'), xung: t('qiUi.laneXung') });
 const lastSnapshot = new Map();
 
 function command(id, label, cost) {
@@ -22,23 +23,26 @@ function button(label, className, onClick, title = '') {
 function fire(trigger, id, label, cost) { trigger(command(id, label, cost)); }
 
 export function renderQiCircuitPanel(dto, skills = {}, triggerCommand = () => {}, previewCommand = null) {
+  const ELEMENT_NAMES = getElementNames();
+  const GROUPS = getGroups();
+  const LANE_NAMES = getLaneNames();
   const data = dto || { configured: false, lanes: [], catalog: [], keystones: [], evaluation: {}, v2Teasers: [] };
   const root = el('section', 'qi-circuit');
-  root.setAttribute('aria-label', 'Chu Thiên Khí Đồ');
+  root.setAttribute('aria-label', t('qiUi.title'));
   let selected = null;
   let previewSequence = 0;
 
   if (!data.configured) {
-    root.append(el('h3', 'qi-circuit-title', 'Chu Thiên Khí Đồ'));
-    root.append(el('p', 'qi-circuit-intro', 'Ba mạch liên kết với ba ô kỹ năng đã trang bị.'));
-    root.append(button('Khai mở khí đồ', 'qi-circuit-action', () => {
+    root.append(el('h3', 'qi-circuit-title', t('qiUi.title')));
+    root.append(el('p', 'qi-circuit-intro', t('qiUi.intro')));
+    root.append(button(t('qiUi.open'), 'qi-circuit-action', () => {
       const picker = el('div', 'qi-picker qi-empty-picker');
       for (const [kind, title] of GROUPS) {
         const group = el('div', 'qi-group');
         group.append(el('strong', '', title));
         for (const node of data.catalog || []) {
           if (node.kind === kind) group.append(button(node.nameVi, 'qi-node', () => {
-            fire(triggerCommand, `qi_circuit:place:nham:0:${node.id}`, `Đặt ${node.nameVi}`);
+            fire(triggerCommand, `qi_circuit:place:nham:0:${node.id}`, t('qiUi.place', { name: node.nameVi }));
           }));
         }
         picker.append(group);
@@ -51,10 +55,10 @@ export function renderQiCircuitPanel(dto, skills = {}, triggerCommand = () => {}
   const evaluation = data.evaluation || {};
   const head = el('header', 'qi-circuit-head');
   const origin = el('div', 'qi-origin');
-  origin.append(el('strong', '', 'Đan Điền'));
+  origin.append(el('strong', '', t('qiUi.dantian')));
   const originRadios = el('div', 'qi-origin-radios');
   originRadios.setAttribute('role', 'radiogroup');
-  originRadios.setAttribute('aria-label', 'Hệ Đan Điền');
+  originRadios.setAttribute('aria-label', t('qiUi.dantianAria'));
   for (const element of ELEMENTS) {
     const seal = button(ELEMENT_NAMES[element], `qi-origin-seal el-${element}`, () => {
       for (const radio of originRadios.querySelectorAll('[role="radio"]')) {
@@ -63,7 +67,7 @@ export function renderQiCircuitPanel(dto, skills = {}, triggerCommand = () => {}
       }
       seal.setAttribute('aria-checked', 'true');
       seal.setAttribute('aria-pressed', 'true');
-      fire(triggerCommand, `qi_circuit:origin:${element}`, `Đan Điền: ${ELEMENT_NAMES[element]}`);
+      fire(triggerCommand, `qi_circuit:origin:${element}`, `${t('qiUi.dantian')}: ${ELEMENT_NAMES[element]}`);
     });
     seal.setAttribute('role', 'radio');
     seal.setAttribute('aria-checked', String(element === evaluation.originElement));
@@ -74,14 +78,14 @@ export function renderQiCircuitPanel(dto, skills = {}, triggerCommand = () => {}
   head.append(origin);
   const kpis = el('div', 'qi-kpis');
   for (const [label, value] of [
-    ['+Lực', evaluation.bonuses?.combatBonus], ['+Tu vi%', evaluation.bonuses?.expBonusPct],
-    ['+Đột phá%', evaluation.bonuses?.breakthroughPct], ['Xung khắc', evaluation.clashCount], ['Sẹo', evaluation.scarredCount],
+    [t('qiUi.kpiPower'), evaluation.bonuses?.combatBonus], [t('qiUi.kpiExp'), evaluation.bonuses?.expBonusPct],
+    [t('qiUi.kpiBt'), evaluation.bonuses?.breakthroughPct], [t('qiUi.kpiClash'), evaluation.clashCount], [t('qiUi.kpiScar'), evaluation.scarredCount],
   ]) kpis.append(el('span', 'qi-kpi tabular', `${label} ${value ?? 0}`));
   head.append(kpis);
   root.append(head);
 
   const figure = el('figure', 'qi-meridian');
-  figure.setAttribute('aria-label', 'Sơ đồ ba mạch');
+  figure.setAttribute('aria-label', t('qiUi.diagramAria'));
   figure.append(buildConduitSvg(data, {
     smallCycleActive: evaluation.smallCycleActive,
     grandCycleActive: evaluation.resonance?.grandCycleActive,
@@ -105,13 +109,13 @@ export function renderQiCircuitPanel(dto, skills = {}, triggerCommand = () => {}
     }
   }
   figure.append(pointLayer);
-  figure.append(el('span', 'qi-meridian-dantian', 'Đan Điền'));
-  figure.append(el('span', 'qi-meridian-crown', 'Thiên Môn'));
+  figure.append(el('span', 'qi-meridian-dantian', t('qiUi.dantian')));
+  figure.append(el('span', 'qi-meridian-crown', t('qiUi.skyGate')));
   root.append(figure);
 
   const side = el('div', 'qi-circuit-side');
-  if (evaluation.smallCycleActive) side.append(el('span', 'qi-pill qi-active', 'Tiểu Chu Thiên'));
-  if (evaluation.resonance?.grandCycleActive) side.append(el('span', 'qi-pill qi-grand', 'Đại Chu Thiên'));
+  if (evaluation.smallCycleActive) side.append(el('span', 'qi-pill qi-active', tr('qiUi.smallCycle', 'Tiểu Chu Thiên')));
+  if (evaluation.resonance?.grandCycleActive) side.append(el('span', 'qi-pill qi-grand', tr('qiUi.grandCycle', 'Đại Chu Thiên')));
   if (evaluation.resonance?.summaryVi) side.append(el('p', 'qi-resonance-line', evaluation.resonance.summaryVi));
   const legend = el('div', 'qi-lane-legend');
   for (const lane of data.lanes || []) {

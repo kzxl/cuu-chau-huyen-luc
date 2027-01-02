@@ -18,7 +18,7 @@ import { createAmbienceController } from './ambience-audio.js';
 import { buildClashTurns, clashBeatTiming, clashLogEntry, clashPace, normalizeClashEnemies, skillCastPercents } from './clash-turns.js';
 import { attachTip, helpButton } from './screen-sections.js';
 import { deltaParts } from './delta-chips.js';
-import { applyDomTranslations, getLocale, resolveLocale, setLocale, t, translateNavLabel, translateScreenHeading } from '../engine/core/i18n.js';
+import { applyDomTranslations, getLocale, resolveLocale, setLocale, t, tr, translateNavLabel, translateScreenHeading } from '../engine/core/i18n.js';
 
 const ambience = createAmbienceController();
 
@@ -959,7 +959,7 @@ function playClashScene(clash) {
         const code = String(sk.code);
         const uses = cast.counts[code] || 0;
         const pct = cast.pct[code] || 0;
-        const tip = [t('clash.castPct', { pct })];
+        const tip = [tr('clash.castPct', `Thi triển ${pct}%`, { pct })];
         if (cast.total > 0) tip.push(t('clash.castUses', { uses, total: cast.total }));
         if (pct === 0) tip.push(state.settings.autoSkill === false ? t('clash.autoDisabled') : t('clash.noCast'));
         else if (clash.daoTech?.nameVi && pct < 100) tip.push(t('clash.interleave', { name: clash.daoTech.nameVi }));
@@ -1477,13 +1477,7 @@ async function enterCampaign(loader) {
 function openSecludeModal() {
   const pool = state.hud?.cultivation?.experiencePoints ?? 100;
   const grid = el('div', 'seclude-grid');
-  const presets = [
-    [30, t('seclude.month1')],
-    [90, t('seclude.month3')],
-    [360, t('seclude.year1')],
-    [1800, t('seclude.year5')],
-    [3600, t('seclude.year10')],
-  ];
+  const presets = [[30, t('seclude.month1')], [90, t('seclude.month3')], [360, t('seclude.year1')], [1800, t('seclude.year5')], [3600, t('seclude.year10')]];
   presets.forEach(([days, label], idx) => {
     const btn = el('button', idx === 0 ? 'btn btn-seal' : 'btn', label);
     btn.type = 'button';

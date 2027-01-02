@@ -876,6 +876,16 @@ textarea,
   flex: 1 1 100%;
 }
 
+.locale-toggle {
+  display: flex;
+  width: 100%;
+}
+
+.locale-btn {
+  flex: 1;
+  min-height: var(--tap);
+}
+
 .gender-btn,
 #input-player-name,
 #btn-start-new {

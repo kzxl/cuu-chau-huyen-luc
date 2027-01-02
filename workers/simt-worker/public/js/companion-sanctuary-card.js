@@ -1,3 +1,5 @@
+import { t } from '../engine/core/i18n.js';
+
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -28,16 +30,16 @@ const formatPct = (raw) => {
 
 export function renderCompanionSanctuary(dto = {}, triggerCommand = () => {}) {
   const root = el('section', 'companion-sanctuary');
-  root.setAttribute('aria-label', 'Động Phủ Bạn Đạo');
+  root.setAttribute('aria-label', t('companionUi.aria'));
 
   const assist = value(dto, 'assistBonuses', 'abodeAura') ?? {};
   const abodeAura = dto.abodeAura ?? {};
   const auraStrip = el('section', 'sanctuary-aura');
-  auraStrip.setAttribute('aria-label', 'Linh khí Động Phủ');
+  auraStrip.setAttribute('aria-label', t('companionUi.auraAria'));
   for (const [label, keys] of [
-    ['Chiến lực', ['combatPct', 'combatPower', 'combat', 'power']],
-    ['Tu vi', ['expPct', 'cultivation', 'cultivationBonus', 'tuVi']],
-    ['Hộ kiếp', ['breakthroughPct', 'tribulation', 'tribulationProtection', 'hoKiep']],
+    [t('companionUi.combatPower'), ['combatPct', 'combatPower', 'combat', 'power']],
+    [t('companionUi.exp'), ['expPct', 'cultivation', 'cultivationBonus', 'tuVi']],
+    [t('companionUi.protection'), ['breakthroughPct', 'tribulation', 'tribulationProtection', 'hoKiep']],
   ]) {
     const amount = value(assist, ...keys) ?? 0;
     const item = el('div', 'sanctuary-aura-item');
@@ -48,13 +50,13 @@ export function renderCompanionSanctuary(dto = {}, triggerCommand = () => {}) {
     const abodeNote = el(
       'div',
       'sanctuary-aura-sub',
-      `Tụ linh Động Phủ: +${formatPct(abodeAura.expBonusPct)} Tu vi · +${formatPct(abodeAura.abodeDefensePct)} Phòng thủ`
+      t('companionUi.auraNote', { exp: formatPct(abodeAura.expBonusPct), def: formatPct(abodeAura.abodeDefensePct) })
     );
     auraStrip.append(abodeNote);
   }
   root.append(auraStrip);
 
-  const heading = el('h2', 'sanctuary-heading', 'Bạn Đạo');
+  const heading = el('h2', 'sanctuary-heading', t('companionUi.heading'));
   root.append(heading);
   const grid = el('div', 'sanctuary-companion-grid');
   const companions = Array.isArray(dto.companions) ? dto.companions : [];
@@ -63,15 +65,15 @@ export function renderCompanionSanctuary(dto = {}, triggerCommand = () => {}) {
     const card = el('article', 'sanctuary-card');
     const portrait = el('div', 'sanctuary-portrait', value(companion, 'portraitFallback', 'initial') ?? '道');
     portrait.setAttribute('role', 'img');
-    portrait.setAttribute('aria-label', `Chân dung ${value(companion, 'name', 'nameVi') ?? 'bạn đạo'}`);
+    portrait.setAttribute('aria-label', t('companionUi.portraitAria', { name: value(companion, 'name', 'nameVi') ?? t('companionUi.anonymous') }));
     const portraitUrl = value(companion, 'portraitUrl', 'portrait');
     if (portraitUrl && typeof portraitUrl === 'string') {
       portrait.style.backgroundImage = `url("${portraitUrl.replace(/["\\]/g, '')}")`;
       portrait.textContent = '';
     }
     const identity = el('div', 'sanctuary-identity');
-    identity.append(el('h3', 'sanctuary-name', value(companion, 'name', 'nameVi') ?? 'Bạn đạo vô danh'));
-    const stageLabel = value(companion, 'bondStageLabel', 'stageLabel') ?? companion?.stage?.nameVi ?? 'Sơ Kết';
+    identity.append(el('h3', 'sanctuary-name', value(companion, 'name', 'nameVi') ?? t('companionUi.unnamed')));
+    const stageLabel = value(companion, 'bondStageLabel', 'stageLabel') ?? companion?.stage?.nameVi ?? t('companionUi.defaultStage');
     identity.append(el('span', 'sanctuary-stage', stageLabel));
     const top = el('header', 'sanctuary-card-header');
     top.append(portrait, identity);
@@ -89,14 +91,14 @@ export function renderCompanionSanctuary(dto = {}, triggerCommand = () => {}) {
 
     const details = el('div', 'sanctuary-badges');
     const sameCity = value(companion, 'sameCity', 'isSameCity') === true;
-    details.append(el('span', 'sanctuary-location', sameCity ? 'Cùng thành' : (value(companion, 'cityName', 'locationName') ?? 'Ngoại thành')));
+    details.append(el('span', 'sanctuary-location', sameCity ? t('companionUi.sameCity') : (value(companion, 'cityName', 'locationName') ?? t('companionUi.outside'))));
     const resident = value(companion, 'isAbodeResident', 'abodeResident', 'resident', 'inAbode') === true;
-    if (resident) details.append(el('span', 'sanctuary-resident-seal', 'Cư trú Động Phủ'));
+    if (resident) details.append(el('span', 'sanctuary-resident-seal', t('companionUi.resident')));
     card.append(details);
 
     const actions = el('div', 'sanctuary-actions');
     if (sameCity && npcId != null) {
-      actions.append(actionButton('Song tu', `companion:dual_cultivate:${npcId}`, companion, triggerCommand, 'sanctuary-action-primary'));
+      actions.append(actionButton(t('companionUi.dualCultivate'), `companion:dual_cultivate:${npcId}`, companion, triggerCommand, 'sanctuary-action-primary'));
     }
     if (npcId != null && dto.abodeFounded) {
       actions.append(actionButton(resident ? 'Rời Động Phủ' : 'Mời về Động Phủ', `companion:toggle_abode:${npcId}`, companion, triggerCommand));

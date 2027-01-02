@@ -37,6 +37,7 @@
       "./js/site-url.js": "./js/site-url.js?v=77",
       "./js/companion-sanctuary-card.js": "./js/companion-sanctuary-card.js?v=77",
       "./js/parchment-dossier.js": "./js/parchment-dossier.js?v=77",
+      "./js/game-ui-decks.js": "./js/game-ui-decks.js?v=77",
       "@kzxl/zerojs/math": "./engine/vendor/zerojs/math.js",
       "@kzxl/zerojs/text": "./engine/vendor/zerojs/text.js",
       "@kzxl/zerojs/rng": "./engine/vendor/zerojs/rng.js",
@@ -70,6 +71,7 @@
   <link rel="stylesheet" href="./styles/abode-diorama.css?v=77" />
   <link rel="stylesheet" href="./styles/companion-sanctuary.css?v=77" />
   <link rel="stylesheet" href="./styles/parchment-dossier.css?v=77" />
+  <link rel="stylesheet" href="./styles/game-ui-decks.css?v=77" />
   <link rel="stylesheet" href="./styles/mobile.css?v=77" media="(max-width: 900px), (max-height: 480px)" />
 </head>
 <body>
@@ -362,7 +364,7 @@
     <!-- Plain link revealed by CSS, so it still works when a script fails to load -->
     <div class="boot-loader-retry">
       <p data-i18n="boot.slow">Tải lâu hơn bình thường.</p>
-      <a class="btn btn-sm" href="" data-i18n="boot.reload">Tải lại</a>
+      <a class="btn btn-sm" data-i18n="boot.reload" href="">Tải lại</a>
     </div>
   </div>
 

@@ -1,4 +1,5 @@
 /** Local display and play preferences. They stay on this machine, outside the save file. */
+import { t } from '../engine/core/i18n.js';
 
 export const SETTINGS_KEY = 'simt.web.settings';
 
@@ -115,7 +116,11 @@ export function groupAlerts(alerts) {
   const groupOf = (alert) => (known.has(alert.group) ? alert.group : 'event');
   const weight = (alert) => (alert.level === 'Info' ? 1 : 0);
   return ALERT_GROUPS
-    .map(([key, heading]) => ({ key, heading, items: alerts.filter((a) => groupOf(a) === key).sort((a, b) => weight(a) - weight(b)) }))
+    .map(([key, fallback]) => ({
+      key,
+      heading: t(`alerts.group.${key}`, {}, undefined) === `alerts.group.${key}` ? fallback : t(`alerts.group.${key}`),
+      items: alerts.filter((a) => groupOf(a) === key).sort((a, b) => weight(a) - weight(b))
+    }))
     .filter((group) => group.items.length > 0);
 }
 

@@ -1,9 +1,12 @@
 import { siteUrl } from '../site-url.js';
+import { getLocale, t } from '../../engine/core/i18n.js';
 
 export function formatSignedPctVi(value, { signed = true } = {}) {
   const n = Number(value);
   if (!Number.isFinite(n)) return `${String(value)}%`;
-  const text = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(Math.abs(n));
+  const loc = getLocale();
+  const intlLocale = loc === 'zh' ? 'zh-CN' : loc === 'en' ? 'en-US' : 'vi-VN';
+  const text = new Intl.NumberFormat(intlLocale, { maximumFractionDigits: 2 }).format(Math.abs(n));
   return `${signed && n > 0 ? '+' : n < 0 ? '-' : ''}${text}%`;
 }
 
@@ -45,21 +48,21 @@ export function createBreakthroughModal(shared) {
       banner.append(bannerImg);
       body.append(banner);
       if (!view.ready) {
-        const empty = document.createElement('p'); empty.className = 'bt-empty'; empty.textContent = view.statusVi || 'Chưa thể xung kích lúc này.'; body.append(empty);
+        const empty = document.createElement('p'); empty.className = 'bt-empty'; empty.textContent = view.statusVi || t('breakthroughUi.notReady'); body.append(empty);
       } else {
         const heading = document.createElement('header'); heading.className = 'bt-heading';
-        const title = document.createElement('h2'); title.textContent = `Xung kích ${view.nextNameVi || ''}`; heading.append(title);
+        const title = document.createElement('h2'); title.textContent = t('breakthroughUi.heading', { name: view.nextNameVi || '' }); heading.append(title);
         const status = document.createElement('p');
         status.className = 'bt-status';
-        const prepText = view.prepDays ? ` · chuẩn bị ${view.prepDays} ngày` : '';
-        status.textContent = `${view.statusVi || 'Viên mãn, tu vi đã đầy'}${prepText}`;
+        const prepText = view.prepDays ? t('breakthroughUi.prepDays', { n: view.prepDays }) : '';
+        status.textContent = `${view.statusVi || t('breakthroughUi.defaultStatus')}${prepText}`;
         heading.append(status);
         const place = document.createElement('p'); place.className = 'bt-place';
         const s1 = document.createElement('span'); s1.textContent = view.locationLabel || '';
         const s2 = document.createElement('span'); s2.textContent = view.qiDensityVi || '';
         const s3 = document.createElement('span'); s3.textContent = view.auraVi || '';
-        place.append(s1, ' · linh khí ', s2, ' · ', s3); heading.append(place); body.append(heading);
-        const ledger = document.createElement('section'); ledger.className = 'bt-ledger'; ledger.setAttribute('aria-label', 'Phân tích tỉ lệ');
+        place.append(s1, ` · ${t('breakthroughUi.qiDensity')} `, s2, ' · ', s3); heading.append(place); body.append(heading);
+        const ledger = document.createElement('section'); ledger.className = 'bt-ledger'; ledger.setAttribute('aria-label', t('breakthroughUi.breakdownAria'));
         for (const row of view.rows || []) {
           const line = document.createElement('div');
           line.className = `bt-ledger-row${row.tone === 'bad' ? ' is-bad' : row.tone === 'good' ? ' is-good' : ''}`;
@@ -74,12 +77,12 @@ export function createBreakthroughModal(shared) {
           ledger.append(line);
         }
         const total = document.createElement('div'); total.className = 'bt-total';
-        const lbl = document.createElement('strong'); lbl.textContent = 'Tỉ lệ thành công';
+        const lbl = document.createElement('strong'); lbl.textContent = t('breakthroughUi.successRate');
         const val = document.createElement('b'); val.textContent = `${view.chancePct ?? 0}%`;
         total.append(lbl, val); ledger.append(total);
         if (view.clampNoteVi) { const note = document.createElement('p'); note.className = 'bt-note'; note.textContent = view.clampNoteVi; ledger.append(note); } body.append(ledger);
         const field = (legendText) => { const fs = document.createElement('fieldset'); fs.className = 'bt-fieldset'; const legend = document.createElement('legend'); legend.textContent = legendText; fs.append(legend); return fs; };
-        const pills = field('Đan phụ trợ (tối đa 2 loại, mỗi loại 1 viên)');
+        const pills = field(t('breakthroughUi.pillsLegend'));
         const selectedIds = (view.selectedPillIds || selection.pillIds).map(Number);
         for (const pill of view.pills || []) {
           const pid = Number(pill.id ?? pill.itemId);
@@ -118,9 +121,9 @@ export function createBreakthroughModal(shared) {
           });
           pills.append(label);
         }
-        if (!(view.pills || []).length) { const emptyPill = document.createElement('p'); emptyPill.className = 'bt-note'; emptyPill.textContent = 'Không có đan phụ trợ phù hợp trong hành trang thành này.'; pills.append(emptyPill); }
+        if (!(view.pills || []).length) { const emptyPill = document.createElement('p'); emptyPill.className = 'bt-note'; emptyPill.textContent = t('breakthroughUi.noPills'); pills.append(emptyPill); }
         body.append(pills);
-        const burn = field('Thiêu đốt thọ nguyên (mất vĩnh viễn)');
+        const burn = field(t('breakthroughUi.burnLegend'));
         for (const option of view.burnOptions || []) {
           const optKey = option.key ?? option.id ?? option.value;
           const label = document.createElement('label');
@@ -132,17 +135,17 @@ export function createBreakthroughModal(shared) {
           input.checked = optKey === (view.burnMode ?? selection.burnMode);
           input.disabled = Boolean(option.disabled);
           const text = document.createElement('span');
-          text.textContent = option.labelVi || option.label || (optKey === 'none' ? 'Không' : `${option.costYears ?? 0} năm · +${option.bonusPct ?? 0}%`);
+          text.textContent = option.labelVi || option.label || (optKey === 'none' ? t('breakthroughUi.burnNone') : t('breakthroughUi.burnYears', { years: option.costYears ?? 0, bonus: option.bonusPct ?? 0 }));
           if (option.disabled && option.reasonVi) text.title = option.reasonVi;
           input.addEventListener('change', () => { selection = { ...selection, burnMode: optKey }; render('.bt-choice input:checked'); });
           label.append(input, text);
           burn.append(label);
         }
         body.append(burn);
-        const quality = field('Cầu phẩm');
+        const quality = field(t('breakthroughUi.qualityLegend'));
         const select = document.createElement('select');
-        select.setAttribute('aria-label', 'Cầu phẩm');
-        for (const option of view.desiredQualityOptions || [{ key: 'any', labelVi: 'Không giới hạn' }, { key: 'pham', labelVi: 'Phàm Phẩm' }, { key: 'dia', labelVi: 'Địa Phẩm' }, { key: 'thien', labelVi: 'Thiên Đạo Phẩm' }]) {
+        select.setAttribute('aria-label', t('breakthroughUi.qualityLegend'));
+        for (const option of view.desiredQualityOptions || [{ key: 'any', labelVi: t('breakthroughUi.qAny') }, { key: 'pham', labelVi: t('breakthroughUi.qMortal') }, { key: 'dia', labelVi: t('breakthroughUi.qEarth') }, { key: 'thien', labelVi: t('breakthroughUi.qHeaven') }]) {
           const opt = document.createElement('option');
           opt.value = option.key ?? option.id ?? option.value;
           opt.textContent = option.labelVi || option.label;
@@ -151,12 +154,12 @@ export function createBreakthroughModal(shared) {
         select.value = view.desiredQuality ?? selection.desiredQuality;
         select.addEventListener('change', () => { selection = { ...selection, desiredQuality: select.value }; render('select'); });
         quality.append(select);
-        const projected = document.createElement('p'); projected.className = 'bt-projected'; projected.textContent = `Phẩm chất dự kiến: ${view.projectedQuality || '—'}`; quality.append(projected);
+        const projected = document.createElement('p'); projected.className = 'bt-projected'; projected.textContent = t('breakthroughUi.projectedQuality', { q: view.projectedQuality || '—' }); quality.append(projected);
         if (view.desiredWarningVi) { const warning = document.createElement('p'); warning.className = 'bt-warning'; warning.setAttribute('role', 'alert'); warning.textContent = view.desiredWarningVi; quality.append(warning); }
         body.append(quality);
       }
-      const footer = document.createElement('footer'); footer.className = 'bt-footer'; const primary = document.createElement('button'); primary.type = 'button'; primary.className = 'btn btn-seal'; primary.textContent = `Xung kích (${view.chancePct ?? 0}%)`; primary.disabled = !view.ready || pending; primary.addEventListener('click', async () => { if (pending || !view.ready) return; pending = true; primary.disabled = true; try { const result = await onAttempt(selection); if (result?.keepOpen) { pending = false; render(); } else closeModal(); } catch (error) { pending = false; const message = document.createElement('p'); message.className = 'bt-warning'; message.setAttribute('role', 'alert'); message.textContent = error?.message || 'Xung kích chưa hoàn tất.'; body.append(message); primary.disabled = false; } }); const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'btn btn-ghost'; cancel.textContent = 'Thôi'; cancel.addEventListener('click', closeModal); footer.append(primary, cancel); body.append(footer);
-      showModal(`Xung kích ${view.nextNameVi || ''}`, view.statusVi || '', [body]); if (focusSelector) body.querySelector(focusSelector)?.focus();
+      const footer = document.createElement('footer'); footer.className = 'bt-footer'; const primary = document.createElement('button'); primary.type = 'button'; primary.className = 'btn btn-seal'; primary.textContent = t('breakthroughUi.attemptBtn', { pct: view.chancePct ?? 0 }); primary.disabled = !view.ready || pending; primary.addEventListener('click', async () => { if (pending || !view.ready) return; pending = true; primary.disabled = true; try { const result = await onAttempt(selection); if (result?.keepOpen) { pending = false; render(); } else closeModal(); } catch (error) { pending = false; const message = document.createElement('p'); message.className = 'bt-warning'; message.setAttribute('role', 'alert'); message.textContent = error?.message || t('breakthroughUi.attemptFailed'); body.append(message); primary.disabled = false; } }); const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'btn btn-ghost'; cancel.textContent = t('breakthroughUi.cancel'); cancel.addEventListener('click', closeModal); footer.append(primary, cancel); body.append(footer);
+      showModal(t('breakthroughUi.heading', { name: view.nextNameVi || '' }), view.statusVi || '', [body]); if (focusSelector) body.querySelector(focusSelector)?.focus();
     }; render();
   }
   return { openBreakthroughModal };

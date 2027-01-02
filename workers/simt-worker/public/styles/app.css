@@ -3304,12 +3304,53 @@ html[data-motion="reduce"] .boot-loader:not(.is-hidden) .boot-loader-retry {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 6px 10px;
   margin-bottom: 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface-sunk);
+}
+
+.locale-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--surface-elevated);
+}
+
+.locale-btn {
+  padding: 5px 10px;
+  border: 0;
+  border-right: 1px solid var(--border);
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.locale-btn:last-child {
+  border-right: 0;
+}
+
+.locale-btn:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.locale-btn.is-active {
+  background: var(--seal);
+  color: var(--seal-ink);
+}
+
+.locale-btn:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: -2px;
 }
 
 .local-mode-badge {

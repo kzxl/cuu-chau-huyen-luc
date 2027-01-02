@@ -11,6 +11,15 @@ import {
 import { slugify } from '@kzxl/zerojs/text';
 import { encodeSimz, decodeSimz, isSimzBytes } from '../engine/core/save-codec.js';
 import { buildSaveSummary } from '../engine/core/save-summary.js';
+import { getLocale, t } from '../engine/core/i18n.js';
+import {
+  localizeCommandResult,
+  localizeHud,
+  localizeMapScene,
+  localizeSaveSummaries,
+  localizeScreen,
+  localizeText
+} from '../engine/core/localize-dto.js';
 import { createIdbSaveStore } from './idb-store.js';
 
 export const SAVE_FILE_FORMAT = 'simt-save';
@@ -147,7 +156,7 @@ export function createLocalApi({ SimEngine = null, getScenariosDto = null, loadE
         return activeEngine;
       }
     }
-    throw makeHttpLikeError('no_active_save', 'Chưa mở bản lưu nào.', 409);
+    throw makeHttpLikeError('no_active_save', t('toasts.noActiveSave'), 409);
   }
 
   return {
@@ -164,13 +173,15 @@ export function createLocalApi({ SimEngine = null, getScenariosDto = null, loadE
     },
 
     async listSaves() {
-      return (await resolveStore()).list();
+      return localizeSaveSummaries(await (await resolveStore()).list(), getLocale());
     },
 
     async createSave(name, scenarioCode = '184', gender = 'male', options = {}) {
       const { SimEngine: Engine } = await ensureEngineMod();
       const campaignId = makeId('cmp');
-      const cleanName = String(name || 'Lữ Khách').trim().slice(0, 32) || 'Lữ Khách';
+      const locale = getLocale();
+      const fallbackName = t('title.defaultName', {}, locale);
+      const cleanName = String(name || fallbackName).trim().slice(0, 32) || fallbackName;
       const cleanGender = String(gender || 'male').trim().toLowerCase() === 'female' ? 'female' : 'male';
       const previousCityId = lastStartCityId;
       const engine = Engine.createNew({
@@ -181,6 +192,7 @@ export function createLocalApi({ SimEngine = null, getScenariosDto = null, loadE
         seed: makeSeed(),
         ...(options?.startCityId != null ? { startCityId: options.startCityId } : { excludeCityId: previousCityId })
       });
+      if (engine.state?.meta) engine.state.meta.locale = locale;
       lastStartCityId = engine.state?.player?.currentCityId ?? null;
       try {
         if (lastStartCityId != null) globalThis.localStorage?.setItem(LAST_START_CITY_KEY, String(lastStartCityId));
@@ -188,17 +200,17 @@ export function createLocalApi({ SimEngine = null, getScenariosDto = null, loadE
       activeId = campaignId;
       activeEngine = engine;
       await persistActive();
-      return engine.getHudState();
+      return localizeHud(engine.getHudState(), locale);
     },
 
     async openSave(campaignId) {
       const store = await resolveStore();
       const engine = await hydrateFromStore(store, campaignId);
-      if (!engine) throw makeHttpLikeError('save_not_found', 'Không tìm thấy bản lưu trên máy.', 404);
+      if (!engine) throw makeHttpLikeError('save_not_found', t('toasts.saveNotFound'), 404);
       activeId = campaignId;
       activeEngine = engine;
       await store.setActiveId(campaignId);
-      return activeEngine.getHudState();
+      return localizeHud(activeEngine.getHudState(), getLocale());
     },
 
     async closeSave() {
@@ -212,12 +224,12 @@ export function createLocalApi({ SimEngine = null, getScenariosDto = null, loadE
       const store = await resolveStore();
       const engine = await hydrateFromStore(store, campaignId);
       const snap = engine?.serialize();
-      if (!snap) throw makeHttpLikeError('save_not_found', 'Không tìm thấy bản lưu để nhân bản.', 404);
+      if (!snap) throw makeHttpLikeError('save_not_found', t('toasts.saveNotFoundDup'), 404);
       const newId = makeId('cmp');
       const cloned = JSON.parse(JSON.stringify(snap));
       if (!cloned.meta) cloned.meta = {};
       cloned.meta.campaignId = newId;
-      cloned.meta.name = `${cloned.meta.name || 'Lữ Khách'} (Bản sao)`.slice(0, 40);
+      cloned.meta.name = `${cloned.meta.name || t('title.defaultName')} (${t('saves.copySuffix')})`.slice(0, 40);
       cloned.meta.lastPlayedUtc = new Date().toISOString();
       return store.put(newId, cloned, snapshotMeta(newId, cloned));
     },
@@ -244,61 +256,61 @@ export function createLocalApi({ SimEngine = null, getScenariosDto = null, loadE
         }
       }
       if (!activeEngine) return { hasActiveSave: false };
-      return activeEngine.getHudState();
+      return localizeHud(activeEngine.getHudState(), getLocale());
     },
 
     async getMap() {
-      return (await requireActive()).getMapScene();
+      return localizeMapScene((await requireActive()).getMapScene(), getLocale());
     },
 
     async getScreen(screenId) {
-      return (await requireActive()).getScreen(screenId);
+      return localizeScreen((await requireActive()).getScreen(screenId), getLocale());
     },
 
     async previewCommand(screenId, commandId, quantity = 1) {
       const preview = (await requireActive()).previewCommand(screenId, commandId, quantity);
-      return { ok: true, preview };
+      return { ok: true, preview: localizeText(preview, getLocale()) };
     },
 
     async executeCommand(screenId, commandId, quantity = null, options = {}) {
       const res = (await requireActive()).executeCommand(screenId, commandId, quantity, options);
       await persistActive();
-      return res;
+      return localizeCommandResult(res, getLocale());
     },
 
     async advance(days = 1, options = {}) {
       const res = (await requireActive()).advanceDays(days, options);
       await persistActive();
-      return res;
+      return localizeCommandResult(res, getLocale());
     },
 
     async rest(options = {}) {
       const res = (await requireActive()).rest(options);
       await persistActive();
-      return res;
+      return localizeCommandResult(res, getLocale());
     },
 
     async stroll(options = {}) {
       const res = (await requireActive()).stroll(options);
       await persistActive();
-      return res;
+      return localizeCommandResult(res, getLocale());
     },
 
     async resolveStrollChoice(choiceKey, param = null, options = {}) {
       const res = (await requireActive()).resolveStrollChoice(choiceKey, param, options);
       await persistActive();
-      return res;
+      return localizeCommandResult(res, getLocale());
     },
 
     async exportSave(campaignId = null, { format = 'json' } = {}) {
       const store = await resolveStore();
       const targetId = campaignId || activeId || (await store.getActiveId());
-      if (!targetId) throw makeHttpLikeError('save_not_found', 'Không có bản lưu nào để xuất.', 404);
+      if (!targetId) throw makeHttpLikeError('save_not_found', t('toasts.saveNotFoundExport'), 404);
       const snap = targetId === activeId && activeEngine ? activeEngine.serialize() : await (async () => {
         const engine = await hydrateFromStore(store, targetId);
         return engine?.serialize() || null;
       })();
-      if (!snap) throw makeHttpLikeError('save_not_found', 'Không tìm thấy dữ liệu bản lưu.', 404);
+      if (!snap) throw makeHttpLikeError('save_not_found', t('toasts.saveMissingData'), 404);
       const meta = snapshotMeta(targetId, snap);
       if (format === 'simz') {
         const jsonText = targetId === activeId && activeEngine && typeof activeEngine.toJson === 'function'
@@ -325,7 +337,7 @@ export function createLocalApi({ SimEngine = null, getScenariosDto = null, loadE
       let decoded;
       if (isSimzBytes(rawTextOrObj)) {
         try { decoded = await decodeSimz(rawTextOrObj); } catch {
-          throw makeHttpLikeError('save_invalid_format', 'File .simz bị hỏng hoặc sai định dạng.', 400);
+          throw makeHttpLikeError('save_invalid_format', t('toasts.invalidSimz'), 400);
         }
       } else {
         try {
@@ -336,15 +348,15 @@ export function createLocalApi({ SimEngine = null, getScenariosDto = null, loadE
           });
         } catch (err) {
           if (err?.code === 'storage.invalid_json') {
-            throw makeHttpLikeError('save_invalid_json', 'File nhập không phải JSON hợp lệ.', 400);
+            throw makeHttpLikeError('save_invalid_json', t('toasts.invalidJson'), 400);
           }
-          throw makeHttpLikeError('save_invalid_format', 'Cấu trúc file lưu không hợp lệ.', 400);
+          throw makeHttpLikeError('save_invalid_format', t('toasts.invalidFormat'), 400);
         }
       }
 
       const candidate = decoded.state;
       if (!candidate?.player || !candidate?.clock || !candidate?.ledger) {
-        throw makeHttpLikeError('save_invalid_format', 'File lưu thiếu dữ liệu cốt lõi (player, clock, ledger).', 400);
+        throw makeHttpLikeError('save_invalid_format', t('toasts.missingCoreData'), 400);
       }
 
       const newId = makeId('cmp_imp');

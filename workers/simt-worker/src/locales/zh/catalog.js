@@ -1,19 +1,21 @@
-import { ITEMS, RECIPES } from '../../modules/economy-data.js';
-import { CULTIVATION_TIERS, FACTIONS } from '../../core/world-data.js';
+import { CATEGORY_VI, ITEMS, RARITY_VI, RECIPES } from '../../modules/economy-data.js';
+import { CITIES, CONTINENTS, CULTIVATION_TIERS, FACTIONS, MYSTIC_REALMS, WONDERS } from '../../core/world-data.js';
 import { EQUIP_SLOTS } from '../../modules/equipment.js';
 import { ELEMENT_LABELS } from '../../core/elements.js';
 import { LEGEND_TIERS, QUALITY_TIERS } from '../../modules/gear-provenance.js';
 import { GUILDS } from '../../modules/guilds.js';
-import { DAO_PATHS } from '../../modules/character-data.js';
+import { DAO_PATHS, REPUTATION_TIERS } from '../../modules/character-data.js';
 
 // Sino-Vietnamese (Hán-Việt) syllables map back to their Chinese characters, so most
 // catalog names (already Xuanhuan compounds in Vietnamese) transliterate authentically.
-// Multi-syllable phrases resolve homophones (tinh 晶/精/星, thanh 青/清, vũ 羽/武 ...).
 const PHRASES = {
   'thanh tâm': '清心', 'thất tinh': '七星', 'tinh thiết': '精铁', 'tinh bàn': '星盘', 'tinh huyết': '精血',
   'huyền vũ': '玄武', 'vũ phiến': '羽扇', 'trúc tiêu': '竹箫', 'hồ lô': '葫芦', 'long diên': '龙涎',
   'thanh minh': '青冥', 'thiên niên': '千年', 'nguyệt hoa': '月华', 'phong mật': '蜂蜜', 'nguyên quặng': '原矿',
   'trữ vật': '储物', 'trà thang': '茶汤', 'hổ phách': '琥珀', 'hóa sát': '化煞',
+  'trung nguyên': '中原', 'cửu châu': '九州', 'bát hoang': '八荒', 'tây vực': '西域', 'bắc cương': '北疆',
+  'đông hải': '东海', 'nam hoang': '南荒', 'cửu u': '九幽', 'côn lôn': '昆仑', 'bồng lai': '蓬莱',
+  'thục sơn': '蜀山', 'thục vực': '蜀域', 'lôi vực': '雷域', 'tu la': '修罗', 'viễn đông': '远东',
 };
 const SYLLABLES = {
   linh: '灵', điền: '田', trúc: '竹', lộ: '露', trà: '茶', vân: '云', cẩm: '锦', ti: '丝', hải: '海', tinh: '晶',
@@ -34,10 +36,14 @@ const SYLLABLES = {
   lăng: '绫', liên: '莲', đài: '台', chi: '芝', nhân: '人', sâm: '参', tuyết: '雪', quả: '果', mật: '蜜', phượng: '凤',
   ngoại: '外', vẫn: '陨', sắc: '色', thổ: '土', bách: '百', tửu: '酒', nhục: '肉', phương: '方', ngưng: '凝', dung: '熔',
   dĩ: '以', thuần: '纯', sát: '煞', thang: '汤', mễ: '米', niên: '年',
-  // Native Vietnamese crafting verbs used by recipe names.
+  thành: '城', trấn: '镇', thôn: '村', cảng: '港', trại: '寨', quan: '关', ải: '隘', đảo: '岛', cốc: '谷', trạch: '泽',
+  phủ: '府', đô: '都', điện: '殿', cung: '宫', tháp: '塔', đình: '亭', uyên: '渊', nhai: '崖', đỉnh: '顶', lĩnh: '岭',
+  lâm: '林', nguyên: '原', hoang: '荒', bắc: '北', nam: '南', đông: '东', tây: '西', dương: '阳', âm: '阴', hoàng: '黄',
+  xích: '赤', lam: '蓝', lục: '绿', u: '幽', minh: '冥', phật: '佛', phạm: '梵', thánh: '圣', thần: '神', đế: '帝',
+  ma: '魔', quỷ: '鬼', anh: '英', hùng: '雄', thương: '商', ngư: '渔', tang: '桑', lạc: '落', bích: '碧', tuyền: '泉',
+  lạc: '落', hà: '河', giang: '江', khê: '溪', vịnh: '湾', loan: '湾', giác: '角', trụ: '柱', thạch: '石', bảo: '宝',
   rèn: '锻', vẽ: '绘', chế: '制', đúc: '铸', may: '缝', thắp: '燃', khắc: '刻', bện: '编', dệt: '织', ghép: '拼', bùa: '符',
 };
-// Names whose Vietnamese word order differs from Chinese, or that use native Vietnamese nouns.
 const NAME_OVERRIDES = {
   'Gạo Linh Điền': '灵田米', 'Dược Thảo Bạch Thủy': '白水药草', 'Kiếm Phôi Thục Sơn': '蜀山剑胚', 'Long Châu Mảnh': '龙珠碎片',
   'Linh Trà Vân Vụ': '云雾灵茶', 'Yêu Hạch Hạ Phẩm': '下品妖核', 'Yêu Hạch Trung Phẩm': '中品妖核', 'Nhẫn Trữ Vật': '储物戒',
@@ -82,7 +88,78 @@ const daoNames = {
   sword: ['剑修', '以剑入道'], alchemy: ['丹修', '以丹证道'], merchant: ['商修', '财道通天'], formation: ['阵修', '奇门阵法'],
   forging: ['器修', '以器证道'], talisman: ['符修', '一符镇天'], beast: ['灵植御兽', '万兽灵田'], body: ['体修', '以力证道'],
 };
-const factionNames = { 1: '天道圣庭', 2: '太玄道宗', 3: '北玄魔殿', 4: '蜀山剑宗', 5: '东海龙宫盟', 6: '西荒血煞门', 7: '昆仑仙盟', 8: '南荒万妖谷' };
+const factionNames = {
+  1: '天道圣庭', 2: '太玄道宗', 3: '北玄魔殿', 4: '蜀山剑宗', 5: '东海龙宫盟', 6: '西荒血煞门',
+  7: '昆仑仙盟', 8: '南荒万妖谷', 9: '雾隐诸神殿', 10: '星沙月盟', 11: '梵音佛国', 12: '羽蛇雷鸟盟',
+};
+const continentNames = {
+  central_earth: '中土九州', far_north: '极北雪原', sacred_chant: '梵音佛土', myriad_isles: '南冥万岛',
+  star_sands: '星沙大漠', mist_hidden: '雾隐古陆', crimson_sun: '赤阳大陆', thunder_plain: '雷鸟神洲',
+  feathered_serpent: '羽蛇林洲', primordial_wilds: '洪荒石洲', endless_night: '永夜冰渊',
+};
+const regionNames = {
+  'Trung Nguyên': '中原', 'Quan Trung': '关中', 'Ký Châu': '冀州', 'U Châu': '幽州',
+  'Thanh Châu': '青州', 'Dự Châu': '豫州', 'Từ Châu': '徐州', 'Kinh Châu': '荆州',
+  'Giang Hạ': '江夏', 'Giang Đông': '江东', 'Ích Châu': '益州', 'Nam Dương': '南阳',
+  'Hoài Nam': '淮南', 'Tịnh Châu': '并州', 'Lương Châu': '凉州', 'Nam Hoang': '南荒',
+  'Tây Vực': '西域', 'Bắc Cương': '北疆', 'Đông Hải': '东海', 'Thục Vực': '蜀域',
+  'Lôi Vực': '雷域', 'Tu La Mạc': '修罗漠', 'Viễn Đông': '远东', 'Cửu U': '九幽',
+  'Côn Lôn': '昆仑', 'Bồng Lai': '蓬莱', 'Cực Bắc': '极北', 'Phạm Âm': '梵音',
+  'Nam Minh': '南冥', 'Tinh Sa': '星沙', 'Vụ Ẩn': '雾隐', 'Xích Dương': '赤阳',
+  'Lôi Nguyên': '雷原', 'Vũ Xà': '羽蛇', 'Hồng Hoang': '洪荒', 'Vĩnh Dạ': '永夜',
+};
+const repNames = { 1: '无名散修', 2: '江湖新秀', 3: '灵地名士', 4: '宗门真传', 5: '八荒剑尊', 6: '九州尊者' };
+const rarityNames = { common: '凡品', uncommon: '黄品', rare: '玄品', epic: '地品', legendary: '天品' };
+const categoryNames = {
+  grain: '灵米', tea: '灵茶', silk: '灵丝', salt: '灵盐', herb: '灵草',
+  armor: '护甲', mount: '灵兽', incense: '灵香', gem: '珠玉', pill: '丹药',
+  ore: '灵矿', weapon: '法器', talisman: '符箓', scripture: '道经', relic: '异宝',
+  ring: '储物戒', belt: '储物袋', beastpart: '妖材', dish: '灵膳',
+  treasure: '奇珍', wine: '灵酒', curio: '奇物',
+};
+
+const CITY_ZH = {
+  1: '天京仙城', 2: '西都玄关', 3: '北邺灵城', 4: '桃溪仙镇', 5: '黄沙符城', 6: '清海道港', 7: '玄昌城', 8: '寒朔冰隘',
+  9: '东岳城', 10: '湘江道府', 11: '赤炎渡', 12: '云梦灵泽', 13: '金陵海港', 14: '云中剑关', 15: '锦官剑城', 16: '白水药城',
+  17: '淮阳商府', 18: '太行铁寨', 19: '玉沙边城', 20: '南越灵港', 21: '敦煌灵城', 22: '玉门仙关', 23: '天山冰城', 24: '菩提镇',
+  25: '燕然古寨', 26: '玄冰港', 27: '辽东神木', 28: '扶桑灵港', 29: '舟山海市', 30: '瀛洲丹城', 31: '琉球珍珠', 32: '南诏古都',
+  33: '十万山寨', 34: '百越玉城', 35: '琼州炎岛', 36: '蜀山剑城', 37: '雪海寒城', 38: '雷泽仙镇', 39: '血沙古城', 40: '青鸾道府',
+  41: '珊瑚龙城', 42: '黑水冥城', 43: '天机阁城', 44: '万丹谷城', 45: '青牛村', 46: '竹溪村', 47: '鱼龙村', 48: '白杨村',
+  49: '绿洲村', 50: '百草村', 51: '雪山灵谷', 52: '楼兰古镇', 53: '黑龙山寨', 54: '青丘灵镇', 55: '太白剑谷', 56: '万兽灵林',
+  57: '幽冥玄渡', 58: '凤凰火岭', 59: '方丈仙岛', 60: '碧落海城', 61: '极光冰寨', 62: '冰镜灵湖镇', 63: '冰火崖城', 64: '万里铁山寨',
+  65: '万灯圣城', 66: '白玉陵城', 67: '灵鹫佛镇', 68: '香料大港', 69: '狮吼岛国', 70: '莲塔神城', 71: '万塔红原', 72: '龙湾玉镇',
+  73: '万商海市', 74: '龙炎火岛', 75: '丁香岛', 76: '空中花城', 77: '红岩古城', 78: '彗星圆城', 79: '百柱王都', 80: '蓝顶商城',
+  81: '神山圣城', 82: '永恒斗城', 83: '两海金门', 84: '巨石雾岛', 85: '冰火露岛', 86: '狭湾战寨', 87: '黑森古堡', 88: '水上花城',
+  89: '金顶雪城', 90: '日轮神城', 91: '金沙书城', 92: '火原雪山寨', 93: '雷雾瀑城', 94: '猴面灵岛', 95: '风暴海角', 96: '雷鸟大瀑',
+  97: '大峡谷寨', 98: '野牛大原', 99: '巨杉林镇', 100: '金雪边寨', 101: '海盗湾', 102: '羽蛇神城', 103: '湖心帝都', 104: '云顶古城',
+  105: '黑河林城', 106: '天镜盐湖', 107: '天涯火地', 108: '赤岩圣地', 109: '珊瑚长城', 110: '长白云岛', 111: '石人孤岛', 112: '火神群岛',
+  113: '永夜冰台', 114: '猛犸骨寨', 115: '金池刀城', 116: '虎潮林镇',
+};
+const WONDER_ZH = {
+  heaven_capital: '天京云城', jade_pool_lake: '瑶池雪影', crescent_grotto: '月牙天窟', three_immortal_isles: '三山海市',
+  myriad_sword_cliff: '万剑云崖', underworld_lanterns: '冥河灯影', red_cliff_fire: '赤崖火影', cloud_dream_mirror: '云梦水镜',
+  undersea_dragon_gate: '海底龙门', aurora_dance: '极光舞曲', white_jade_tomb: '白玉情陵', lotus_temple: '莲花神殿',
+  dragon_bay_isles: '千岛龙湾', hanging_gardens: '空中花园', rose_rock_treasury: '红岩宝库', cloud_cliff_temple: '云崖神殿',
+  eternal_arena: '永恒斗场', floating_stones: '巨石天阵', narrow_fjord: '狭湾神树', sun_disk: '日轮神门',
+  inverted_roots: '倒生天根道', thunderbird_falls: '雷鸟马蹄瀑', feathered_serpent_tower: '羽蛇神塔', cloud_summit_city: '云顶七城',
+  red_rock_sacred: '赤岩圣山', stone_watchers_sea: '石人望海', ice_dragon_cliff: '冰龙绝壁', whale_song_arch: '鲸歌冰拱',
+};
+const REALM_ZH = {
+  jade_pool_peak: '昆仑瑶池', immortal_mist_isle: '蓬莱仙岛', northern_sea_abyss: '北冥玄渊', myriad_beast_spirit_valley: '万妖灵谷',
+  vermilion_volcano: '朱雀炎山', eastern_peak_altar: '泰山封禅坛', southern_ridge_grotto: '终南洞天', eastern_sea_dragon_palace: '东海龙宫',
+  jade_sword_pavilion: '蜀山剑阁', starfall_desert: '星陨古沙漠', broken_sky_pillar: '不周山断柱', square_peak_isle: '方丈仙山',
+  returning_ruin_maelstrom: '归墟海眼', nether_spring_valley: '幽冥黄泉谷', white_tiger_desert: '白虎煞漠', fox_hill_realm: '青丘狐国',
+  purple_star_terrace: '紫微星台', divine_farmer_garden: '神农百草园', thunder_pool: '九霄雷池', asura_battlefield: '修罗古战场',
+  azure_luan_peak: '青鸾凤岭', azure_sea_gate: '碧落海门', nine_nether_river: '九幽冥河', heavenly_alchemy_peak: '天丹古鼎',
+  aurora_river: '极光天河', sun_ring_gate: '日轮星门', gods_hall: '神山众神殿', world_tree: '世界树',
+  hanging_garden: '天空药园', vulture_peak: '灵鹫法会', naga_lake: '那伽水府', dragon_descent_bay: '龙降玉湾',
+  sunken_kingdom: '沉海古国', thunderbird_tower: '雷鸟石塔', feathered_cenote: '羽蛇圣井', golden_lake: '黄金隐国',
+  sky_mirror: '天镜无极', dreamtime_rock: '梦时古境', polar_dragon_sleep: '冰龙眠渊', eye_of_sand: '流沙之眼',
+  mammoth_graveyard: '巨象万年葬', sumeru_peak: '须弥灵山', great_lizard_isle: '巨蜥龙岛', thousand_pillar_sands: '千柱沙城',
+  bull_king_maze: '牛王迷宫', silver_ape_forest: '古猿雨林', aeon_stone_chasm: '纪元石渊', lost_plateau: '失落台地',
+  basalt_water_city: '玄武水城', under_ice_lake: '冰下冥湖', singing_ice_gate: '冰歌之门', eternal_night_throne: '永夜帝渊',
+  feathered_sun_sanctum: '羽蛇天墟',
+};
 
 export const CATALOG = {
   items: keyed(ITEMS, 'code', (x) => ({ name: hanVietToZh(x.nameVi, x.code), category: x.category })),
@@ -95,4 +172,13 @@ export const CATALOG = {
   guilds: keyed(GUILDS, 'code', (x) => ({ name: guildNames[x.code]?.[0] || hanVietToZh(x.nameVi, x.code), role: guildNames[x.code]?.[1] || hanVietToZh(x.roleVi || x.nameVi, x.code) })),
   daoPaths: keyed(DAO_PATHS, 'code', (x) => ({ name: daoNames[x.code]?.[0] || `${codeWords(x.code)}修`, title: daoNames[x.code]?.[1] || hanVietToZh(x.titleVi, x.code) })),
   factions: keyed(FACTIONS, 'id', (x) => ({ name: factionNames[x.id] || hanVietToZh(x.nameVi, x.code || String(x.id)) })),
+  cities: keyed(CITIES, 'id', (x) => ({ name: CITY_ZH[x.id] || hanVietToZh(x.nameVi, x.code), region: regionNames[x.regionVi] || x.regionVi || '' })),
+  continents: keyed(CONTINENTS, 'code', (x) => ({ name: continentNames[x.code] || x.nameHan || x.nameVi })),
+  mysticRealms: keyed(MYSTIC_REALMS, 'code', (x) => ({ name: REALM_ZH[x.code] || x.nameHan || hanVietToZh(x.nameVi, x.code) })),
+  wonders: keyed(WONDERS, 'code', (x) => ({ name: WONDER_ZH[x.code] || hanVietToZh(x.nameVi, x.code) })),
+  reputations: keyed(REPUTATION_TIERS, 'tier', (x) => ({ name: repNames[x.tier] || hanVietToZh(x.titleVi) })),
+  rarities: Object.fromEntries(Object.entries(RARITY_VI).map(([code]) => [code, { name: rarityNames[code] || code }])),
+  categories: Object.fromEntries(Object.entries(CATEGORY_VI).map(([code]) => [code, { name: categoryNames[code] || code }])),
+  seasons: { spring: { name: '春' }, summer: { name: '夏' }, autumn: { name: '秋' }, winter: { name: '冬' } },
+  subStages: { early: { name: '初期' }, mid: { name: '中期' }, late: { name: '后期' }, peak: { name: '圆满' } },
 };

@@ -7,6 +7,7 @@ import { Api } from '../api.js';
 import { bustPortrait, el, leaderRow, portrait } from '../dom-utils.js';
 import { progressBar, tagChip } from '../screen-sections.js';
 import { saveSettings } from '../settings.js';
+import { t } from '../../engine/core/i18n.js';
 
 export function createPlaceNpcModals(shared) {
   const {
@@ -35,14 +36,14 @@ export function createPlaceNpcModals(shared) {
     keeper.type = 'button';
     const names = el('span', 'place-keeper-text');
     names.append(el('strong', '', place.keeper.nameVi), el('span', 'place-keeper-role', place.keeper.titleVi));
-    keeper.append(portrait(place.keeper.portrait, place.keeper.nameVi), names, el('span', 'place-keeper-view', 'Xem'));
+    keeper.append(portrait(place.keeper.portrait, place.keeper.nameVi), names, el('span', 'place-keeper-view', t('placesUi.view')));
     keeper.addEventListener('click', () => showPersonModal(place.keeper.id, { onBack: () => showPlaceModal(place) }));
 
     const list = el('div', 'place-choices');
     place.choices.forEach((choice, index) => {
       const facts = [
-        choice.cost ? `${formatInt(choice.cost)} linh thạch` : '',
-        choice.days ? `${choice.days} ngày` : '',
+        choice.cost ? `${formatInt(choice.cost)} ${t('currency.stones')}` : '',
+        choice.days ? t('placesUi.days', { n: choice.days }) : '',
       ].filter(Boolean).join(' · ');
       const btn = modalButton('', 'place-choice', () => {
         if (choice.openScreen) {
@@ -59,7 +60,7 @@ export function createPlaceNpcModals(shared) {
       );
       list.appendChild(btn);
     });
-    list.appendChild(modalButton(`${place.choices.length + 1}. Đi ra`, 'place-choice', closeModal));
+    list.appendChild(modalButton(`${place.choices.length + 1}. ${t('placesUi.leave')}`, 'place-choice', closeModal));
     plainCard();
     showModal(`${place.nameVi} · ${place.cityVi}`, '', [keeper, el('p', 'session-narrative', place.sceneVi), list]);
   }
@@ -82,10 +83,10 @@ export function createPlaceNpcModals(shared) {
       job.headVi,
       [job.noteVi, job.riskVi],
       ...(job.doLabel ? [modalButton(job.doLabel, 'btn btn-seal btn-sm', () => run(job.doCommand))] : []),
-      modalButton('Trả lại việc', 'btn btn-ghost btn-sm', () => run(job.dropCommand))
+      modalButton(t('placesUi.returnJob'), 'btn btn-ghost btn-sm', () => run(job.dropCommand))
     ));
     const offers = board.offers.map((offer) => {
-      const take = modalButton('Nhận việc', 'btn btn-sm', () => run(offer.command));
+      const take = modalButton(t('placesUi.takeJob'), 'btn btn-sm', () => run(offer.command));
       take.disabled = Boolean(offer.blockedVi);
       const node = card(offer.headVi, [offer.lineVi, offer.noteVi, offer.riskVi, offer.blockedVi], take);
       const giver = modalButton('', 'job-giver', () => showPersonModal(offer.giver.id, { onBack: () => showJobsModal(board) }));
@@ -94,13 +95,13 @@ export function createPlaceNpcModals(shared) {
       return node;
     });
     const list = el('div', 'place-choices');
-    if (active.length > 0) list.append(heading(`Đang làm (${active.length}/${board.maxActive})`), ...active);
+    if (active.length > 0) list.append(heading(t('placesUi.activeJobs', { cur: active.length, max: board.maxActive })), ...active);
     list.append(
-      heading(`Người trong thành đang nhờ (${offers.length})`),
-      ...(offers.length > 0 ? offers : [el('p', 'section-note', `Bảng đang trống. Khoảng ${board.renewDays} ngày nữa có việc mới.`)])
+      heading(t('placesUi.cityOffers', { n: offers.length })),
+      ...(offers.length > 0 ? offers : [el('p', 'section-note', t('placesUi.emptyJobs', { days: board.renewDays }))])
     );
     plainCard();
-    showModal(`Bảng việc · ${board.cityVi}`, `Đổi việc mới sau ${board.renewDays} ngày`, [list, modalButton('Đóng', 'btn btn-ghost', closeModal)]);
+    showModal(t('placesUi.jobBoardTitle', { city: board.cityVi }), t('placesUi.jobRenewSub', { days: board.renewDays }), [list, modalButton(t('placesUi.close'), 'btn btn-ghost', closeModal)]);
   }
 
   /** Two lists for one city: what it always gives, and what may turn up there. */

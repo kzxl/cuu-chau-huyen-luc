@@ -5,6 +5,8 @@
 import { clamp } from '@kzxl/zerojs/math';
 import { lerp } from '@kzxl/zerojs/geom';
 import { isCompactLayout } from './dom-utils.js';
+import { getLocale, t } from '../engine/core/i18n.js';
+import { localizeText } from '../engine/core/localize-dto.js';
 import { POINTER_RADIUS, collectMapEvents, layoutPointers } from './map-events.js';
 import { CONTINENT_LABELS, LANDMARKS, REGION_LABELS, boundsOf } from './map-geography.js';
 import { CONTINENT_LABEL_ZOOM, overlapsBox, traceRoundedRect, withAlpha } from './map-world-layers.js';
@@ -34,10 +36,12 @@ export function drawRegionLabelsScreen(ctx, p) {
     ctx.globalAlpha = fade;
     ctx.font = `400 ${size}px ${p.fontDisplay}`;
     if ('letterSpacing' in ctx) ctx.letterSpacing = `${size * (far ? 0.12 : 0.32)}px`;
-    const half = ctx.measureText(label.text).width / 2 + 4;
+    const loc = getLocale();
+    const displayText = loc === 'vi' ? label.text : (label.code ? t(`regions.${label.code}`, {}, loc) : localizeText(label.text, loc));
+    const half = ctx.measureText(displayText).width / 2 + 4;
     if (placed.some((b) => Math.abs(b.sx - sx) < b.half + half && Math.abs(b.sy - sy) < size + 3)) continue;
     placed.push({ sx, sy, half });
-    ctx.fillText(label.text, sx, sy);
+    ctx.fillText(displayText, sx, sy);
   }
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   ctx.restore();
@@ -61,7 +65,7 @@ export function drawRouteDayPills(ctx, p) {
     const b = this.worldToScreen(to.x + this.offsetX, to.y + this.offsetY);
     const mx = (a.sx + b.sx) / 2;
     const my = (a.sy + b.sy) / 2 - (r.kind === 'sea' ? 12 * this.cam.zoom : 0);
-    const txt = r.blockedReasonVi ? '×' : `${r.days}n`;
+    const txt = r.blockedReasonVi ? '×' : `${r.days}${t('mapInspector.dayShort')}`;
     const tw = ctx.measureText(txt).width + 11;
     traceRoundedRect(ctx, mx - tw / 2, my - 8.5, tw, 17, 5);
     ctx.fillStyle = isPath ? p.seal : p.surfaceElevated;

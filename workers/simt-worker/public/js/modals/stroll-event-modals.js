@@ -6,6 +6,7 @@ import { formatInt } from '@kzxl/zerojs/text';
 import { Api } from '../api.js';
 import { artFigure, el } from '../dom-utils.js';
 import { deltaParts, uncoveredDeltaParts } from '../delta-chips.js';
+import { t } from '../../engine/core/i18n.js';
 
 export function createStrollEventModals(shared) {
   const {
@@ -28,18 +29,18 @@ export function createStrollEventModals(shared) {
     if (dom.modalCard) dom.modalCard.dataset.sessionKind = completed.kind || 'event';
     const feed = renderBeatFeed(completed.beats, []);
     if (feed) nodes.push(feed);
-    const verdictText = completed.verdictVi || 'Diễn biến đã khép lại.';
+    const verdictText = completed.verdictVi || t('strollUi.verdictFallback');
     const lastBeat = Array.isArray(completed.beats) ? completed.beats[completed.beats.length - 1] : null;
     const verdictAlreadyShown = Boolean(lastBeat && String(lastBeat.textVi || '') === verdictText);
     if (!verdictAlreadyShown) {
       const verdictCls = completed.tone === 'warn' ? ' is-warn' : completed.tone === 'danger' ? ' is-danger' : '';
       nodes.push(el('div', `beat-verdict${verdictCls}`, verdictText));
     }
-    const doneBtn = el('button', 'btn btn-seal', 'Khép lại diễn biến');
+    const doneBtn = el('button', 'btn btn-seal', t('strollUi.closeEvent'));
     doneBtn.type = 'button';
     doneBtn.addEventListener('click', closeModal);
     nodes.push(doneBtn);
-    showModal(completed.titleVi || 'Tổng kết diễn biến', completed.subtitleVi || 'Đã khép lại', nodes);
+    showModal(completed.titleVi || t('strollUi.completedTitle'), completed.subtitleVi || t('strollUi.completedSub'), nodes);
   }
 
   function showInteractiveModal(session, fallbackScreenId = 'self.cultivation') {
@@ -86,7 +87,7 @@ export function createStrollEventModals(shared) {
 
     if (session.foeSight?.lines?.length) {
       const sight = el('section', 'foe-sight');
-      sight.appendChild(el('h3', 'foe-sight-title', session.foeSight.titleVi || 'Yêu vật'));
+      sight.appendChild(el('h3', 'foe-sight-title', session.foeSight.titleVi || t('strollUi.foeDefault')));
       const list = el('ul', 'foe-sight-lines');
       for (const line of session.foeSight.lines) list.appendChild(el('li', '', line));
       sight.appendChild(list);
@@ -95,7 +96,7 @@ export function createStrollEventModals(shared) {
 
     if (session.bagUses?.length) {
       const bag = el('section', 'session-bag');
-      bag.appendChild(el('h3', 'foe-sight-title', 'Đan dược trong túi'));
+      bag.appendChild(el('h3', 'foe-sight-title', t('strollUi.bagPills')));
       const bagList = el('div', 'session-bag-list');
       for (const item of session.bagUses) {
         const btn = el('button', 'btn session-bag-btn');
