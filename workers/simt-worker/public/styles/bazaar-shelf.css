@@ -1,0 +1,60 @@
+.bz-header { display: grid; gap: .65rem; color: var(--ink); }
+.bz-quicklinks { display: flex; flex-wrap: wrap; gap: .4rem; }
+.bz-quicklink, .bz-guide, .bz-sell-strip, .bz-vendor-card, .bz-item-card { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.bz-quicklink, .bz-action, .bz-qty-button, .bz-buy-primary, .bz-haggle-secondary { min-height: 36px; padding: .4rem .65rem; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-elevated); color: var(--ink); font: inherit; cursor: pointer; }
+.bz-guide { padding: .55rem .75rem; background: var(--surface-sunk); }
+.bz-guide summary, .bz-sell-strip summary, .more summary { color: var(--ink); font-weight: 700; cursor: pointer; }
+.bz-guide-copy { color: var(--ink-secondary); }
+.bz-guide-copy p { margin: .45rem 0; }
+.bz-advice-notes { margin: .4rem 0; padding-inline-start: 1.25rem; }
+.bz-vendor-card { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: .55rem .75rem; padding: .7rem; border-color: var(--border-strong); background: var(--surface-elevated); }
+.bz-vendor-portrait, .bz-vendor-identity { display: flex; align-items: center; border: 0; background: transparent; color: var(--ink); font: inherit; cursor: pointer; text-align: left; }
+.bz-vendor-portrait { grid-row: span 2; padding: 0; }
+.bz-vendor-portrait .portrait { width: 56px; height: 56px; overflow: hidden; border: 1px solid var(--border-strong); border-radius: 50%; }
+.bz-vendor-portrait img { width: 100%; height: 100%; object-fit: cover; }
+.bz-vendor-identity { flex-direction: column; align-items: flex-start; gap: .15rem; }
+.bz-vendor-title, .bz-category { color: var(--ink-secondary); font-size: .84rem; }
+.bz-vendor-quote { grid-column: 2 / -1; margin: 0; padding: .45rem .65rem; border-inline-start: 2px solid var(--seal); color: var(--ink-secondary); }
+.bz-affinity, .bz-patience, .bz-flag, .bz-delta, .bz-owned, .bz-count { padding: .18rem .4rem; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--ink-secondary); font-size: .78rem; white-space: nowrap; }
+.bz-affinity { color: var(--jade); }
+.bz-patience { color: var(--gold); }
+.bz-patience.is-empty { color: var(--danger); }
+.bz-sell-strip { overflow: hidden; }
+.bz-sell-summary { display: flex; align-items: center; gap: .55rem; padding: .65rem .75rem; }
+.bz-sell-labels { margin-inline-start: auto; color: var(--ink-secondary); font-size: .8rem; font-weight: 400; }
+.bz-sell-empty { margin: 0; padding: .7rem .75rem; color: var(--ink-secondary); }
+.bz-sell-rows { border-top: 1px solid var(--border); }
+.bz-sell-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; align-items: center; gap: .55rem; padding: .45rem .65rem; border-bottom: 1px solid var(--border); }
+.bz-sell-thumb { display: grid; width: 40px; height: 40px; place-items: center; background: var(--surface-sunk); }
+.bz-sell-thumb img, .bz-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.bz-sell-copy { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.bz-sell-stats { display: flex; gap: .7rem; color: var(--ink); }
+.bz-sell-actions { display: flex; flex-wrap: wrap; gap: .3rem; }
+.bz-price, .bz-quantity, .bz-delta, .bz-count, .tabular-nums { font-variant-numeric: tabular-nums; }
+.bz-shelf-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; }
+.bz-item-card { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: .55rem; align-content: start; padding: .55rem; cursor: pointer; }
+.bz-item-card.is-selected { border-color: var(--seal); box-shadow: inset 0 0 0 1px var(--seal); }
+.bz-item-card.is-muted { background: var(--surface-sunk); color: var(--ink-secondary); }
+.bz-thumb { display: grid; width: 56px; height: 56px; place-items: center; border: 1px solid var(--border); background: var(--surface-sunk); }
+.bz-thumb.is-common { border-color: var(--border); }
+.bz-thumb.is-uncommon, .bz-thumb.is-rare { border-color: var(--jade); }
+.bz-thumb.is-epic, .bz-thumb.is-legendary { border-color: var(--gold); }
+.bz-item-copy { display: grid; min-width: 0; gap: .25rem; }
+.bz-item-titleline, .bz-item-priceline, .bz-item-metaline { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem; min-width: 0; }
+.bz-item-title { overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.bz-flag.is-good { border-color: var(--jade); color: var(--jade); }
+.bz-flag.is-specialty { border-color: var(--gold); color: var(--gold); }
+.bz-delta.is-cheap { border-color: var(--jade); color: var(--jade); }
+.bz-delta.is-high { border-color: var(--danger); color: var(--danger); }
+.bz-item-metaline { color: var(--ink-secondary); font-size: .8rem; }
+.bz-owned { margin-inline-start: auto; }
+.bz-inline-buy { display: flex; grid-column: 1 / -1; flex-wrap: wrap; gap: .35rem; padding-top: .35rem; border-top: 1px solid var(--border); }
+.bz-buy-primary { border-color: var(--seal); background: var(--seal); color: var(--seal-ink); }
+.bz-haggle-secondary { border-color: var(--gold); }
+.bz-shelf-grid > .more { grid-column: 1 / -1; padding: .6rem; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.bz-shelf-more { margin-top: .55rem; }
+.bz-header :focus-visible, .bz-shelf-grid :focus-visible, .bz-sell-strip :focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+@media (max-width: 900px) { .bz-shelf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .bz-sell-row { grid-template-columns: 40px minmax(0, 1fr) auto; } .bz-sell-actions { grid-column: 2 / -1; } .bz-sell-actions > button, .bz-inline-buy > button, .bz-quicklinks > button { min-height: 44px; } }
+@media (max-width: 560px) { .bz-shelf-grid { grid-template-columns: minmax(0, 1fr); } .bz-vendor-card { grid-template-columns: auto 1fr; } .bz-vendor-quote { grid-column: 1 / -1; } .bz-sell-labels { display: none; } }
+@media (prefers-reduced-motion: reduce) { .bz-header *, .bz-shelf-grid *, .bz-sell-strip * { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; } }
