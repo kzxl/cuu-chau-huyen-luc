@@ -67,9 +67,9 @@ export function previewSectExpansionCommand(state, commandId) {
   const branches = Array.isArray(expansion?.branches) ? expansion.branches : [];
   if (parsed.action === 'found_branch') return previewBranch(state, parsed.cityId);
   if (parsed.action === 'collect_branches') {
-    if (!branches.length) throw new SimError('sect_exp.no_branches', 'Chưa có Phân Đàn để thu lợi.');
+    if (!branches.length) return 'Chưa có Phân Đàn để thu lợi.';
     const last = Number(expansion?.lastCollectDay ?? -1);
-    if (last >= 0 && dayIndex(state) - last < 5) throw new SimError('sect_exp.cooldown', 'Cần chờ đủ 5 ngày giữa hai lần thu lợi.');
+    if (last >= 0 && dayIndex(state) - last < 5) return `Cần chờ thêm ${5 - (dayIndex(state) - last)} ngày mới có thể thu lợi Phân Đàn.`;
     const elapsed = last < 0 ? 5 : dayIndex(state) - last;
     const amount = Math.min(2000, Math.round(branches.length * (45 + Math.min(30, elapsed) * 6)));
     return `Thu lợi từ ${branches.length} Phân Đàn: nhận ${amount} linh thạch và ${branches.length} danh vọng.`;
