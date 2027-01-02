@@ -43,6 +43,10 @@ const ensureWs = (state) => {
 };
 const unlock = (ws, id) => { if (!ws.unlocked.includes(id)) ws.unlocked.push(id); };
 const capped = (object, key, amount, maxKey) => { object[key] = Math.min(Number(object[maxKey] ?? Infinity), Math.max(0, Number(object[key]) || 0) + amount); };
+const addEssence = (state, n) => {
+  state.player ??= {};
+  state.player.workshop = { ...(state.player.workshop || {}), artifactEssence: (Number(state.player.workshop?.artifactEssence) || 0) + n };
+};
 const fame = (state, n) => { state.player.fame = (Number(state.player.fame) || 0) + n; };
 const qi = (state, n) => capped(state.cultivation, 'spiritQi', n, 'maxSpiritQi');
 const exp = (state, n) => addCultivationExp(state, n);
@@ -79,32 +83,32 @@ export function executeWandererCommand(state, commandId) {
     const cd = ws.cooldowns[w.id]; if (cd != null && now < cd) fail('wanderer.cooldown', 'Lữ khách cần thêm thời gian nghỉ chân.');
     const c = state.cultivation; const p = state.player; const id = w.id;
     if (id === 'han_green_bottle') { exp(state,18); payLiquid(state,35,'WANDERER.GIFT','Quà tặng lữ khách','wanderer'); ws.flags.peacefulEscapeReady = true; }
-    if (id === 'bai_alchemist') { if (hash32(`${id}:${now}:${p.name}`) % 2 === 0) { exp(state,25); qi(state,10); } else { c.qiEssence=(Number(c.qiEssence)||0)+6; fame(state,12); } }
-    if (id === 'fang_cicada') { c.qiEssence=(Number(c.qiEssence)||0)+12; payLiquid(state,180,'WANDERER.LOAN','Vay vận mệnh','wanderer'); c.heartDemon=(Number(c.heartDemon)||0)+8; }
-    if (id === 'old_ring_sage') { safeCharge(state,60,'WANDERER.ALMS','Cúng dường lão nhân','wanderer'); ws.almsgivings=(Number(ws.almsgivings)||0)+1; if(ws.almsgivings>=3) { unlock(ws,'old_ring_heir'); c.qiEssence=(Number(c.qiEssence)||0)+10; exp(state,25); fame(state,15); } }
-    if (id === 'black_iron_swordsman') { fame(state,15); payLiquid(state,80,'WANDERER.OATH','Lời thề kiếm khách','wanderer'); exp(state,15); ws.blackIronMeetings=(Number(ws.blackIronMeetings)||0)+1; if(Number(state.gatesCleared)||0>=1||ws.blackIronMeetings>=2) ws.flags.nightCleaver=true; }
+    if (id === 'bai_alchemist') { if (hash32(`${id}:${now}:${p.name}`) % 2 === 0) { exp(state,25); qi(state,10); } else { addEssence(state,6); fame(state,12); } }
+    if (id === 'fang_cicada') { addEssence(state,12); payLiquid(state,180,'WANDERER.LOAN','Vay vận mệnh','wanderer'); c.heartDemon=(Number(c.heartDemon)||0)+8; }
+    if (id === 'old_ring_sage') { safeCharge(state,60,'WANDERER.ALMS','Cúng dường lão nhân','wanderer'); ws.almsgivings=(Number(ws.almsgivings)||0)+1; if(ws.almsgivings>=3) { unlock(ws,'old_ring_heir'); addEssence(state,10); exp(state,25); fame(state,15); } }
+    if (id === 'black_iron_swordsman') { fame(state,15); payLiquid(state,80,'WANDERER.OATH','Lời thề kiếm khách','wanderer'); exp(state,15); ws.blackIronMeetings=(Number(ws.blackIronMeetings)||0)+1; if((Number(state.gatesCleared)||0)>=1||ws.blackIronMeetings>=2) ws.flags.nightCleaver=true; }
     if (id === 'sun_daoist') { capped(p,'stamina',20,'maxStamina'); qi(state,15); fame(state,10); }
-    if (id === 'void_merchant') { const cost=(ws.unlocked.includes('ancient_slayer_3')?126:180); safeCharge(state,cost,'WANDERER.TRADE','Giao dịch thương nhân','wanderer'); c.qiEssence=(Number(c.qiEssence)||0)+14; c.daoInsights=(Number(c.daoInsights)||0)+1; }
-    if (id === 'bald_fist_hermit') { if (hash32(`${id}:${now}:${p.name}`)%10000===0) { p.stamina=Math.max(1,(Number(p.stamina)||1)-Math.min(12,Math.max(0,(Number(p.stamina)||1)-1))); c.daoInsights=(Number(c.daoInsights)||0)+1; exp(state,20); unlock(ws,'one_punch_survivor'); } }
+    if (id === 'void_merchant') { const cost=(ws.unlocked.includes('ancient_slayer_3')?126:180); safeCharge(state,cost,'WANDERER.TRADE','Giao dịch thương nhân','wanderer'); addEssence(state,14); c.daoInsights=(Number(c.daoInsights)||0)+1; }
+    if (id === 'bald_fist_hermit') { p.stamina=Math.max(1,(Number(p.stamina)||1)-Math.min(12,Math.max(0,(Number(p.stamina)||1)-1))); c.daoInsights=(Number(c.daoInsights)||0)+1; exp(state,20); unlock(ws,'one_punch_survivor'); }
     ws.cooldowns[id]=now+w.cooldownDays; beats=[w.descVi];
   } else if(parts[0]==='homage_event'&&parts[1]==='act') {
     const e=HOMAGE_EVENTS.find(x=>x.id===parts[2]); const key=parts[3]; if(!e||!e.choices.some(x=>x.key===key)) fail('homage.invalid','Sự kiện hoặc lựa chọn không hợp lệ.');
     const cd=ws.cooldowns[`event:${e.id}`]; if(cd!=null&&now<cd) fail('homage.cooldown','Sự kiện đang hồi phục.'); const c=state.cultivation; const p=state.player;
     const spendQi=(n)=>{if((Number(c.spiritQi)||0)<n)fail('resource.qi','Không đủ linh khí.'); c.spiritQi-=n;}; const spend=(n)=>safeCharge(state,n,'HOMAGE.CHOICE',e.titleVi,'wanderer');
-    if(e.id==='midnight_auction'&&key==='bid'){spend(220);if(hash32(`${e.id}:${now}:${p.name}`)%2===0){c.qiEssence=(Number(c.qiEssence)||0)+22;fame(state,30);}else{c.qiEssence=(Number(c.qiEssence)||0)+6;c.daoInsights=(Number(c.daoInsights)||0)+1;}}
+    if(e.id==='midnight_auction'&&key==='bid'){spend(220);if(hash32(`${e.id}:${now}:${p.name}`)%2===0){addEssence(state,22);fame(state,30);}else{addEssence(state,6);c.daoInsights=(Number(c.daoInsights)||0)+1;}}
     if(e.id==='midnight_auction'&&key==='observe')exp(state,10);
-    if(e.id==='shadow_monarch_gate'&&key==='arise'){spendQi(15);c.qiEssence=(Number(c.qiEssence)||0)+12;exp(state,25);unlock(ws,'arise_shadow');} if(e.id==='shadow_monarch_gate'&&key==='seal'){payLiquid(state,120,'HOMAGE.SEAL','Phong ấn cổ môn','wanderer');c.heartDemon=Math.max(0,(Number(c.heartDemon)||0)-5);}
+    if(e.id==='shadow_monarch_gate'&&key==='arise'){spendQi(15);addEssence(state,12);exp(state,25);unlock(ws,'arise_shadow');} if(e.id==='shadow_monarch_gate'&&key==='seal'){payLiquid(state,120,'HOMAGE.SEAL','Phong ấn cổ môn','wanderer');c.heartDemon=Math.max(0,(Number(c.heartDemon)||0)-5);}
     if(e.id==='heart_demon_mirror'&&key==='duel'){c.heartDemon=Math.max(0,(Number(c.heartDemon)||0)-15);c.foundation=Math.min(100,(Number(c.foundation)||0)+5);unlock(ws,'mirror_breaker');} if(e.id==='heart_demon_mirror'&&key==='calm'){c.heartDemon=Math.max(0,(Number(c.heartDemon)||0)-6);exp(state,10);}
-    if(e.id==='gray_fog_council'&&key==='exchange'){spend(80);exp(state,20);c.daoInsights=(Number(c.daoInsights)||0)+1;c.qiEssence=(Number(c.qiEssence)||0)+8;unlock(ws,'gray_fog_member');} if(e.id==='gray_fog_council'&&key==='listen')exp(state,12);
+    if(e.id==='gray_fog_council'&&key==='exchange'){spend(80);exp(state,20);c.daoInsights=(Number(c.daoInsights)||0)+1;addEssence(state,8);unlock(ws,'gray_fog_member');} if(e.id==='gray_fog_council'&&key==='listen')exp(state,12);
     if(e.id==='three_year_pact'&&key==='vow'){state.player.threeYearPact={startedDay:now,targetDay:now+1080,active:true};fame(state,25);c.daoInsights=(Number(c.daoInsights)||0)+1;unlock(ws,'three_year_vow');} if(e.id==='three_year_pact'&&key==='settle'){payLiquid(state,260,'HOMAGE.SETTLE','Bồi thường từ hôn','wanderer');c.heartDemon=(Number(c.heartDemon)||0)+4;}
-    if(e.id==='seven_color_pill_thunder'&&key==='endure'){p.stamina=Math.max(1,(Number(p.stamina)||1)-10);exp(state,30);c.qiEssence=(Number(c.qiEssence)||0)+12;ws.flags.pill_thunder_tamer=true;} if(e.id==='seven_color_pill_thunder'&&key==='vent')exp(state,10);
-    if(e.id==='past_life_stele'&&key==='commune'){exp(state,25);c.daoInsights=(Number(c.daoInsights)||0)+1;c.qiEssence=(Number(c.qiEssence)||0)+10;ws.flags.past_life_echo=true;} if(e.id==='past_life_stele'&&key==='incense'){fame(state,15);c.heartDemon=Math.max(0,(Number(c.heartDemon)||0)-4);}
+    if(e.id==='seven_color_pill_thunder'&&key==='endure'){p.stamina=Math.max(1,(Number(p.stamina)||1)-10);exp(state,30);addEssence(state,12);ws.flags.pill_thunder_tamer=true;} if(e.id==='seven_color_pill_thunder'&&key==='vent')exp(state,10);
+    if(e.id==='past_life_stele'&&key==='commune'){exp(state,25);c.daoInsights=(Number(c.daoInsights)||0)+1;addEssence(state,10);ws.flags.past_life_echo=true;} if(e.id==='past_life_stele'&&key==='incense'){fame(state,15);c.heartDemon=Math.max(0,(Number(c.heartDemon)||0)-4);}
     ws.cooldowns[`event:${e.id}`]=now+e.cooldownDays; beats=[e.titleVi,key];
   } else fail('command.invalid','Lệnh cơ duyên không hợp lệ.');
   const message=previewWandererCommand(state,commandId); logChronicle(state,'Cơ duyên lữ khách',message); return {ok:true,message,daysAdvanced:0,beats};
 }
 
-const section=(heading,rows)=>({heading,columns:['Tên','Mô tả','Thao tác'],rows,viewMode:'standard'});
-export function renderWanderersSection(state){return section('Lữ khách giang hồ',wanderersAtCity(state,state.player?.currentCityId??1).map(w=>({id:w.id,name:w.nameVi,description:w.descVi,commands:[{id:`wanderer:meet:${w.id}`,label:w.actionLabelVi,kind:'action',requiresQuantity:false,hasPreview:true,cost:0}]})));}
-export function renderHomageEventsSection(){return section('Sự kiện tri ân',HOMAGE_EVENTS.map(e=>({id:e.id,name:e.titleVi,description:e.summaryVi,commands:e.choices.map(c=>({id:`homage_event:act:${e.id}:${c.key}`,label:c.labelVi,kind:'action',requiresQuantity:false,hasPreview:true,cost:c.costVi}))})));}
-export function renderEasterEggsSection(state){return section('Bí mật ẩn giấu',getEasterEggsView(state).entries.map(e=>({id:e.id,name:e.titleVi,description:e.unlocked?e.rewardVi:e.hintVi,commands:[]})));}
+const section=(heading,rows)=>({heading,columns:['Danh xưng','Mô tả','Trạng thái'],rows,viewMode:'DefaultTable'});
+export function renderWanderersSection(state){return section('Kỳ Nhân Du Hiệp',wanderersAtCity(state,state.player?.currentCityId??1).map(w=>({key:`wanderer:${w.id}`,title:w.nameVi,subtitle:w.epithetVi,cells:[w.nameVi,w.descVi,'Đang dừng chân'],details:[{label:'Cảm hứng',value:w.inspirationVi},{label:'Hồi',value:`${w.cooldownDays} ngày`}],commands:[{id:`wanderer:meet:${w.id}`,label:w.actionLabelVi,kind:'Secondary',requiresQuantity:false,hasPreview:true,cost:w.id==='old_ring_sage'?'60 LT':w.id==='void_merchant'?'180 LT':'0 LT'}],isMuted:false})));}
+export function renderHomageEventsSection(){return section('Kỳ Ngộ & Dị Sự',HOMAGE_EVENTS.map(e=>({key:`homage:${e.id}`,title:e.titleVi,subtitle:e.summaryVi,cells:[e.titleVi,e.summaryVi,'Có thể tham dự'],details:e.choices.map(c=>({label:c.labelVi,value:c.costVi||'Không tốn'})),commands:e.choices.map(c=>({id:`homage_event:act:${e.id}:${c.key}`,label:c.labelVi,kind:'Secondary',requiresQuantity:false,hasPreview:true,cost:c.costVi||''})),isMuted:false})));}
+export function renderEasterEggsSection(state){return section('Bí Mật & Cơ Duyên Ẩn',getEasterEggsView(state).entries.map(e=>({key:`easter:${e.id}`,title:e.titleVi,subtitle:e.unlocked?'Đã mở khóa':'Chưa khám phá',cells:[e.titleVi,e.unlocked?e.rewardVi:e.hintVi,e.unlocked?'Đã mở':'Ẩn'],details:[{label:'Gợi ý',value:e.hintVi},{label:'Phần thưởng',value:e.rewardVi}],commands:[],isMuted:!e.unlocked})));}
