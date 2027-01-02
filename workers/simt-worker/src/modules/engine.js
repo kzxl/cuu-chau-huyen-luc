@@ -796,17 +796,18 @@ export class SimEngine {
       if (macroDays > 0) {
         this.state.clock.dayIndex = finalDayIndex - dailyCap;
         tickGateDays(this.state, macroDays);
+        tickNpcInteractions(this.state, macroDays);
       }
       for (let day = replayStartDay; day <= finalDayIndex; day += 1) {
         this.state.clock.dayIndex = day;
         tickGateDays(this.state, 1);
+        tickNpcInteractions(this.state, 1);
       }
     } finally {
       this.state.clock.dayIndex = finalDayIndex;
     }
     tickWorldEvents(this.state, elapsed);
     tickLivingWorld(this.state, elapsed);
-    tickNpcInteractions(this.state, elapsed);
     tickWildBookmarksDays(this.state, elapsed);
     tickNpcWealthDays(this.state, elapsed);
     tickNotices(this.state);
