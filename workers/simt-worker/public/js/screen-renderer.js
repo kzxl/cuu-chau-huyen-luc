@@ -520,6 +520,72 @@ export class ScreenRenderer {
       this.bodyEl.appendChild(bar);
     }
 
+    if (screen.screenId === 'world.chronicle' && Array.isArray(screen.storyArcs) && screen.storyArcs.length > 0) {
+      const section = el('section', 'story-arcs-section');
+      section.appendChild(el('h3', '', 'Kỳ Ngộ Trường Thiên'));
+      const grid = el('div', 'story-arcs-grid');
+      for (const arc of screen.storyArcs) {
+        const card = el('article', 'story-arc-card');
+        const heading = el('div', 'story-arc-head');
+        heading.appendChild(el('h4', '', arc.titleVi || arc.title || 'Kỳ ngộ'));
+        if (arc.factionTagVi || arc.factionVi || arc.faction) {
+          heading.appendChild(el('span', 'story-arc-faction', arc.factionTagVi || arc.factionVi || arc.faction));
+        }
+        card.appendChild(heading);
+        const progress = Number(arc.chapterProgress ?? arc.chapter ?? 0);
+        card.appendChild(el('p', 'story-arc-progress', `Chương ${progress}/5`));
+        if (arc.completed) card.appendChild(el('span', 'story-arc-completed', 'Đã hoàn thành'));
+        if (arc.currentPromptVi) card.appendChild(el('p', 'story-arc-prompt', arc.currentPromptVi));
+        const choices = Array.isArray(arc.choices) ? arc.choices : (Array.isArray(arc.branchChoices) ? arc.branchChoices : []);
+        const choiceRow = el('div', 'story-choice-row');
+        for (const choice of choices.slice(0, 3)) {
+          const branch = String(choice.branch ?? choice.id ?? '');
+          if (!branch) continue;
+          const button = el('button', 'btn btn-sm btn-ghost', choice.labelVi || choice.titleVi || choice.nameVi || branch);
+          button.type = 'button';
+          button.addEventListener('click', () => this.triggerCommand({ id: `story:advance:${arc.id}:${branch}` }));
+          choiceRow.append(button, el('span', 'story-choice-hint', choice.hintVi || ''));
+        }
+        if (choiceRow.childNodes.length > 0) card.appendChild(choiceRow);
+        grid.appendChild(card);
+      }
+      section.appendChild(grid);
+      this.bodyEl.appendChild(section);
+    }
+
+    if (screen.screenId === 'politics.court' && screen.sectVeinWar) {
+      const war = screen.sectVeinWar;
+      const section = el('section', 'vein-war-section');
+      const head = el('div', 'vein-war-head');
+      const titleBlock = el('div', 'vein-war-title');
+      titleBlock.appendChild(el('h3', '', 'Tranh Bá Linh Mạch'));
+      titleBlock.appendChild(el('p', 'vein-war-summary', `${war.controlledCount ?? 0}/${war.totalVeins ?? 0} linh mạch · +${war.dailyCashYield ?? 0} LT · +${war.dailyQiYield ?? 0} linh khí`));
+      head.appendChild(titleBlock);
+      const collect = el('button', 'btn btn-sm btn-seal', 'Thu Hoạch Linh Mạch');
+      collect.type = 'button';
+      collect.disabled = !war.canCollect;
+      collect.addEventListener('click', () => this.triggerCommand({ id: 'vein_war:collect' }));
+      head.appendChild(collect);
+      section.appendChild(head);
+
+      const grid = el('div', 'vein-grid');
+      const veins = Array.isArray(war.veins) ? war.veins : [];
+      for (const vein of veins) {
+        const card = el('article', 'vein-card');
+        const name = vein.nameVi || vein.name || 'Linh mạch';
+        card.appendChild(el('h4', '', name));
+        card.appendChild(el('p', 'vein-card-meta', `Phẩm giai: ${vein.gradeVi || vein.grade || '—'} · Uy hiếp: ${vein.threatVi || (vein.threat ?? 0)}`));
+        if (vein.controlled) card.appendChild(el('span', 'vein-controlled-badge', 'Đã khống chế'));
+        const deploy = el('button', 'btn btn-sm btn-ghost', vein.controlled ? 'Gia Cố' : 'Điều Quân Tranh Đoạt');
+        deploy.type = 'button';
+        deploy.addEventListener('click', () => this.triggerCommand({ id: `vein_war:deploy:${vein.id}` }));
+        card.appendChild(deploy);
+        grid.appendChild(card);
+      }
+      section.appendChild(grid);
+      this.bodyEl.appendChild(section);
+    }
+
     const sections = screen.sections || [];
     if (sections.length === 0) {
       const empty = el('div', 'state-panel');

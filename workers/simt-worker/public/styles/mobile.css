@@ -1230,3 +1230,13 @@ button.inv-socket-empty { min-width:44px; padding-inline:.6rem; }
 .preset-card,.heart-demon-card,.tower-deck-card { overflow-wrap:anywhere; }
 .preset-actions button:focus-visible,.tower-actions button:focus-visible,.heart-demon-card button:focus-visible { outline:2px solid var(--seal); outline-offset:2px; }
 @media (prefers-reduced-motion: reduce) { .preset-card,.heart-demon-card,.tower-deck-card { scroll-behavior:auto; } }
+
+.story-arcs-section,.vein-war-section,.story-arc-card,.vein-card,.story-arcs-grid,.vein-grid { min-width:0; max-width:100%; }
+.story-arcs-grid,.vein-grid { grid-template-columns:minmax(0,1fr); }
+.story-arc-card,.vein-card { overflow-wrap:anywhere; }
+.story-choice-row { grid-template-columns:minmax(0,1fr); }
+.story-choice-row button,.vein-card button,.vein-war-head button { min-height:44px; max-width:100%; }
+.vein-war-head { align-items:stretch; }
+.vein-war-head button { width:100%; }
+.story-choice-row button:focus-visible,.vein-card button:focus-visible,.vein-war-head button:focus-visible { outline:2px solid var(--seal); outline-offset:2px; }
+@media (prefers-reduced-motion: reduce) { .story-arcs-section,.vein-war-section,.story-arc-card,.vein-card { scroll-behavior:auto; } }

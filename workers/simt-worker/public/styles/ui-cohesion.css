@@ -156,3 +156,19 @@
 .dummy-dps-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .35rem; font-variant-numeric: tabular-nums; }
 .seal-picker-dialog button:focus-visible,.tactics-strip button:focus-visible,.dummy-dps-card button:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .seal-picker-dialog,.seal-picker-card,.seal-picker-backdrop { transition: none; animation: none; } }
+
+.story-arcs-section,.vein-war-section { min-width:0; margin-block:.75rem; padding:.75rem; border:1px solid var(--border); background:var(--surface); color:var(--ink); }
+.story-arcs-section h3,.vein-war-section h3 { margin:0; color:var(--ink); }
+.story-arcs-grid,.vein-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.6rem; margin-block-start:.6rem; min-width:0; }
+.story-arc-card,.vein-card { display:grid; align-content:start; gap:.4rem; min-width:0; padding:.65rem; border:1px solid var(--border); background:var(--surface-elevated); color:var(--ink); }
+.story-arc-head,.vein-war-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; min-width:0; }
+.story-arc-head h4,.vein-card h4 { min-width:0; margin:0; overflow-wrap:anywhere; }
+.story-arc-faction,.story-arc-completed,.vein-controlled-badge { display:inline-flex; align-items:center; min-height:1.75rem; padding:.15rem .45rem; border:1px solid var(--border-strong); color:var(--ink); }
+.story-arc-progress,.story-arc-prompt,.story-choice-hint,.vein-war-summary,.vein-card-meta { margin:0; color:var(--ink-secondary); }
+.story-arc-progress,.vein-war-summary,.vein-card-meta { font-variant-numeric:tabular-nums; }
+.story-choice-row { display:grid; grid-template-columns:minmax(0,auto) minmax(0,1fr); align-items:center; gap:.35rem .5rem; min-width:0; }
+.story-choice-row button,.vein-card button,.vein-war-head button { min-width:0; }
+.story-choice-hint { overflow-wrap:anywhere; }
+.vein-war-title { min-width:0; }
+.vein-card button { justify-self:start; }
+.story-choice-row button:focus-visible,.vein-card button:focus-visible,.vein-war-head button:focus-visible { outline:2px solid var(--seal); outline-offset:2px; }
