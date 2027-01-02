@@ -1,5 +1,5 @@
 /** Faction wars, rival merchants, rumors, karma resolution, grand calamities, and map travellers. */
-import { CITIES, FACTIONS, ROUTES, citiesNear, findCity, findFaction, realmsNear } from '../../core/world-data.js';
+import { CITIES, CONTINENTS, FACTIONS, ROUTES, citiesNear, continentOfCityId, findCity, findFaction, realmsNear } from '../../core/world-data.js';
 import { createRng } from '../../core/rng.js';
 import { formatDateShort } from '../../core/clock.js';
 import { chargeLiquid, payLiquid } from '../../core/ledger.js';
@@ -31,6 +31,7 @@ import {
   CITY_MAX,
   CITY_MIN,
   MAX_ROAMING_HEROES,
+  MAX_ROAMING_DYNAMIC,
   MAX_RUMORS,
   MAX_TICK_DAYS,
   MAX_TRAVELLERS,
@@ -612,10 +613,10 @@ function pushTraveller(list, entry) {
 }
 
 export function buildMapTravellers(state) {
-  const world = ensureCollections(state);
+  const world = state?.worldSim && typeof state.worldSim === 'object' ? state.worldSim : {};
   const dayIndex = currentDay(state);
   const travellers = [];
-  for (const war of world.wars) {
+  for (const war of (Array.isArray(world.wars) ? world.wars : [])) {
     const warId = int(war?.id, 0);
     if (warId <= 0) continue;
     const span = Math.max(1, int(war.resolveDay, dayIndex) - int(war.startDay, dayIndex));
@@ -630,7 +631,7 @@ export function buildMapTravellers(state) {
       color: findFaction(war.attackerId)?.color || '#9a8f80'
     });
   }
-  for (const rival of world.rivals) {
+  for (const rival of (Array.isArray(world.rivals) ? world.rivals : [])) {
     const rivalId = int(rival?.id, 0);
     if (rivalId <= 0) continue;
     pushTraveller(travellers, {
@@ -643,7 +644,7 @@ export function buildMapTravellers(state) {
       color: '#c99a2e'
     });
   }
-  const caravans = Array.isArray(state.caravans) ? state.caravans : [];
+  const caravans = Array.isArray(state?.caravans) ? state.caravans : [];
   for (const caravan of caravans) {
     const status = String(caravan?.status ?? 'enroute');
     if (status !== 'enroute' && status !== 'active') continue;
@@ -661,13 +662,12 @@ export function buildMapTravellers(state) {
       color: '#2f7d57'
     });
   }
-  ensureNpcStates(world);
   let nemesisCount = 0;
   for (const nemesisId of (world.nemesisIds || [])) {
     if (nemesisCount >= 2) break;
     const npc = findHero(nemesisId);
     if (!npc) continue;
-    const fromId = isCityId(world.npcLocations[npc.id]) ? int(world.npcLocations[npc.id], npc.cityId || 1) : (npc.cityId || 1);
+    const fromId = isCityId(world.npcLocations?.[npc.id]) ? int(world.npcLocations[npc.id], npc.cityId || 1) : (npc.cityId || 1);
     const toId = playerCityId(state) !== fromId ? stepTowardCity(fromId, playerCityId(state)) : (neighborIds(fromId)[0] || 1);
     pushTraveller(travellers, {
       id: `nemesis:${npc.id}`,
@@ -685,7 +685,7 @@ export function buildMapTravellers(state) {
     if (roaming >= MAX_ROAMING_HEROES) break;
     if ((world.nemesisIds || []).includes(npc.id)) continue;
     const home = isCityId(npc.cityId) ? npc.cityId : 1;
-    const fromId = isCityId(world.npcLocations[npc.id]) ? int(world.npcLocations[npc.id], home) : home;
+    const fromId = isCityId(world.npcLocations?.[npc.id]) ? int(world.npcLocations[npc.id], home) : home;
     const neighbors = neighborIds(fromId);
     const toId = neighbors.length ? neighbors[(npc.id + dayIndex) % neighbors.length] : (fromId === 1 ? 2 : 1);
     pushTraveller(travellers, {
@@ -705,9 +705,58 @@ export function buildMapTravellers(state) {
     const st = world.npcStates?.[npc.id] ?? world.npcStates?.[String(npc.id)];
     if (st?.goal !== 'seek_craft') continue;
     const home = isCityId(npc.cityId) ? npc.cityId : 1;
-    const fromId = isCityId(world.npcLocations[npc.id]) ? int(world.npcLocations[npc.id], home) : home;
+    const fromId = isCityId(world.npcLocations?.[npc.id]) ? int(world.npcLocations[npc.id], home) : home;
     pushTraveller(travellers, { id: `seeker:${npc.id}`, kind: 'seeker', labelVi: `${npc.nameVi} · Cầu Nghệ`, fromId, toId: st.goalTargetId, progress: 0.5, color: '#c18b45' });
     seekers += 1;
+  }
+  const overseasCodes = CONTINENTS.filter((c) => c.code !== 'central_earth').map((c) => c.code);
+  const orderedCodes = [...overseasCodes, 'central_earth'];
+  if (Array.isArray(world.dynamicNpcs) && world.dynamicNpcs.some((n) => n?.alive)) {
+    const buckets = new Map(orderedCodes.map((code) => [code, []]));
+    for (const npc of world.dynamicNpcs) {
+      if (!npc?.alive || !isCityId(int(npc.cityId, 0))) continue;
+      const code = continentOfCityId(int(npc.cityId, 0));
+      if (buckets.has(code)) buckets.get(code).push(npc);
+    }
+    const usedIds = new Set();
+    let emitted = 0;
+    let round = 0;
+    while (emitted < MAX_ROAMING_DYNAMIC && travellers.length < MAX_TRAVELLERS) {
+      let pickedThisRound = false;
+      for (const code of orderedCodes) {
+        if (emitted >= MAX_ROAMING_DYNAMIC || travellers.length >= MAX_TRAVELLERS) break;
+        const bucket = buckets.get(code);
+        if (!bucket.length) continue;
+        let npc;
+        for (let offset = 0; offset < bucket.length; offset += 1) {
+          const candidate = bucket[(dayIndex + round + offset) % bucket.length];
+          if (usedIds.has(candidate.id)) continue;
+          npc = candidate;
+          break;
+        }
+        if (!npc) continue;
+        usedIds.add(npc.id);
+        pickedThisRound = true;
+        const fromId = int(npc.cityId, 0);
+        const neighbors = neighborIds(fromId);
+        if (!neighbors.length) continue;
+        const toId = neighbors[(npc.id + dayIndex) % neighbors.length];
+        pushTraveller(travellers, { id: `dyn:${npc.id}`, kind: 'npc', labelVi: npc.sectRole ? npc.nameVi : `${npc.nameVi} · Tán tu`, fromId, toId, progress: ((dayIndex * 19 + npc.id * 7) % 86 + 7) / 100, color: (int(npc.factionId, 0) > 0 ? findFaction(int(npc.factionId, 0))?.color : null) || '#6f5d78' });
+        emitted += 1;
+      }
+      if (!pickedThisRound) break;
+      round += 1;
+    }
+  } else {
+    for (const [idx, cont] of CONTINENTS.filter((c) => c.code !== 'central_earth').entries()) {
+      if (travellers.length >= MAX_TRAVELLERS) break;
+      const contCities = CITIES.filter((c) => c.continent === cont.code && neighborIds(c.id).length > 0);
+      if (!contCities.length) continue;
+      const fromCity = contCities[(dayIndex + idx * 3) % contCities.length];
+      const neighbors = neighborIds(fromCity.id);
+      const toId = neighbors[(dayIndex + idx) % neighbors.length];
+      pushTraveller(travellers, { id: `wander:${cont.code}`, kind: 'npc', labelVi: `Tán tu ${cont.nameVi}`, fromId: fromCity.id, toId, progress: ((dayIndex * 13 + idx * 29) % 82 + 9) / 100, color: '#6f5d78' });
+    }
   }
   return travellers;
 }
